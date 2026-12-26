@@ -40,7 +40,10 @@ fn a_session_is_dead_only_once_its_connection_ended_here() {
     assert!(marks.lives(2, 80) && !marks.lives(3, 81));
     marks.ended(1);
     marks.ended(3);
-    assert_eq!(marks.dead(&[80]), [mark(101, 7)]);
+    assert_eq!(marks.dead(&[80]), [(mark(101, 7), vec![80])]);
+    // Each with its own ports: another one's port is no reason to end it.
+    let dead = marks.dead(&[80, 81, 82]);
+    assert_eq!(asking(&[80, 81, 82], &dead), format!("look 80,81,82 80@101:7:{BOOT} 81@103:7:{BOOT}"));
     assert!(marks.left(81) && !marks.left(82) && marks.lives(9, 80));
     marks.gone(&[mark(101, 7), mark(103, 7)]);
     assert_eq!(marks.dead(&[80, 81]), []);

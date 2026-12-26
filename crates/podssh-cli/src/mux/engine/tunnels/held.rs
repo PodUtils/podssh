@@ -9,7 +9,14 @@
 //! process of this user that is a session of sshd and not the server. A mark
 //! counts once its connection has ended here: then that session serves
 //! nobody. The script (`held.sh`) checks the mark again just before it ends
-//! the process, and only where this user has the port at all.
+//! the process, and only where that process has the listening socket of a port
+//! that its connection asked for, and is a session of sshd or our helper by
+//! its name. The session that a helper runs in goes with the helper.
+//!
+//! A session of a server that root runs does not show its files to its user.
+//! There the socket is one of this user that no process which shows its files
+//! has: a session has it, and one of our own that ended here is all that can
+//! be lost.
 //!
 //! So a program that is no session of ours, another user's session, another
 //! mux of this user, and a pid that belongs to somebody else by now are never
@@ -107,11 +114,14 @@ impl Marks {
     }
 
     /// The processes of connections that ended here and that may have one of
-    /// `ports`.
-    fn dead(&self, ports: &[u32]) -> Vec<Mark> {
+    /// `ports`, each with those that it may have.
+    fn dead(&self, ports: &[u32]) -> Vec<(Mark, Vec<u32>)> {
         let known = self.known();
-        let dead = known.iter().filter(|e| e.ended && ports.iter().any(|p| e.ports.contains(p)));
-        dead.flat_map(|e| e.marks.iter().cloned()).collect()
+        let dead = known.iter().filter(|e| e.ended).flat_map(|e| {
+            let has: Vec<u32> = ports.iter().copied().filter(|port| e.ports.contains(port)).collect();
+            e.marks.iter().filter(|_| !has.is_empty()).map(|mark| (mark.clone(), has.clone())).collect::<Vec<_>>()
+        });
+        dead.collect()
     }
 
     /// Whether a dead session of ours may still have `port`.
@@ -223,12 +233,19 @@ pub(super) async fn mark(channel: Channel<Msg>) -> Result<Mark, String> {
     }
 }
 
-/// End our dead sessions that may have one of `ports`, then who has each.
+/// The words of `look` for the script.
+fn asking(ports: &[u32], dead: &[(Mark, Vec<u32>)]) -> String {
+    let list = |ports: &[u32]| ports.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let mut words = format!("look {}", list(ports));
+    dead.iter().for_each(|(mark, has)| words.push_str(&format!(" {}@{}", list(has), mark.0)));
+    words
+}
+
+/// End our dead sessions that have one of `ports`, then who has each.
 pub(super) async fn look(channel: Channel<Msg>, ports: &[u32], marks: &Marks) -> BTreeMap<u32, Port> {
     let dead = marks.dead(ports);
-    let ports: Vec<String> = ports.iter().map(u32::to_string).collect();
-    let mut words = format!("look {}", ports.join(","));
-    dead.iter().for_each(|mark| words.push_str(&format!(" {}", mark.0)));
+    let words = asking(ports, &dead);
+    let dead: Vec<Mark> = dead.into_iter().map(|(mark, _)| mark).collect();
     let answer = run(channel, &words).await.map(|said| read(&said, &dead)).unwrap_or_default();
     marks.gone(&answer.gone);
     answer.ports

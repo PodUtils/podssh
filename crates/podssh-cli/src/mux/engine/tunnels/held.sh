@@ -1,22 +1,29 @@
 # podssh runs this on a machine of a mux, as `exec sh -s MODE ...` with this
 # text on stdin: plain sh, no root, no other program than those of any system.
 #
-# mark                         who the sshd session of this connection is
-# look PORTS [PID:START:BOOT]  end those processes where one of PORTS (with
-#                              a comma between) is held by this user, then
-#                              tell who holds each port
+# mark                               who the sshd session of this connection is
+# look PORTS [PORTS@PID:START:BOOT]  end each of those processes that has one
+#                                    of its own PORTS (with a comma between),
+#                                    then tell who holds each port
 
 me=$(id -u)
 boot=
 { read -r boot </proc/sys/kernel/random/boot_id; } 2>/dev/null
 
+# Field $2 of the state of process $1, counted after its name: 2 is its parent.
+field() {
+	line= at=$2
+	{ read -r line <"/proc/$1/stat"; } 2>/dev/null
+	set -- ${line##*) }
+	[ $# -ge "$at" ] || return
+	shift $((at - 1))
+	echo "$1"
+}
+
 # When process $1 started, in ticks since the boot. A later process with the
 # same pid has another start, so pid, start and boot name one process for ever.
 start() {
-	line=
-	{ read -r line <"/proc/$1/stat"; } 2>/dev/null
-	set -- ${line##*) }
-	echo "${20}"
+	field "$1" 20
 }
 
 # The user of process $1, where its real and its effective one are the same.
@@ -37,19 +44,37 @@ runs() {
 	[ -n "$boot" ] && [ "${rest#*:}" = "$boot" ] && [ "$(user "$pid")" = "$me" ] && [ "$(start "$pid")" = "${rest%%:*}" ]
 }
 
-mark() {
+# The name of process $1 and its command line, in name and title.
+named() {
 	name= title=
-	{ read -r name <"/proc/$PPID/comm"; title=$(tr '\0' ' ' <"/proc/$PPID/cmdline"); } 2>/dev/null
+	{ read -r name <"/proc/$1/comm"; title=$(tr '\0' ' ' <"/proc/$1/cmdline"); } 2>/dev/null
+}
+
+# Whether name and title are those of a session of sshd: not of the server
+# itself, nor of the part of a session that root keeps.
+session() {
 	case $name in
 	sshd | sshd-session) ;;
-	*) echo "none ${name:-unknown}"; return ;;
+	*) return 1 ;;
 	esac
-	# Not the server itself, nor the part of a session that root keeps.
 	case $title in
-	*"[listener]"* | *"[priv]"* | *"[net]"* | *"[accepted]"*) echo "none $name"; return ;;
-	"$name: "*@*) ;;
-	*) echo "none $name"; return ;;
+	*"[listener]"* | *"[priv]"* | *"[net]"* | *"[accepted]"*) return 1 ;;
+	"$name: "*@*) return 0 ;;
 	esac
+	return 1
+}
+
+# Whether name and title are those of a helper that a mux started.
+helper() {
+	case "$name $title" in
+	"podssh "*" mux helper "* | "python3 "*b64decode*) return 0 ;;
+	esac
+	return 1
+}
+
+mark() {
+	named "$PPID"
+	session || { echo "none ${name:-unknown}"; return; }
 	began=$(start "$PPID")
 	if [ -n "$began" ] && [ -n "$boot" ] && [ "$(user "$PPID")" = "$me" ]; then
 		echo "mark $PPID:$began:$boot"
@@ -81,30 +106,61 @@ owner() {
 	done
 }
 
+# Whether the process of the mark $2 has one of the ports $1.
+has() {
+	runs "$2" || return 1
+	sockets=
+	for port in $(echo "$1" | tr , ' '); do
+		for one in $(holders "$port"); do
+			[ "${one%%:*}" = "$me" ] && sockets="$sockets ${one#*:}"
+		done
+	done
+	[ -n "$sockets" ] || return 1
+	named "$pid"
+	session || helper || return 1
+	if [ -r "/proc/$pid/fd" ]; then
+		files=$(ls -l "/proc/$pid/fd" 2>/dev/null)
+		for one in $sockets; do
+			case $files in *"socket:[$one]"*) return 0 ;; esac
+		done
+		return 1
+	fi
+	# Its files are hidden, as each session's of a server that root runs: a
+	# socket that nobody else shows is one of a session.
+	session || return 1
+	for one in $sockets; do
+		[ -n "$(owner "$one")" ] || return 0
+	done
+	return 1
+}
+
 look() {
 	ports=$(echo "$1" | tr , ' ')
 	shift
-	ours=
-	for port in $ports; do
-		for one in $(holders "$port"); do
-			[ "${one%%:*}" = "$me" ] && ours=1
-		done
+	# Who has a port, and the parent: the session that a helper runs in.
+	having=' '
+	for given; do
+		has "${given%%@*}" "${given#*@}" && having="$having$pid $(field "$pid" 2) "
 	done
 	ended=
-	for one; do
+	for given; do
+		one=${given#*@}
 		if ! runs "$one"; then
 			echo "gone $one"
-		elif [ -n "$ours" ]; then
-			runs "$one" && kill -TERM "${one%%:*}" 2>/dev/null
-			tries=0
-			while runs "$one" && [ $tries -lt 20 ]; do
-				sleep 0.1 2>/dev/null || sleep 1
-				tries=$((tries + 1))
-			done
-			runs "$one" && kill -KILL "${one%%:*}" 2>/dev/null
-			ended=1
-			echo "ended $one"
+			continue
 		fi
+		case $having in *" $pid "*) ;; *) continue ;; esac
+		named "$pid"
+		session || helper || continue
+		runs "$one" && kill -TERM "${one%%:*}" 2>/dev/null
+		tries=0
+		while runs "$one" && [ $tries -lt 20 ]; do
+			sleep 0.1 2>/dev/null || sleep 1
+			tries=$((tries + 1))
+		done
+		runs "$one" && kill -KILL "${one%%:*}" 2>/dev/null
+		ended=1
+		echo "ended $one"
 	done
 	for port in $ports; do
 		found=$(holders "$port")

@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::net::TcpListener;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use super::SCRIPT;
@@ -47,6 +47,21 @@ fn runs(child: &mut Child) -> bool {
     child.try_wait().unwrap().is_none()
 }
 
+/// The port that `child` says first.
+fn port_of(child: &mut Child) -> u16 {
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut line).unwrap();
+    line.trim().parse().unwrap()
+}
+
+/// A program that listens on a port of its own and says which, after `first`.
+fn listens(first: &str) -> String {
+    format!(
+        "import ctypes,os,socket,subprocess,sys,time; {first}; s=socket.create_server(('127.0.0.1',0)); \
+         print(s.getsockname()[1],flush=True); time.sleep(60)"
+    )
+}
+
 /// A process of this test, which ends with it.
 struct Victim(Child);
 
@@ -55,10 +70,46 @@ impl Victim {
         Victim(Command::new("sleep").arg("60").spawn().unwrap())
     }
 
+    /// python3 as a program of the name `name` with the title `title`, which
+    /// runs `program`; None where there is no python3.
+    fn named(name: &str, title: &str, program: &str) -> Option<Victim> {
+        let python = Path::new("/usr/bin/python3");
+        if !python.exists() {
+            eprintln!("did not run: no python3 here");
+            return None;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("podssh-held-{}-{:08x}", std::process::id(), rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(python, dir.join(name)).unwrap();
+        let mut command = Command::new(dir.join(name));
+        command.arg0(title).args(["-S", "-c", program]).stdout(Stdio::piped());
+        let started = command.spawn().unwrap();
+        // It is that program by now: a spawn returns after the exec.
+        std::fs::remove_dir_all(&dir).unwrap();
+        Some(Victim(started))
+    }
+
+    /// A session of sshd as the script sees one, with a port of its own.
+    fn session(first: &str) -> Option<(Victim, u16)> {
+        let mut victim = Victim::named("sshd", SESSION, &listens(first))?;
+        let port = port_of(&mut victim.0);
+        Some((victim, port))
+    }
+
     fn mark(&self) -> String {
-        format!("{}:{}:{}", self.0.id(), start(self.0.id()).unwrap(), boot())
+        mark_of(self.0.id())
     }
 }
+
+fn mark_of(pid: u32) -> String {
+    format!("{pid}:{}:{}", start(pid).unwrap(), boot())
+}
+
+const SESSION: &str = "sshd: agent@notty";
+/// As the kernel does with a session of a server that root runs: its files are
+/// hidden from its user.
+const HIDDEN: &str = "ctypes.CDLL(None).prctl(4,0,0,0,0)";
 
 impl Drop for Victim {
     fn drop(&mut self) {
@@ -82,25 +133,22 @@ fn root() -> bool {
 /// true mark is ended, in each shell that a machine may have.
 #[test]
 fn a_pid_that_is_used_again_is_not_ended() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let me = std::process::id();
     for shell in [&["dash"][..], &["bash"], &["busybox", "sh"]] {
         if Command::new(shell[0]).args(&shell[1..]).args(["-c", ":"]).stderr(Stdio::null()).status().is_err() {
             eprintln!("did not run: no {shell:?} here");
             continue;
         }
-        let mut victim = Victim::new();
+        let Some((mut victim, port)) = Victim::session("0") else { return };
         let (pid, began) = (victim.0.id(), start(victim.0.id()).unwrap());
         for other in [format!("{pid}:{}:{}", began + 1, boot()), format!("{pid}:{began}:{}", super::BOOT)] {
-            let said = said(shell, &format!("look {port} {other}"));
+            let said = said(shell, &format!("look {port} {port}@{other}"));
             assert!(runs(&mut victim.0), "{shell:?}: {other} ended {pid}: {said}");
             assert!(said.contains(&format!("gone {other}")), "{shell:?}: {said}");
-            assert!(said.contains(&format!("port {port} held")) && said.contains(&format!(" {me} ")), "{said}");
+            assert!(said.contains(&format!("port {port} held")) && said.contains(&format!(" {pid} ")), "{said}");
         }
         let mark = victim.mark();
-        let own = said(shell, &format!("look {port} {mark}"));
-        assert!(own.contains(&format!("ended {mark}")), "{shell:?}: {own}");
+        let own = said(shell, &format!("look {port} {port}@{mark}"));
+        assert!(own.contains(&format!("ended {mark}\nport {port} free")), "{shell:?}: {own}");
         assert!(victim.0.wait().unwrap().code().is_none(), "a signal ended it");
     }
 }
@@ -109,14 +157,9 @@ fn a_pid_that_is_used_again_is_not_ended() {
 /// It is a program of the same user here, with the port and all.
 #[test]
 fn who_has_the_port_is_not_ended_without_a_mark() {
-    let program = "import socket,sys,time; s=socket.create_server(('127.0.0.1',0)); print(s.getsockname()[1],flush=True); time.sleep(60)";
-    let started = Command::new("python3").args(["-c", program]).stdout(Stdio::piped()).spawn();
-    let Ok(mut holder) = started.map(Victim) else { return eprintln!("did not run: no python3 here") };
-    let mut line = String::new();
-    std::io::BufRead::read_line(&mut std::io::BufReader::new(holder.0.stdout.take().unwrap()), &mut line).unwrap();
-    let port = line.trim();
+    let Some((mut holder, port)) = Victim::session("0") else { return };
     let mut other = Victim::new();
-    let other_boot = format!("{}:1:{}", other.0.id(), boot());
+    let other_boot = format!("{port}@{}:1:{}", other.0.id(), boot());
     for marks in [String::new(), format!(" {other_boot}")] {
         let said = said(&["sh"], &format!("look {port}{marks}"));
         assert!(runs(&mut holder.0) && runs(&mut other.0), "{said}");
@@ -124,11 +167,102 @@ fn who_has_the_port_is_not_ended_without_a_mark() {
     }
 }
 
-/// A true mark is no reason by itself: a port that nobody has, or that
-/// another user has, is not freed by the end of our session.
+/// A true mark is no reason by itself: the session that it names must have the
+/// port, and a program must be a session or a helper. One that has another
+/// port of the same question is no holder of this one.
+#[test]
+fn only_the_process_that_has_the_port_is_ended() {
+    let mut children = Vec::new();
+    for first in ["0", HIDDEN] {
+        let (Some((session, its)), Some((other, theirs))) = (Victim::session(first), Victim::session("0")) else {
+            return;
+        };
+        children.extend([(session, its, first), (other, theirs, "0")]);
+    }
+    let port = |n: usize| children[n].1;
+    let mark = |n: usize| children[n].0.mark();
+    // The port asked for is another's, who shows its files; and one of the two
+    // questions is about a port that the marked one has not.
+    for (n, holder) in [(0, 1), (2, 3), (1, 0), (1, 2)] {
+        for words in [
+            format!("look {} {}@{}", port(holder), port(holder), mark(n)),
+            format!("look {},{} {}@{}", port(holder), port(n), port(holder), mark(n)),
+        ] {
+            let said = said(&["sh"], &words);
+            assert!(!said.contains("ended") && !said.contains("gone"), "{words}: {said}");
+            assert!(said.contains(&format!("port {} held", port(holder))), "{words}: {said}");
+        }
+    }
+    // The program that has the port, and is neither.
+    let mut plain = Victim::named("sshd", "/usr/sbin/sshd -D", &listens("0")).unwrap();
+    let mut named = Victim::named("other", SESSION, &listens("0")).unwrap();
+    for victim in [&mut plain, &mut named] {
+        let port = port_of(&mut victim.0);
+        let said = said(&["sh"], &format!("look {port} {port}@{}", victim.mark()));
+        assert!(runs(&mut victim.0) && !said.contains("ended"), "{said}");
+    }
+    // Each is ended for the port that it has.
+    for (mut victim, port, first) in children {
+        let mark = victim.mark();
+        let said = said(&["sh"], &format!("look {port} {port}@{mark}"));
+        assert!(said.contains(&format!("ended {mark}\nport {port} free")), "{first}: {said}");
+        assert!(victim.0.wait().unwrap().code().is_none(), "a signal ended it");
+    }
+}
+
+/// A helper has the port in the place of its session: both are ended. Another
+/// child of a session with that port is no helper.
+#[test]
+fn a_helper_is_ended_with_its_session() {
+    for (title, ends) in [("podssh mux helper", true), ("podssh serve", false)] {
+        let dir = std::env::temp_dir().join(format!("podssh-helper-{}-{ends}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink("/usr/bin/python3", dir.join("podssh")).unwrap();
+        // The words of the title are those of the command line; the program
+        // comes on stdin.
+        let words = title.split(' ').map(|word| format!("'{word}'")).collect::<Vec<_>>().join(",");
+        let start = format!(
+            "r,w=os.pipe(); os.write(w,{:?}.encode()); os.close(w); \
+             kid=os.fork() or (os.dup2(r,0), os.execv({:?},['podssh','-S','-',{words}])); print(kid,flush=True); \
+             time.sleep(60)",
+            listens("0"),
+            dir.join("podssh").display().to_string(),
+        );
+        let program = format!("import os,time; {start}");
+        let Some(mut session) = Victim::named("sshd", SESSION, &program) else { return };
+        let mut lines = std::io::BufRead::lines(std::io::BufReader::new(session.0.stdout.take().unwrap()));
+        let mut said_first: Vec<u32> = (0..2).map(|_| lines.next().unwrap().unwrap().parse().unwrap()).collect();
+        // The two write to one pipe, in any order; a pid of this host can be
+        // smaller than a port.
+        if parent_of(said_first[0]) != Some(session.0.id()) {
+            said_first.swap(0, 1);
+        }
+        let [helper, port] = said_first[..] else { unreachable!() };
+        let (one, two) = (session.mark(), mark_of(helper));
+        let said = said(&["sh"], &format!("look {port} {port}@{one} {port}@{two}"));
+        let both = said.contains(&format!("ended {one}")) && said.contains(&format!("ended {two}"));
+        let none = !said.contains("ended") && runs(&mut session.0);
+        assert!(if ends { both && said.contains(&format!("port {port} free")) } else { none }, "{title}: {said}");
+        if !ends {
+            // SAFETY: a child of this test's own process, which still runs.
+            unsafe { libc::kill(helper as i32, libc::SIGKILL) };
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The parent of process `pid`.
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit(") ").next()?.split(' ').nth(1)?.parse().ok()
+}
+
+/// A port that nobody has, or that another user has, is not freed by the end
+/// of our session.
 #[test]
 fn a_session_is_left_alone_where_this_user_has_not_the_port() {
-    let mut victim = Victim::new();
+    let Some((mut victim, _)) = Victim::session(HIDDEN) else { return };
     let mut ports = vec![1];
     let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
     let foreign = table.lines().skip(1).find_map(|line| {
@@ -138,7 +272,7 @@ fn a_session_is_left_alone_where_this_user_has_not_the_port() {
     });
     ports.extend(foreign);
     for port in ports {
-        let said = said(&["sh"], &format!("look {port} {}", victim.mark()));
+        let said = said(&["sh"], &format!("look {port} {port}@{}", victim.mark()));
         assert!(runs(&mut victim.0) && !said.contains("ended"), "port {port}: {said}");
     }
 }
@@ -154,7 +288,7 @@ fn a_process_of_another_user_is_not_ended() {
     // Not 1: no mark names it.
     if let Some(pid) = others.filter(|pid| *pid > 1).find(|pid| uid(*pid).is_some() && uid(*pid) != mine) {
         let mark = format!("{pid}:{}:{}", start(pid).unwrap(), boot());
-        let said = said(&["sh"], &format!("look {port} {mark}"));
+        let said = said(&["sh"], &format!("look {port} {port}@{mark}"));
         assert!(said.contains(&format!("gone {mark}")), "{said}");
     }
     if mine == Some(0) || !root() {
@@ -164,11 +298,10 @@ fn a_process_of_another_user_is_not_ended() {
     let program = "import socket,time; s=socket.create_server(('127.0.0.1',0)); print(s.getsockname()[1],flush=True); time.sleep(20)";
     let held = Command::new("sudo").args(["-n", "python3", "-c", program]).stdout(Stdio::piped()).spawn();
     let Ok(mut held) = held else { return };
-    let mut line = String::new();
-    std::io::BufRead::read_line(&mut std::io::BufReader::new(held.stdout.take().unwrap()), &mut line).unwrap();
-    let mut victim = Victim::new();
+    let port = port_of(&mut held);
+    let Some((mut victim, _)) = Victim::session("0") else { return };
     let mut command = Command::new("sudo");
-    command.args(["-n", "sh", "-s", "look", line.trim(), &victim.mark()]);
+    command.args(["-n", "sh", "-s", "look", &port.to_string(), &format!("{port}@{}", victim.mark())]);
     let said = run(command);
     assert!(runs(&mut victim.0), "root ended a process of another user: {said}");
     assert!(said.contains(&format!("gone {}", victim.mark())) && said.contains("held 0 root"), "{said}");
