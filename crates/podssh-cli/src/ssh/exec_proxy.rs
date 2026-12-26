@@ -32,11 +32,8 @@ pub(super) fn road(
     }
     let user_pin = matches!(settings.user_known_hosts.as_deref(), Some([file]) if !file.is_empty() && !file.eq_ignore_ascii_case("none"));
     let no_global = matches!(settings.global_known_hosts.as_deref(), Some([word]) if word.eq_ignore_ascii_case("none"));
-    if !user_pin
-        || !no_global
-        || settings.strict != Some(podssh_ssh::StrictHostKeyChecking::Yes)
-        || args.host_key_fingerprint.is_some()
-    {
+    let strict = settings.strict == Some(podssh_ssh::StrictHostKeyChecking::Yes);
+    if !args.pinned && (!user_pin || !no_global || !strict || args.host_key_fingerprint.is_some()) {
         return Err("ProxyCommand exec: requires StrictHostKeyChecking=yes, one UserKnownHostsFile, GlobalKnownHostsFile=none and no fingerprint override".into());
     }
     let mut words = crate::pipe::address::words(cmd)?;

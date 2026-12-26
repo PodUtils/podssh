@@ -218,6 +218,7 @@ async fn dial(
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
     options.direct_road |= reached.direct;
+    options.load = podssh_ssh::pace::Load::Shared;
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
     let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };

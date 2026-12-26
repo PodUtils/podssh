@@ -16,7 +16,7 @@ use crate::exitmap::sysexits::EX_UNAVAILABLE;
 /// says one, within [`ASK_WAIT`].
 async fn who(at: &str) -> Option<(u64, Option<String>)> {
     let request = binding::request(None, None, &Op::Check);
-    let reply = tokio::time::timeout(ASK_WAIT, ask(at, at, &request, None, &mut |_| {})).await.ok()?.ok()?;
+    let reply = tokio::time::timeout(ASK_WAIT, ask(&at.into(), at, &request, None, &mut |_| {})).await.ok()?.ok()?;
     Some((reply.get("pid").and_then(Value::as_u64)?, reply.get("host").and_then(Value::as_str).map(str::to_string)))
 }
 
@@ -25,7 +25,11 @@ async fn who(at: &str) -> Option<(u64, Option<String>)> {
 /// place; four fields with a tab between.
 pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let none = |err: &mut dyn Write| {
-        let _ = writeln!(err, "podssh mux: no mux runs");
+        let line = match args.home().is_some_and(|dir| super::super::home::has_machines(&dir)) {
+            true => "no mux of one host runs; podssh mux status shows the machines of this home",
+            false => "no mux runs",
+        };
+        let _ = writeln!(err, "podssh mux: {line}");
         0
     };
     let site = match args.home() {

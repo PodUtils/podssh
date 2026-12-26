@@ -6,7 +6,7 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
     (
         &["PODSSH_MUX_HOME"],
         "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
-         directory, and from this user's own (see podssh mux). --home wins; empty is as not set.",
+         directory, and from this user's own (see podssh mux). --home wins; empty is as not set. The commands of its machines, such as mux add and mux status, need the one or the other.",
     ),
     (
         &["PODSSH_MUX_MACHINE"],
@@ -16,6 +16,10 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
     (
         &["PODSSH_MUX_WAIT"],
         "Set by podssh mux start for its own run in the background: what is left of --wait, in milliseconds. Do not set it.",
+    ),
+    (
+        &["PODSSH_MUX_TAKE_OVER"],
+        "Set by the guard of a home for a new process that takes the place of the one before. Do not set it.",
     ),
 ];
 

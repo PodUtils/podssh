@@ -427,6 +427,7 @@ pub struct Handle<H: Handler> {
     reads: UnboundedSender<crate::channels::ReadEvent>,
     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
     step: Step,
+    config: Arc<Config>,
     /// A session channel that opens with the login (podssh's patch,
     /// vendor/patches/russh/); None where the application asked for none.
     with_login: Option<early_session::OnItsWay>,
@@ -441,6 +442,12 @@ impl<H: Handler> Drop for Handle<H> {
 impl<H: Handler> Handle<H> {
     pub fn is_closed(&self) -> bool {
         self.sender.is_closed()
+    }
+
+    /// The largest message of the channels that open now (podssh's patch,
+    /// vendor/patches/russh/).
+    pub fn packet_size(&self) -> u32 {
+        self.config.packet_size()
     }
 
     /// The step that the session's loop awaits in, for a watch of a loop
@@ -1467,6 +1474,7 @@ where
         );
     }
     let channel_buffer_size = config.channel_buffer_size;
+    let handle_config = config.clone();
     let mut session = Session::new(
         config.window_size,
         CommonSession {
@@ -1527,6 +1535,7 @@ where
         reads,
         agent_session_binding,
         step,
+        config: handle_config,
         with_login,
     })
 }
@@ -3704,6 +3713,10 @@ pub struct Config {
     pub window_size: u32,
     /// The maximal size of a single packet.
     pub maximum_packet_size: u32,
+    /// The size for the channels that open now, where it is given and not 0:
+    /// the owner may change it while the connection lives. podssh's patch
+    /// (vendor/patches/russh/).
+    pub packet_size_now: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
     /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream).
     /// Consecutive data counts as a single message. It is bounded by `window_size`
     pub channel_buffer_size: usize,
@@ -3739,6 +3752,21 @@ pub struct Config {
     pub session_with_login: bool,
 }
 
+impl Config {
+    /// The largest message for a channel that opens now (podssh's patch,
+    /// vendor/patches/russh/).
+    pub(crate) fn packet_size(&self) -> u32 {
+        let now = self.packet_size_now.as_ref().map_or(0, |size| {
+            size.load(std::sync::atomic::Ordering::Relaxed)
+        });
+        if now == 0 {
+            self.maximum_packet_size
+        } else {
+            now.min(65535)
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Config {
         Config {
@@ -3751,6 +3779,7 @@ impl Default for Config {
             limits: Limits::default(),
             window_size: 2097152,
             maximum_packet_size: 32768,
+            packet_size_now: None,
             channel_buffer_size: 100,
             max_channels: 1024,
             preferred: Default::default(),

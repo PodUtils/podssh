@@ -413,8 +413,8 @@ impl Handler for Client {
         self.pace.low(target, std::time::Instant::now())
     }
 
-    fn window_granted(&mut self, channel: ChannelId, bytes: u32) {
-        self.pace.granted(u32::from(channel), bytes, std::time::Instant::now());
+    fn window_granted(&mut self, channel: ChannelId, more: u32) {
+        self.pace.granted(u32::from(channel), more, std::time::Instant::now());
     }
 
     async fn data(&mut self, channel: ChannelId, data: &[u8], _session: &mut Session) -> Result<(), Self::Error> {

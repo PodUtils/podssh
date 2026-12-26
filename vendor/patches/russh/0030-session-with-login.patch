@@ -139,7 +139,7 @@ index 0000000..32a417e
 +    }
 +}
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index be4c4e2..946e013 100644
+index 8cdb235..bb57d74 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
 @@ -189,6 +189,11 @@ impl Session {
@@ -155,7 +155,7 @@ index be4c4e2..946e013 100644
                              let no_more_methods = auth_request.methods.is_empty();
                              self.common.auth_method = None;
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index db14601..dd59951 100644
+index 9effdda..89e76af 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
 @@ -80,6 +80,7 @@ mod kex;
@@ -190,17 +190,17 @@ index db14601..dd59951 100644
      Signed {
          data: Vec<u8>,
      },
-@@ -416,6 +427,9 @@ pub struct Handle<H: Handler> {
-     reads: UnboundedSender<crate::channels::ReadEvent>,
+@@ -417,6 +428,9 @@ pub struct Handle<H: Handler> {
      agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
      step: Step,
+     config: Arc<Config>,
 +    /// A session channel that opens with the login (podssh's patch,
 +    /// vendor/patches/russh/); None where the application asked for none.
 +    with_login: Option<early_session::OnItsWay>,
  }
  
  impl<H: Handler> Drop for Handle<H> {
-@@ -619,14 +633,30 @@ impl<H: Handler> Handle<H> {
+@@ -626,14 +640,30 @@ impl<H: Handler> Handle<H> {
          key: PrivateKeyWithHashAlg,
      ) -> Result<AuthResult, crate::Error> {
          let user = user.into();
@@ -234,7 +234,7 @@ index db14601..dd59951 100644
      }
  
      /// Perform public OpenSSH Certificate-based SSH authentication
-@@ -1003,6 +1033,15 @@ impl<H: Handler> Handle<H> {
+@@ -1010,6 +1040,15 @@ impl<H: Handler> Handle<H> {
      /// usable when it's confirmed by the server, as indicated by the
      /// `confirmed` field of the corresponding `Channel`.
      pub async fn channel_open_session(&self) -> Result<Channel<Msg>, crate::Error> {
@@ -250,7 +250,7 @@ index db14601..dd59951 100644
          let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
          let channel_ref = ChannelRef::new(sender);
          let window_size_ref = channel_ref.window_size().clone();
-@@ -1462,6 +1501,11 @@ where
+@@ -1470,6 +1509,11 @@ where
      let reads = session.reads_sender.clone();
      let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
      let step = session.step.clone();
@@ -262,15 +262,15 @@ index db14601..dd59951 100644
      let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
  
      let agent_session_binding = match kex_done_signal_rx.await {
-@@ -1483,6 +1527,7 @@ where
-         reads,
+@@ -1492,6 +1536,7 @@ where
          agent_session_binding,
          step,
+         config: handle_config,
 +        with_login,
      })
  }
  
-@@ -1549,6 +1594,7 @@ impl Session {
+@@ -1558,6 +1603,7 @@ impl Session {
              pending_auth_requests: 0,
              accepted_server_key: None,
              step: Step::default(),
@@ -278,7 +278,7 @@ index db14601..dd59951 100644
          }
      }
  
-@@ -1854,6 +1900,15 @@ impl Session {
+@@ -1863,6 +1909,15 @@ impl Session {
              Msg::Authenticate { user, method } => {
                  self.write_auth_request_if_needed(&user, method)?;
              }
@@ -294,7 +294,7 @@ index db14601..dd59951 100644
              Msg::Signed { .. } | Msg::SignFailed => {}
              Msg::AuthInfoResponse { .. } => {}
              Msg::AuthGssapiFailed => {
-@@ -2758,6 +2813,7 @@ mod tests {
+@@ -2767,6 +2822,7 @@ mod tests {
              reads: session.reads_sender.clone(),
              agent_session_binding: None,
              step: session.step.clone(),
@@ -302,7 +302,7 @@ index db14601..dd59951 100644
          };
  
          gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)
-@@ -3675,6 +3731,12 @@ pub struct Config {
+@@ -3688,6 +3744,12 @@ pub struct Config {
      /// and host key algorithm are the client's first. podssh's patch
      /// (vendor/patches/russh/).
      pub first_kex_follows: bool,
@@ -314,8 +314,8 @@ index db14601..dd59951 100644
 +    pub session_with_login: bool,
  }
  
- impl Default for Config {
-@@ -3699,6 +3761,7 @@ impl Default for Config {
+ impl Config {
+@@ -3728,6 +3790,7 @@ impl Default for Config {
              gex: Default::default(),
              nodelay: false,
              first_kex_follows: false,
@@ -324,20 +324,21 @@ index db14601..dd59951 100644
      }
  }
 diff --git a/src/client/session.rs b/src/client/session.rs
-index 3760a21..ff38b7f 100644
+index b50d8f0..bbc0b1d 100644
 --- a/src/client/session.rs
 +++ b/src/client/session.rs
-@@ -15,44 +15,55 @@ impl Session {
+@@ -15,41 +15,51 @@ impl Session {
      where
          F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
      {
 -        let result = if let Some(ref mut enc) = self.common.encrypted {
 -            match enc.state {
 -                EncryptedState::Authenticated => {
--                    let sender_channel = enc.new_channel(
--                        self.common.config.window_size,
--                        self.common.config.maximum_packet_size,
--                    );
+-                    // Read once: the owner may change it (podssh's patch,
+-                    // vendor/patches/russh/).
+-                    let packet_size = self.common.config.packet_size();
+-                    let sender_channel =
+-                        enc.new_channel(self.common.config.window_size, packet_size);
 -                    push_packet!(enc.write, {
 -                        msg::CHANNEL_OPEN.encode(&mut enc.write)?;
 -                        kind.encode(&mut enc.write)?;
@@ -353,11 +354,7 @@ index 3760a21..ff38b7f 100644
 -                            .encode(&mut enc.write)?;
 -
 -                        // max packet size.
--                        self.common
--                            .config
--                            .as_ref()
--                            .maximum_packet_size
--                            .encode(&mut enc.write)?;
+-                        packet_size.encode(&mut enc.write)?;
 -
 -                        write_suffix(&mut enc.write)?;
 -                    });
@@ -387,10 +384,10 @@ index 3760a21..ff38b7f 100644
              return Err(crate::Error::Inconsistent);
          };
 -        Ok(result)
-+        let sender_channel = enc.new_channel(
-+            self.common.config.window_size,
-+            self.common.config.maximum_packet_size,
-+        );
++        // Read once: the owner may change it (podssh's patch,
++        // vendor/patches/russh/).
++        let packet_size = self.common.config.packet_size();
++        let sender_channel = enc.new_channel(self.common.config.window_size, packet_size);
 +        push_packet!(enc.write, {
 +            msg::CHANNEL_OPEN.encode(&mut enc.write)?;
 +            kind.encode(&mut enc.write)?;
@@ -406,11 +403,7 @@ index 3760a21..ff38b7f 100644
 +                .encode(&mut enc.write)?;
 +
 +            // max packet size.
-+            self.common
-+                .config
-+                .as_ref()
-+                .maximum_packet_size
-+                .encode(&mut enc.write)?;
++            packet_size.encode(&mut enc.write)?;
 +
 +            write_suffix(&mut enc.write)?;
 +        });

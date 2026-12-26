@@ -1191,7 +1191,8 @@ The release also has a slim binary for a bootstrap host with little disk or
 bandwidth: `podssh-slim-TARGET`, for `x86_64-unknown-linux-musl` and
 `aarch64-unknown-linux-musl`. The job `linux-slim` of `release.yml` builds
 it in the gate's image with `--no-default-features --features slim-serve`
-in place of `RELEASE_FEATURES`, in the target directory `target/slim`, then
+in place of `RELEASE_FEATURES`, with the profile `slim` (it aborts at a
+panic, and is about a fifth smaller), in the target directory `target/slim`, then
 runs `scripts/check-static.sh` and `scripts/release-short.sh BINARY --net
 --slim` on it. The main binary does not change. The job `publish` writes the
 size of each slim binary and of its full binary into the release's notes

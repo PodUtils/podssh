@@ -191,6 +191,7 @@ async fn hops(resolved: &Resolved, log: &Arc<Log>) -> Result<Hops, Failed> {
     let road = crate::ssh::window::road(&resolved.transport, &reached);
     let mut opts = crate::ssh::window::on(&resolved.options, road);
     opts.session_follows = true;
+    opts.load = podssh_ssh::pace::Load::Bulk;
     let handles = match podssh_ssh::run::connect_hops(reached.stream, &opts, log).await {
         Ok(handles) => handles,
         Err(e) => {

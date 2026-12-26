@@ -111,8 +111,25 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     let wait = std::env::var(LEFT).ok().and_then(|left| left.parse().ok()).map(Duration::from_millis);
     let wait = wait.or(until.left());
     let starter = starter::watch("mux", wait.map(|wait| wait + LATE));
-    let plan =
-        engine::Plan { resolved, log, place: at, host, binding, idle, ahead, once, home, ssh_key, wait, starter };
+    let slots: Arc<dyn engine::link::Slots> = match &site {
+        Site::Own => Arc::new(engine::warm::Alone),
+        Site::Home(home) => Arc::new(super::super::home::slots::Slots::of(home.dir())),
+    };
+    let plan = engine::Plan {
+        resolved,
+        log,
+        place: at,
+        host,
+        binding,
+        idle,
+        ahead,
+        once,
+        home,
+        slots,
+        ssh_key,
+        wait,
+        starter,
+    };
     // On the heap: the future of a road is large.
     let code = runtime.block_on(Box::pin(engine::serve(plan, err)));
     runtime.shutdown_background();
@@ -194,7 +211,7 @@ fn connected(
     let mut told = false;
     loop {
         let check = binding::request(Some(host), None, &Op::Check);
-        let reply = match runtime.block_on(ask(at, host, &check, until.left(), &mut say)) {
+        let reply = match runtime.block_on(ask(&at.into(), host, &check, until.left(), &mut say)) {
             Ok(reply) => reply,
             Err(failed) => match &*failed.why.code {
                 "not_running" => return Ok(None),
@@ -226,7 +243,7 @@ fn connected(
         }
         let within = until.left().map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0));
         let up = super::request(args, &Op::Up { within });
-        match runtime.block_on(ask(at, host, &up, until.left(), &mut say)) {
+        match runtime.block_on(ask(&at.into(), host, &up, until.left(), &mut say)) {
             Ok(_) => {}
             Err(failed) => match &*failed.why.code {
                 // It ended in the wait.

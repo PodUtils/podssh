@@ -74,7 +74,15 @@ pub trait Open: Send + Sync {
     fn close(channel: Self::Channel);
     /// Whether the connection itself has ended.
     fn ended(&self) -> bool;
+    /// What a channel that opens now is like. One that waits open and is of
+    /// another kind still serves, and is replaced once nobody waits.
+    fn kind(&self) -> u32 {
+        0
+    }
 }
+
+/// A channel with its [`Open::kind`].
+type Kinded<C> = (u32, C);
 
 type Answer<O> = Result<Given<O>, NotOpened>;
 
@@ -86,7 +94,7 @@ struct Waiter<O: Open> {
 
 struct State<O: Open> {
     /// Open, and nobody's.
-    spares: VecDeque<O::Channel>,
+    spares: VecDeque<Kinded<O::Channel>>,
     /// The clients that wait, the first first.
     waiters: VecDeque<Waiter<O>>,
     /// Given out, their guards alive.
@@ -164,7 +172,7 @@ impl<O: Open> Drop for Sessions<O> {
             std::mem::take(&mut state.spares)
         };
         self.shared.look.notify_one();
-        spares.into_iter().for_each(O::close);
+        spares.into_iter().for_each(|(_, channel)| O::close(channel));
     }
 }
 
@@ -184,13 +192,13 @@ impl<O: Open> Drop for Place<O> {
 /// A channel on its way to a client: one that the client no longer takes
 /// goes back to the open ones.
 struct Given<O: Open> {
-    channel: Option<O::Channel>,
+    channel: Option<Kinded<O::Channel>>,
     shared: Arc<Shared<O>>,
 }
 
 impl<O: Open> Given<O> {
     fn take(mut self) -> Option<(O::Channel, Place<O>)> {
-        let channel = self.channel.take()?;
+        let (_, channel) = self.channel.take()?;
         Some((channel, Place(self.shared.clone())))
     }
 }
@@ -202,7 +210,7 @@ impl<O: Open> Drop for Given<O> {
         state.held -= 1;
         if state.over.is_some() {
             drop(state);
-            return O::close(channel);
+            return O::close(channel.1);
         }
         state.spares.push_front(channel);
         drop(state);
@@ -260,7 +268,7 @@ impl<O: Open> Sessions<O> {
             }
             // Those that wait go first; with one waiting no channel is spare.
             match live(&mut state.spares, O::poll_closed) {
-                Some(channel) => {
+                Some((_, channel)) => {
                     state.held += 1;
                     drop(state);
                     self.shared.look.notify_one();
@@ -311,10 +319,10 @@ impl<O: Open> Sessions<O> {
 /// The first open channel that the server did not close meanwhile, as an
 /// sshd with a `ChannelTimeout` closes an idle one: a request on that one
 /// would be lost.
-fn live<C>(spares: &mut VecDeque<C>, closed: fn(&mut C, &mut Context<'_>) -> Poll<()>) -> Option<C> {
+fn live<C>(spares: &mut VecDeque<Kinded<C>>, closed: fn(&mut C, &mut Context<'_>) -> Poll<()>) -> Option<Kinded<C>> {
     let mut cx = Context::from_waker(std::task::Waker::noop());
     while let Some(mut channel) = spares.pop_front() {
-        if closed(&mut channel, &mut cx).is_pending() {
+        if closed(&mut channel.1, &mut cx).is_pending() {
             return Some(channel);
         }
     }
@@ -354,6 +362,8 @@ async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
             asks -= 1;
             wake = Some(now + ENDED_STEP);
         }
+        let kind = opener.kind();
+        replaced(&shared, kind);
         let start = {
             let mut state = shared.lock();
             if state.over.is_some() {
@@ -394,7 +404,8 @@ async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
             }
         };
         for _ in 0..start {
-            opening.push(opener.open());
+            let open = opener.open();
+            opening.push(async move { open.await.map(|channel| (kind, channel)) });
         }
         tokio::select! {
             Some(outcome) = opening.next(), if !opening.is_empty() => match outcome {
@@ -426,7 +437,7 @@ fn one_closed<O: Open>(shared: &Shared<O>) -> impl Future<Output = ()> + '_ {
     std::future::poll_fn(move |cx| {
         let mut state = shared.lock();
         let before = state.spares.len();
-        state.spares.retain_mut(|channel| O::poll_closed(channel, cx).is_pending());
+        state.spares.retain_mut(|(_, channel)| O::poll_closed(channel, cx).is_pending());
         match state.spares.len() < before {
             true => Poll::Ready(()),
             false => Poll::Pending,
@@ -435,7 +446,7 @@ fn one_closed<O: Open>(shared: &Shared<O>) -> impl Future<Output = ()> + '_ {
 }
 
 /// A new channel, for the first client that still waits, else kept.
-fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: O::Channel) {
+fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: Kinded<O::Channel>) {
     let mut state = shared.lock();
     state.again = None;
     state.spares.push_back(channel);
@@ -494,6 +505,10 @@ fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
 
 #[path = "sessions_burst.rs"]
 mod burst;
+
+#[path = "replaced.rs"]
+mod kinds;
+use kinds::replaced;
 
 #[cfg(test)]
 #[path = "sessions_tests.rs"]

@@ -76,6 +76,7 @@ pub(crate) async fn connect(resolved: &Resolved, log: &Arc<Log>) -> Option<Vec<C
     let road = crate::ssh::window::road(&resolved.transport, &reached);
     let mut options = crate::ssh::window::on(&resolved.options, road);
     options.session_follows = true;
+    options.load = podssh_ssh::pace::Load::Bulk;
     // The layer's task, if the road runs one, waits for the run's end.
     crate::ssh::transport::keep(reached.layer);
     match podssh_ssh::run::connect_hops(reached.stream, &options, log).await {

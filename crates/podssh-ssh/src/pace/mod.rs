@@ -33,15 +33,18 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+mod even;
 pub mod keys;
 /// `TCP_NOTSENT_LOWAT`, in podssh-ws, which sets it on each socket that it
 /// dials (T-661).
 pub use podssh_ws::lowat;
+pub mod packet;
 mod path;
 pub mod road;
 pub mod target;
 
 pub use keys::{echo, key, keys, turn, Keys, Turn};
+pub use packet::Load;
 pub use road::Road;
 
 use path::{Chan, Path};
@@ -90,6 +93,10 @@ pub struct Pace {
     pressing: usize,
     /// A key was typed lately, at the last target asked.
     was_typing: bool,
+    /// Others share the connection, so bulk never queues ([`even`]).
+    even: Option<even::Even>,
+    /// The message size of the channels that open next.
+    size: packet::Size,
 }
 
 /// When the windows drain: each channel held to [`target::FLOOR`] until
@@ -124,7 +131,18 @@ impl Pace {
             drain: Drain::default(),
             pressing: 0,
             was_typing: false,
+            even: None,
+            size: packet::Size::new(Load::Keys),
         }
+    }
+
+    /// The same for a connection that carries `load`, whose channels open with
+    /// `size`. Where others share it, the answer of a command waits behind no
+    /// queue of a copy.
+    pub fn carrying(mut self, load: Load, size: packet::Size) -> Self {
+        self.even = (load == Load::Shared && !self.carrier).then(even::Even::default);
+        self.size = size;
+        self
     }
 
     /// The same, with the keys of `keys` in place of the process's: a test's.
@@ -142,6 +160,10 @@ impl Pace {
             self.start_drain(now);
         }
         self.was_typing = typing;
+        if let Some(target) = self.even_target(channel, typing, now) {
+            self.chan(channel).target = target;
+            return target;
+        }
         let inputs = target::Inputs {
             typing,
             draining: self.drain.until.is_some_and(|until| now < until),
@@ -152,25 +174,48 @@ impl Pace {
             sharing: self.path.sharing(),
             cap: self.cap,
         };
-        // Each channel asked for is known, so that a close forgets it.
-        self.chan(channel);
-        target::of(&inputs)
+        let target = target::of(&inputs);
+        self.chan(channel).target = target;
+        target
+    }
+
+    /// The target on a shared connection, once its path was measured: this
+    /// channel's part of what the path holds, and no more than the others
+    /// leave of it. A drain holds half of it: that empties the queue, and the
+    /// path still carries. While a key waits, the rule for keys.
+    fn even_target(&mut self, channel: u32, typing: bool, now: Instant) -> Option<u32> {
+        let own = self.path.own_trip(now)?;
+        self.even.as_mut().filter(|_| !typing)?.begin(now, own);
+        // The least while the windows drain: a drain is there to see a shorter one.
+        let draining = self.draining(now);
+        let base = if draining { self.path.rtt()? } else { own };
+        let whole = self.even.as_ref()?.window(now, base, draining)?.min(f64::from(self.cap));
+        let others: u64 =
+            self.chans.iter().filter(|(id, c)| **id != channel && c.carries()).map(|(_, c)| c.outstanding()).sum();
+        let part = (whole / f64::from(self.path.sharing())).min(whole - others as f64);
+        Some((part as u32).max(target::FLOOR))
     }
 
     /// The room left under which russh tops a window up to `target`, asked
     /// after [`Self::target`] each time (T-670).
     pub fn low(&self, target: u32, now: Instant) -> u32 {
+        if self.even.is_some() && !self.was_typing {
+            return even::low(target);
+        }
         let measured = self.path.rate(now).is_some() && self.path.rtt().is_some();
         target::low(target, measured)
     }
 
-    /// An adjust that opens `channel`'s window by `bytes` went out now.
-    pub fn granted(&mut self, channel: u32, bytes: u32, now: Instant) {
-        self.chan(channel).opened(now, u64::from(bytes));
+    /// An adjust that opens `channel`'s window by `more` bytes went out now.
+    pub fn granted(&mut self, channel: u32, more: u32, now: Instant) {
+        self.chan(channel).grants(u64::from(more), now);
     }
 
     /// `n` bytes came on `channel` now.
     pub fn received(&mut self, channel: u32, n: usize, now: Instant) {
+        if let Some(even) = self.even.as_mut() {
+            even.message(n);
+        }
         if let Some(sample) = self.chan(channel).received(n as u64, now) {
             // The message is whole once its last byte came: the bytes behind
             // the timed one took their time at the path's rate.
@@ -185,15 +230,33 @@ impl Pace {
             // path's (a window held it, or the terminal's pace): the whole
             // sample then, too long by a message at most, never a round trip
             // of nothing that would stand as the least for 20 s (T-681).
-            let took = if sending * 2 <= sample.took { sample.took - sending } else { sample.took };
+            // On a shared connection the whole sample: while the window still
+            // grows the rate is far under the path's, and a round trip read too
+            // short holds the window, and so the rate, there.
+            let whole = self.even.is_some() || sending * 2 > sample.took;
+            let took = if whole { sample.took } else { sample.took - sending };
+            let before = self.path.rtt();
             self.path.round_trip(now, took.max(Duration::from_millis(1)));
-            // Clean: its adjust went out once the drain held its channel's
+            if let Some(even) = self.even.as_mut() {
+                even.trip(took);
+            }
+            // Clean: its adjust went out after the message that began the drain,
+            // which may have brought one of the old window, once the drain held its channel's
             // window, and no other channel that carries bulk still had more
             // than a held window in flight, whose bytes queue in front of it.
-            let held = self.drain.began.is_some_and(|began| sample.sent >= began);
-            if self.draining(now) && held && self.others_drained(channel) {
+            let held = self.drain.began.is_some_and(|began| sample.sent > began);
+            // Half of what a queue was counted into may still hold one: on a
+            // shared connection the drain goes on until it learns no less.
+            let less = self.even.is_some() && before.is_some_and(|before| took * 4 < before * 3);
+            if self.draining(now) && less {
+                self.path.forget_clean();
+            }
+            if self.draining(now) && held && !less && self.others_drained(channel) {
                 self.drain.until = Some(now);
                 self.path.clean_trip(now, took.max(Duration::from_millis(1)));
+                if let Some(even) = self.even.as_mut() {
+                    even.drained(now);
+                }
             }
         }
         if !self.path.count(now, n as u64) {
@@ -202,6 +265,14 @@ impl Pace {
         // An interval ended: who shares the path, and whether to drain.
         self.pressing = self.chans.values_mut().map(Chan::close_interval).filter(|busy| *busy).count();
         self.path.set_sharing(self.pressing);
+        if let Some(rate) = self.path.latest().and(self.path.rate(now)) {
+            self.size.measured(rate);
+        }
+        if let (Some(even), Some(rate)) = (self.even.as_mut(), self.path.latest()) {
+            if even.round(now, rate, self.path.rate(now).unwrap_or(rate), self.path.own_trip(now)) {
+                self.start_drain(now);
+            }
+        }
         if self.carrier || self.pressing == 0 {
             // No bulk: the next one starts the clock of the drains again.
             self.drain.next = None;
@@ -242,8 +313,10 @@ impl Pace {
     /// window in flight. A channel that carries none has nothing in flight
     /// to wait for: its window is room, not bytes.
     fn others_drained(&self, channel: u32) -> bool {
-        let held = u64::from(target::FLOOR);
-        self.chans.iter().all(|(id, c)| *id == channel || !c.busy || c.outstanding() <= held)
+        let floor = u64::from(target::FLOOR);
+        // On a shared connection a drain holds each to its half.
+        let held = |c: &Chan| if self.even.is_some() { floor.max(u64::from(c.target)) } else { floor };
+        self.chans.iter().all(|(id, c)| *id == channel || !c.busy || c.outstanding() <= held(c))
     }
 
     fn chan(&mut self, channel: u32) -> &mut Chan {

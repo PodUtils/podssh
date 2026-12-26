@@ -941,6 +941,9 @@ impl Session {
                 };
                 self.pending_channel_opens += 1;
 
+                // One size for the channel and its confirmation (podssh's patch,
+                // vendor/patches/russh/).
+                let packet_size = self.common.config.packet_size();
                 let channel_params = ChannelParams {
                     recipient_channel: msg.recipient_channel,
                     sender_channel: id,
@@ -948,7 +951,7 @@ impl Session {
                     sender_window_size: self.common.config.window_size,
                     unread: 0,
                     recipient_maximum_packet_size: msg.recipient_maximum_packet_size,
-                    sender_maximum_packet_size: self.common.config.maximum_packet_size,
+                    sender_maximum_packet_size: packet_size,
                     confirmed: true,
                     wants_reply: false,
                     session: false,
@@ -970,7 +973,7 @@ impl Session {
                     recipient_channel: msg.recipient_channel,
                     sender_channel: id,
                     window_size: self.common.config.window_size,
-                    packet_size: self.common.config.maximum_packet_size,
+                    packet_size,
                     channel_ref,
                     channel_params,
                 };

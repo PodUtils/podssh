@@ -4,7 +4,7 @@
 //! configured window (512 KiB) whatever the handler returned. Without the
 //! patch of `vendor/patches/russh/`, or with the hook not taken, the server
 //! sees a window far over the cap. And the channel asks for messages of
-//! [`super::PACKET`] at most (T-670).
+//! the size of the moment ([`super::packet`]), which the server keeps to (T-670).
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Arc;
@@ -14,6 +14,7 @@ use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{self, Auth, Msg as ServerMsg, Session as ServerSession};
 use russh::{Channel, ChannelId, ChannelMsg};
 
+use super::Load;
 use crate::log::Log;
 use crate::options::{Agent, Hop, LogLevel, Options, StrictHostKeyChecking};
 
@@ -93,6 +94,18 @@ impl server::Handler for Sender {
 
 #[tokio::test]
 async fn a_channel_is_granted_the_handlers_target_not_russhs_window() {
+    granted(Load::Keys, super::PACKET).await;
+}
+
+/// A connection with no terminal takes large messages from the first
+/// channel on: the size is that of the open, not the configured one.
+#[tokio::test]
+async fn a_channel_opens_with_the_size_of_now() {
+    granted(Load::Bulk, super::packet::LARGE).await;
+}
+
+/// A download on a connection that carries `load`, whose messages are of `packet`.
+async fn granted(load: Load, packet: u32) {
     let test = async {
         let (client_end, server_end) = tokio::io::duplex(1 << 16);
         let mut config = server::Config::default();
@@ -108,7 +121,7 @@ async fn a_channel_is_granted_the_handlers_target_not_russhs_window() {
             }
         });
 
-        let dir = std::env::temp_dir().join(format!("podssh-pace-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("podssh-pace-{load:?}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a temporary directory");
         let hop = Hop { user: Some("podtest".into()), host: "pace.test".into(), port: 22, tls: false };
         let mut opts = Options::new(hop.clone(), "podtest".into());
@@ -118,6 +131,7 @@ async fn a_channel_is_granted_the_handlers_target_not_russhs_window() {
         opts.agent = Agent::Off;
         opts.batch_mode = true;
         opts.window_cap = CAP;
+        opts.load = load;
         let log = Arc::new(Log::to_file(LogLevel::Info, &dir.join("log")).expect("a log file"));
         let client = crate::run::connect(client_end, &hop, true, &opts, &log).await.expect("logged in");
 
@@ -137,7 +151,7 @@ async fn a_channel_is_granted_the_handlers_target_not_russhs_window() {
         let (largest, adjusts) = (seen.largest.load(Relaxed), seen.adjusts.load(Relaxed));
         assert!(adjusts >= 32, "the window was adjusted as the data came: {adjusts} adjusts");
         assert!(largest <= CAP, "the server was granted {largest} bytes at once, over the cap of {CAP}");
-        assert_eq!(seen.packet.load(Relaxed), super::PACKET, "the largest message that podssh asked for");
+        assert_eq!(seen.packet.load(Relaxed), packet, "the largest message that podssh asked for");
     };
     tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s");
 }

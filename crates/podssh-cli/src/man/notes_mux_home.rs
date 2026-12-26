@@ -1,0 +1,63 @@
+//! The notes of a home of `podssh mux`, beside those of the mux of one host.
+
+use super::notes_mux::MUX;
+
+/// The notes of `podssh mux`: of one host, then of a home.
+pub const ALL: &[&str] = &joined();
+
+const fn joined() -> [&'static str; MUX.len() + HOME.len()] {
+    let mut all = [""; MUX.len() + HOME.len()];
+    let mut at = 0;
+    while at < all.len() {
+        all[at] = if at < MUX.len() { MUX[at] } else { HOME[at - MUX.len()] };
+        at += 1;
+    }
+    all
+}
+
+const HOME: &[&str] = &[
+    "A HOME, for a program that keeps many machines: --home DIR, or PODSSH_MUX_HOME, names one installation, with \
+     its machines, its tunnels and its processes. Two homes never meet. One process holds all machines; a \
+     fault of the program in one of them ends no other. With podssh mux start --all --processes each every machine \
+     has a process of its own, which takes more memory; one is the way back, and the home keeps the choice. A guard \
+     starts a process again when it ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is \
+     killed, the machines go on, and their process, or the next call, starts a new one.",
+    "podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST keeps a machine: the words after -- \
+     are those of podssh ssh. NAME is free text of at most 64 characters; on Windows its case does not count. KEY \
+     is the line of the machine's public host key, or a file that holds it. Without it add gives 78: no key is \
+     taken that nobody checked. A relative path in the words is read from DIR. podssh mux change NAME takes the \
+     same flags and changes what is given. Another key or another host ends the old connection at once, \
+     with what runs on it. A command that waits then runs on the new machine. podssh mux remove NAME ends its \
+     connection and drops its tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
+     whole; a file that is damaged is named and left as it is (78).",
+    "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or \
+     by an alias. exec and connect start a home that was not stopped and does not run. \
+     --fallback WORDS is a further way. After three failures of a way the next one is tried. While a further \
+     way serves, the first is tried again after 2 minutes, then ever less often, up to 30 minutes. status says \
+     first or fallback. A home dials four machines at a time.",
+    "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
+     again after each break and each start. podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and \
+     returns once the port is free. podssh mux tunnel list [NAME] shows each of them. podssh mux \
+     forward add, rm and list on a machine are the same three.",
+    "podssh mux start --all and stop --all start and stop the home; with NAME in place of --all, one machine. \
+     start returns once the home runs; with --wait SECONDS once each machine is connected, else with the reason of \
+     the first that is not (75, 77 or 78). It dials at once to a machine that refused before. A \
+     home that was stopped stays so until the next start. podssh mux status shows each machine and starts \
+     nothing. It answers within a second, also when a process hangs, whose state is then no_answer. podssh mux \
+     autostart on lets the home start at the sign-in, off ends that, and status says which. It is one entry for \
+     each home: on Windows in the Run key of the user, with no window and no right of an administrator; on Linux a \
+     user unit of systemd. Where there is neither, it changes nothing and says which line to put where (78).",
+    "A NEW VERSION: put the new program in the place of the old one, then run podssh mux restart with it. On \
+     Windows a program that runs can be renamed, not replaced: rename podssh.exe to another name, put the new one \
+     in its place, run restart, and delete the old one later. A new process connects each machine \
+     first and then takes the name and the tunnels. The old one ends its running commands and streams and then \
+     itself. A stock ssh keeps the process that it \
+     came to, its -R too. No moment is without a process that answers. When the new process fails first, the old one goes on, \
+     and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
+     instead, and a line says that its commands ended.",
+    "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
+     reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
+     also from status and tunnel list, whose document is whole then; 75 try again; 78 a configuration, such as a \
+     missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
+     the reasons of failures, which can name a host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
+];

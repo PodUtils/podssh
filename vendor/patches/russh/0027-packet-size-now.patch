@@ -1,0 +1,147 @@
+diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
+index be4c4e2..8cdb235 100644
+--- a/src/client/encrypted.rs
++++ b/src/client/encrypted.rs
+@@ -936,6 +936,9 @@ impl Session {
+                 };
+                 self.pending_channel_opens += 1;
+ 
++                // One size for the channel and its confirmation (podssh's patch,
++                // vendor/patches/russh/).
++                let packet_size = self.common.config.packet_size();
+                 let channel_params = ChannelParams {
+                     recipient_channel: msg.recipient_channel,
+                     sender_channel: id,
+@@ -943,7 +946,7 @@ impl Session {
+                     sender_window_size: self.common.config.window_size,
+                     unread: 0,
+                     recipient_maximum_packet_size: msg.recipient_maximum_packet_size,
+-                    sender_maximum_packet_size: self.common.config.maximum_packet_size,
++                    sender_maximum_packet_size: packet_size,
+                     confirmed: true,
+                     wants_reply: false,
+                     session: false,
+@@ -965,7 +968,7 @@ impl Session {
+                     recipient_channel: msg.recipient_channel,
+                     sender_channel: id,
+                     window_size: self.common.config.window_size,
+-                    packet_size: self.common.config.maximum_packet_size,
++                    packet_size,
+                     channel_ref,
+                     channel_params,
+                 };
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index 4365b1f..2b1f8ab 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -416,6 +416,7 @@ pub struct Handle<H: Handler> {
+     reads: UnboundedSender<crate::channels::ReadEvent>,
+     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
+     step: Step,
++    config: Arc<Config>,
+ }
+ 
+ impl<H: Handler> Drop for Handle<H> {
+@@ -429,6 +430,12 @@ impl<H: Handler> Handle<H> {
+         self.sender.is_closed()
+     }
+ 
++    /// The largest message of the channels that open now (podssh's patch,
++    /// vendor/patches/russh/).
++    pub fn packet_size(&self) -> u32 {
++        self.config.packet_size()
++    }
++
+     /// The step that the session's loop awaits in, for a watch of a loop
+     /// that reads nothing (podssh's patch, T-780).
+     pub fn step(&self) -> Step {
+@@ -1428,6 +1435,7 @@ where
+         );
+     }
+     let channel_buffer_size = config.channel_buffer_size;
++    let handle_config = config.clone();
+     let mut session = Session::new(
+         config.window_size,
+         CommonSession {
+@@ -1483,6 +1491,7 @@ where
+         reads,
+         agent_session_binding,
+         step,
++        config: handle_config,
+     })
+ }
+ 
+@@ -3647,6 +3656,10 @@ pub struct Config {
+     pub window_size: u32,
+     /// The maximal size of a single packet.
+     pub maximum_packet_size: u32,
++    /// The size for the channels that open now, where it is given and not 0:
++    /// the owner may change it while the connection lives. podssh's patch
++    /// (vendor/patches/russh/).
++    pub packet_size_now: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+     /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream).
+     /// Consecutive data counts as a single message. It is bounded by `window_size`
+     pub channel_buffer_size: usize,
+@@ -3676,6 +3689,21 @@ pub struct Config {
+     pub first_kex_follows: bool,
+ }
+ 
++impl Config {
++    /// The largest message for a channel that opens now (podssh's patch,
++    /// vendor/patches/russh/).
++    pub(crate) fn packet_size(&self) -> u32 {
++        let now = self.packet_size_now.as_ref().map_or(0, |size| {
++            size.load(std::sync::atomic::Ordering::Relaxed)
++        });
++        if now == 0 {
++            self.maximum_packet_size
++        } else {
++            now.min(65535)
++        }
++    }
++}
++
+ impl Default for Config {
+     fn default() -> Config {
+         Config {
+@@ -3688,6 +3716,7 @@ impl Default for Config {
+             limits: Limits::default(),
+             window_size: 2097152,
+             maximum_packet_size: 32768,
++            packet_size_now: None,
+             channel_buffer_size: 100,
+             max_channels: 1024,
+             preferred: Default::default(),
+diff --git a/src/client/session.rs b/src/client/session.rs
+index 3760a21..b50d8f0 100644
+--- a/src/client/session.rs
++++ b/src/client/session.rs
+@@ -18,10 +18,11 @@ impl Session {
+         let result = if let Some(ref mut enc) = self.common.encrypted {
+             match enc.state {
+                 EncryptedState::Authenticated => {
+-                    let sender_channel = enc.new_channel(
+-                        self.common.config.window_size,
+-                        self.common.config.maximum_packet_size,
+-                    );
++                    // Read once: the owner may change it (podssh's patch,
++                    // vendor/patches/russh/).
++                    let packet_size = self.common.config.packet_size();
++                    let sender_channel =
++                        enc.new_channel(self.common.config.window_size, packet_size);
+                     push_packet!(enc.write, {
+                         msg::CHANNEL_OPEN.encode(&mut enc.write)?;
+                         kind.encode(&mut enc.write)?;
+@@ -37,11 +38,7 @@ impl Session {
+                             .encode(&mut enc.write)?;
+ 
+                         // max packet size.
+-                        self.common
+-                            .config
+-                            .as_ref()
+-                            .maximum_packet_size
+-                            .encode(&mut enc.write)?;
++                        packet_size.encode(&mut enc.write)?;
+ 
+                         write_suffix(&mut enc.write)?;
+                     });

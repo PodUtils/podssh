@@ -123,11 +123,11 @@ fn run(paced: bool, end: u64, seed: u64, keys: &'static Keys) -> u64 {
                     remaining -= n;
                 }
                 if remaining < low.min(target) {
-                    let opened = target - remaining;
-                    adjust += opened;
+                    let more = target - remaining;
+                    adjust += more;
                     remaining = target;
                     if let Some(pace) = pace.as_mut() {
-                        pace.granted(BULK, opened as u32, at);
+                        pace.granted(BULK, more as u32, at);
                     }
                 }
                 delivered += n;

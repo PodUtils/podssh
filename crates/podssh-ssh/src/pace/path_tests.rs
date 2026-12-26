@@ -106,7 +106,25 @@ fn sharing_is_one_channel_at_least() {
 
 /// An adjust at `at` that brings `chan`'s window to `target`.
 fn adjust(chan: &mut Chan, at: Instant, target: u64) {
-    chan.opened(at, target - chan.outstanding());
+    chan.grants(target - chan.outstanding(), at);
+}
+
+/// An adjust between two messages, as a slow reader makes it, is counted by
+/// what it granted. A byte that the adjust allowed would else be read as one
+/// of the next adjust, and a path of 400 ms as one of a few.
+#[test]
+fn an_adjust_between_two_messages_counts_what_it_granted() {
+    let t0 = Instant::now();
+    const K: u64 = 1024;
+    let mut chan = Chan::new(64 * 1024);
+    assert_eq!(chan.received(48 * K, t0), None);
+    chan.grants(240 * K, t0 + ms(10));
+    assert_eq!(chan.received(8 * K, t0 + ms(20)), None);
+    assert_eq!(chan.outstanding(), 248 * K);
+    assert_eq!(rtt(chan.received(16 * K, t0 + ms(410))), Some((ms(400), 8 * K)));
+    // The next adjust's byte is the first past 304 KiB, not past 88.
+    chan.grants(16 * K, t0 + ms(420));
+    assert_eq!(chan.received(32 * K, t0 + ms(425)), None);
 }
 
 /// A server that used its whole window waits for the adjust: the first byte
