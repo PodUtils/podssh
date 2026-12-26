@@ -127,7 +127,10 @@ pub(crate) async fn dial(program: &Program, said: Said) -> Result<Dialed, Failed
             return Err(failed(How::NotStarted, format!("the program of ProxyCommand did not start: {why}"), &said));
         }
     };
-    let mut life = Life::of(child, leads);
+    let mut life = Life::of(child, leads).map_err(|e| {
+        let why = podssh_ws::text::said(&e);
+        failed(How::NotStarted, format!("the program of ProxyCommand did not start: {why}"), &said)
+    })?;
     let hearing = life.stderr().map(|errors| tokio::spawn(said.clone().hear(errors)));
     let mut io = tokio::io::join(read, write);
     let mut first = vec![0u8; 4096];

@@ -38,13 +38,16 @@ pub(super) async fn stopped(stop: &mut watch::Receiver<bool>) {
 }
 
 /// Keep `tunnel` until it is stopped. It ends once the port is free, or the
-/// machine cannot be asked.
-pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
+/// machine cannot be asked: true only where it is sure that it is free.
+pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) -> bool {
     let mut stop = tunnel.stop.subscribe();
     let mut link = hub.pool.link.watch();
     let mut marks = hub.marks.changed.subscribe();
     let mut leaving: Option<JoinHandle<bool>> = None;
     let mut tries = 0;
+    // Somebody may have the port: a connection that did not say that it let it
+    // go, or who had it at the last try.
+    let mut unsure = false;
     loop {
         link.borrow_and_update();
         let conn = tokio::select! {
@@ -57,7 +60,7 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
                 let word = if refused.kind == Kind::Retry { Word::Waiting } else { Word::Refused };
                 tunnel.stands(word, Some(refused.into()), &hub.log);
                 tokio::select! {
-                    changed = link.changed() => if changed.is_err() { return },
+                    changed = link.changed() => if changed.is_err() { break },
                     () = stopped(&mut stop) => break,
                 }
                 continue;
@@ -71,8 +74,15 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
                 got = &mut asking => got,
                 () = stopped(&mut stop) => {
                     // The answer is on its way, and the port may be ours.
-                    if let Ok(Ok((listener, _))) = tokio::time::timeout(FREE_LIMIT, asking).await {
-                        listener.end().await;
+                    match tokio::time::timeout(FREE_LIMIT, asking).await {
+                        Ok(Ok((listener, _))) => {
+                            if listener.end().await {
+                                return true;
+                            }
+                            unsure = true;
+                        }
+                        Ok(Err(trouble)) => unsure |= is_open(&trouble),
+                        Err(_) => unsure = true,
                     }
                     break;
                 }
@@ -81,6 +91,8 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
         let trouble = match got {
             Ok((listener, helper)) => {
                 tries = 0;
+                // What it got now no connection before it has any more.
+                (unsure, leaving) = (false, None);
                 if let At::Port(_, port) = &mut at {
                     // One that the machine chose is asked for again by name.
                     *port = listener.port;
@@ -90,20 +102,25 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
                 let why = tokio::select! {
                     biased;
                     () = stopped(&mut stop) => {
-                        listener.end().await;
-                        return;
+                        if listener.end().await {
+                            return true;
+                        }
+                        unsure = true;
+                        break;
                     }
                     why = conn.closed() => Some(why),
                     () = hub.pool.link.moved(&conn) => None,
                     () = async { helper.as_ref().expect("it is there").closed().await }, if helper.is_some() => {
                         let text = "the helper on the machine ended, and is started again";
                         tunnel.stands(Word::Waiting, Some(Refused::new("internal", Kind::Retry, text).into()), &hub.log);
+                        unsure = true;
                         continue;
                     }
                 };
                 let text = match why {
                     Some(why) => {
                         drop(listener);
+                        unsure = true;
                         format!("the connection was lost: {why}")
                     }
                     None => {
@@ -122,6 +139,7 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
             }
             Err(trouble) => trouble,
         };
+        unsure |= is_open(&trouble);
         if trouble.code == "connection_lost" {
             // What it said of the loss before says more.
             if !tunnel.is_lost() {
@@ -142,7 +160,10 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
             () = tokio::time::sleep(pace(tries)) => {}
             // The old connection ended or let the port go: at once.
             _ = marks.changed() => {}
-            _ = async { leaving.as_mut().expect("it is there").await }, if leaving.is_some() => leaving = None,
+            gone = async { leaving.as_mut().expect("it is there").await }, if leaving.is_some() => {
+                leaving = None;
+                unsure |= !matches!(gone, Ok(true));
+            }
             () = hub.pool.link.moved(&conn) => {}
             () = stopped(&mut stop) => break,
         }
@@ -150,14 +171,22 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
     // Stopped while it was not up. A dead session of ours can still have the
     // port, and nobody asks for it any more after this.
     if let Some(leaving) = leaving {
-        let _ = leaving.await;
+        unsure |= !matches!(leaving.await, Ok(true));
     }
-    if let At::Port(_, port) = at
-        && hub.marks.left(port)
-        && let Ok(Ok(conn)) = tokio::time::timeout(DIAL_LIMIT, hub.pool.current(None, Arc::new(|_| {}))).await
-    {
-        side::look(&hub.marks, &conn, port).await;
+    let port = if let At::Port(_, port) = at { port } else { 0 };
+    // Nobody waits for the answer of a client's.
+    if port == 0 || !(unsure && !tunnel.is_lent() || hub.marks.left(port)) {
+        return !unsure;
     }
+    match tokio::time::timeout(DIAL_LIMIT, hub.pool.current(None, Arc::new(|_| {}))).await {
+        Ok(Ok(conn)) => side::look(&hub.marks, &conn, port).await == Port::Free,
+        _ => false,
+    }
+}
+
+/// Whether somebody may have the port after `trouble`.
+fn is_open(trouble: &Trouble) -> bool {
+    matches!(trouble.code, "connection_lost" | "port_held")
 }
 
 /// Until the link gives `conn` to nobody any more, which it does a moment
@@ -179,9 +208,19 @@ type Got = (Listener, Option<Arc<Helper>>);
 async fn ask(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, at: &At) -> Result<Got, Trouble> {
     side::watch(hub, conn);
     let port = if let At::Port(_, port) = at { *port } else { 0 };
-    let owner = match tunnel.is_lent() {
-        true => "an ssh -R that runs through this mux".to_string(),
-        false => format!("the standing tunnel {} of this mux", tunnel.name()),
+    if !tunnel.is_lent()
+        && let Some(client) = hub.lent(at)
+    {
+        return Err(Refused::new("port_held", Kind::Retry, format!("{at} is held by {client}")).into());
+    }
+    let owner = tunnel.owner();
+    let got = |listener: Listener, helper| {
+        // One that the machine chose is known only now, and after a break the
+        // dead session must be found by it.
+        if port == 0 && listener.port > 0 {
+            hub.marks.asks(conn.side.number, listener.port);
+        }
+        (listener, helper)
     };
     let (mut free, mut forbidden) = (0, false);
     loop {
@@ -191,12 +230,12 @@ async fn ask(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, at: &At
         let (owner, sink) = (owner.clone(), sink(tunnel, conn, hub));
         let refused = if forbidden {
             match conn.side.listen_by_helper(&hub.marks, at, owner, sink).await {
-                Ok((listener, helper)) => return Ok((listener, Some(helper))),
+                Ok((listener, helper)) => return Ok(got(listener, Some(helper))),
                 Err(refused) => refused,
             }
         } else {
             match conn.side.listen(at, owner, sink).await {
-                Ok(listener) => return Ok((listener, None)),
+                Ok(listener) => return Ok(got(listener, None)),
                 Err(refused) => refused,
             }
         };

@@ -114,6 +114,42 @@ fn a_start_that_is_given_up_leaves_nothing() {
     }
 }
 
+/// The run in the background is late, and its starter lives and reads nothing:
+/// neither its words on stdout nor those on stderr can go, and it ends all the
+/// same.
+#[test]
+fn a_starter_that_reads_nothing_does_not_hold_a_late_run() {
+    let Some(k) = kit("unread", "") else { return };
+    let words = start_words(&k, &way(&k, "sleep 600"), &["--wait", "1"]);
+    let plain = k.mux(&words.iter().map(String::as_str).collect::<Vec<_>>());
+    let (_unread, full) = std::io::pipe().unwrap();
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: a flag of this test's own pipe, set and taken back.
+        let blocks = |on: bool| unsafe {
+            let flags = libc::fcntl(full.as_raw_fd(), libc::F_GETFL);
+            let flags = if on { flags & !libc::O_NONBLOCK } else { flags | libc::O_NONBLOCK };
+            assert_eq!(libc::fcntl(full.as_raw_fd(), libc::F_SETFL, flags), 0);
+        };
+        blocks(false);
+        while std::io::Write::write(&mut &full, b"x").is_ok() {}
+        blocks(true);
+    }
+    let mut run = std::process::Command::new(plain.get_program());
+    run.arg("--detach-child").args(plain.get_args()).current_dir(&k.dir);
+    for (name, value) in plain.get_envs() {
+        match value {
+            Some(value) => run.env(name, value),
+            None => run.env_remove(name),
+        };
+    }
+    run.stdin(std::process::Stdio::null()).stdout(full.try_clone().unwrap()).stderr(full);
+    let begun = Instant::now();
+    let out = waited(run.spawn().unwrap(), "the late run");
+    assert_eq!(out.status.code(), Some(75));
+    assert!(begun.elapsed() < Duration::from_secs(15), "{:?}", begun.elapsed());
+}
+
 /// `start --wait` ends with 75 and the reason and leaves nothing; on a mux
 /// that runs and has lost its machine it ends too, and leaves that one.
 #[test]

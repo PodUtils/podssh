@@ -219,13 +219,18 @@ fn echo(tag: &'static str) -> u16 {
 }
 
 fn asked(port: u16, words: &[u8]) -> Vec<u8> {
-    let mut tcp = TcpStream::connect(("127.0.0.1", port)).expect("the far port listens");
-    tcp.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    tcp.write_all(words).unwrap();
-    tcp.shutdown(std::net::Shutdown::Write).unwrap();
+    answer(port, words).unwrap_or_else(|e| panic!("port {port}: {e}"))
+}
+
+/// [`asked`], of a port that may have nobody just now.
+fn answer(port: u16, words: &[u8]) -> std::io::Result<Vec<u8>> {
+    let mut tcp = TcpStream::connect(("127.0.0.1", port))?;
+    tcp.set_read_timeout(Some(Duration::from_secs(20)))?;
+    tcp.write_all(words)?;
+    tcp.shutdown(std::net::Shutdown::Write)?;
     let mut got = Vec::new();
-    tcp.read_to_end(&mut got).unwrap();
-    got
+    tcp.read_to_end(&mut got)?;
+    Ok(got)
 }
 
 /// Ends its ssh with the test.
@@ -286,6 +291,32 @@ fn a_far_port_belongs_to_its_stock_client() {
     drop(first);
     until("the port is free after its client", || TcpListener::bind(("127.0.0.1", far)).is_ok());
     assert_eq!(asked(chosen, b"z"), b"two:z", "the other client's stays");
+}
+
+/// Each client that lets the machine choose has a port of its own, and a
+/// standing tunnel for the port of a client waits until that one goes.
+#[test]
+fn the_far_port_of_a_client_is_not_moved() {
+    let Some(k) = ready("lent", &[]) else { return };
+    let any = |tag| format!("0:127.0.0.1:{}", echo(tag));
+    let chosen = |line: &str| -> u16 {
+        line.split("Allocated port ").nth(1).and_then(|s| s.split(' ').next()).unwrap().parse().unwrap()
+    };
+    let (first, line) = stays(&k, &["-R", &any("one:")], "Allocated port");
+    let one = chosen(&line);
+    let (_second, line) = stays(&k, &["-R", &any("two:")], "Allocated port");
+    let two = chosen(&line);
+    assert_ne!(one, two);
+    assert_eq!((asked(one, b"x"), asked(two, b"x")), (b"one:x".to_vec(), b"two:x".to_vec()));
+
+    let standing = format!("{one}:127.0.0.1:{}", echo("standing:"));
+    let out = ran(k.mux(&["forward", "add", "-R", &standing, &k.host]), b"");
+    let said = text(&out.stderr);
+    assert!(out.status.code() == Some(75) && said.contains("an ssh -R that runs through this mux"), "{said}");
+    assert_eq!(asked(one, b"x"), b"one:x", "the client has it still");
+    drop(first);
+    until("the standing tunnel is up", || answer(one, b"x").is_ok_and(|got| got == b"standing:x"));
+    assert_eq!(asked(two, b"x"), b"two:x");
 }
 
 #[test]

@@ -10,7 +10,8 @@
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use windows_sys::core::{BSTR, GUID, HRESULT, PCWSTR};
@@ -117,14 +118,26 @@ fn made(what: &str, call: impl FnOnce(*mut *mut c_void) -> HRESULT) -> Result<Ob
     }
 }
 
+/// The call that was given up, while its thread still waits for the service.
+/// Calls take turns at it.
+pub(super) static LEFT: Mutex<Weak<AtomicBool>> = Mutex::new(Weak::new());
+
 /// Start the program of `line`; its pid. On a thread of its own: COM is set
-/// up for a thread, and a service that does not answer has a limit.
+/// up for a thread, and a service that does not answer has a limit. A call that
+/// was given up starts nothing where the service had not got it yet, and while
+/// it waits there is no other.
 pub(super) fn create(line: String, limit: Duration) -> Result<u32, String> {
+    let mut left = LEFT.lock().unwrap_or_else(PoisonError::into_inner);
+    if left.strong_count() > 0 {
+        return Err("WMI: it has not answered the call before this one yet".into());
+    }
     let (tell, told) = mpsc::channel();
+    let given_up = Arc::new(AtomicBool::new(false));
+    let own = given_up.clone();
     let work = move || {
         // SAFETY: undone below on this thread, once each object is released.
         let ready = unsafe { CoInitializeEx(null(), COINIT_MULTITHREADED as u32) };
-        let _ = tell.send(done("COM", ready).and_then(|()| process(&line)));
+        let _ = tell.send(done("COM", ready).and_then(|()| process(&line, &own)));
         if ready >= 0 {
             // SAFETY: the pair of the call above.
             unsafe { CoUninitialize() };
@@ -134,10 +147,14 @@ pub(super) fn create(line: String, limit: Duration) -> Result<u32, String> {
         .name("detach-wmi".into())
         .spawn(work)
         .map_err(|e| format!("no thread: {}", podssh_ws::text::said(&e)))?;
-    told.recv_timeout(limit).unwrap_or_else(|_| Err(format!("WMI: no answer within {} s", limit.as_secs())))
+    told.recv_timeout(limit).unwrap_or_else(|_| {
+        given_up.store(true, Ordering::SeqCst);
+        *left = Arc::downgrade(&given_up);
+        Err(format!("WMI: no answer within {} s", limit.as_secs()))
+    })
 }
 
-fn process(line: &str) -> Result<u32, String> {
+fn process(line: &str, given_up: &AtomicBool) -> Result<u32, String> {
     // SAFETY: the class and the interface of the locator, in this process.
     let locator = made("its locator", |at| unsafe {
         CoCreateInstance(&LOCATOR, null_mut(), CLSCTX_INPROC_SERVER, &I_LOCATOR, at)
@@ -200,6 +217,9 @@ fn process(line: &str) -> Result<u32, String> {
         *mut *mut c_void,
     ) -> HRESULT;
     let (path, name) = (Text::new("Win32_Process"), Text::new("Create"));
+    if given_up.load(Ordering::SeqCst) {
+        return Err("WMI: the call was given up".into());
+    }
     // SAFETY: IWbemServices::ExecMethod, waited for.
     let output = made("Win32_Process.Create", |at| unsafe {
         services.method::<Exec>(SERVICES_EXEC_METHOD)(

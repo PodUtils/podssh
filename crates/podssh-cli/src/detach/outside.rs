@@ -116,41 +116,51 @@ pub fn start(cmd: &mut Command, streams: Streams, flags: u32, note: &mut dyn FnM
     match given(cmd, &streams, flags, note) {
         Ok(away) => Ok(away),
         // A host with no named pipes, or a word that is no text: as any
-        // program starts another, with each handle that can be inherited.
+        // program starts another.
         Err(why) => {
-            note(&format!("the run gets each open handle of this program, and is maybe in its job ({why})"));
+            note(&format!("the run is maybe in the job of this program, and ends with it then ({why})"));
             plain(cmd, streams, flags)
         }
     }
 }
 
 fn given(cmd: &Command, streams: &Streams, flags: u32, note: &mut dyn FnMut(&str)) -> Result<Away, String> {
-    let gift = gift::Gift::new().map_err(|e| format!("the pipe to it: {}", podssh_ws::text::said(&e)))?;
-    let words = [cmd.get_program(), GIVEN_FLAG.as_ref(), gift.name().as_ref()].into_iter().chain(cmd.get_args());
+    let mut gift = gift::Gift::new().map_err(|e| format!("the pipe to it: {}", podssh_ws::text::said(&e)))?;
+    let words = std::iter::once(cmd.get_program()).chain(cmd.get_args());
     let words: Option<Vec<String>> = words.map(|word| word.to_str().map(pod_unit::quote::windows_word)).collect();
-    let line = words.ok_or("a word of its command line is not Unicode")?.join(" ");
-    let away = made(&line, flags, note).map_err(|e| podssh_ws::text::said(&e))?;
+    let words = words.ok_or("a word of its command line is not Unicode")?;
+    let line = |gift: &gift::Gift| {
+        let name = pod_unit::quote::windows_word(gift.name());
+        let own = [words[0].as_str(), GIVEN_FLAG, name.as_str()];
+        own.into_iter().chain(words[1..].iter().map(String::as_str)).collect::<Vec<_>>().join(" ")
+    };
+    let away = made(&line, &mut gift, flags, note).map_err(|e| podssh_ws::text::said(&e))?;
     gift.give(&away, cmd, streams, LIMIT).inspect_err(|_| {
         let _ = away.kill();
     })?;
     Ok(away)
 }
 
-/// The process of `line`, by the first way that works.
-fn made(line: &str, flags: u32, note: &mut dyn FnMut(&str)) -> io::Result<Away> {
+/// The process of `line`, by the first way that works; it asks on `gift`.
+fn made(
+    line: &dyn Fn(&gift::Gift) -> String,
+    gift: &mut gift::Gift,
+    flags: u32,
+    note: &mut dyn FnMut(&str),
+) -> io::Result<Away> {
     // SAFETY: the pseudo-handle of this process.
     if !in_job(unsafe { GetCurrentProcess() }) {
-        return create(line, flags, |_| true).map(|(away, _)| away);
+        return create(&line(gift), flags, |_| true).map(|(away, _)| away);
     }
     // It can leave the inner job and still be in an outer one, so it is asked
     // before it runs.
-    match create(line, flags | CREATE_BREAKAWAY_FROM_JOB, |process| !in_job(process)) {
+    match create(&line(gift), flags | CREATE_BREAKAWAY_FROM_JOB, |process| !in_job(process)) {
         Ok((away, true)) => return Ok(away),
         Ok((_, false)) => {}
         Err(e) if e.raw_os_error() == Some(DENIED) => {}
         Err(e) => return Err(e),
     }
-    let by_wmi = wmi::create(line.to_string(), LIMIT)
+    let by_wmi = wmi::create(line(gift), LIMIT)
         .and_then(|pid| gift::hold(pid).map_err(|e| format!("its process: {}", podssh_ws::text::said(&e))));
     match by_wmi {
         Ok(away) => {
@@ -158,7 +168,11 @@ fn made(line: &str, flags: u32, note: &mut dyn FnMut(&str)) -> io::Result<Away> 
             Ok(away)
         }
         Err(why) => {
-            let (away, _) = create(line, flags, |_| true)?;
+            // WMI can start the process after its limit. That one finds no pipe
+            // of its name any more and ends ([`gift::take`]), and never asks
+            // in the place of this one.
+            *gift = gift::Gift::new()?;
+            let (away, _) = create(&line(gift), flags, |_| true)?;
             note(&format!(
                 "the caller's job of Windows allows no process to leave it, and WMI started none ({why}): the run ends \
                  with that job"
@@ -219,6 +233,7 @@ fn plain(cmd: &mut Command, streams: Streams, flags: u32) -> io::Result<Away> {
         Stream::Own => Stdio::inherit(),
         Stream::Given(handle) => handle.into(),
     });
+    super::child::keep_each_handle();
     cmd.stdin(stdin).stdout(stdout).stderr(stderr);
     let child = match cmd.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB).spawn() {
         Err(e) if e.raw_os_error() == Some(DENIED) => cmd.creation_flags(flags).spawn(),
@@ -240,3 +255,6 @@ fn in_job(process: HANDLE) -> bool {
 
 /// How long WMI has to start the process, and that one to ask for its streams.
 const LIMIT: Duration = Duration::from_secs(15);
+
+#[cfg(test)]
+mod tests;

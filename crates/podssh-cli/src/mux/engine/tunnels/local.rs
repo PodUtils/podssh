@@ -12,6 +12,7 @@ use podssh_ssh::russh::ChannelOpenFailure;
 use podssh_ssh::socks;
 use podssh_ssh::warm::upstream::{Kind, Refused, Upstream};
 use podssh_ssh::Log;
+use tokio::sync::Semaphore;
 
 use super::carry::carry;
 use super::remote::{pace, stopped};
@@ -21,6 +22,10 @@ use crate::ssh::local_spec::{Listen, LocalSpec};
 
 /// How long a SOCKS client may take to say where it goes.
 const SOCKS_LIMIT: Duration = Duration::from_secs(30);
+/// The clients of one tunnel at once: what a stock `ssh -L` has files for. A
+/// program that opens without end takes neither the memory nor the files of
+/// each other tunnel here.
+const CLIENTS: usize = 1024;
 
 /// The listeners of a place here; the line of the failure.
 pub(super) async fn bind(place: &Place, aim: &Aim, bind: Bind, log: &Arc<Log>) -> Result<LocalForward, String> {
@@ -35,8 +40,10 @@ pub(super) async fn bind(place: &Place, aim: &Aim, bind: Bind, log: &Arc<Log>) -
     bound.into_iter().next().ok_or_else(|| "no listener was made".into())
 }
 
-/// Keep `tunnel` until it is stopped; `bound` where its caller bound it.
-pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut bound: Option<LocalForward>) {
+/// Keep `tunnel` until it is stopped; `bound` where its caller bound it. True:
+/// its listeners are closed then.
+pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut bound: Option<LocalForward>) -> bool {
+    let room = Arc::new(Semaphore::new(CLIENTS));
     let mut stop = tunnel.stop.subscribe();
     let mut tries = 0;
     loop {
@@ -49,8 +56,8 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut bound: Option<L
                 tries = 0;
                 tunnel.stands(Word::Up, None, &hub.log);
                 tokio::select! {
-                    () = serve(&hub, &tunnel, &forward) => {}
-                    () = stopped(&mut stop) => return,
+                    () = serve(&hub, &tunnel, &forward, &room) => {}
+                    () = stopped(&mut stop) => return true,
                 }
                 let ended = Refused::new("internal", Kind::Retry, "its listener on this host failed");
                 tunnel.stands(Word::Waiting, Some(ended.into()), &hub.log);
@@ -63,22 +70,36 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut bound: Option<L
         tries += 1;
         tokio::select! {
             () = tokio::time::sleep(pace(tries)) => {}
-            () = stopped(&mut stop) => return,
+            () = stopped(&mut stop) => return true,
         }
     }
 }
 
 type Listener = Arc<dyn local::Listen>;
 
-/// Each connection of the listeners, until none is left.
-async fn serve(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, forward: &LocalForward) {
+/// Each connection of the listeners, until none is left; one that finds no
+/// `room` is closed at once.
+pub(super) async fn serve(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, forward: &LocalForward, room: &Arc<Semaphore>) {
+    let mut full = false;
     let next = |listener: Listener| async move { (listener.accept().await, listener) };
     let mut accepting: FuturesUnordered<_> = forward.listeners.iter().cloned().map(next).collect();
     while let Some((accepted, listener)) = accepting.next().await {
         match accepted {
             Ok(conn) => {
                 accepting.push(next(listener));
-                tokio::spawn(client(hub.clone(), tunnel.clone(), conn));
+                let Ok(place) = room.clone().try_acquire_owned() else {
+                    if !std::mem::replace(&mut full, true) {
+                        let name = tunnel.name();
+                        hub.log.info(&format!("mux: {name}: too many clients at once; a new one is closed"));
+                    }
+                    continue;
+                };
+                full = false;
+                let serving = client(hub.clone(), tunnel.clone(), conn);
+                tokio::spawn(async move {
+                    serving.await;
+                    drop(place);
+                });
             }
             Err(e) => {
                 hub.log.info(&format!("mux: {}: a listener failed: {}", tunnel.name(), podssh_ws::text::said(&e)))

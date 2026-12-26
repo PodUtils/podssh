@@ -64,8 +64,8 @@ pub(super) struct Tunnel {
     pub(super) open: AtomicU64,
     pub(super) total: AtomicU64,
     pub(super) stop: watch::Sender<bool>,
-    /// Done once its port is free.
-    pub(super) task: Mutex<Option<JoinHandle<()>>>,
+    /// Ends once it is over: true where nothing of it has the port, for sure.
+    pub(super) task: Mutex<Option<JoinHandle<bool>>>,
 }
 
 /// One stream in the counts of its tunnel, until it drops.
@@ -81,6 +81,24 @@ impl Tunnel {
     /// Whether it is the `-R` of a client of the mux.
     pub(super) fn is_lent(&self) -> bool {
         matches!(self.live.borrow().aim, Aim::Give(_))
+    }
+
+    /// Where it listens on the far side: with the port that it got, where the
+    /// machine chose one.
+    pub(super) fn at(&self) -> Option<At> {
+        match &self.place {
+            Place::Far(At::Port(address, 0)) => Some(At::Port(address.clone(), self.live.borrow().port)),
+            Place::Far(at) => Some(at.clone()),
+            Place::Near(_) => None,
+        }
+    }
+
+    /// Who has its place, as the words after "is held by".
+    pub(super) fn owner(&self) -> String {
+        match self.is_lent() {
+            true => "an ssh -R that runs through this mux".into(),
+            false => format!("the standing tunnel {} of this mux", self.name()),
+        }
     }
 
     /// Whether it waits for a connection, and says so.

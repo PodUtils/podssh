@@ -84,6 +84,37 @@ struct Hub {
     log: Arc<Log>,
     bind: Bind,
     marks: held::Marks,
+    list: Mutex<List>,
+}
+
+/// The tunnels of a machine.
+#[derive(Default)]
+struct List {
+    tunnels: Vec<Arc<Tunnel>>,
+    /// The mux ends: one that comes now ends at once.
+    closed: bool,
+}
+
+impl List {
+    /// Which tunnel or client of this mux has `at`, up or not.
+    fn holder(&self, at: &At) -> Option<String> {
+        let held = self.tunnels.iter().find(|t| t.at().is_some_and(|place| place.meets(at)))?;
+        Some(held.owner())
+    }
+}
+
+impl Hub {
+    fn list(&self) -> MutexGuard<'_, List> {
+        self.list.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The client of this mux that has `at`. A standing tunnel waits behind
+    /// it, also in a break, when nobody listens there.
+    fn lent(&self, at: &At) -> Option<String> {
+        let list = self.list();
+        let held = list.tunnels.iter().find(|t| t.is_lent() && t.at().is_some_and(|place| place.meets(at)))?;
+        Some(held.owner())
+    }
 }
 
 /// A tunnel as it is asked for.
@@ -123,7 +154,6 @@ impl Asked {
 
 pub(in crate::mux) struct Tunnels {
     hub: Arc<Hub>,
-    list: Mutex<Vec<Arc<Tunnel>>>,
 }
 
 impl Drop for Tunnels {
@@ -134,24 +164,23 @@ impl Drop for Tunnels {
 
 impl Tunnels {
     pub(super) fn new(pool: &Arc<Pool>, bind: Bind, log: &Arc<Log>) -> Arc<Tunnels> {
-        let hub = Hub { pool: pool.clone(), log: log.clone(), bind, marks: held::Marks::default() };
-        Arc::new(Tunnels { hub: Arc::new(hub), list: Mutex::default() })
+        let hub =
+            Hub { pool: pool.clone(), log: log.clone(), bind, marks: held::Marks::default(), list: Mutex::default() };
+        Arc::new(Tunnels { hub: Arc::new(hub) })
     }
 
     pub(super) fn marks(&self) -> &held::Marks {
         &self.hub.marks
     }
 
-    fn list(&self) -> MutexGuard<'_, Vec<Arc<Tunnel>>> {
-        self.list.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Start the tunnel `asked`, or move the one that listens there. `bound`
-    /// are its listeners, where the caller made them.
+    /// Start the standing tunnel `asked`, or move the one that listens there.
+    /// One that is lent to a client stays the client's. `bound` are its
+    /// listeners, where the caller made them.
     fn keep(&self, asked: Asked, bound: Option<LocalForward>) -> Arc<Tunnel> {
-        let mut list = self.list();
-        let Asked { kind, spec, place, aim } = asked;
-        if let Some(old) = list.iter().find(|t| t.kind == kind && t.place == place) {
+        let mut list = self.hub.list();
+        let same = |t: &&Arc<Tunnel>| t.kind == asked.kind && t.place == asked.place && !t.is_lent();
+        if let Some(old) = list.tunnels.iter().find(same) {
+            let Asked { spec, aim, .. } = asked;
             old.live.send_if_modified(|live| {
                 let moved = live.aim != aim || live.spec != spec;
                 (live.aim, live.spec) = (aim, spec);
@@ -159,6 +188,12 @@ impl Tunnels {
             });
             return old.clone();
         }
+        self.begin(&mut list, asked, bound)
+    }
+
+    /// Start `asked` as a new entry of `list`.
+    fn begin(&self, list: &mut List, asked: Asked, bound: Option<LocalForward>) -> Arc<Tunnel> {
+        let Asked { kind, spec, place, aim } = asked;
         let port = if let Place::Far(At::Port(_, port)) = &place { *port } else { 0 };
         let live = Live { spec, aim, word: Word::Waiting, since: SystemTime::now(), trouble: None, port };
         let tunnel = Arc::new(Tunnel {
@@ -167,16 +202,21 @@ impl Tunnels {
             live: watch::channel(live).0,
             open: AtomicU64::new(0),
             total: AtomicU64::new(0),
-            stop: watch::channel(false).0,
+            stop: watch::channel(list.closed).0,
             task: Mutex::default(),
         });
         let (hub, own) = (self.hub.clone(), tunnel.clone());
-        let task = match &tunnel.place {
-            Place::Far(at) => tokio::spawn(remote::keep(hub, own, at.clone())),
-            Place::Near(_) => tokio::spawn(local::keep(hub, own, bound)),
-        };
+        let task = tokio::spawn(async move {
+            let free = match own.place.clone() {
+                Place::Far(at) => remote::keep(hub, own.clone(), at).await,
+                Place::Near(_) => local::keep(hub, own.clone(), bound).await,
+            };
+            // Who waits for its first answer gets none any more.
+            own.stop.send_replace(true);
+            free
+        });
         *tunnel.task.lock().unwrap_or_else(PoisonError::into_inner) = Some(task);
-        list.push(tunnel.clone());
+        list.tunnels.push(tunnel.clone());
         tunnel
     }
 
@@ -213,7 +253,7 @@ impl Tunnels {
     pub(super) async fn open(&self, spec: &Spec) -> Result<(), String> {
         let asked = Asked::read(spec)?;
         let same = |t: &Arc<Tunnel>| t.kind == asked.kind && t.place == asked.place;
-        let known = self.list().iter().any(same);
+        let known = self.hub.list().tunnels.iter().any(same);
         let bound = match known {
             true => None,
             false => Some(local::bind(&asked.place, &asked.aim, self.hub.bind, &self.hub.log).await?),
@@ -227,7 +267,7 @@ impl Tunnels {
     pub(in crate::mux) async fn remove(&self, spec: &Spec) -> Result<bool, String> {
         let asked = Asked::read(spec)?;
         let found = {
-            let mut list = self.list();
+            let list = &mut self.hub.list().tunnels;
             let at = list
                 .iter()
                 .position(|t| t.kind == asked.kind && t.place == asked.place && t.live.borrow().aim == asked.aim);
@@ -244,8 +284,8 @@ impl Tunnels {
         let wanted: Vec<Asked> = wanted.iter().filter_map(|spec| Asked::read(spec).ok()).collect();
         let gone: Vec<Arc<Tunnel>> = {
             let stays = |t: &Arc<Tunnel>| wanted.iter().any(|w| w.kind == t.kind && w.place == t.place);
-            let mut list = self.list();
-            let (stay, gone) = std::mem::take(&mut *list).into_iter().partition(|t| stays(t) || t.is_lent());
+            let list = &mut self.hub.list().tunnels;
+            let (stay, gone) = std::mem::take(list).into_iter().partition(|t| stays(t) || t.is_lent());
             *list = stay;
             gone
         };
@@ -264,19 +304,28 @@ impl Tunnels {
     /// other tunnel does, for as long as the client holds it. The first
     /// answer of the machine is the client's.
     pub(super) async fn lend(self: Arc<Self>, at: At, sink: Sink) -> Result<Listening, Refused> {
-        if let Some(name) = self.holder(&at) {
-            return Err(Refused::new("port_held", Kind::Retry, format!("{at} is held by {name}")));
-        }
-        let asked = Asked { kind: 'R', spec: at.to_string(), place: Place::Far(at), aim: Aim::Give(sink) };
-        let tunnel = self.keep(asked, None);
+        let tunnel = {
+            // One lock for the look and the new entry, or two clients could
+            // both find the place free.
+            let mut list = self.hub.list();
+            if let Some(name) = list.holder(&at) {
+                return Err(Refused::new("port_held", Kind::Retry, format!("{at} is held by {name}")));
+            }
+            let asked = Asked { kind: 'R', spec: at.to_string(), place: Place::Far(at), aim: Aim::Give(sink) };
+            self.begin(&mut list, asked, None)
+        };
         let guard = Lent { tunnels: self, tunnel: tunnel.clone() };
-        let mut live = tunnel.live.subscribe();
+        let (mut live, mut stop) = (tunnel.live.subscribe(), tunnel.stop.subscribe());
         let first = live.wait_for(|live| {
             live.word == Word::Up || live.trouble.as_ref().is_some_and(|t| t.code != "connection_lost")
         });
-        let (word, port, trouble) = match first.await {
-            Ok(live) => (live.word, live.port, live.trouble.clone()),
-            Err(_) => return Err(Refused::new("not_running", Kind::Refused, "the mux is ending")),
+        let first = tokio::select! {
+            biased;
+            first = first => first.ok().map(|live| (live.word, live.port, live.trouble.clone())),
+            () = remote::stopped(&mut stop) => None,
+        };
+        let Some((word, port, trouble)) = first else {
+            return Err(Refused::new("not_running", Kind::Refused, "the mux is ending"));
         };
         match trouble {
             Some(t) if word != Word::Up => Err(Refused::new(t.code, t.kind, t.text)),
@@ -284,23 +333,18 @@ impl Tunnels {
         }
     }
 
-    /// Which tunnel or client of this mux has `at`, up or not.
-    fn holder(&self, at: &At) -> Option<String> {
-        let list = self.list();
-        let held = list.iter().find(|t| matches!(&t.place, Place::Far(place) if place.meets(at)))?;
-        Some(match held.is_lent() {
-            true => "an ssh -R that runs through this mux".into(),
-            false => format!("the standing tunnel {} of this mux", held.name()),
-        })
-    }
-
     pub(in crate::mux) fn rows(&self) -> Vec<Value> {
-        self.list().iter().filter(|t| !t.is_lent()).map(|t| t.row(self.hub.pool.host())).collect()
+        self.hub.list().tunnels.iter().filter(|t| !t.is_lent()).map(|t| t.row(self.hub.pool.host())).collect()
     }
 
     /// End each listener; the streams end with their connection.
     pub(super) fn close(&self) {
-        for tunnel in std::mem::take(&mut *self.list()) {
+        let all = {
+            let mut list = self.hub.list();
+            list.closed = true;
+            std::mem::take(&mut list.tunnels)
+        };
+        for tunnel in all {
             tunnel.stop.send_replace(true);
         }
     }
@@ -311,8 +355,8 @@ impl Tunnels {
     /// the tunnels again.
     pub(in crate::mux) async fn hold(&self) {
         let all: Vec<Arc<Tunnel>> = {
-            let mut list = self.list();
-            let (lent, all) = std::mem::take(&mut *list).into_iter().partition(|t| t.is_lent());
+            let list = &mut self.hub.list().tunnels;
+            let (lent, all) = std::mem::take(list).into_iter().partition(|t| t.is_lent());
             *list = lent;
             all
         };
@@ -320,13 +364,14 @@ impl Tunnels {
     }
 }
 
-/// End `tunnel`; whether its port is free for sure.
+/// End `tunnel`; whether its port is free for sure. A task that takes too long
+/// or that broke says nothing of the port.
 async fn ended(tunnel: &Arc<Tunnel>) -> bool {
     tunnel.stop.send_replace(true);
     let task = tunnel.task.lock().unwrap_or_else(PoisonError::into_inner).take();
     match task {
-        Some(task) => tokio::time::timeout(FREE_LIMIT, task).await.is_ok(),
-        None => true,
+        Some(task) => matches!(tokio::time::timeout(FREE_LIMIT, task).await, Ok(Ok(true))),
+        None => false,
     }
 }
 
@@ -338,7 +383,11 @@ struct Lent {
 
 impl Drop for Lent {
     fn drop(&mut self) {
-        self.tunnels.list().retain(|t| !Arc::ptr_eq(t, &self.tunnel));
+        self.tunnels.hub.list().tunnels.retain(|t| !Arc::ptr_eq(t, &self.tunnel));
         self.tunnel.stop.send_replace(true);
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "tunnels/tests.rs"]
+mod tests;
