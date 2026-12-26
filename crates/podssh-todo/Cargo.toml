@@ -10,4 +10,4 @@ publish.workspace = true
 # The checker of the record is pod-todo of PodUtils/podcrates; the facts of
 # podssh are in TODO/todo.toml.
 [dependencies]
-pod-todo = { git = "https://github.com/PodUtils/podcrates", rev = "719cabc02ba9a8ab9eedce83bd5e719afa418b46" }
+pod-todo = { git = "https://github.com/PodUtils/podcrates", rev = "189ab09060a40a1886e4e0d6cb1c817b63d428d3" }
