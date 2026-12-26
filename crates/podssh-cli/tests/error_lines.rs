@@ -228,7 +228,8 @@ fn a_target_taken_and_closed_with_no_byte_is_said_so() {
         assert_eq!(out.status.code(), Some(255), "layer {layer}: {err}");
         assert_eq!(lines.len(), 1, "layer {layer}: one cause, one line: {err}");
         if layer == "yes" {
-            assert!(lines[0].contains("taken and then closed"), "what happened, not the closed stream: {err}");
+            // The bytes that the target did not read make its close a reset, which the role names.
+            assert!(lines[0].contains("target read failed: "), "what happened, not the closed stream: {err}");
         }
     }
 }

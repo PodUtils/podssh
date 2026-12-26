@@ -94,8 +94,7 @@ fn a_proxy_s_refusal_of_connect_is_said_with_no_markup_in_each_command() {
 fn a_proxy_s_page_at_the_upgrade_is_the_way_s_in_ping_and_relay_rank() {
     let bench = Bench::start_paged("proxy-pages-upgrade", PAGE);
     let target = format!("127.0.0.1:{}", echo_target());
-    let page = podssh_ws::text::PROXY_PAGE;
-    let way = format!("the way refused the WebSocket upgrade with {page} (HTTP 403), not the relay's");
+    let way = "a proxy or a filter on the way refused the WebSocket upgrade to the relay (HTTP 403)";
     let commands: [(&str, Vec<&str>, Vec<&str>); 2] = [
         ("ping", vec!["ping"], vec!["--count", "1", "--target", &target]),
         ("relay rank", vec!["relay", "rank"], vec!["--rounds", "1", "--count", "1", "--target", &target]),
@@ -109,7 +108,7 @@ fn a_proxy_s_page_at_the_upgrade_is_the_way_s_in_ping_and_relay_rank() {
         // No relay host opened a session: 69, as before.
         assert_eq!(ran.code, Some(69), "{name}: {said}");
         no_page_and_no_relay_blamed(name, &said);
-        assert!(said.contains(&way), "{name}: the way's line: {said}");
+        assert!(said.contains(way), "{name}: the way's line: {said}");
     }
     assert!(bench.seen.upgrades.load(std::sync::atomic::Ordering::SeqCst) > 0, "the proxy refused an upgrade");
 }

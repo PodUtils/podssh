@@ -15,14 +15,14 @@ publish.workspace = true
 # pod-services' (PodUtils/podcrates); this crate gives them podssh's dial
 # and proxy, and the words of podssh's lines.
 [dependencies]
-pod-gsr = { git = "https://github.com/PodUtils/podcrates", rev = "e6d65e67f87d17549d73167fa1c977d2779a290b" }
-pod-core = { git = "https://github.com/PodUtils/podcrates", rev = "e6d65e67f87d17549d73167fa1c977d2779a290b" }
+pod-gsr = { git = "https://github.com/PodUtils/podcrates", tag = "v0.98.0" }
+pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.98.0" }
 # The party of the relay's data file, for the line of the third party.
-pod-services = { git = "https://github.com/PodUtils/podcrates", rev = "e6d65e67f87d17549d73167fa1c977d2779a290b" }
+pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.98.0" }
 podssh-ws = { path = "../podssh-ws" }
 tokio = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "sync"] }
-pod-testkit = { git = "https://github.com/PodUtils/podcrates", rev = "e6d65e67f87d17549d73167fa1c977d2779a290b" }
+pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.98.0" }

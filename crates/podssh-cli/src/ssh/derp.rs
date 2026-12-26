@@ -412,10 +412,11 @@ pub(crate) mod wait;
 mod tests {
     use super::*;
     use podssh_relay::derp::Key;
-    use podssh_relay::identity::PublicKey;
+    use podssh_relay::identity::Identity;
 
     fn ticket() -> Ticket {
-        Ticket { node: PublicKey([7; 32]), derp: Key([8; 32]), server: Server::parse("tc302a.ipn.dev").unwrap() }
+        let node = Identity::from_seed(&[7; 32]).public();
+        Ticket { node, derp: Key::of_member(&node).unwrap(), server: Server::parse("tc302a.ipn.dev").unwrap() }
     }
 
     #[test]
@@ -425,7 +426,7 @@ mod tests {
         assert_eq!(dest.user.as_deref(), Some("tester"));
         assert_eq!(dest.route.as_deref(), Some("web"));
         assert_eq!(dest.ticket, ticket());
-        assert_eq!(dest.shown, format!("derp:{}/web", PublicKey([7; 32]).hex()));
+        assert_eq!(dest.shown, format!("derp:{}/web", ticket().node.hex()));
         assert_eq!(destination("derp:22").unwrap(), None, "the host derp and a port");
         assert_eq!(destination("example.org").unwrap(), None);
         assert!(destination("derp:notaticket").is_err());

@@ -270,7 +270,9 @@ async fn a_renewal_by_the_stop_token_extends_the_pair_and_keeps_its_tokens() {
     assert!(!role.said("reverse expired"), "the role ended the renewed pair at its old end");
     assert_eq!(status, 200, "the connect token past the old end: {body}");
     let presence: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!((presence["online"].as_bool(), presence["expires"].as_u64()), (Some(true), Some(until)), "{body}");
+    // The node renews its pair by itself too, so the end is this one or later.
+    assert_eq!(presence["online"].as_bool(), Some(true), "{body}");
+    assert!(presence["expires"].as_u64().is_some_and(|end| end >= until), "{body}");
     assert_eq!(Sha256::digest(&got), Sha256::digest(pattern(64 * 1024, 5)), "{outcome:?}");
     assert!(outcome.is_success(), "{outcome:?}");
     assert!(matches!(exit, Exit::Stopped), "{exit:?}");

@@ -441,7 +441,7 @@ async fn the_browser_shape_is_the_recorded_settings_and_the_session_still_carrie
     assert_eq!(headers[0].1, "CONNECT");
     assert_eq!(headers[1].1, format!("{NAME}:{}", proxy.port));
     assert_eq!(headers[2].1, "https");
-    assert_eq!(headers[3].1, "/connect/127.0.0.1/22");
+    assert_eq!(headers[3].1, "/connect/127.0.0.1/22?taken=frame");
     assert_eq!(headers[4].1, "websocket");
     assert!(Shape::browser().priority.is_empty() && Shape::browser().padding.is_none());
 }

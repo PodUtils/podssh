@@ -33,7 +33,8 @@ pub fn byte_budget(env: Option<&str>) -> u64 {
 }
 
 /// Whether `host` is of podssh's default deployment: its host, or another
-/// host of its pool's parent domain. Its limits stay the client's own.
+/// host of its pool's parent domain. `pod-relay` takes the cap that it
+/// publishes, and no line says it.
 pub fn default_deployment(host: &str) -> bool {
     host.eq_ignore_ascii_case(default_relay_host()) || crate::pool::same_deployment(default_relay_host(), host)
 }
@@ -51,7 +52,8 @@ pub fn own_cap(explicit: bool, host: &str, published: Option<u64>) -> Option<u64
 /// cap), except at the user's own relay (`own`) whose cap is above the
 /// default relay's: there the budget is the same margin under that cap, or
 /// three quarters of it when that is more, and no cap at all where it
-/// published [`UNLIMITED`]. The default deployment's 64 MiB stay.
+/// published [`UNLIMITED`]. The default deployment's cap is in `limits` as
+/// `pod-relay` took it: with none published, 64 MiB.
 pub fn budget_under(env: Option<&str>, limits: &crate::pool::Limits, own: bool) -> u64 {
     let cap = match limits.max_session_bytes {
         Some(cap) if own && cap > session_byte_cap() => cap,

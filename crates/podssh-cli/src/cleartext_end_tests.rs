@@ -20,6 +20,9 @@ fn tls_failed() -> OpenError {
     OpenError::Connect { error, origin: Origin::Minted }
 }
 
+/// The start of the line of a refusal on the way.
+const WAY: &str = "a proxy or a filter on the way refused the WebSocket upgrade to the relay (HTTP 4";
+
 /// The TLS road's line of [`tls_failed`].
 const TLS_LINE: &str = "the TLS handshake timed out after 10s";
 
@@ -67,7 +70,7 @@ fn rows() -> Vec<Row> {
         row("the TLS road alone", Failure { attempts: vec![Tried::unnoted("localhost", tls_failed())] },
             "127.0.0.1:1", TLS_LINE, EX_UNAVAILABLE, false, 504, None),
         row("the TLS road alone, its upgrade refused on the way", Failure { attempts: vec![Tried::unnoted("localhost", refused(426, ""))] },
-            "127.0.0.1:1", "the relay refused the session: HTTP 426", EX_UNAVAILABLE, false, 502, Some("localhost")),
+            "127.0.0.1:1", WAY, EX_UNAVAILABLE, false, 502, Some("localhost")),
         row("cleartext: 502", run(vec![("localhost", refused(502, "relay: cannot reach 127.0.0.1:1: 127.0.0.1:1: Connection refused"))]),
             "127.0.0.1:1", "the relay could not reach 127.0.0.1:1: Connection refused", EX_UNAVAILABLE, true, 502, None),
         row("cleartext: 403 of the policy", run(vec![("localhost", refused(403, "forward: 127.0.0.1:1 not in the ALLOW list: port 1 is refused"))]),
@@ -77,7 +80,7 @@ fn rows() -> Vec<Row> {
         // A 403 with no body is a refusal on the way to the cleartext road's
         // upgrade: no HTTP road follows, as that road goes over TLS.
         row("cleartext: 403 with no body", run(vec![("localhost", refused(403, ""))]),
-            "127.0.0.1:1", "the relay refused the session: HTTP 403", EX_NOPERM, false, 502, None),
+            "127.0.0.1:1", WAY, EX_NOPERM, false, 502, None),
         row("cleartext: the mint cut", run(vec![("localhost", cut())]),
             "127.0.0.1:1", TLS_LINE, EX_UNAVAILABLE, false, 504, None),
         row("cleartext: the mint silent", run(vec![("localhost", OpenError::Mint(MintError::Silent { secs: 15 }))]),

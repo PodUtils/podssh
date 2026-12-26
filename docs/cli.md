@@ -8976,7 +8976,8 @@ nothing did), and why.
   status there, but the bytes after the cut are lost, and a script reads
   the code. The copy by exec and the probes take the same rule, and so does
   a session through a control master, which then tells no status. Through
-  the relay, once a session has carried 60 MiB (the relay's budget, or
+  the relay, once a session has carried 60 MiB (or the budget under the cap that
+  the relay publishes: none, at a relay with no cap; or
   `PODSSH_SESSION_BUDGET`), podssh says once that the relay ends it at
   64 MiB and that `podssh cp` copies more on new sessions (not with `-q`). `podssh sftp` says
   the same at 80 % and at 95 % of that budget, once each, before its meter stops a transfer

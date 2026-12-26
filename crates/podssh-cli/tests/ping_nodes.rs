@@ -107,11 +107,9 @@ fn dropping_server() -> u16 {
 /// A DERP ticket kept under `label`, as a run that was given one keeps it:
 /// its node's key from one byte, its server the one that drops.
 fn keep_derp_ticket(s: &Session, label: &str, port: u16) {
-    let ticket = Ticket {
-        node: Identity::from_seed(&[0x22; 32]).public(),
-        derp: Key([0x5a; 32]),
-        server: Server::new("127.0.0.1", port).unwrap(),
-    };
+    let node = Identity::from_seed(&[0x22; 32]).public();
+    let derp = Key::of_member(&node).unwrap();
+    let ticket = Ticket { node, derp, server: Server::new("127.0.0.1", port).unwrap() };
     let dir = s.home.join("cache").join("podssh");
     podssh_relay::cache::private_dir(&dir).unwrap();
     let file = dir.join(format!("derp-{}.ticket", podssh_relay::cache::safe_name(label)));

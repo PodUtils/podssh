@@ -174,7 +174,7 @@ fn doctor_names_the_http_road_where_the_way_refused_the_upgrade() {
     let tried = line.contains("then the HTTP road at relay-a.test: the relay refused the session: HTTP ");
     assert!(carried || tried, "the HTTP road carried the check, or its answer is named: {line}");
     // The proxy's refusal is the way's, never the relay's policy (T-1258).
-    let way = "the way refused the WebSocket upgrade with a page of the proxy's (HTTP 403)";
+    let way = "a proxy or a filter on the way refused the WebSocket upgrade to the relay (HTTP 403)";
     assert!(carried || line.contains(way), "{line}");
     assert!(!line.contains("policy does not allow"), "{line}");
     assert!(bench.seen.count("/v1/http/open/github.com/22") > 0, "the open went through the proxy");

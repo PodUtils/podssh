@@ -10,7 +10,8 @@
 //! A tag of markup, and the words of a page, are `podssh_ws::text`'s, the
 //! one rule of a proxy's answer at CONNECT and at the upgrade (T-1274).
 
-use podssh_ws::text::{markup, PROXY_PAGE};
+use podssh_ws::client::plain_words;
+use podssh_ws::text::markup;
 use podssh_ws::ConnectError;
 
 use super::{is_policy_refusal, Failure, OpenError};
@@ -51,7 +52,7 @@ pub fn policy(status: u16, body: &str) -> bool {
 }
 
 /// podssh's line of a refusal of `source` with `status` and `body`; `None`
-/// where `pod-relay`'s stays. A page of markup gives no word of itself; a
+/// where `pod-relay`'s stays. A page of markup gives its title alone; a
 /// proxy's line of plain text is said as one line, after its source.
 pub fn line(source: Source, status: u16, body: &str) -> Option<String> {
     said(UPGRADE, source, status, body)
@@ -74,12 +75,14 @@ pub fn upgrade(status: u16, body: &str) -> String {
 
 /// [`line`] of a refusal of `what`.
 fn said(what: &str, source: Source, status: u16, body: &str) -> Option<String> {
-    let way = format!("the way refused {what} with {PROXY_PAGE} (HTTP {status})");
     match source {
         Source::Relay => None,
         Source::Access => Some(format!("Cloudflare Access refused {what} (HTTP {status}) before the relay saw it")),
-        Source::Proxy if markup(body) => Some(format!("{way}, not the relay's")),
-        Source::Proxy => Some(format!("{way}: {}", podssh_ws::text::one_line(body))),
+        // `pod-relay`'s words of the same refusal, so that a note says it as the end does.
+        Source::Proxy => {
+            let way = format!("{WAY} refused {what} to the relay (HTTP {status})");
+            Some(plain_words(body).map_or(way.clone(), |words| format!("{way}: {words}")))
+        }
     }
 }
 
@@ -119,6 +122,8 @@ pub fn refused(e: &ConnectError) -> Option<String> {
 /// carries as it comes, before the failure that holds its error.
 const POLICY: &str = "the relay's policy does not allow ";
 const REFUSED: &str = "the relay refused the session: HTTP ";
+/// The lead of its line of a refusal on the way, and of podssh's.
+const WAY: &str = "a proxy or a filter on the way";
 
 /// A note of `pod-relay`'s in podssh's words, as [`told`] says the same
 /// attempt at the end: a refusal's line holds its status and body, so its
@@ -131,6 +136,13 @@ pub fn note(note: &str) -> String {
         let status = said.get(..3).and_then(|n| n.parse::<u16>().ok());
         let body = said.get(3..).unwrap_or_default().trim_start_matches(':').trim_start();
         if let Some(ours) = status.and_then(|status| line(source(status, body), status, body)) {
+            return format!("{}{ours}", &note[..at]);
+        }
+    }
+    // Cloudflare Access's page, which the end names.
+    if let Some(at) = note.find(WAY).filter(|at| podssh_ws::access::names_access(&note[*at..])) {
+        let status = note[at..].split_once("(HTTP ").and_then(|(_, n)| n.get(..3)).and_then(|n| n.parse().ok());
+        if let Some(ours) = status.and_then(|status| line(Source::Access, status, "")) {
             return format!("{}{ours}", &note[..at]);
         }
     }
