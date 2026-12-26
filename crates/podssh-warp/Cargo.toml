@@ -14,8 +14,8 @@ publish.workspace = true
 # it podssh's way out and podssh's resolver.
 [dependencies]
 podssh-ws = { path = "../podssh-ws" }
-pod-core = { git = "https://github.com/PodUtils/podcrates", rev = "31f38137680db07cdac38f226d3e18a85c1a8fef" }
-pod-warp = { git = "https://github.com/PodUtils/podcrates", rev = "31f38137680db07cdac38f226d3e18a85c1a8fef" }
+pod-core = { git = "https://github.com/PodUtils/podcrates", rev = "719cabc02ba9a8ab9eedce83bd5e719afa418b46" }
+pod-warp = { git = "https://github.com/PodUtils/podcrates", rev = "719cabc02ba9a8ab9eedce83bd5e719afa418b46" }
 tokio = { workspace = true }
 
 [dev-dependencies]
