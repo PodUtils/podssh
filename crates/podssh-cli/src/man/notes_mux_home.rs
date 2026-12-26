@@ -17,7 +17,8 @@ const fn joined() -> [&'static str; MUX.len() + HOME.len()] {
 
 const HOME: &[&str] = &[
     "A HOME, for a program that keeps many machines: --home DIR, or PODSSH_MUX_HOME, names one installation, with \
-     its machines, its tunnels and its processes. Two homes never meet. One process holds all machines; a \
+     its machines, its tunnels and its processes. Two homes never meet. A home is its user's alone: in that of \
+     another user each command gives 77 and changes nothing, for root and an administrator too. One process holds all machines; a \
      fault of the program in one of them ends no other. With podssh mux start --all --processes each every machine \
      has a process of its own, which takes more memory; one is the way back, and the home keeps the choice. A guard \
      starts a process again when it ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is \
@@ -57,7 +58,8 @@ const HOME: &[&str] = &[
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
      reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
-     also from status and tunnel list, whose document is whole then; 75 try again; 78 a configuration, such as a \
+     also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, or a \
+     home or a name of another user; 78 a configuration, such as a \
      missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
      the reasons of failures, which can name a host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
 ];

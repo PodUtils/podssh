@@ -8525,6 +8525,12 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 `--home DIR`, or `PODSSH_MUX_HOME`, names one installation of `podssh mux` for a program that keeps many
 machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of one host, above, stays as it is.
 
+- **Whose it is.** A home is its user's alone, as its registry names programs that are started: a directory of
+  another user gives 77 to each command, and nothing in it is read or changed; root and an administrator are other users too. On
+  Windows an administrator's directories are owned by the group Administrators, so there the owner is the one
+  account that the access list lets write, and a list that names two, or nobody in a home that is in use, is
+  refused with the `icacls` line that takes it. A new home belongs to its user by its SID, and lets in that user
+  and SYSTEM.
 - **Processes.** One process (`mux run`) holds all machines, each as a set of tasks of its own: a fault of the
   program in one starts that one again, and the others go on. `mux start --all --processes each` gives each
   machine a process of its own instead, which costs about 1.5 MiB more for each; `one` is the way back, and the
@@ -8555,7 +8561,9 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
 - `mux status [NAME]` starts nothing, asks each process at once with a limit of 0.6 s, and says `no_answer` for
-  one that hangs. When nothing runs, `status` and `tunnel list` give their whole document and 69.
+  one that hangs. When nothing runs, `status` and `tunnel list` give their whole document and 69. A process that
+  cannot start (another user has its name, for one) is `refused` there with its reason; `start` gives that
+  reason and its code (77, 78) where it is the guard.
 - `mux autostart on|off|status`: the only command that changes the user's system, one entry for each home. On
   Windows it is a value of the user's `Run` key: a scheduled task at the logon can need a right that the user does
   not have. The entry goes through `conhost.exe --headless`, as a console program would open a window. Windows
@@ -8567,7 +8575,9 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   in its own process, so that its children stay its own and leave no zombie. The new process connects each
   machine that the old one serves; it asks the old one to `retire`; the old one frees the ports of its tunnels and the lock of the
   name and still serves clients; the new one takes the lock, publishes its own stream over the old address and
-  says `taken`; the old one ends what runs there, then itself. A machine that the old one has no answer from holds nobody up;
+  says `taken`; the old one takes no client any more, ends what runs there, then itself, or at once with `stop --all`. On
+  Windows both have instances of the pipe's name for a moment, so the old one makes none from `taken` on, and
+  answers a question about the home with `left`: who asks turns to the new one. A machine that the old one has no answer from holds nobody up;
   one that only the old one can reach leaves everything as it was, with 75 and its name. A new process that dies before it has the lock
   leaves it to the old one; an old one that dies frees it for the new one. The dial places keep it to four new
   connections at a time in a home. Two calls at once are one change. A process with another version of these
