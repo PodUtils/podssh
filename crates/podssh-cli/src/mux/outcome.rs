@@ -33,6 +33,9 @@ fn kind(why: &Why, sent: bool) -> &str {
 /// sends it again by themselves.
 pub(super) const UNKNOWN: &str = "unknown";
 
+/// More than an object takes.
+const ROOM: usize = 8 << 10;
+
 /// Make sure that `path` can take the object, and that nothing older is
 /// there; why it cannot. A FIFO or a device stays as it is.
 pub(super) fn prepare(path: &str) -> Result<(), String> {
@@ -54,7 +57,10 @@ pub(super) fn prepare(path: &str) -> Result<(), String> {
     // The object comes under another name first, so the directory is asked.
     let probe = target.with_file_name(format!(".podssh-{:016x}.part", rand::random::<u64>()));
     let made = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe);
-    made.map(drop).and_then(|()| std::fs::remove_file(&probe)).map_err(said)
+    // A full disk makes a file, and takes no byte of it.
+    let wrote = made.and_then(|mut file| file.write_all(&[b' '; ROOM]));
+    let gone = std::fs::remove_file(&probe);
+    wrote.and(gone).map_err(said)
 }
 
 /// Write the object of a run that ended with `code` before it asked a mux.
@@ -89,9 +95,14 @@ pub(super) fn object(ended: &Ended, sent: bool) -> Value {
     })
 }
 
-/// Write the object to `path`; a failure is a line on `err`.
-pub(super) fn write(path: &str, ended: &Ended, sent: bool, err: &mut dyn Write) {
-    crate::ssh::result::write_as(FLAG, "mux", path, &object(ended, sent), err);
+/// Write the object to `path`; a failure is a line on `err`. The exit code of
+/// the run: a command that gave 0 and whose object could not be written gives
+/// 74, as one whose output could not be.
+pub(super) fn write(path: &str, ended: &Ended, sent: bool, err: &mut dyn Write) -> i32 {
+    match crate::ssh::result::write_as(FLAG, "mux", path, &object(ended, sent), err) {
+        false if ended.code == 0 => EX_IOERR,
+        _ => ended.code,
+    }
 }
 
 /// Keep the first failure of this process's stdout; a reader that went away,

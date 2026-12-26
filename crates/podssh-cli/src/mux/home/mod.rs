@@ -130,6 +130,16 @@ pub(in crate::mux) fn has_machines(dir: &std::path::Path) -> bool {
     read().is_some_and(|registry| !registry.machines.is_empty())
 }
 
+/// The refusal of `name`, which no machine of the home at `dir` has, where the
+/// home keeps machines or its registry cannot be read.
+pub(in crate::mux) fn no_such(dir: &std::path::Path, name: &str) -> Done<()> {
+    let Ok(home) = Home::open(dir, false) else { return Ok(()) };
+    match registry::Registry::load(&home)?.machines.is_empty() {
+        true => Ok(()),
+        false => Err(Fail::no_machine(name)),
+    }
+}
+
 /// Whether `start` or `stop` is for the machines of the home at `dir`: with
 /// `--all`, with the name of one, or with no name, which is refused.
 fn for_machines(args: &MuxArgs, dir: &std::path::Path) -> bool {

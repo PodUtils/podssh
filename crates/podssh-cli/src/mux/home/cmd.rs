@@ -283,7 +283,7 @@ pub async fn stop(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<
     let registry = registry?;
     let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
     let ran = !home.off(&name).exists() && home.held(registry.who(&name));
-    place::replace(&home.off(&name), b"podssh mux start removes this\n")
+    place::mark(&home.off(&name))
         .map_err(|e| Fail::config(format!("{}: {}", home.off(&name).display(), place::said(&e))))?;
     client::tell(home, &registry).await?;
     stop_own(home, &name).await?;

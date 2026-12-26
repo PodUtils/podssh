@@ -93,7 +93,11 @@ impl New<'_> {
         door.publish(address).map_err(|e| Fail::no_stream(&e))?;
         crash_at("new:published");
         let taken = place::now_ms();
-        let _ = self.home.write_record(self.who, taken);
+        // With no record nobody could see that this process has the name: the
+        // old one goes on.
+        self.home
+            .write_record(self.who, taken)
+            .map_err(|e| Fail::config(format!("the record of the new process: {}", place::said(&e))))?;
         crash_at("new:recorded");
         if let Some(old) = &mut before {
             let _ = old.send(Kind::Request, &wire::request("taken", Value::Null)).await;

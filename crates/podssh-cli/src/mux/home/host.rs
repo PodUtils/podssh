@@ -136,7 +136,7 @@ impl Drop for Client {
 /// named, a request of the home itself.
 async fn client(counted: Client, mut talk: Talk) {
     let host = counted.0.clone();
-    let mut machine = None;
+    let (mut machine, mut within) = (None, None);
     let request = loop {
         let first = tokio::time::timeout(FIRST, talk.frames.first(&mut talk.stream)).await;
         let Ok(Ok(Some(byte))) = first else { return };
@@ -144,7 +144,7 @@ async fn client(counted: Client, mut talk: Talk) {
             // To a client that speaks SSH the end of the stream is all that
             // can be said.
             if let Ok(warm) = named(&host, machine.as_deref().or(host.only.as_deref())) {
-                warm.client(talk.stream, talk.frames, None).await;
+                warm.ssh_client(talk.stream, talk.frames, within).await;
             }
             return;
         }
@@ -153,6 +153,7 @@ async fn client(counted: Client, mut talk: Talk) {
             break request;
         }
         machine = request["name"].as_str().map(String::from);
+        within = request["within"].as_u64().map(Duration::from_secs);
         // One that cannot see a refusal later asks for a word now.
         if request["ack"] == true {
             match named(&host, machine.as_deref()) {
@@ -245,6 +246,13 @@ pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     let log = Log::of(&home, only.unwrap_or("mux"));
     // What a login keeps stays in the home, as its sockets do.
     crate::pins::keep_logins_in(home.file("cache"));
+    // The settings that each run takes before it connects: pinned addresses,
+    // Encrypted Client Hello, and the records of a login above. A word that
+    // does not read is said, and the machines run on without it.
+    match crate::pins::apply_for_status(None) {
+        Ok(faults) => faults.iter().for_each(|fault| log.say(fault)),
+        Err(refusal) => log.say(&refusal.message),
+    }
     let said = log.clone();
     crate::fault::goes_on(move |line| said.say(line));
     #[cfg(debug_assertions)]

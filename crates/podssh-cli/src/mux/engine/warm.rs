@@ -5,6 +5,7 @@
 //! clients.
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::warm::endpoint;
@@ -117,7 +118,7 @@ impl Warm {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let Some(body) = body else { return self.speaks_ssh(Replayed::new(frames.into_rest(), stream)).await };
+        let Some(body) = body else { return self.ssh_client(stream, frames, None).await };
         let (rd, mut wr) = tokio::io::split(stream);
         let answer = match frame::parse_request(&body) {
             Ok(Op::Exec(ask)) => return exec::run(&self.pool, &self.name, ask, rd, frames, &mut wr).await,
@@ -131,6 +132,14 @@ impl Warm {
         let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
     }
 
+    /// A client that speaks SSH, whose commands wait `within` for a session.
+    pub(in crate::mux) async fn ssh_client<S>(&self, stream: S, frames: Frames, within: Option<Duration>)
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        self.speaks_ssh(Replayed::new(frames.into_rest(), stream), within).await
+    }
+
     /// Serve the clients that speak SSH too, with `key` as the host key.
     pub(in crate::mux) fn serve_ssh(&self, key: PrivateKey) {
         let _ = self.ssh_key.set(key);
@@ -138,7 +147,7 @@ impl Warm {
 
     /// A client whose first byte is `S`: it speaks SSH, as stock `ssh`, `scp`
     /// and `git` do (#459).
-    async fn speaks_ssh<S>(&self, stream: Replayed<S>)
+    async fn speaks_ssh<S>(&self, stream: Replayed<S>, within: Option<Duration>)
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
@@ -146,7 +155,7 @@ impl Warm {
             self.log.info("mux: closed a client that speaks SSH: this mux has no key for it");
             return;
         };
-        let settings = endpoint::Settings::new(&self.name);
+        let settings = endpoint::Settings { session_limit: within, ..endpoint::Settings::new(&self.name) };
         if let Err(e) = endpoint::serve(stream, self.pool.clone(), key, settings).await {
             self.log.verbose(&format!("mux: a client that speaks SSH ended: {}", podssh_ws::text::said(&e)));
         }

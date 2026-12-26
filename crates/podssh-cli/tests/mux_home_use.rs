@@ -87,8 +87,8 @@ impl Drop for Stays {
 fn every_client_finds_a_machine_by_its_name() {
     let lab = Lab::new(1);
     lab.add("M \u{f6} 2", &["--alias", "two"]);
-    // A name that no machine has is a host with a mux of its own.
-    assert_eq!(lab.typed(&["exec", "nobody", "true"], b"").status.code(), Some(69));
+    // A name that no machine has, and no mux of a host.
+    assert_eq!(lab.typed(&["exec", "nobody", "true"], b"").status.code(), Some(78));
     let result = lab.dir.join("result");
     let file = result.display().to_string();
     let read = || -> Value { serde_json::from_slice(&std::fs::read(&result).unwrap()).unwrap() };
@@ -105,6 +105,10 @@ fn every_client_finds_a_machine_by_its_name() {
         assert_eq!((&read()["exit_code"], &read()["sent"]), (&4.into(), &true.into()));
     }
     lab.all_up();
+    // What the next login saves its round trips by is kept in the home.
+    for kept in ["kex-first.txt", "accepted-keys.txt"] {
+        assert!(lab.home.file("cache").join(kept).exists(), "{kept} is not kept");
+    }
     let out = lab.typed(&["check", "two"], b"");
     let pid = lab.pid(Who::All);
     assert!(text(&out.stdout).starts_with(&format!("running\t{pid}\t")), "{}", text(&out.stdout));

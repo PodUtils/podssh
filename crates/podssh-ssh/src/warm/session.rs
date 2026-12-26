@@ -60,8 +60,16 @@ impl Waiting {
     }
 
     /// A session of the upstream; None once the client closed its channel,
-    /// or was told why there is none.
-    async fn lease(mut self, upstream: &dyn Upstream) -> Option<(Waiting, Lease)> {
+    /// or was told why there is none: at the end of `limit` the last reason
+    /// that it heard.
+    async fn lease(mut self, upstream: &dyn Upstream, limit: Option<Duration>) -> Option<(Waiting, Lease)> {
+        let over = async {
+            match limit {
+                Some(limit) => tokio::time::sleep(limit).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::pin!(over);
         let (tell, mut told) = mpsc::unbounded_channel::<String>();
         let say: Say = Arc::new(move |line: &str| {
             let _ = tell.send(line.to_string());
@@ -79,6 +87,11 @@ impl Waiting {
                     }
                 },
                 Some(line) = told.recv() => self.say(&line).await?,
+                () = &mut over => {
+                    let limit = limit.unwrap_or_default().as_secs();
+                    self.refuse(&format!("no session within {limit} s, the --wait of this connection")).await;
+                    return None;
+                }
                 msg = self.read.wait() => if !self.early.take(msg) { return None },
             }
         }
@@ -205,7 +218,7 @@ pub(super) async fn run(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, ch
 async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting: Waiting) {
     let Some(ask) = gather(&mut waiting).await else { return };
     for _ in 0..TRIES {
-        let Some((ready, lease)) = waiting.lease(&*upstream).await else { return };
+        let Some((ready, lease)) = waiting.lease(&*upstream, settings.session_limit).await else { return };
         waiting = ready;
         let Lease { channel: up, place } = lease;
         let pty = waiting.early.pty.clone();

@@ -51,10 +51,10 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
     if let (Some(why), false) = (&end.ended.why, end.sent) {
         end.ended.code = code_of(args, why, end.ended.code);
     }
-    if let Some(file) = &args.result {
-        outcome::write(file, &end.ended, end.sent, err);
+    match &args.result {
+        Some(file) => outcome::write(file, &end.ended, end.sent, err),
+        None => end.ended.code,
     }
-    end.ended.code
 }
 
 impl End {

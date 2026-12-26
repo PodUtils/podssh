@@ -9,6 +9,7 @@
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use podssh_ssh::warm::connect;
 use podssh_ssh::warm::host_block::{host_block, Block, System};
@@ -52,7 +53,7 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     if let Err(failed) = client::admitted(args) {
         return failed.say(args, err);
     }
-    match join(&at, args.host()) {
+    match join(&at, args.host(), args.wait.map(Duration::from_secs)) {
         Ok(Ok(_)) => 0,
         Ok(Err(e)) => {
             let _ = writeln!(err, "podssh mux: the stream to the mux broke: {}", podssh_ws::text::said(&e));
@@ -65,13 +66,13 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
 /// The two ways are copied by two threads: no runtime to start, but where a
 /// machine's process is not there yet.
 #[cfg(unix)]
-fn join(at: &Found, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
+fn join(at: &Found, host: &str, within: Option<Duration>) -> Result<std::io::Result<connect::End>, Failed> {
     let stream = match at {
         Found::At(at) => super::unix_sock::connect_now(at).map_err(|e| client::unreached(at, host, &e))?,
         Found::Machine(home, name) => {
-            let mut patience = client::Patience::new(host, None);
+            let mut patience = client::Patience::new(host, within);
             loop {
-                match super::home::client::stream_now(home, name, client::STILL).map_err(Failed::of_home)? {
+                match super::home::client::stream_now(home, name, within, client::STILL).map_err(Failed::of_home)? {
                     Some(stream) => break stream,
                     None if !patience.lasts() => patience.due().map(drop)?,
                     None => {}
@@ -91,16 +92,16 @@ fn say(line: String) {
 }
 
 #[cfg(windows)]
-fn join(at: &Found, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
+fn join(at: &Found, host: &str, within: Option<Duration>) -> Result<std::io::Result<connect::End>, Failed> {
     let Some(runtime) = super::runtime(&mut std::io::stderr()) else {
         return Ok(Err(std::io::Error::other("no runtime")));
     };
     let done = runtime.block_on(async {
-        let mut patience = client::Patience::new(host, None);
+        let mut patience = client::Patience::new(host, within);
         loop {
             let stream = client::reach(at, host, &mut patience, &mut say).await?;
             let Found::Machine(_, name) = at else { return Ok(connect::stdio(stream).await) };
-            let taken = super::home::client::taken(stream, name, client::STILL).await.map_err(Failed::of_home)?;
+            let taken = super::home::client::taken(stream, name, within, client::STILL).await.map_err(Failed::of_home)?;
             if let Some(talk) = taken {
                 return Ok(connect::stdio(talk.stream).await);
             }
@@ -139,6 +140,10 @@ pub(super) fn ssh_config(args: &MuxArgs, name: Option<&str>, out: &mut dyn Write
         let mut words = vec![&*program, "mux", "connect"];
         if let Some(home) = &home {
             words.extend(["--home", home]);
+        }
+        let wait = args.wait.map(|wait| wait.to_string());
+        if let Some(wait) = &wait {
+            words.extend(["--wait", wait]);
         }
         words.push(host);
         let block = Block { host: name, connect: &words, alias: local_key::ALIAS, known_hosts: &known };

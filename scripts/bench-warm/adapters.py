@@ -316,7 +316,7 @@ class PodsshHome(PodsshEngine):
 
     def add_first(self, machine):
         key = " ".join(self.lab.known.read_text().split()[1:3])
-        return self.mux("add", machine, "--json", "--host-key", key, "--alias", "bench", "--", "--direct", "-F", str(self.config), machine)
+        return self.mux("add", machine, "--json", "--host-key", key, "--", "--direct", "-F", str(self.config), machine)
 
     def status(self):
         return json.loads(run(self.mux("status", "--json"), self.env)[2] or b"{}").get("machines") or []

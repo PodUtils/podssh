@@ -17,7 +17,7 @@ use tokio::sync::Semaphore;
 use super::carry::carry;
 use super::remote::{pace, stopped};
 use super::{Aim, Bind, Hub, Place, Tunnel, Word};
-use crate::ssh::local_bind::listeners;
+use crate::ssh::local_bind::{listeners, loopback_held};
 use crate::ssh::local_spec::{Listen, LocalSpec};
 
 /// How long a SOCKS client may take to say where it goes.
@@ -35,6 +35,16 @@ pub(super) async fn bind(place: &Place, aim: &Aim, bind: Bind, log: &Arc<Log>) -
         Listen::Port { port, .. } => format!("{flag} {port}"),
         Listen::Path(path) => format!("{flag} {path}"),
     };
+    // A tunnel that is up has each client of its port: with one loopback
+    // address another program's, it waits until that one is free.
+    if let Listen::Port { bind: near, port } = listen
+        && *port > 0
+        && matches!(near.as_deref(), None | Some("localhost"))
+        && !(near.is_none() && bind.gateway_ports)
+        && let Some(why) = loopback_held(*port)
+    {
+        return Err(format!("{shown}: {why}"));
+    }
     let spec = LocalSpec { listen: listen.clone(), target: target.clone(), shown };
     let bound = listeners(&[spec], bind.gateway_ports, bind.unlink, log).await.map_err(|(_, line)| line)?;
     bound.into_iter().next().ok_or_else(|| "no listener was made".into())

@@ -108,9 +108,14 @@ fn machine(name: &str) -> Value {
 /// The last words before a client gives its stream to a program that speaks
 /// SSH: this process takes it, or why not. An older process ends the stream.
 #[cfg(windows)]
-pub async fn taken(stream: Box<dyn wire::Duplex>, name: &str, bound: Duration) -> Done<Option<Talk>> {
+pub async fn taken(
+    stream: Box<dyn wire::Duplex>,
+    name: &str,
+    within: Option<Duration>,
+    bound: Duration,
+) -> Done<Option<Talk>> {
     let mut talk = Talk::new(stream);
-    match tokio::time::timeout(bound, talk.ask(&machine_acked(name))).await {
+    match tokio::time::timeout(bound, talk.ask(&machine_acked(name, within))).await {
         Ok(Ok(answer)) if wire::yes(&answer) => Ok(Some(talk)),
         Ok(Ok(answer)) => Err(refused(&answer)),
         Ok(Err(_)) => Ok(None),
@@ -118,9 +123,10 @@ pub async fn taken(stream: Box<dyn wire::Duplex>, name: &str, bound: Duration) -
     }
 }
 
-/// [`machine`], with an answer to it.
-fn machine_acked(name: &str) -> Value {
-    wire::request("machine", json!({"name": name, "ack": true}))
+/// [`machine`], with an answer to it, for a client whose commands wait
+/// `within` for a session.
+fn machine_acked(name: &str, within: Option<Duration>) -> Value {
+    wire::request("machine", json!({"name": name, "ack": true, "within": within.map(|within| within.as_secs())}))
 }
 
 /// A refusal of a process of the home, as it is said here.
@@ -138,7 +144,12 @@ fn refused(answer: &Value) -> Fail {
 /// the caller waits for one with [`reach`]. `bound`: how long a process that
 /// is there may take for its word.
 #[cfg(unix)]
-pub fn stream_now(home: &Home, name: &str, bound: Duration) -> Done<Option<std::os::unix::net::UnixStream>> {
+pub fn stream_now(
+    home: &Home,
+    name: &str,
+    within: Option<Duration>,
+    bound: Duration,
+) -> Done<Option<std::os::unix::net::UnixStream>> {
     use std::io::{Read, Write};
     let registry = Registry::load(home)?;
     if home.off(name).exists() {
@@ -146,7 +157,7 @@ pub fn stream_now(home: &Home, name: &str, bound: Duration) -> Done<Option<std::
     }
     let address = home.address(registry.who(name));
     let Some(Ok(mut stream)) = address.to_str().map(crate::mux::unix_sock::connect_now) else { return Ok(None) };
-    let request = crate::mux::frame::encode(Kind::Request, machine_acked(name).to_string().as_bytes());
+    let request = crate::mux::frame::encode(Kind::Request, machine_acked(name, within).to_string().as_bytes());
     let _ = stream.set_read_timeout(Some(bound));
     let mut read = || -> std::io::Result<Option<(Kind, Vec<u8>)>> {
         stream.write_all(&request)?;
@@ -246,9 +257,9 @@ fn each(names: &[String]) -> Vec<Option<String>> {
 
 /// Stop the guard and each process; whether anything ran.
 pub async fn stop(home: &Home, names: &[String]) -> Done<bool> {
-    // The mark first, so that nobody starts a guard in the middle.
-    place::replace(&home.stopped(), b"podssh mux start removes this\n")
-        .map_err(|e| Fail::config(format!("{}: {}", home.stopped().display(), place::said(&e))))?;
+    // The mark first, so that nobody starts a guard in the middle. Where it
+    // cannot be made, the home is stopped all the same.
+    let marked = place::mark(&home.stopped());
     let ran = home.runs(names.iter().map(String::as_str));
     let guard = home.read_record(Who::Guard).filter(|_| home.held(Who::Guard));
     if home.held(Who::Guard) {
@@ -268,11 +279,13 @@ pub async fn stop(home: &Home, names: &[String]) -> Done<bool> {
             left.push("the guard".into());
         }
     }
-    if left.is_empty() {
-        Ok(ran)
-    } else {
-        Err(Fail::busy(format!("still runs: {}", left.join(", "))))
+    if !left.is_empty() {
+        return Err(Fail::busy(format!("still runs: {}", left.join(", "))));
     }
+    marked.map(|()| ran).map_err(|e| {
+        let (path, why) = (home.stopped().display().to_string(), place::said(&e));
+        Fail::config(format!("the home is stopped, and the next command starts it again: no mark at {path}: {why}"))
+    })
 }
 
 /// How the take-over from one process went.

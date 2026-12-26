@@ -116,7 +116,8 @@ pub(super) fn exec(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
     let code = through(args, command, err);
     if let Some(file) = &args.result {
         let (ended, sent) = ended(code, args.host());
-        super::outcome::write(file, &ended, sent, err);
+        let wrote = super::outcome::write(file, &ended, sent, err);
+        return if code == 0 { wrote } else { code };
     }
     code
 }

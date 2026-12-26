@@ -41,11 +41,15 @@ pub struct Settings {
     pub say_every: Duration,
     /// The longest that a forward may take to open, or a listener to start.
     pub forward_limit: Duration,
+    /// The longest that a command of this client waits for its session; none:
+    /// as long as it takes.
+    pub session_limit: Option<Duration>,
 }
 
 impl Settings {
     pub fn new(name: &str) -> Settings {
-        Settings { name: name.into(), say_every: Duration::from_secs(5), forward_limit: Duration::from_secs(60) }
+        let (say_every, forward_limit) = (Duration::from_secs(5), Duration::from_secs(60));
+        Settings { name: name.into(), say_every, forward_limit, session_limit: None }
     }
 }
 

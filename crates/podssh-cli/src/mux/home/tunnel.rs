@@ -92,6 +92,9 @@ fn named(tunnel: &Tunnel, kind: &str, spec: &str) -> bool {
 
 pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<'_>) -> Done<i32> {
     check(kind, spec)?;
+    if *kind != "R" {
+        crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
+    }
     let machine = Registry::change(home, |registry| {
         let at = registry.at(name)?;
         let machine = registry.machines[at].name.clone();

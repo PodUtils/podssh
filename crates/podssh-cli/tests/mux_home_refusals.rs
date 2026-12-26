@@ -1,0 +1,124 @@
+//! What a home says where it cannot do what was asked, and that it ends: a
+//! name that no machine has, a port of another program, a listener that is
+//! turned off, a machine that is away, a directory that takes no new file.
+#![cfg(target_os = "linux")]
+
+mod mux_home_kit;
+
+use std::net::TcpListener;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use mux_home_kit::{read, wait, Lab};
+use podssh_cli::mux::home::place::{self, Home, Who};
+
+const SOON: Duration = Duration::from_secs(20);
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// A word that no machine has is a slip: no command goes anywhere, and no
+/// advice sends it to a host by that name. A damaged registry is said as that.
+#[test]
+fn a_name_that_no_machine_has_is_said_by_each_command() {
+    let lab = Lab::new(1);
+    lab.start();
+    let file = lab.dir.join("result").display().to_string();
+    for words in [&["exec", "--result", &file, "nosuch", "true"][..], &["check", "nosuch"], &["connect", "nosuch"]] {
+        let out = lab.typed(words, b"");
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(78), "{words:?}: {err}");
+        assert!(err.contains("no machine \"nosuch\" in this home") && !err.contains("mux start"), "{words:?}: {err}");
+    }
+    let result: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!((&result["reason_code"], &result["sent"]), (&"no_such_machine".into(), &false.into()));
+    let registry = std::fs::read(lab.home.registry()).unwrap();
+    std::fs::write(lab.home.registry(), "{\"broken").unwrap();
+    let out = lab.typed(&["exec", "m1", "true"], b"");
+    std::fs::write(lab.home.registry(), registry).unwrap();
+    assert!(out.status.code() == Some(78) && text(&out.stderr).contains("is damaged"), "{}", text(&out.stderr));
+}
+
+/// A `-L` with no address is up only with both loopback addresses: a client
+/// of `localhost` would else reach the program that has one of them.
+#[test]
+fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
+    let lab = Lab::new(1);
+    lab.start();
+    let holder = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = holder.local_addr().unwrap().port();
+    let spec = format!("{port}:127.0.0.1:{}", lab.port());
+    let added = lab.good(&["tunnel", "add", "m1", "-L", &spec]);
+    let row = &added["tunnel"];
+    assert_eq!((&row["up"], &row["state"], &row["reason_code"]), (&false.into(), &"refused".into(), &"port_held".into()));
+    drop(holder);
+    wait("the tunnel has the port", SOON, || {
+        (lab.good(&["tunnel", "list"])["tunnels"][0]["up"] == true).then_some(())
+    });
+}
+
+/// `PODSSH_LISTEN=no` refuses a listener of this host also where the process
+/// that would listen runs already; one of the far side is none.
+#[test]
+fn a_tunnel_that_listens_here_is_refused_where_listeners_are_off() {
+    let lab = Lab::new(1);
+    lab.start();
+    for (words, code) in [
+        (["tunnel", "add", "m1", "-L", "1:h:1"], 78),
+        (["tunnel", "add", "m1", "-D", "1080"], 78),
+        (["tunnel", "add", "m1", "-R", "8022:localhost:22"], 0),
+    ] {
+        let (got, value) = read(&lab.command(&words).env("PODSSH_LISTEN", "no").output().unwrap());
+        assert_eq!(got, code, "{words:?}: {value}");
+    }
+    assert_eq!(lab.good(&["tunnel", "list"])["tunnels"].as_array().unwrap().len(), 1);
+}
+
+/// Stock ssh through the block of `ssh-config --wait` ends where the machine
+/// is away.
+#[test]
+fn a_stock_client_of_a_machine_that_is_away_has_a_limit() {
+    let lab = Lab::new(1);
+    lab.add("away", &[]);
+    lab.put(&["change", "away"], &["--direct", "-F", "none", "-p", "1", "nobody@127.0.0.1"].map(String::from));
+    lab.good(&["start", "--all"]);
+    let out = lab.typed(&["ssh-config", "--wait", "3", "away", "box"], b"");
+    let block = text(&out.stdout);
+    assert!(out.status.success() && block.contains("--wait 3"), "{block}{}", text(&out.stderr));
+    let config = lab.dir.join("ssh_config");
+    std::fs::write(&config, block).unwrap();
+    let began = Instant::now();
+    let mut ssh = Command::new("ssh");
+    ssh.arg("-F").arg(&config).args(["box", "true"]).env("HOME", &lab.dir).stdin(Stdio::null());
+    let out = ssh.output().unwrap();
+    let (code, took, err) = (out.status.code(), began.elapsed(), text(&out.stderr));
+    assert_eq!(code, Some(255), "{err}");
+    assert!(took > Duration::from_secs(2) && took < Duration::from_secs(15), "{took:?}: {err}");
+    assert!(err.contains("no session within 3 s"), "{err}");
+}
+
+/// Where the directory takes no new file, as on a full disk, the record of a
+/// process is written over the one before, and a mark needs no words.
+#[test]
+fn a_record_is_written_where_no_new_file_can_be() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: geteuid cannot fail.
+    if unsafe { libc::geteuid() } == 0 {
+        return eprintln!("did not run: root writes in each directory");
+    }
+    let dir = std::env::temp_dir().join(format!("podssh-room-{:016x}", rand::random::<u64>()));
+    let home = Home::open(&dir, true).unwrap();
+    home.write_record(Who::Guard, 1_000_000).unwrap();
+    let shut = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    shut(0o500);
+    let wrote = home.write_record(Who::Guard, 2);
+    let (record, marked) = (home.read_record(Who::Guard), place::mark(&home.stopped()));
+    shut(0o700);
+    assert_eq!((wrote.is_ok(), record.unwrap()["taken_ms"].as_u64()), (true, Some(2)));
+    assert!(marked.is_err() && !home.stopped().exists());
+    place::mark(&home.stopped()).unwrap();
+    place::mark(&home.stopped()).unwrap();
+    assert!(home.stopped().exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

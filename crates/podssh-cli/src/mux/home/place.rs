@@ -252,7 +252,11 @@ impl Home {
         let pid = std::process::id();
         let record = json!({"pid": pid, "born": super::process::born(pid), "name": name,
             "version": super::version(), "taken_ms": taken});
-        replace(&self.record(who), record.to_string().as_bytes())
+        let (path, record) = (self.record(who), record.to_string());
+        // The one before is the place of this one where the disk has no room
+        // for a new file: a record of a process that is gone would hold up
+        // whoever waits for the new one.
+        replace(&path, record.as_bytes()).or_else(|e| over(&path, &record).map_err(|_| e))
     }
 
     pub fn read_record(&self, who: Who) -> Option<Value> {
@@ -308,6 +312,27 @@ pub async fn take(path: &Path, bound: Duration) -> Done<Option<FileLock>> {
 /// the file, so it is tried again for a while.
 pub fn replace(path: &Path, body: &[u8]) -> std::io::Result<()> {
     persist(|| podssh_relay::cache::replace_private(path, body, 0o600, false).map(|_| ()))
+}
+
+/// `text` over the bytes of the file at `path`, which keeps its length: that
+/// takes no room on the disk. Spaces after a JSON document say nothing.
+fn over(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+    let long = usize::try_from(file.metadata()?.len()).unwrap_or(0).max(text.len());
+    file.write_all(format!("{text:long$}").as_bytes())
+}
+
+/// A file that says something by being there. With no room for its words an
+/// empty one says the same.
+pub fn mark(path: &Path) -> std::io::Result<()> {
+    replace(path, b"podssh mux start removes this\n").or_else(|e| {
+        let made = std::fs::OpenOptions::new().write(true).create_new(true).open(path);
+        match made {
+            Err(there) if there.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            made => made.map(drop).map_err(|_| e),
+        }
+    })
 }
 
 /// The text of a file; none where there is none.

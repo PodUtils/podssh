@@ -32,14 +32,16 @@ const HOME: &[&str] = &[
      connection and drops its tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
      whole; a file that is damaged is named and left as it is (78).",
     "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or \
-     by an alias. exec and connect start a home that was not stopped and does not run. \
+     by an alias. exec and connect start a home that was not stopped and does not run. A name that no machine has gives 78. \
      --fallback WORDS is a further way. After three failures of a way the next one is tried. While a further \
      way serves, the first is tried again after 2 minutes, then ever less often, up to 30 minutes. status says \
      first or fallback. A home dials four machines at a time.",
     "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
      again after each break and each start. podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and \
      returns once the port is free. podssh mux tunnel list [NAME] shows each of them. podssh mux \
-     forward add, rm and list on a machine are the same three.",
+     forward add, rm and list on a machine are the same three. add gives 0 once the tunnel is kept, and says \
+     whether it is up. A -L or -D with no address is up only with 127.0.0.1 and ::1 both. Where another program has \
+     one of them it waits, and its state is refused.",
     "podssh mux start --all and stop --all start and stop the home; with NAME in place of --all, one machine. \
      start returns once the home runs; with --wait SECONDS once each machine is connected, else with the reason of \
      the first that is not (75, 77 or 78). It dials at once to a machine that refused before. A \

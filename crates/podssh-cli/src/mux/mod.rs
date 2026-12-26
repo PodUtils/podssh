@@ -317,7 +317,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     for (given, flag, takes) in [
         (args.control_persist.is_some(), "--control-persist", &["start"][..]),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
-        (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop"][..]),
+        (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),

@@ -110,7 +110,7 @@ pub const MUX: &[&str] = &[
      host as start named it, running and the pid, and its place. A mux that does not answer has no-answer and - \
      in the middle. With no mux, stdout stays empty and one line on stderr says so.",
     "A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on Windows, can stand still: it is \
-     stopped, or this host is very busy. start, exec, check and stop wait for it for 60 s, or for --wait SECONDS, and \
+     stopped, or this host is very busy. start, exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS, and \
      say so each 5 s. Then they give 75, and exec's reason_code is no_answer: nothing ran. They never say that no mux \
      runs, and start makes no second one.",
     "THE HOST: each subcommand names the host as start named it: the mux of example.org and the mux of \
@@ -143,7 +143,9 @@ pub const MUX: &[&str] = &[
      a home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the \
      first value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at \
      HOST. So do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no \
-     login name where none is given. The mux must run. With none, ssh says so and gives 255.",
+     login name where none is given. The mux must run. With none, ssh says so and gives 255. A command waits for a \
+     machine that is away as long as it takes: the ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS \
+     writes a limit into the block, and ssh gives 255 past it.",
     "The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin and stdout to the mux, which is \
      an SSH server there. No key is asked, as the socket or the pipe lets this user alone in. The key of that \
      server is ssh_host_key beside the locks, made once. The file known_hosts beside it pins that key for the \

@@ -55,6 +55,17 @@ pub async fn listeners(
     Ok(forwards)
 }
 
+/// Why `port` is not free on both loopback addresses: a program has it on one
+/// of them, and a client of `localhost` could reach that one.
+pub fn loopback_held(port: u16) -> Option<String> {
+    ["127.0.0.1", "::1"].into_iter().find_map(|address| {
+        let e = std::net::TcpListener::bind((address, port)).err()?;
+        (e.kind() == io::ErrorKind::AddrInUse).then(|| {
+            format!("cannot listen on {}: {}", podssh_ws::dial::authority(address, port), podssh_ws::text::said(&e))
+        })
+    })
+}
+
 /// The addresses of a port, as OpenSSH's `channel_fwd_bind_addr` chooses
 /// them for a client.
 fn addresses(bind: Option<&str>, gateway_ports: bool) -> Vec<&str> {
@@ -96,7 +107,13 @@ async fn ports(
         ));
     }
     for (address, e) in failed {
-        log.verbose(&format!("{}: not on {address}: {}", spec.shown, podssh_ws::text::said(&e)));
+        let line = format!("{}: not on {address}: {}", spec.shown, podssh_ws::text::said(&e));
+        // As OpenSSH goes on, and says it: the clients of that address reach
+        // the program that has it.
+        match e.kind() {
+            io::ErrorKind::AddrInUse => log.info(&format!("{line}; a program there gets the clients of that address")),
+            _ => log.verbose(&line),
+        }
     }
     let loopback = (bind.is_none() && !gateway_ports) || bind == Some("localhost") || is_loopback(bind);
     let line = format!("{}: listening on {}", spec.shown, at.join(" and "));
@@ -294,12 +311,7 @@ impl Forwarder for EscapeForwards {
     }
 
     fn held(&self, port: u16) -> Option<String> {
-        ["127.0.0.1", "::1"].into_iter().find_map(|address| {
-            let e = std::net::TcpListener::bind((address, port)).err()?;
-            (e.kind() == io::ErrorKind::AddrInUse).then(|| {
-                format!("cannot listen on {}: {}", podssh_ws::dial::authority(address, port), podssh_ws::text::said(&e))
-            })
-        })
+        loopback_held(port)
     }
 
     fn remote(&self, spec: &str) -> Result<RemoteForward, String> {

@@ -68,7 +68,16 @@ pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
         return Ok(Found::Machine(home, name));
     }
-    local::place(&site(args)?, &local::key(host)).map(Found::At).map_err(|e| Failed {
+    let place = local::place(&site(args)?, &local::key(host));
+    // A home with machines and no mux of a host by that name: the word is
+    // most often a slip, and the advice to start it would dial a stranger.
+    #[cfg(unix)]
+    if let (Some(dir), Ok(at)) = (args.home(), &place)
+        && !std::path::Path::new(at).exists()
+    {
+        super::home::no_such(&dir, host).map_err(Failed::of_home)?;
+    }
+    place.map(Found::At).map_err(|e| Failed {
         code: EX_UNAVAILABLE,
         line: podssh_ws::text::said(&e),
         why: Why::new(podssh_ws::text::said(&e), "internal", "retry"),

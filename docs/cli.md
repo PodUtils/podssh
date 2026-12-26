@@ -8371,7 +8371,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   field with no value is `null`. A usage error writes one too, also one that
   the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
   before it does, so `sent` is never false for a command that ran. A FILE
-  that cannot be written is 73 before anything is sent.
+  that cannot be written is 73 before anything is sent. Where the disk fills up while the command runs, a command that gave 0
+  gives 74, with a line.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host
@@ -8553,11 +8554,16 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   podssh wrote stay.
 - `mux tunnel add|remove NAME -R|-L|-D SPEC` and `mux tunnel list [NAME]`: the standing tunnels. `remove` takes the
   port alone too, and returns once the port is free. Two that would listen at one place are refused (78,
-  `port_held`).
+  `port_held`). `add` gives 0 once the tunnel is kept, and says whether it is up: with `--json`, `tunnel.up` and
+  `tunnel.state`. A `-L` or `-D` with no address is up only with 127.0.0.1 and `::1` both: where another program
+  has one of them it waits as `refused`, `port_held`. `PODSSH_LISTEN=no` refuses both kinds (78).
   `mux forward add|rm|list` on a machine is the same.
 - `mux exec`, `connect`, `ssh-config` and `check` take a machine by its name or alias. A client names the machine
   in its first message (`machine`), then goes on as with the mux of one host; `connect` waits for a word that the
-  process took it, so that a stock `ssh` misses no change of the process.
+  process took it, so that a stock `ssh` misses no change of the process. A name that no machine has gives 78
+  (`no_such_machine`), where no mux of a host by that name runs. `connect --wait SECONDS` bounds how long a command
+  of that `ssh` waits for a machine that is away (255 then), and `ssh-config --wait SECONDS` writes it into the
+  block: the `ConnectTimeout` of `ssh` ends at the mux and bounds no such wait.
 - **Ways and dials.** After three failures of a way the next `--fallback` is tried; the first way is tried again
   after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. Four file locks in DIR
   (`dial-1.lock` to `dial-4.lock`) keep it to four dials at once in a home.
@@ -8590,6 +8596,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   starter. On Windows it is started as a run of `--detach` is (`detach/outside.rs`), with no console: it holds no
   handle of the starter and leaves its job; where a job lets nothing leave, WMI starts it, which is in no job.
   Where that fails too, `mux.log` says that the guard ends with that job.
+- **A full disk** stops no command and no change of the process: the record of a new process goes over the one
+  before, and `stop` needs no room. `add`, `change`, `remove` and `tunnel` give 78 and leave the registry whole.
 - `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no
   option of a machine is written.
 - `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,
