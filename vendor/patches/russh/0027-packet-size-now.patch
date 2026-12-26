@@ -1,0 +1,223 @@
+diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
+index d06978677..e4f339661 100644
+--- a/src/client/encrypted.rs
++++ b/src/client/encrypted.rs
+@@ -885,13 +885,16 @@ impl Session {
+                     return Err(crate::Error::Inconsistent.into());
+                 };
+ 
++                // One size for the channel and its confirmation (podssh's patch,
++                // vendor/patches/russh/).
++                let packet_size = self.common.config.packet_size();
+                 let channel_params = ChannelParams {
+                     recipient_channel: msg.recipient_channel,
+                     sender_channel: id,
+                     recipient_window_size: msg.recipient_window_size,
+                     sender_window_size: self.common.config.window_size,
+                     recipient_maximum_packet_size: msg.recipient_maximum_packet_size,
+-                    sender_maximum_packet_size: self.common.config.maximum_packet_size,
++                    sender_maximum_packet_size: packet_size,
+                     confirmed: true,
+                     wants_reply: false,
+                     pending_data: std::collections::VecDeque::new(),
+@@ -911,7 +914,7 @@ impl Session {
+                     recipient_channel: msg.recipient_channel,
+                     sender_channel: id,
+                     window_size: self.common.config.window_size,
+-                    packet_size: self.common.config.maximum_packet_size,
++                    packet_size,
+                     channel_ref,
+                     channel_params,
+                 };
+@@ -1812,6 +1815,7 @@ impl Session {
+         let Some(ref mut enc) = self.common.encrypted else {
+             return Ok(());
+         };
++        let before = enc.sender_window_size(channel);
+         // What waits for the reader counts as still in the window, where the
+         // reader opens it (a later patch); 0 for each other channel.
+         let read = self.channels.get(&channel).map(|c| c.window_size().read().clone());
+@@ -1838,6 +1842,10 @@ impl Session {
+             }
+         }
+         if adjusted {
++            // What the adjust added, after `data` was taken off the window.
++            let left = before.checked_sub(data.len()).unwrap_or(before);
++            let more = enc.sender_window_size(channel).saturating_sub(left);
++            client.window_granted(channel, more as u32);
+             let next_window = client.adjust_window(channel, self.target_window_size);
+             if next_window > 0 {
+                 self.target_window_size = next_window
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index ce8dd3f93..3f017467d 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -405,6 +405,7 @@ pub struct Handle<H: Handler> {
+     channel_buffer_size: usize,
+     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
+     step: Step,
++    config: Arc<Config>,
+ }
+ 
+ impl<H: Handler> Drop for Handle<H> {
+@@ -418,6 +419,12 @@ impl<H: Handler> Handle<H> {
+         self.sender.is_closed()
+     }
+ 
++    /// The largest message of the channels that open now (podssh's patch,
++    /// vendor/patches/russh/).
++    pub fn packet_size(&self) -> u32 {
++        self.config.packet_size()
++    }
++
+     /// The step that the session's loop awaits in, for a watch of a loop
+     /// that reads nothing (podssh's patch, T-780).
+     pub fn step(&self) -> Step {
+@@ -1387,6 +1394,7 @@ where
+         );
+     }
+     let channel_buffer_size = config.channel_buffer_size;
++    let handle_config = config.clone();
+     let mut session = Session::new(
+         config.window_size,
+         CommonSession {
+@@ -1438,6 +1446,7 @@ where
+         channel_buffer_size,
+         agent_session_binding,
+         step,
++        config: handle_config,
+     })
+ }
+ 
+@@ -2970,6 +2979,10 @@ pub struct Config {
+     pub window_size: u32,
+     /// The maximal size of a single packet.
+     pub maximum_packet_size: u32,
++    /// The size for the channels that open now, where it is given and not 0:
++    /// the owner may change it while the connection lives. podssh's patch
++    /// (vendor/patches/russh/).
++    pub packet_size_now: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+     /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream)
+     pub channel_buffer_size: usize,
+     /// Lists of preferred algorithms.
+@@ -2994,6 +3007,15 @@ pub struct Config {
+     pub first_kex_follows: bool,
+ }
+ 
++impl Config {
++    /// The largest message for a channel that opens now (podssh's patch,
++    /// vendor/patches/russh/).
++    pub(crate) fn packet_size(&self) -> u32 {
++        let now = self.packet_size_now.as_ref().map_or(0, |size| size.load(std::sync::atomic::Ordering::Relaxed));
++        if now == 0 { self.maximum_packet_size } else { now.min(65535) }
++    }
++}
++
+ impl Default for Config {
+     fn default() -> Config {
+         Config {
+@@ -3006,6 +3028,7 @@ impl Default for Config {
+             limits: Limits::default(),
+             window_size: 2097152,
+             maximum_packet_size: 32768,
++            packet_size_now: None,
+             channel_buffer_size: 100,
+             preferred: Default::default(),
+             inactivity_timeout: None,
+@@ -3452,6 +3475,13 @@ pub trait Handler: Sized + Send {
+         target / 2
+     }
+ 
++    /// An adjust of `channel`'s window went out that lets the server send
++    /// `more` bytes (podssh's patch, vendor/patches/russh/). It can go out
++    /// between two messages, once a reader took what waited, so what a later
++    /// `window_target` gives says nothing about it.
++    #[allow(unused_variables)]
++    fn window_granted(&mut self, channel: ChannelId, more: u32) {}
++
+     /// Called when the server announces its host keys
+     /// (`hostkeys-00@openssh.com`, sent by OpenSSH after authentication).
+     ///
+diff --git a/src/client/session.rs b/src/client/session.rs
+index cf6adaccb..ca8087246 100644
+--- a/src/client/session.rs
++++ b/src/client/session.rs
+@@ -18,10 +18,11 @@ impl Session {
+         let result = if let Some(ref mut enc) = self.common.encrypted {
+             match enc.state {
+                 EncryptedState::Authenticated => {
+-                    let sender_channel = enc.new_channel(
+-                        self.common.config.window_size,
+-                        self.common.config.maximum_packet_size,
+-                    );
++                    // Read once: the owner may change it (podssh's patch,
++                    // vendor/patches/russh/).
++                    let packet_size = self.common.config.packet_size();
++                    let sender_channel =
++                        enc.new_channel(self.common.config.window_size, packet_size);
+                     push_packet!(enc.write, {
+                         msg::CHANNEL_OPEN.encode(&mut enc.write)?;
+                         kind.encode(&mut enc.write)?;
+@@ -37,11 +38,7 @@ impl Session {
+                             .encode(&mut enc.write)?;
+ 
+                         // max packet size.
+-                        self.common
+-                            .config
+-                            .as_ref()
+-                            .maximum_packet_size
+-                            .encode(&mut enc.write)?;
++                        packet_size.encode(&mut enc.write)?;
+ 
+                         write_suffix(&mut enc.write)?;
+                     });
+diff --git a/src/client/window_target.rs b/src/client/window_target.rs
+index b34c90dbd..4ba0bb147 100644
+--- a/src/client/window_target.rs
++++ b/src/client/window_target.rs
+@@ -26,6 +26,7 @@ struct Targets {
+     of: HashMap<ChannelId, u32>,
+     low: HashMap<ChannelId, u32>,
+     heard: u32,
++    granted: Vec<(ChannelId, u32)>,
+ }
+ 
+ impl Handler for Targets {
+@@ -43,6 +44,10 @@ impl Handler for Targets {
+         self.low.get(&channel).copied().unwrap_or(target / 2)
+     }
+ 
++    fn window_granted(&mut self, channel: ChannelId, more: u32) {
++        self.granted.push((channel, more));
++    }
++
+     fn adjust_window(&mut self, _channel: ChannelId, window: u32) -> u32 {
+         self.heard += 1;
+         window
+@@ -316,3 +321,26 @@ async fn a_reader_that_keeps_up_has_the_window_of_one_that_is_not_marked() {
+     assert_eq!(seen[0], seen[1]);
+     assert!(seen[0].iter().filter(|a| !a.is_empty()).count() >= 7, "{seen:?}");
+ }
++
++/// The handler hears what each adjust granted, also of one that a reader set
++/// free between two messages.
++#[tokio::test]
++async fn the_handler_hears_what_each_adjust_granted() {
++    let (mut session, _, _ends) = with_channel(64 * KIB);
++    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
++    let mut handler = Targets::default();
++    handler.of.insert(id, 64 * KIB);
++    let mut sent = Vec::new();
++    for _ in 0..4 {
++        session.process_packet(&mut handler, &data(id, 16 * KIB)).await.unwrap();
++        sent.extend(adjusts(&mut session));
++    }
++    // Another target than the one of the last message.
++    handler.of.insert(id, 96 * KIB);
++    reader.took(64 * KIB as usize);
++    assert_eq!(woken(&mut session, &mut handler), [id]);
++    sent.extend(adjusts(&mut session));
++    assert!(!sent.is_empty());
++    let heard: Vec<_> = handler.granted.iter().map(|(id, more)| (40 + id.0, *more)).collect();
++    assert_eq!(heard, sent);
++}

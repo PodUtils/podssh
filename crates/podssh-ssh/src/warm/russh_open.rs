@@ -49,6 +49,11 @@ where
         self.0.is_closed()
     }
 
+    /// The size of its messages, which is fixed when it opens.
+    fn kind(&self) -> u32 {
+        self.0.packet_size()
+    }
+
     fn close(channel: Channel<Msg>) {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {

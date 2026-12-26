@@ -102,6 +102,8 @@ pub(super) struct Path {
     /// Bytes a second: of each interval, and of [`RATE_BYTES`] at least.
     rate: Best<u64>,
     long: Best<u64>,
+    /// The rate of the last interval, where it carried bulk.
+    latest: Option<u64>,
     /// The bulk intervals since the last sample of `long`: bytes and time.
     pending: (u64, Duration),
     rtt: Best<Duration>,
@@ -121,6 +123,7 @@ impl Default for Path {
             opening: false,
             rate: Best::new(RATE_SPAN, true),
             long: Best::new(RATE_SPAN, true),
+            latest: None,
             pending: (0, Duration::ZERO),
             rtt: Best::new(RTT_SPAN, false),
             clean: Best::new(CLEAN_SPAN, true),
@@ -135,6 +138,18 @@ impl Path {
     /// download's start.
     pub(super) fn rate(&self, now: Instant) -> Option<u64> {
         self.long.fresh(now).or_else(|| self.rate.fresh(now))
+    }
+
+    /// The rate of the last interval; none where it carried no bulk.
+    pub(super) fn latest(&self) -> Option<u64> {
+        self.latest
+    }
+
+    /// The path's own round trip: the least, and where round trips with no
+    /// queue differ much, the longest of those ([`Self::clean`]).
+    pub(super) fn own_trip(&self, now: Instant) -> Option<Duration> {
+        let least = self.rtt()?;
+        Some(self.clean(now).filter(|clean| *clean > least + least / 2).unwrap_or(least))
     }
 
     /// When the message before came.
@@ -159,6 +174,11 @@ impl Path {
     /// last 40 s: the path may have changed.
     pub(super) fn clean(&self, now: Instant) -> Option<Duration> {
         self.clean.fresh(now)
+    }
+
+    /// A shorter round trip shows that those that ended a drain held a queue.
+    pub(super) fn forget_clean(&mut self) {
+        self.clean = Best::new(CLEAN_SPAN, true);
     }
 
     /// A round trip that ended a drain came now.
@@ -254,6 +274,7 @@ impl Path {
     /// hold [`RATE_BYTES`]; an interval that is not bulk starts them again,
     /// as the time of a pause is no time of the path's.
     fn sample(&mut self, now: Instant, took: Duration, bytes: u64) {
+        self.latest = (bytes >= BUSY).then(|| per_second(bytes, took));
         if bytes < BUSY {
             self.pending = (0, Duration::ZERO);
             return;
@@ -306,8 +327,6 @@ pub(super) struct Chan {
     granted: u64,
     /// The target that russh was last given for this channel.
     pub(super) target: u32,
-    /// An adjust went out for the message whose bytes are counted next.
-    pub(super) adjusted: Option<Instant>,
     /// Each adjust's time, and the first byte that only it allowed, in the
     /// order of the bytes: that byte comes a round trip after it, or later
     /// when the server had window left or a queue held it.
@@ -325,7 +344,6 @@ impl Chan {
             received: 0,
             granted: u64::from(initial),
             target: initial,
-            adjusted: None,
             probes: VecDeque::new(),
             fresh: 0,
             busy: false,
@@ -338,12 +356,35 @@ impl Chan {
         self.granted.saturating_sub(self.received)
     }
 
+    /// It carries bulk, or began to in this interval.
+    pub(super) fn carries(&self) -> bool {
+        self.busy || self.fresh >= BUSY
+    }
+
     /// An interval of the rate ended: whether this channel carried bulk in
     /// it, and a new count.
     pub(super) fn close_interval(&mut self) -> bool {
         self.busy = self.fresh >= BUSY;
         self.fresh = 0;
         self.busy
+    }
+
+    /// An adjust went out now that allows `more` bytes past those that the
+    /// windows so far allow; it is told before the bytes of its message are.
+    pub(super) fn grants(&mut self, more: u64, now: Instant) {
+        let allowed = self.granted;
+        self.granted += more;
+        // Small steps ([`super::even`]) are not each timed: the ones that
+        // are must stay until their byte comes.
+        let near =
+            self.probes.back().is_some_and(|(_, last)| allowed.saturating_sub(*last) < u64::from(self.target) / 12);
+        if near {
+            return;
+        }
+        if self.probes.len() == PROBES {
+            self.probes.pop_front();
+        }
+        self.probes.push_back((now, allowed));
     }
 
     /// `n` bytes came now: a round trip, when they carry the first byte
@@ -357,18 +398,11 @@ impl Chan {
                 break;
             }
             self.probes.pop_front();
-            rtt = Some(Sample { sent, took: now.saturating_duration_since(sent), behind: self.received - first });
-        }
-        if let Some(sent) = self.adjusted.take() {
-            // russh set the window to the target after these bytes.
-            let allowed = self.granted;
-            self.granted = self.received + u64::from(self.target);
-            if allowed >= self.received {
-                if self.probes.len() == PROBES {
-                    self.probes.pop_front();
-                }
-                self.probes.push_back((sent, allowed));
+            // A server that sends more than it may times nothing.
+            if sent == now {
+                continue;
             }
+            rtt = Some(Sample { sent, took: now.saturating_duration_since(sent), behind: self.received - first });
         }
         rtt
     }

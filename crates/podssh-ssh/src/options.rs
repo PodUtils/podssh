@@ -337,8 +337,7 @@ pub struct Options {
     pub local_command: Option<crate::local_command::LocalCommand>,
     /// `--expect` and `--send` (T-191): the rules of a session with a pty.
     pub expect: Option<crate::expect::Rules>,
-    /// The trust of the TLS of an `ssh+tls://` hop (T-372): `--ca-file`,
-    /// else podssh's default stores.
+    /// The trust of the TLS of an `ssh+tls://` hop (T-372): `--ca-file`, else podssh's default stores.
     pub tls_trust: podssh_ws::Trust,
     /// The road under the destination's handshake, for its line when it does
     /// not finish (T-588): a node's, with what its layer carried; `None` names
@@ -346,9 +345,10 @@ pub struct Options {
     pub road: Option<crate::handshake::Road>,
     /// The direct road carries the connection, no relay (T-1132).
     pub direct_road: bool,
-    /// The most window that a channel may have on this connection's road
-    /// (T-661): [`crate::run::WINDOW`] where the caller knows no more.
+    /// The most window of a channel on this connection's road (T-661): [`crate::run::WINDOW`] where the caller knows no more.
     pub window_cap: u32,
+    /// What this connection carries, for the size of its messages and its queue.
+    pub load: crate::pace::Load,
     /// `--policy FILE` (T-838): the destination's KEXINIT is judged before
     /// any authentication; a mismatch ends the connection.
     pub algorithm_policy: Option<std::sync::Arc<crate::policy::Judge>>,
@@ -443,6 +443,7 @@ impl Options {
             road: None,
             direct_road: false,
             window_cap: crate::run::WINDOW,
+            load: crate::pace::Load::Keys,
             algorithm_policy: None,
         }
     }

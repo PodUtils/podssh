@@ -16,6 +16,8 @@ struct Server {
     gone: AtomicBool,
     /// How long after its end a session still counts, in milliseconds.
     lag: AtomicUsize,
+    /// What a session that opens now is like.
+    kind: AtomicUsize,
 }
 
 /// A session at the stand-in: it counts until it is closed.
@@ -72,6 +74,10 @@ impl Open for Opener {
         drop(session);
     }
 
+    fn kind(&self) -> u32 {
+        self.0.kind.load(SeqCst) as u32
+    }
+
     fn ended(&self) -> bool {
         self.0.gone.load(SeqCst)
     }
@@ -113,6 +119,23 @@ async fn an_open_session_costs_no_flight() {
         tokio::time::sleep(FLIGHT * 2).await;
         assert_eq!(server.open.load(SeqCst), ahead, "what is open once each client went");
     }
+}
+
+/// A session that waits open is replaced when new ones are of another kind,
+/// one that a client holds is not, and a client that comes meanwhile gets one.
+#[tokio::test(start_paused = true)]
+async fn open_sessions_of_an_old_kind_are_replaced() {
+    let (sessions, server) = pool(4, 3);
+    tokio::time::sleep(FLIGHT * 2).await;
+    server.kind.store(1, SeqCst);
+    let works = client(&sessions, FLIGHT * 20);
+    tokio::time::sleep(FLIGHT / 4).await;
+    assert_eq!(client(&sessions, FLIGHT).await.unwrap().map(|waited| waited <= FLIGHT * 2), Ok(true));
+    tokio::time::sleep(FLIGHT * 4).await;
+    let kinds: Vec<u32> = sessions.shared.lock().spares.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(kinds, [1, 1, 1]);
+    assert_eq!(server.open.load(SeqCst), 4, "the one that works, and three that wait");
+    assert!(!works.is_finished());
 }
 
 /// More clients than the server takes sessions, with any number ahead: each
@@ -228,7 +251,7 @@ async fn a_session_that_the_server_closed_is_not_given_out() {
     let (sessions, _server) = pool(10, 2);
     tokio::time::sleep(FLIGHT * 2).await;
     for spare in &sessions.shared.lock().spares {
-        spare.closed.store(true, SeqCst);
+        spare.1.closed.store(true, SeqCst);
     }
     assert_eq!(client(&sessions, FLIGHT).await.unwrap(), Ok(FLIGHT), "a new one was opened for it");
 }
@@ -241,7 +264,7 @@ async fn an_open_session_hears_the_end_of_the_connection() {
     tokio::time::sleep(FLIGHT * 2).await;
     server.gone.store(true, SeqCst);
     for spare in &sessions.shared.lock().spares {
-        spare.closed.store(true, SeqCst);
+        spare.1.closed.store(true, SeqCst);
     }
     // The stand-in wakes nobody: a look does.
     sessions.shared.look.notify_one();
