@@ -27,8 +27,10 @@ pub mod control;
 // derp:TICKET, and the DERP road of node://NAME (T-379).
 pub mod derp;
 // The hosts that a run dials, checked on each road (T-503).
+pub(crate) mod dial_program;
 mod dialed;
 pub mod dump;
+mod exec_proxy;
 // `--exit NAME`: the road starts at an exit of the user's net (T-431).
 mod elevate;
 pub mod exit_road;
@@ -61,6 +63,8 @@ pub(crate) mod node_roads;
 pub mod opentunnel;
 // The Pinggy road of node://NAME, a last fallback of Q78 (T-548).
 pub(crate) mod pinggy;
+#[cfg(test)]
+pub(crate) mod private_test_file;
 // `podssh ssh tag:NAME`, each member of the tag in turn (T-750).
 pub(crate) mod tag_run;
 // The Serveo road of node://NAME, a last fallback of Q78 after Pinggy's (T-549).
@@ -77,7 +81,7 @@ mod recording;
 pub mod resolve;
 mod resolve_env;
 pub mod result;
-mod route_watch;
+pub(crate) mod route_watch;
 mod transport_kind;
 // The race of a node's roads: iroh, the pair's, DERP (T-164, T-379).
 pub(crate) mod road_link;

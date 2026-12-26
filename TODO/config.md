@@ -42,7 +42,7 @@ them too, which is wrong. An unknown `%` token stays as text (`crates/podssh-cli
    `USERPROFILE` (`crates/podssh-cli/src/ssh/resolve.rs`, lines 71-83 at `c0cdd2b`). Only a missing `-F` file is an
    error (`docs/cli.md`, lines 599-600 at `c0cdd2b`).
 4. `Host` patterns through `known_hosts::wildcard`
-   (`crates/podssh-ssh/src/known_hosts.rs:321-343`); not `matches`, which accepts `|1|` hashes.
+   (`crates/podssh-ssh/src/known_hosts.rs:325-347`); not `matches`, which accepts `|1|` hashes.
 5. Refuse `Match`, and `Include` until T-044, by name with FILE:LINE (`docs/cli.md`, lines 596-598 at `c0cdd2b`).
    In a block that applies, refuse each option that `-o` refuses
    (`crates/podssh-cli/src/ssh/keywords.rs`, lines 84-89 at `c0cdd2b`), but accept a `ProxyCommand` that runs
@@ -188,7 +188,7 @@ Measured here with `ssh -G -F FILE x` (OpenSSH_10.3p1 of Git for Windows, no net
   of `Host x`.
 
 No glob code exists in podssh. `known_hosts::wildcard`
-(`crates/podssh-ssh/src/known_hosts.rs:321-343`) matches `*` and `?`.
+(`crates/podssh-ssh/src/known_hosts.rs:325-347`) matches `*` and `?`.
 
 ## Approach
 
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:8459-8586`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-423`) and the
+7. Change `docs/cli.md:8459-8586`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-427`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -309,7 +309,7 @@ canonical pass: `CanonicalizeHostname` is accepted and ignored
 
 1. Evaluate the criteria `all`, `host`, `originalhost`, `user`, `localuser`, `tagged`,
    `canonical` and `final`, each with `!` negation and with comma lists of patterns, through
-   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
+   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:325-347`).
 2. `originalhost` matches the name as typed. `host` matches the name after a `HostName` of an
    earlier block. Measure each order with `ssh -G`, and keep the case of sshping PR #212 (a
    `Match` that sets `HostName`) as a test.
@@ -318,7 +318,7 @@ canonical pass: `CanonicalizeHostname` is accepted and ignored
 4. Keep `exec` and `localnetwork` refused by name (Decision). Refuse by name each other criterion
    of the installed ssh_config(5) that this entry does not evaluate.
 5. A value from a `Match` block follows the first-value rule
-   (`crates/podssh-cli/src/ssh/options.rs:481-485`).
+   (`crates/podssh-cli/src/ssh/options.rs:442-446`).
 6. `-G` (T-046) evaluates the same blocks and prints the result.
 7. Change `docs/cli.md`, lines 1197-1200 at `ec7f018`, and the `ssh` notes in the same commit.
 
@@ -388,11 +388,11 @@ case fails.
 at `crates/podssh-cli/src/ssh/config.rs:253-289`; the command line's part
 at `crates/podssh-cli/src/ssh/resolve.rs:149-160` and, for a hop of `-J`,
 `crates/podssh-cli/src/ssh/jump.rs:220-226`. `Tag` at
-`crates/podssh-cli/src/ssh/options.rs:258` and the `tag` line of `-G` at
-`crates/podssh-cli/src/ssh/dump.rs:169-171`; a key file once at
-`crates/podssh-cli/src/ssh/options.rs:149` and
-`crates/podssh-cli/src/ssh/options.rs:428-433`, the first `SetEnv` whole at
-`crates/podssh-cli/src/ssh/options.rs:223-235`, a forward once at
+`crates/podssh-cli/src/ssh/options.rs:262` and the `tag` line of `-G` at
+`crates/podssh-cli/src/ssh/dump.rs:172-174`; a key file once at
+`crates/podssh-cli/src/ssh/options.rs:153` and
+`crates/podssh-cli/src/ssh/options.rs:389-394`, the first `SetEnv` whole at
+`crates/podssh-cli/src/ssh/options.rs:227-239`, a forward once at
 `crates/podssh-cli/src/ssh/local_spec.rs:73-81` and
 `crates/podssh-cli/src/ssh/forward.rs:37-42`; the note of `-P` at
 `crates/podssh-cli/src/refuse.rs:135-151`.
@@ -447,14 +447,14 @@ refused. ... podssh reads no ssh_config, so it has no configuration to print."
 lines of `keyword value`, the keyword in lower case: `port 2222`, `user alice`,
 `pubkeyauthentication true`, `batchmode no`, `connecttimeout none`, `serveraliveinterval 30`,
 `identityfile ~/.ssh/id_rsa` (with `~`), and others. Read: `resolve::resolve`
-(`crates/podssh-cli/src/ssh/resolve.rs:78-491`) decides each setting before any connection; its
+(`crates/podssh-cli/src/ssh/resolve.rs:78-498`) decides each setting before any connection; its
 result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the defaults included.
 
 ## Approach
 
 1. Make the `-G` row Supported, with no `instead`; `crates/podssh-cli/tests/flag_table.rs:60-80`
    requires that pair. The reviewed set of short flags does not change.
-2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:114-343`), after `resolve` (lines 36-42 at `e8bbd4d`): with
+2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:115-344`), after `resolve` (lines 36-42 at `e8bbd4d`): with
    `-G`, print the settings and exit 0. Open nothing: no relay, no token, no pool refresh.
 3. Print from `Resolved` and its `Options`, not from `Settings`, so the defaults are shown.
 4. Print only keywords of OpenSSH that podssh applies
@@ -542,7 +542,7 @@ work.
 ## Premise
 
 Read: podssh has no import and no `config` command (`crates/podssh-cli/src/flags.rs:409-488`).
-`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:207`), so a JSON
+`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:208`), so a JSON
 export needs no new crate. XML and YAML need a parser that the binary does not have. The export
 formats of the other clients were not read here. Each step below starts from a real export of
 that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 2).
@@ -1458,9 +1458,9 @@ other block of the file too.
 - Read: the `-o` of the command line are applied first (`crates/podssh-cli/src/ssh/resolve.rs:87-89`),
   the file is read into settings of its own (`crates/podssh-cli/src/ssh/resolve.rs:162`), and the
   two are merged, the first value obtained winning (`crates/podssh-cli/src/ssh/resolve.rs:171`,
-  `crates/podssh-cli/src/ssh/options.rs:378-384`, `crates/podssh-cli/src/ssh/options.rs:481-485`).
-- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:242`), and
-  `podssh proxy %h %p` adds a note alone (`:245`); each other value is an error (`:246-257`), which
+  `crates/podssh-cli/src/ssh/options.rs:339-345`, `crates/podssh-cli/src/ssh/options.rs:442-446`).
+- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:246`), and
+  `podssh proxy %h %p` adds a note alone (`:249`); each other value is an error (`:250-261`), which
   a line of a file gets with its place and the file's exit, 78
   (`crates/podssh-cli/src/ssh/config.rs:242`, `crates/podssh-cli/src/ssh/resolve.rs:162`). So no
   value of the command line stands before the file's; and in one file, a `ProxyCommand none` of an
@@ -1470,7 +1470,7 @@ other block of the file too.
 - Read (L-07): T-043 decided to accept `ProxyCommand podssh proxy %h %p` with no effect, and to
   run no `ProxyCommand` (rule 3 of `AGENTS.md`), as `podssh ssh` is the program that it names; so
   `/nonexistent/podssh proxy %h %p`, accepted and never run, is that decision. Its note says "-o
-  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:368`).
+  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:371`).
 - Read: 78 is the exit of a configuration error (`docs/decisions.md`, 2026-10-05); the report asks
   for 255, or 64.
 
@@ -1595,16 +1595,16 @@ user asked for is gone with no sign, and an audit finds it.
   differently, or limit algorithm lists that podssh keeps modern itself"
   (`crates/podssh-cli/src/ssh/keywords.rs:123-136`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
-- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:296`), "-o NAME has no effect in
-  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:368`), said at `-v` alone
-  (`crates/podssh-cli/src/ssh/mod.rs:319-321`): "-o" also for the line of a file, with no file and
+- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:297`), "-o NAME has no effect in
+  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:371`), said at `-v` alone
+  (`crates/podssh-cli/src/ssh/mod.rs:320-322`): "-o" also for the line of a file, with no file and
   no line.
 - Read, against L-39: the two notes of each run come from Debian 13's `/etc/ssh/ssh_config`, whose
   `Host *` sets `HashKnownHosts` and `GSSAPIAuthentication` (T-044's Correction), and which podssh
   reads after `~/.ssh/config`; they are not OpenSSH's defaults.
 - Read: russh's lists of algorithms are podssh's to set (`crates/podssh-ssh/src/run_config.rs:18`),
   and podssh orders the host key algorithms by `known_hosts` already
-  (`crates/podssh-ssh/src/run_config.rs:21-47`); no keyword reaches the lists.
+  (`crates/podssh-ssh/src/run_config.rs:21-46`); no keyword reaches the lists.
 - Read: Fedora's system file includes the crypto policy's file (T-044's Correction). Inferred, not
   read here: that file sets `Ciphers`, `MACs`, `KexAlgorithms`, `HostKeyAlgorithms`,
   `PubkeyAcceptedAlgorithms`, `CASignatureAlgorithms` and `RequiredRSASize` for each host, so a

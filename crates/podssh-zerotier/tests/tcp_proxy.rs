@@ -7,6 +7,7 @@
 //! address, whole. A datagram of 15 bytes, or one to a port of 1024 or less,
 //! written as raw records past the encoder, the relay drops, as the
 //! encoder's refusal says. Ignored unless the variable is set.
+#![cfg(unix)]
 
 use std::io::{Read, Write};
 use std::net::{SocketAddrV4, TcpStream, UdpSocket};

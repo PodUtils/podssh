@@ -5,7 +5,6 @@
 //! (`verify_host_key_callback` of its `sshconnect2.c`).
 
 use std::borrow::Cow;
-use std::path::PathBuf;
 
 use russh::keys::ssh_key::public::KeyData;
 use russh::keys::{Algorithm, Certificate, HashAlg, PublicKey, PublicKeyOrCertificate};
@@ -155,8 +154,13 @@ impl HostLimits {
     }
 
     /// Why the host key of `name` that the server offered is refused;
-    /// `None` when these limits take it. `files` are the known_hosts files.
-    pub(crate) fn refuses(&self, offered: &PublicKeyOrCertificate, files: &[PathBuf], name: &str) -> Option<String> {
+    /// `None` when these limits take it. `entries` reads the host records.
+    pub(crate) fn refuses(
+        &self,
+        offered: &PublicKeyOrCertificate,
+        entries: impl FnOnce() -> Vec<known_hosts::Entry>,
+        name: &str,
+    ) -> Option<String> {
         let key = offered.public_key();
         if let Some(bits) = rsa_bits(key.key_data()).filter(|bits| *bits < self.floor) {
             return Some(format!(
@@ -180,7 +184,7 @@ impl HostLimits {
         }
         // The certificate of a CA that no line names is checked as its plain
         // key, as OpenSSH falls back: the list holds for a named CA alone.
-        let named = known_hosts::entries_for(files, name)
+        let named = entries()
             .iter()
             .any(|e| e.marker == Some(Marker::CertAuthority) && e.key.key_data() == cert.signature_key());
         named.then(|| {

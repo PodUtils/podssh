@@ -163,15 +163,14 @@ fn doctor_names_the_exit_its_net_its_pair_and_whose_a_refusal_is() {
 
 #[test]
 fn a_flag_of_the_exit_with_no_exit_is_refused_before_any_check() {
-    let home = throughput_harness::scratch("doctor-exit-flags");
+    let home = &throughput_harness::scratch("doctor-exit-flags").0;
     for (args, says) in [
         (vec!["doctor", "--exit-target", "h.example:22"], "--exit-target is for --exit NAME"),
         (vec!["doctor", "--client-key", "k"], "--client-key is for --exit NAME"),
         (vec!["doctor", "--exit", "gw", "--exit-target", "h.example"], "--exit-target h.example: give HOST:PORT"),
     ] {
         let words: Vec<String> = args.iter().map(|w| w.to_string()).collect();
-        let (rc, out, err) = ran(&mut command_in(&home, &words));
+        let (rc, out, err) = ran(&mut command_in(home, &words));
         assert!(rc == 64 && out.is_empty() && err.contains(says), "{args:?}: {rc} {err}");
     }
-    let _ = std::fs::remove_dir_all(&home);
 }

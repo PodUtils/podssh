@@ -30,7 +30,7 @@ core: the handshake, a host key that does not change, and key authentication.
   `crates/podssh-ssh/Cargo.toml:15` has it. `run_stream` serves one
   connection over any stream, as `crates/podssh-ssh/src/run.rs:36-41` does.
   To reuse: `crates/podssh-ssh/src/keygen.rs:78-174` (a key, mode 0600, never
-  over a file), `crates/podssh-ssh/src/known_hosts.rs:276-281` (a key line),
+  over a file), `crates/podssh-ssh/src/known_hosts.rs:280-285` (a key line),
   `crates/podssh-relay/src/cache/dirs.rs:136-241` (the directories).
 
 ## Approach
@@ -250,7 +250,7 @@ and stderr apart, and an environment that a cage can give.
    `pre_exec`); the working directory `HOME` when it exists, else `/`.
 4. Environment: see Decision. `env` requests: only names that match
    `--accept-env PATTERN` (default `LANG`, `LC_*`), with the wildcard of
-   `crates/podssh-ssh/src/known_hosts.rs:320-343`. Never `LD_*`, `PATH`,
+   `crates/podssh-ssh/src/known_hosts.rs:324-347`. Never `LD_*`, `PATH`,
    `HOME`, `SHELL`, `ENV`, `BASH_ENV` or `IFS`, whatever the pattern.
 5. Output: stdout as data and stderr as extended data 1, through each
    channel's writer (T-118). After the child exits, read its pipes to their
@@ -1240,7 +1240,7 @@ so a key with limits cannot be used at all.
   OpenSSH's `authorized_keys` options are the format that users know
   (sshd(8), section "AUTHORIZED_KEYS FILE FORMAT").
 - Read: the patterns of `from=` are those of `known_hosts`, which
-  `crates/podssh-ssh/src/known_hosts.rs:284-307` matches (negation included).
+  `crates/podssh-ssh/src/known_hosts.rs:288-311` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
   stream comes from the relay (`docs/relay.md:890-914`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
@@ -1348,7 +1348,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   (crates/podssh-ssh/src/server/), so the draft starts on it.
 - Premise item 1 holds: `crates/podssh-ssh/src/server/authorized.rs` counted each line with options
   and used none of them ("T-114 reads them").
-- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:284-307`, but `from=` does not reuse
+- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:288-311`, but `from=` does not reuse
   `matches`: that function matches host names with no CIDR block (a `from=` pattern may be one) and
   reads hashed names (a `from=` list has none). The draft matches with the same `wildcard` and a
   block of its own (`crates/podssh-ssh/src/server/rules.rs`).
@@ -2124,7 +2124,7 @@ example, a notice that the host is a sandbox that expires.
 - Read: a cage may have no `/etc/motd` and no `/var`
   (`docs/target-environment.md:16-29`); serve reads only what exists.
 - Read: podssh already makes server text safe for a terminal:
-  `crates/podssh-ssh/src/handler.rs:212-215` uses `podssh_ws::text::multi_line`.
+  `crates/podssh-ssh/src/handler.rs:211-214` uses `podssh_ws::text::multi_line`.
 - Read in the report of GitHub #19, not verified here: ssh-obi prints the
   MOTD before the login shell and honours `~/.hushlogin`.
 
@@ -2187,8 +2187,8 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 `docs/decisions.md`) released the holds, and T-107 to T-112 go by their priority
 (`TODO/PROGRESS.md`, "The holds are released"). The Start condition is the list of entries alone.
 
-2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:212-215` has moved:
-`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:224` (`auth_banner`). The
+2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:211-214` has moved:
+`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:223` (`auth_banner`). The
 Approach's "the line discipline of T-111" is one of three ttys of serve now: the tty that serve
 answers (T-776, T-777) takes the text too (Decision). The flag's row is in
 `crates/podssh-cli/src/flags/serve.rs`, which `flags.rs` includes.

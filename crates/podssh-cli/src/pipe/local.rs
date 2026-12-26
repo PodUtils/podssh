@@ -65,14 +65,78 @@ pub(crate) fn socketpair() -> io::Result<Pair> {
 
 /// stdin and stdout.
 pub fn stdio() -> End {
-    End::plain(Box::new(tokio::io::stdin()), Box::new(crate::flushing::stdout()))
+    End::plain(Box::new(tokio::io::stdin()), Box::new(super::own_stdout::stdout()))
 }
 
 /// Start `words` with a socketpair from `pair`, or with two pipes when it
 /// gives none.
 pub fn exec(words: &[String], pair: &dyn Fn() -> io::Result<Pair>) -> Result<End, Unopened> {
+    exec_with(words, pair, |_| {})
+}
+
+/// The program that is the way to a host. `prepare` has the last word on how
+/// it starts; its stderr is a pipe, still in the child of the end.
+pub(crate) fn proxy(words: &[String], prepare: impl FnOnce(&mut Command)) -> Result<End, Unopened> {
+    // Windows also passes inheritable handles outside the three configured
+    // streams. Keep the caller's ready pipe and output in this process.
+    crate::detach::keep_own_handles();
+    exec_with(words, &socketpair, |cmd| {
+        // A mux or session releases its caller's stderr at ready. A program
+        // that inherited that handle would keep the caller waiting for EOF.
+        cmd.kill_on_drop(true).stderr(Stdio::piped());
+        prepare(cmd);
+    })
+}
+
+/// Batch files use cmd.exe's command grammar, even with a literal argv.
+#[cfg(windows)]
+fn native_name(path: &std::path::Path) -> Result<(), String> {
+    if path.extension().is_some_and(|ext| !ext.eq_ignore_ascii_case("exe") && !ext.eq_ignore_ascii_case("com")) {
+        return Err("ProxyCommand exec: name a native Windows executable (.exe or .com)".into());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn native_program(program: &str) -> Result<String, String> {
+    use std::{env, path::PathBuf};
+    let mut file = PathBuf::from(program);
+    native_name(&file)?;
+    if file.extension().is_none() {
+        file.set_extension("exe");
+    }
+    let path = if file.components().count() == 1 {
+        let app = env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from));
+        let system = env::var_os("SystemRoot").map(PathBuf::from);
+        app.into_iter()
+            .chain(system.as_ref().map(|p| p.join("System32")))
+            .chain(system)
+            .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default()))
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map(|dir| dir.join(&file))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("ProxyCommand exec: executable {program:?} was not found"))?
+    } else {
+        file
+    };
+    let resolved =
+        path.canonicalize().map_err(|e| format!("ProxyCommand exec: {program:?}: {}", podssh_ws::text::said(&e)))?;
+    // A link can point to a different file type, even a dotfile with no extension.
+    if resolved.extension().is_none() || !resolved.is_file() {
+        return Err("ProxyCommand exec: the target must be a native Windows executable".into());
+    }
+    native_name(&resolved)?;
+    resolved.into_os_string().into_string().map_err(|_| "the executable path is not Unicode".into())
+}
+
+fn exec_with(
+    words: &[String],
+    pair: &dyn Fn() -> io::Result<Pair>,
+    prepare: impl FnOnce(&mut Command),
+) -> Result<End, Unopened> {
     let mut cmd = Command::new(&words[0]);
     cmd.args(&words[1..]).stderr(Stdio::inherit());
+    prepare(&mut cmd);
     match pair() {
         #[cfg(unix)]
         Ok((ours, theirs)) => with_socketpair(cmd, words, ours, theirs),

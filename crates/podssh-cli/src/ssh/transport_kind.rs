@@ -6,6 +6,17 @@ use podssh_relay::failover::Mode;
 use podssh_relay::relay::RelayList;
 use podssh_ws::Trust;
 
+/// The program that is the way to a host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Program {
+    /// Its file, then its arguments, each token replaced.
+    pub words: Vec<String>,
+    /// The mux that starts it, which it reads in `PODSSH_MUX_MACHINE`.
+    pub machine: Option<String>,
+    /// How long it has until the server's first byte.
+    pub limit: std::time::Duration,
+}
+
 /// How the first hop is reached.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transport {
@@ -13,6 +24,8 @@ pub enum Transport {
     /// `then_direct`, the direct road once each host failed or one reached no
     /// IPv6 host (T-363, T-253): no relay was named, nor `PODSSH_DIRECT=no`.
     Relay { relays: RelayList, trust: Trust, family: Option<u8>, failover: Mode, then_direct: bool },
+    /// An explicitly requested program carries SSH over stdin and stdout.
+    Exec(Program),
     /// A TCP connection, through `HTTPS_PROXY` when one is set (`--direct`).
     Direct,
     /// The node of a pair, through the operator's leg of the reverse road

@@ -81,6 +81,29 @@ async fn the_end_of_the_channel_is_kept_behind_its_messages() {
     assert_eq!(next(&mut chan, &mut backlog).await, None);
 }
 
+/// A write that never goes ends a while after its channel did, and not
+/// before: where nothing bounds it, it waits on.
+#[tokio::test(start_paused = true)]
+async fn a_write_outlives_its_channel_by_its_grace_alone() {
+    let grace = Duration::from_secs(1);
+    for (grace, ends) in [(Some(grace), true), (None, false)] {
+        let (chan_tx, mut chan) = mpsc::channel::<Vec<u8>>(1);
+        let mut backlog = Backlog::default();
+        let begun = tokio::time::Instant::now();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+            drop(chan_tx);
+        });
+        let write = beside_within(std::future::pending::<()>(), &mut chan, &mut backlog, grace);
+        let out = tokio::time::timeout(LIMIT, write).await;
+        assert_eq!(out.is_ok(), ends, "{grace:?}");
+        let took = begun.elapsed().as_secs();
+        assert_eq!(took, if ends { 21 } else { 60 }, "{grace:?}");
+        let gone = beside_within(async { 7 }, &mut chan, &mut backlog, grace).await;
+        assert_eq!(gone, Some(7), "one that goes at once goes also then");
+    }
+}
+
 /// The lines of the body of the item that starts with `start`: up to the
 /// line that closes it, at the indent of the line where it starts.
 fn body<'a>(file: &str, text: &'a str, start: &str) -> impl Iterator<Item = &'a str> {
@@ -106,17 +129,54 @@ type Pump = (&'static str, &'static str, &'static str, &'static [&'static str], 
 #[rustfmt::skip]
 const PUMPS: &[Pump] = &[
     ("io.rs", include_str!("../io.rs"), "pub async fn pump(", SESSION, &["send(&writer"]),
-    ("mux/msession.rs", include_str!("../mux/msession.rs"), "async fn pump(", SESSION, &["send(&writer"]),
+    ("mux/mpump.rs", include_str!("../mux/mpump.rs"), "async fn close(", SESSION, &[]),
     ("io/send.rs", include_str!("send.rs"), "pub(super) async fn send(", SESSION, &["send(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "pub async fn receive(", &["writer"], &["end_input(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "pub async fn send(", &["writer"], &["write(writer", "end_input(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "async fn end_input(", &["writer"], &["write(writer"]),
-    ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_client(", &["up"], &[]),
+    ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_client(", &["up"], &["beside_within("]),
     ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_upstream(", &["down", "handle"], &[]),
     ("ping/far.rs", include_str!("../../../podssh-cli/src/ping/far.rs"), "pub async fn echo(", &["writer"], &[]),
     ("ping/far.rs", include_str!("../../../podssh-cli/src/ping/far.rs"), "pub async fn up(", &["writer"], &[]),
     ("ping/load.rs", include_str!("../../../podssh-cli/src/ping/load.rs"), "pub async fn measure(", &["writer", "load_writer"], &["keys::typed(&writer"]),
 ];
+
+/// A pump of two sides: its file, its text, the start of its body, the arm of
+/// its `select!` that writes to the session, the arm that drains the channel,
+/// the start of that side's body, and the calls through which it waits.
+type Sides =
+    (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, &'static [&'static str]);
+
+/// The control master's (#455) and the engine's of `podssh mux`: what one
+/// side waits for on the session, the other drains the channel beside.
+#[rustfmt::skip]
+const TWO_SIDED: &[Sides] = &[
+    ("mux/mpump.rs", include_str!("../mux/mpump.rs"), "async fn pump(", "() = up.copy() =>", "whole = down.copy() =>",
+        "async fn copy(&mut self)", &["beside(", "self.end()", "self.close()"]),
+    ("mux/engine/exec.rs", include_str!("../../../podssh-cli/src/mux/engine/exec.rs"), "async fn run<", "_ = up =>",
+        "ended = down.copy(", "async fn copy<", &["self.give(", "self.failed("]),
+    ("mux/engine/exec.rs", include_str!("../../../podssh-cli/src/mux/engine/exec.rs"), "async fn run<", "_ = up =>",
+        "ended = down.copy(", "async fn give<", &["beside("]),
+];
+
+/// The side that writes to the session is polled in one `select!` with the
+/// side that drains the channel, and that one never waits without draining.
+#[test]
+fn a_pump_of_two_sides_drains_the_channel_beside_each_write() {
+    for (file, text, start, writes, drains, side, calls) in TWO_SIDED {
+        let pump: Vec<&str> = body(file, text, start).map(str::trim).collect();
+        let from = |arm: &str| pump.iter().position(|line| line.starts_with(arm));
+        let (Some(up), Some(down)) = (from(writes), from(drains)) else { panic!("{file}: {writes} and {drains}") };
+        let between = &pump[up.min(down)..up.max(down)];
+        assert!(!between.iter().any(|line| line.contains("select!") || *line == "};"), "{file}: two selects");
+        let mut waits = 0;
+        for line in body(file, text, side).filter(|line| line.contains(".await")) {
+            waits += 1;
+            assert!(calls.iter().any(|call| line.contains(call)), "{file}, {side}: {}", line.trim());
+        }
+        assert!(waits > 0, "{file}, {side}: its waits were found");
+    }
+}
 
 /// Each wait of a pump on the session goes beside its channel: in the body
 /// of each pump of [`PUMPS`], a line that awaits and names one of its

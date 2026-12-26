@@ -288,7 +288,10 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         forward: matches!(request, Request::StdioForward(_)),
         connect_timeout: settings.connect_timeout,
     };
-    let transport = if let Some((_, label, route)) = &node {
+    let transport = if let Some(super::options::ProxyCommand::Exec(cmd)) = &settings.proxy_command {
+        let other = ends.contains(&true) || cloud.is_some() || !jump.is_empty() || family.is_some();
+        super::exec_proxy::road(cmd, args, &settings, &tokens, other, &control)?
+    } else if let Some((_, label, route)) = &node {
         super::node::resolved(&ask(label, route.as_deref()), env, destination.starts_with(super::node::SCHEME))?
     } else if let Some(dest) = &iroh {
         let trust = ca_file(args, env).map_or(Trust::Default, |file| Trust::File(file.into()));
@@ -435,6 +438,10 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         preferred: settings.preferred_auth.as_ref().map(|m| m.iter().map(|m| m.name()).collect::<Vec<_>>().join(",")),
         remote_command,
         proxy_jump: proxy_jump.filter(|j| *j != "none").map(str::to_string),
+        exec_proxy: match &settings.proxy_command {
+            Some(super::options::ProxyCommand::Exec(cmd)) => Some(cmd.clone()),
+            _ => None,
+        },
         home: env.home.clone(),
         identity_agent: agents.shown_identity,
         forward_agent: agents.shown_forward,

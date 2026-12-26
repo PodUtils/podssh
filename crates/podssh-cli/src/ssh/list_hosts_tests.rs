@@ -22,7 +22,7 @@ impl Home {
 
     fn file(&self, name: &str, text: &str) -> PathBuf {
         let path = self.0.join(name);
-        std::fs::write(&path, text).expect("a config file");
+        crate::ssh::private_test_file::write(&path, text);
         path
     }
 

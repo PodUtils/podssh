@@ -90,7 +90,7 @@ async fn a_reader_that_stops_holds_no_other_channel() {
     stop.send(()).expect("the reader waits");
     let after = within(30, "the rest of yes", reader).await.expect("the reader ended");
     assert!(after.len() >= 40 << 20, "the window opened again: {} bytes", after.len());
-    assert!(after.chunks_exact(2).all(|two| *two == after[..2]), "no byte lost or out of order");
+    assert!(after.as_chunks::<2>().0.iter().all(|two| two[..] == after[..2]), "no byte lost or out of order");
     let _ = write.close().await;
 }
 

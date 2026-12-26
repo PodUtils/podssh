@@ -24,6 +24,7 @@
 
 pub mod answer;
 pub(super) mod held;
+pub(crate) use held::{beside, Begin, Early, PtyAsk};
 pub mod preamble;
 pub mod service;
 #[cfg(test)]

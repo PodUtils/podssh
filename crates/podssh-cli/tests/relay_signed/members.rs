@@ -123,11 +123,11 @@ fn the_net_s_relay_member_gives_its_list_with_no_relay_host() {
     assert!(first["asked_ms"].as_i64().is_some() && first["asked_ms"] == second["asked_ms"], "{first} {second}");
     // Another host, whose net names lab with another key at the same host:
     // the role's list there is not lab's, though PODSSH_RELAY_KEYS trusts it.
-    let elsewhere = throughput_harness::scratch("relay-members-another");
+    let elsewhere = &throughput_harness::scratch("relay-members-another").0;
     let other = Identity::from_seed(&[0x61; 32]).public();
-    let doc2 = private(&elsewhere).join("net.doc");
-    net_of(&elsewhere, &doc2, &shown(&owner), &other.hex(), &role_host);
-    let out = member(&elsewhere, &doc2, &status, Some(print.as_str()));
+    let doc2 = private(elsewhere).join("net.doc");
+    net_of(elsewhere, &doc2, &shown(&owner), &other.hex(), &role_host);
+    let out = member(elsewhere, &doc2, &status, Some(print.as_str()));
     let stdout = text(&out.stdout);
     let refused = format!(
         "member lab of the net home: the role relay at {role_host}; its list not taken: its list is signed by \
@@ -135,6 +135,5 @@ fn the_net_s_relay_member_gives_its_list_with_no_relay_host() {
         other.fingerprint()
     );
     assert!(stdout.contains(&refused), "{stdout}\nstderr: {}", text(&out.stderr));
-    assert!(!listed(&elsewhere, Some(print.as_str()), "relay-b.test", port_b), "nothing was kept");
-    let _ = std::fs::remove_dir_all(&elsewhere);
+    assert!(!listed(elsewhere, Some(print.as_str()), "relay-b.test", port_b), "nothing was kept");
 }

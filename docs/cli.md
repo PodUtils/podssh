@@ -1132,9 +1132,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   the others of T-505) has its line too, in OpenSSH's place: the value
   given, else OpenSSH's default, else none. podssh tries the `_sk` identity files too,
   as OpenSSH does: a key of a security key signs in its device (T-229).
-  podssh's own settings (relay hosts, `--ca-file`)
-  print no line, as OpenSSH knows no such keyword; `podssh status` shows
-  them.
+  For an exec proxy, `proxycommand exec:PROGRAM ...` shows the command
+  as given, including arguments and unexpanded tokens, without running it.
+  Use `podssh status` for podssh's own settings (relay hosts, `--ca-file`).
 - **A repeated value follows OpenSSH** (measured with `ssh -G`): the first
   `-p` and `-l`, the last `-e`, `-E` and `-F`, and the first value of each
   `-o` keyword. A second `-J` or `-W` is an error, as in OpenSSH. podssh's
@@ -8241,7 +8241,7 @@ in the background, so that each command and each forward of that host
 reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 `ControlMaster`; `podssh mux` gives one on Windows too.
 
-- **One multiplexer.** On Unix `podssh mux` is a front over the control
+- **Two multiplexers.** On Unix `podssh mux` with no home is a front over the control
   master of `podssh ssh` ("Connection sharing" above, T-039), with no
   second protocol: `start` runs `podssh ssh -f -M -N -S SOCKET -o
   ControlPersist=TIME` with the connection flags given; `exec`, `forward`,
@@ -8252,6 +8252,79 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   daemon is `start` itself, sent into the background as `-f` sends a run
   (T-380, T-383), on a named pipe; `exec` carries the command's bytes over
   the pipe in frames (`crates/podssh-cli/src/mux/frame.rs`), with no pty.
+  That daemon is the engine (`crates/podssh-cli/src/mux/engine/`), which has
+  no system in it: on Unix it runs for a mux of a home (below), on a Unix
+  socket, with the same frames.
+- **A home** (`--home DIR`, else `PODSSH_MUX_HOME`): one installation of
+  muxes, apart from this user's own and from each other home. `start` makes
+  DIR, and `DIR/run` with mode 0700; the socket is `DIR/run/KEY.sock`, mode
+  0600, or where that is too long for a socket's address a name of two
+  digests in `/tmp/podssh-UID/mux-homes`; the pipe is
+  `\\.\pipe\podssh-muxhome-USER-HOME-KEY`, HOME a digest of DIR's real
+  path. Each end reads the user of the other from the system. A socket that
+  nobody serves is replaced, and starts at once take turns by
+  `DIR/run/KEY.lock`. With a home, 69 (not 255) says that no mux of HOST
+  answers, `ssh -S` does not work with the mux, and `exec -t` is refused.
+- **Sessions open ahead** (#456): the engine keeps 3 session channels open
+  (`start --ahead N`, 0 to 8), so that a command goes out in one flight, not
+  two (`crates/podssh-ssh/src/warm/sessions.rs`). They count towards sshd's
+  `MaxSessions`: at that limit a command takes one of them, or waits for a
+  session to end, with a line each 5 s. Only a refusal while sessions of the
+  mux are open is read as the limit; another one is said at once (255), and
+  nothing is opened ahead for 60 s. The request waits for no answer: the
+  pty's request, the command and stdin follow one another, and the end of
+  stdin comes after them. The control master of Unix keeps as many open, from
+  the start for `mux start` and `podssh ssh -M -N`, else from its first client
+  on; at the limit it gives the server's refusal, as OpenSSH's client then
+  connects alone.
+- **More commands than sessions** (#457,
+  `crates/podssh-cli/src/mux/engine/inner.rs`): once fewer than 5 sessions
+  are free (half of a smaller limit), the engine opens a further SSH
+  connection inside the first, several at once for a burst, 4 at most: a
+  `direct-tcpip` channel to the server's own address, and a login over it
+  with the options of the first, so the same key and the same pinned host
+  key. The address comes from `echo $SSH_CONNECTION`, asked once for each
+  machine when two commands first meet. Where the server refuses the forward,
+  one session carries the bytes, by socat, python3, nc or bash there, and the
+  burst leaves it room. A failure is one line, and the next try waits 60 s.
+  After a burst each connection keeps up to 8 sessions open. An inner
+  connection that does not answer gets no new command. After 2 min with no
+  more than the usual demand the unused ones end.
+- **Both ways at once** (#455): each end of the local stream reads on while
+  it writes, so a command that writes and reads much at once does not stop
+  the stream. So does the control master (`crates/podssh-ssh/src/mux/mpump.rs`).
+  A client that stops reading stops its own command alone: the channel's
+  window opens as the client takes the bytes (russh patch 23).
+- **A lost connection** (#458): the engine makes it again by itself
+  (`crates/podssh-cli/src/mux/engine/link/`): at once, then after 0.5, 1,
+  1.5 and 2 s, after a minute every 5 s, after five every 15 s, each a
+  little longer at random. A login or a host key that is refused is tried
+  every 5 min. A command that was not sent waits, says why after 1.5 s and
+  then every 5 s, and goes to the next connection; `exec -o
+  ConnectTimeout=SECONDS` ends that wait (75, `sent` false), and a refusal
+  ends it at once (77; 78 for a bad setting). A command that was sent ends
+  with 255, `lost` true and a line that it may still run there: it is never
+  sent again. Each connection is asked every 10 s (3 s with work on it). An
+  answer that takes over 2 s makes it silent, not lost: its commands stay,
+  with a line each 5 s, one second connection takes the new ones, and the
+  silent one ends once idle, after 10 min with no answer, or once the second
+  one has answered for 30 s (after a long break for as long as the silence
+  was before it, 130 s at most, as TCP doubles its pauses). After a sleep of
+  this host, or a change of its default route (Linux), each connection is
+  asked at once. `-L` and `-D` serve on over the next connection. A mux with
+  no home (Windows) ends when a later login is refused, as it may need a
+  person. In a home the mux stays, and its `start` waits for a host that is
+  away. `start --no-reconnect` ends the mux with its first connection (255).
+  The local request `status` gives the machine's state as JSON, and so does
+  `check`.
+- `exec --result FILE`: one JSON object at
+  the end, under another name and then renamed: `schema` (1), `ok`, `sent`
+  (false: surely nothing ran), `exit_code` or `signal` of the command,
+  `lost` (true: the connection was lost after the command was sent), and
+  `error`, `reason_code` and `kind` where podssh failed. A field with no
+  value is `null`. The engine tells the client that the command goes out
+  before it does, so `sent` is never false for a command that ran. A missing
+  directory is 73.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host
@@ -8259,7 +8332,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection is up, with the place of the mux on stdout, and the line of
   `-f` (its pid and its log) on stderr; 0 at once, with a line, when a mux
   of HOST answers already; else the connection's code (255 for a
-  connection or a login that failed). That line names each `-L`, `-D`,
+  connection or a login that failed). That line names each `-R`, `-L`, `-D`,
   `--control-persist` and connection flag that this `start` gave and the
   running mux did not take, and `podssh mux forward add` (T-1114): adding
   them would make a second `start` fail at its bind. `start` also takes the
@@ -8278,9 +8351,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   its lock's file is no longer named, so no file stays. `-L` and `-D` of
   `start` are served by the mux. `--control-persist yes|no|TIME`: the mux
   ends after TIME with no client (a forward is no client, as for OpenSSH's
-  `ControlPersist`); `yes`, the default, keeps it until `stop` or the end
-  of its connection, and `no` is the same (a mux has no session of its
-  own).
+  `ControlPersist`); `yes`, the default, keeps it until `stop`, and on Unix
+  with no home until the end of its connection; `no` is the same (a mux has
+  no session of its own).
 - `podssh mux exec [-n] [-t] HOST COMMAND`: COMMAND through the mux, with
   this process's stdin, stdout and stderr; the exit code is the command's,
   or 255 when no mux of HOST answers or the mux ended before the status.
@@ -8289,11 +8362,74 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master then sends a FAILURE with that line after SESSION_OPENED
   (T-1114); OpenSSH's client asks none, so it reads none.
   `-t` asks for a pty, on Unix only (64 on Windows).
-- `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`): one forward
+  A client that is killed ends its command, also one that writes nothing,
+  which an sshd leaves running when only its channel closes
+  (`crates/podssh-ssh/src/warm/hang_up.rs`): the command's process group gets
+  HUP, then TERM a second later where the channel has not closed, then the
+  close. A command that heeds neither runs on, and keeps no session of the
+  mux. A client whose reader of stdout went (`| head`) waits 2 s for the
+  status first. A normal end and the end of stdin send no signal. The same
+  holds for a killed stock `ssh` that goes through the mux (`server/gateway/pump.rs`);
+  its subsystem (`sftp`) gets no signal, and ends with its input.
+- `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`, `-R SPEC`): one forward
   opened or closed live on the mux; the other forwards and the commands
   that run stay. A refusal (a port in use, a forward that is not there) is
   255 with the reason. `forward add` reads `PODSSH_LISTEN` before it asks
   the mux (78 with `no`): the mux read it at its own start.
+- `podssh mux ssh-config HOST [NAME]` (#459; a mux of a home, and each mux on
+  Windows; 64 for a control master, whose socket takes `ssh -S`) writes the
+  `Host NAME` block that leads stock `ssh`, `scp`, `sftp`, `rsync`, `git` and
+  editors to the mux of HOST: put it above each `Host *`. NAME is HOST with
+  no login name where none is given; a name that a `Host` line cannot hold
+  is 64. Its `ProxyCommand` is `podssh mux connect HOST`, which joins stdin
+  and stdout to the local stream: 0 at the end, 69 with a home (255 with
+  none) when no mux of HOST answers, 74 for a stream that broke, 77 for a
+  mux of another user. The mux tells SSH from a request by the first byte
+  and is an SSH server for it (`crates/podssh-ssh/src/warm/endpoint.rs`): no
+  key is asked, as the stream lets this user alone in; `env` and `pty-req`
+  are answered here and go out with the command; `-L`, `-D` and `-W` go
+  over the mux's connection; agent and X11 forwarding are refused. Its
+  Ed25519 key is `ssh_host_key` in the directory of the locks (0600, made
+  once), and `known_hosts` beside it pins it for the block.
+- **Standing tunnels** (GitHub #460; a mux of a home, and Windows): `-R` of
+  `start` and `forward add`, and `-L` and `-D`, live until `rm`, not until
+  the end of a connection (`crates/podssh-cli/src/mux/engine/tunnels.rs`).
+  After a break each `-R` is asked for again at once, all in one flight. A
+  refused one is asked again each second, after ten tries slower, up to
+  15 s, until `rm`. `forward add -R` waits up to 8 s and gives 75 where the
+  tunnel is not up yet; it is kept. The same one again is no error, and the
+  same place with another target moves it: open streams stay. `rm` returns
+  once the server said that the port is free. With no bind address the
+  server is asked for `127.0.0.1`, not for `localhost` as `podssh ssh -R`
+  asks: an sshd says yes for `localhost` where it got `::1` alone, and
+  another program can then have `127.0.0.1`. A `-R` of an SSH client that
+  goes through the mux is kept in the same table, so a port that a tunnel
+  has is refused to a client, and the other way round, with who has it.
+  `forward list HOST` writes the forward, `up`, `waiting` or `refused`, the
+  open and all its connections, and the last failure, with a tab between.
+  The requests on the local stream are `tunnel-add`, `tunnel-remove` and
+  `tunnels`, with the rows of the JSON contract.
+- **A port that a dead session holds**: an sshd that does not see the break
+  (`ClientAliveInterval 0`) keeps the session and its port. Each connection
+  therefore asks once, in a session of its own, which process the parent of
+  its shell is: pid, start time and boot id, which no later process shares.
+  It is noted only for an `sshd` or `sshd-session` of this user that is no
+  listener. When a port is refused, a script (`tunnels/held.sh`: plain sh,
+  no root) reads who listens from `/proc/net/tcp` and `tcp6`. Where that is
+  this user, it ends (TERM, after 2 s KILL) each noted process whose
+  connection has ended here and that may have had the port, after it read
+  the three values again. No other process is ever signalled: for a program,
+  another mux or another user the row says `held_by` `foreign` and the name
+  where it can be read. With no `/proc`, a forced command, or a server that
+  is no sshd nothing is noted, and the port waits for its server.
+- **An sshd that forbids forwards** (`DisableForwarding yes`,
+  `AllowTcpForwarding no`): one helper in one session carries the `-R`, and
+  the `-L` and `-D` to the machine's loopback
+  (`crates/podssh-ssh/src/warm/helper/`). It is `podssh mux helper` where a
+  podssh there answers `podssh mux helper probe`, else `python3` with
+  `program.py`; with neither the tunnel is `refused` and names both. Each
+  stream has a window of its own (2 MiB), so a slow program holds its own
+  stream, and no byte is dropped. It listens and connects on loopback only.
 - `podssh mux check HOST` writes `running`, the pid and the place, with a
   tab between them; `podssh mux stop HOST` ends the mux and its connection;
   `podssh mux list` writes four fields for each mux of this user: its host
@@ -8310,7 +8446,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master's own check). `KEY.host` beside it (0600, a new file and a
   rename) keeps the host as `start` named it, for `list`; a file whose
   host has another KEY is not taken (T-1114). On Windows it is the pipe
-  `\\.\pipe\podssh-mux-USER-KEY`,
+  `\\.\pipe\podssh-mux-USER-KEY~DIGEST`, DIGEST the SHA-256 of the exact name,
   USER a digest of this user's SID: its security descriptor has one entry,
   this user's, its first instance is made with
   `FILE_FLAG_FIRST_PIPE_INSTANCE` and refuses remote clients, the daemon
@@ -8324,9 +8460,12 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **The risk:** each program that runs as you can run commands through the
   mux, as it can with your keys. No key, password or token crosses the
   socket or the pipe.
-- Exit codes: 0; 64 a usage error; 77 a pipe of another user; 78
-  `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place for the
-  socket; 255 no mux of HOST, a refused forward, a connection lost in a
+- Exit codes: 0; 64 a usage error; 69 no mux of HOST in the home; 73 no
+  directory for `--result`; 75 a command that waited for its
+  `ConnectTimeout` and was not sent; 77 a pipe or a socket of another user,
+  or a login or a host key that is refused (`exec` of the engine, `start` in
+  a home); 78 `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place
+  for the socket; 255 no mux of HOST, a refused forward, a connection lost in a
   command, or a connection or a login that failed at `start`; else
   the command's status for `exec`.
 
@@ -9409,3 +9548,82 @@ host and facts are the data file `hackerschoice-gsr` of `pod-services`.
 - The tests: `crates/podssh-gsr/tests/stand_in.rs`, a stand-in of the relay
   on the loopback: two ends of one secret move bytes both ways; two ends of
   different secrets, which the stand-in pairs anyway, get no connection.
+
+## SSH through an operator-named command
+
+Use the command-line form below with a known_hosts file supplied by the
+lease owner. The example uses a separate SSH configuration for this road.
+Give the same connection options to `mux start`, `run`, or `session start`.
+
+```sh
+podssh ssh -F none -i "$CLIENT_KEY" -o BatchMode=yes \
+  -o 'ProxyCommand=exec:transport-helper connect %n' \
+  -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=none \
+  -o "UserKnownHostsFile=\"$PIN_FILE\"" -o "HostKeyAlias=$HANDLE" agent@build.example
+```
+
+The pin file must authorize the server under the host key alias. A missing
+entry, a changed key, a revoked key, or an unreadable sole source fails
+the login. The road requires exactly one user file, strict checking and
+disabled global files. A separate fingerprint override is refused.
+
+Name a nonempty program literally so a host or port cannot choose what runs.
+On Windows the name and resolved target must identify a native `.exe` or
+`.com` file. A name without an extension selects an `.exe`. Batch files
+(`.cmd` and `.bat`) pass through `cmd.exe`, which can interpret argument
+text as commands. Single or double quotes group arguments.
+The whole arguments `%n`, `%h` and `%p` expand to the requested host,
+resolved host and port. Other percent expressions are refused. The helper
+owns the byte stream and uses stderr for diagnostics. A failed helper ends
+this connection. The caller may try another authorized route separately.
+
+**The end of the helper.** The road is there once the first byte of the SSH
+server came through the helper. `ConnectTimeout` bounds that wait, else 240 s.
+A helper that ends before it fails the connection with one line: its name, its
+exit code and the last line of its stderr, which is also shown as it comes.
+A mux of a home takes its codes 75 (try again), 77 (not allowed) and 78 (a
+wrong setting) as its own. `podssh cp` does so with 77 and 78, and each other
+code is its 69; `podssh ssh` ends with 255.
+The helper ends with its connection and with podssh:
+
+| | podssh ends | podssh is killed | What the helper started |
+| --- | --- | --- | --- |
+| Linux | killed | killed by the kernel | killed with it, but not after a kill of podssh, nor at a terminal: there it reads the end of its stdin |
+| macOS, BSD | killed | reads the end of its stdin | as on Linux |
+| Windows | killed | killed (a job) | killed with it |
+
+At a terminal the helper of `podssh ssh` can ask for a password there. The
+helper of a mux has no terminal, as the mux starts it again at any time: one
+that needs a person ends with 77 or 78 and says so in its last line. On Windows
+no helper has a console window.
+The helper of a mux reads the mux's name in `PODSSH_MUX_MACHINE`.
+
+The first ProxyCommand wins. An effective exec: command in ssh_config
+fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
+Unrestricted shell commands and KnownHostsCommand remain refused. The
+exec road takes one plain destination. It refuses jumps, a second explicit
+road, an address family and a ControlPath that would attach to a preexisting
+connection.
+
+For a managed lease, the caller resolves both the handle and the guest
+alias to the current lease before each operation. Give `mux start`
+`--mux-key HANDLE` with the SSH options and the destination. Then
+`podssh mux exec HANDLE COMMAND` and
+`podssh mux exec --mux-key HANDLE build.example COMMAND` select the same master.
+When you supply both a handle and a destination, spell the startup alias or
+resolved host exactly. An omitted login or port inherits the master's value.
+A conflicting destination fails with 255, including on `stop` and `forward`,
+and with 78 for a mux of a home, where 255 says that a command may have run.
+Handles are case sensitive on both platforms. On Unix, `podssh ssh` refuses
+a keyed master through `-S` or ControlPath, including `-O` operations (255).
+Use `podssh mux` with the exact handle. The socket is still private to this
+OS account. A client that speaks the OpenSSH protocol can still address
+the socket directly. Only give socket access to programs you trust.
+
+A repeated keyed start checks the host key alias, pin file contents, helper
+arguments and effective `HostKeyAlgorithms`, `CASignatureAlgorithms` and
+`RequiredRSASize`. A difference returns 255. The master hashes the same
+bounded file contents it uses to check the host key. Use a unique handle for
+each lease, validate admission before using it, and stop that mux when the
+lease ends or the pin changes. A warm channel uses the authentication of
+its existing connection.

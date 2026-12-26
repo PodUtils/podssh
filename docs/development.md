@@ -52,6 +52,15 @@ cargo test -p podssh-cli --no-default-features --features slim-serve --lib -- sl
 - The workspace builds and tests natively on Windows (MSVC) and Linux. The
   static Linux binary needs the musl target. The container gate builds it.
   CI's job `windows` runs the default tests on `windows-2025` at each push.
+- A program for Windows made on Linux, for a test: `sh scripts/windows-gnu.sh
+  build --release --locked -p podssh-cli`. It needs the Rust target
+  `x86_64-pc-windows-gnu`, `gcc-mingw-w64-x86-64` and `clang`, which links with
+  the lld of rustc. Do not link with GNU ld before 2.44 (Ubuntu 24.04 has
+  2.41.90): it gives the offsets of thread-local variables base relocations, and
+  the program crashes at each start on Windows, though it runs in Wine.
+  `scripts/check-pe-relocs.py` finds that; the script, CI's job `windows` and
+  the release run it. The releases are MSVC builds: the libraries of MSVC on
+  Linux need Microsoft's licence accepted, which no script here does.
 - The Tailscale fork in `vendor/tailscale-rs` is a workspace of its own:
   podssh's builds cap its lints, and cargo does not test a crate of it that
   has dev-dependencies. Run its clippy and its tests with its manifest, in a

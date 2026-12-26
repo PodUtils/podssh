@@ -53,7 +53,7 @@ fn a_key_added_after_the_start_logs_in_and_a_file_that_did_not_change_is_not_rea
     let dir = scratch();
     let file = dir.join("authorized_keys");
     let ((_, one_line), (two, two_line)) = (line("one"), line("two"));
-    std::fs::write(&file, format!("{one_line}\n")).unwrap();
+    crate::ssh::private_test_file::write(&file, &format!("{one_line}\n"));
     let sources = Sources::of(&[], &[file.display().to_string()], None).unwrap();
     let keys = watched(Keys::new(sources.read(&mut Vec::new()).unwrap()), &sources);
     assert!(keys.rereads());

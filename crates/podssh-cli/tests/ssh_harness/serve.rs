@@ -28,19 +28,24 @@ pub async fn start_counting(key: &Path) -> (u16, Arc<AtomicUsize>) {
 /// [`start_counting`], with host certificates of the key that the server
 /// presents to a client that asks for one (T-027).
 pub async fn start_with(key: &Path, certificates: Vec<russh::keys::Certificate>) -> (u16, Arc<AtomicUsize>) {
-    start_far(key, certificates, None, None).await
+    start_far(key, certificates, None, None, || {}).await
 }
 
 /// [`start_counting`], with each command `podssh ...` run as the binary
 /// under test (T-167), with what `podssh` gives.
 pub async fn start_podssh(key: &Path, podssh: Podssh) -> (u16, Arc<AtomicUsize>) {
-    start_far(key, Vec::new(), Some(podssh), None).await
+    start_far(key, Vec::new(), Some(podssh), None, || {}).await
 }
 
 /// [`start_counting`], with each command run in sh as `shell` says, and
 /// the subsystem `sftp` in its home (T-193).
 pub async fn start_shell(key: &Path, shell: Shell) -> (u16, Arc<AtomicUsize>) {
-    start_far(key, Vec::new(), None, Some(shell)).await
+    start_far(key, Vec::new(), None, Some(shell), || {}).await
+}
+
+/// Run a fixture change after the helper connected but before any SSH bytes.
+pub async fn start_on_accept(key: &Path, change: impl FnOnce() + Send + 'static) -> u16 {
+    start_far(key, Vec::new(), None, None, change).await.0
 }
 
 async fn start_far(
@@ -48,6 +53,7 @@ async fn start_far(
     certificates: Vec<russh::keys::Certificate>,
     podssh: Option<Podssh>,
     shell: Option<Shell>,
+    change: impl FnOnce() + Send + 'static,
 ) -> (u16, Arc<AtomicUsize>) {
     let connections = Arc::new(AtomicUsize::new(0));
     let counted = connections.clone();
@@ -62,7 +68,11 @@ async fn start_far(
     let port = listener.local_addr().unwrap().port();
     let podssh = podssh.map(|podssh| Arc::new(podssh.on(port)));
     tokio::spawn(async move {
+        let mut first = Some(change);
         while let Ok((stream, _)) = listener.accept().await {
+            if let Some(change) = first.take() {
+                change();
+            }
             counted.fetch_add(1, Ordering::SeqCst);
             let config = config.clone();
             let (sftp_root, podssh, shell) = (sftp_root.clone(), podssh.clone(), shell.clone());

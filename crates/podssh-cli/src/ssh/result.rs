@@ -201,6 +201,11 @@ pub(crate) fn no_places(args: &super::args::SshArgs) -> Option<String> {
 /// is a line on stderr of `verb`; whether the record was written, for a
 /// verb whose exit says so.
 pub fn write(verb: &str, path: &str, object: &Value, err: &mut dyn Write) -> bool {
+    write_as("--result-file", verb, path, object, err)
+}
+
+/// [`write`] for the file that `flag` names.
+pub(crate) fn write_as(flag: &str, verb: &str, path: &str, object: &Value, err: &mut dyn Write) -> bool {
     let target = std::path::Path::new(path);
     let body = format!("{object}\n");
     // A FIFO or a device (`/dev/stderr`) takes the record as it is: no file
@@ -211,7 +216,7 @@ pub fn write(verb: &str, path: &str, object: &Value, err: &mut dyn Write) -> boo
         false => replace(target, body.as_bytes()),
     };
     if let Err(e) = placed {
-        let _ = writeln!(err, "podssh {verb}: --result-file {path}: {}", crate::cp::words::said(&e));
+        let _ = writeln!(err, "podssh {verb}: {flag} {path}: {}", crate::cp::words::said(&e));
         return false;
     }
     true

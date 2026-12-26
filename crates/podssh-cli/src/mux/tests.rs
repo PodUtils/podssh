@@ -2,6 +2,7 @@
 //! real parser, one table, each row what it asks for or why it is refused
 //! (64), and the command line of the master on Unix.
 
+use super::took::runs_already;
 use super::*;
 use crate::tree::{parse, Parsed};
 
@@ -69,6 +70,10 @@ fn a_bad_command_line_is_refused_with_its_reason() {
         (&["forward", "add", "h"], "one forward"),
         (&["forward", "add", "-L", "1:a:2", "-D", "3", "h"], "one forward"),
         (&["forward", "add", "-L", "nonsense", "h"], "-L"),
+        (&["forward", "add", "-R", "nonsense", "h"], "-R nonsense"),
+        (&["forward", "add", "-R", "1:a:2", "-L", "1:a:2", "h"], "one forward"),
+        (&["check", "-R", "1:a:2", "h"], "is for start and forward"),
+        (&["forward", "list"], "give the host alone"),
         (&["forward", "add", "-L", "1:a:2"], "give the host"),
         (&["forward", "rm", "h", "1:a:2"], "nothing after"),
         (&["exec", "-p", "22", "h", "true"], "a connection flag is for start"),

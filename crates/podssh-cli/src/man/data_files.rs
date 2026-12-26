@@ -53,7 +53,11 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              %p, on the command line or in an earlier block, goes past a later block's command. So -o \
              ProxyCommand=none goes past a Host * that names a jump host for OpenSSH, and keeps the file's \
              other settings. A later ProxyJump is not read, as OpenSSH does not read it then; a \
-             command with no value before it is refused with its file and line (exit 78)."
+             command with no value before it is refused with its file and line (exit 78). On the command line, \
+             -o ProxyCommand='exec:PROGRAM ARG...' runs the named program with its stdin and stdout carrying SSH. \
+             Quotes group words. %n, %h and %p each take a whole argument. It requires StrictHostKeyChecking=yes, \
+             one UserKnownHostsFile and GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file. \
+             KnownHostsCommand and commands from files retain their refusals."
                 .to_string(),
         ),
         (
@@ -392,7 +396,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              podssh mux list. stop removes it, and list removes one with no socket beside it. A stop of a master that \
              does not answer, as after kill -9, removes its stale socket, KEY.host and KEY.flags. Where the path is \
              too long for a socket's address, the next directory of the cache takes both. On Windows a mux has a \
-             named pipe of this user's in its place, and no file."
+             named pipe of this user's in its place, and no file. A mux of a home has run/KEY.sock in that home."
                 .to_string(),
         ),
         (

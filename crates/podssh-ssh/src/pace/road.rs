@@ -38,6 +38,10 @@ pub enum Road {
     Relay,
     /// A node over the pair's road, through a relay.
     Pair,
+    /// A program that carries the bytes on its stdin and stdout: the pipes to
+    /// it hold 64 KiB to 256 KiB, and a program that reads slowly keeps the
+    /// rest at the server.
+    Program,
     /// Each other road (a tunnel, a forwarder, a server that the user runs):
     /// what it holds was not measured, so it keeps the window of before.
     Other,
@@ -47,7 +51,7 @@ impl Road {
     /// The most window that a channel may have on this road.
     pub fn cap(self) -> u32 {
         match self {
-            Road::Direct | Road::Iroh | Road::Role => DIRECT_CAP,
+            Road::Direct | Road::Iroh | Road::Role | Road::Program => DIRECT_CAP,
             Road::Relay => RELAY_CAP,
             Road::Pair => PAIR_CAP,
             Road::Other => crate::run::WINDOW,
@@ -67,6 +71,7 @@ mod tests {
         assert_eq!(Road::Direct.cap(), 16 * MIB);
         assert_eq!(Road::Iroh.cap(), 16 * MIB);
         assert_eq!(Road::Role.cap(), 16 * MIB);
+        assert_eq!(Road::Program.cap(), 16 * MIB);
         assert_eq!(Road::Relay.cap(), 1536 * KIB);
         assert_eq!(Road::Pair.cap(), 768 * KIB);
         assert_eq!(Road::Other.cap(), 512 * KIB);
@@ -82,7 +87,7 @@ mod tests {
     /// cap was 512 KiB keeps it, and the others grow from it.
     #[test]
     fn no_road_is_under_the_window_of_before() {
-        for road in [Road::Direct, Road::Iroh, Road::Role, Road::Relay, Road::Pair, Road::Other] {
+        for road in [Road::Direct, Road::Iroh, Road::Role, Road::Relay, Road::Pair, Road::Program, Road::Other] {
             assert!(road.cap() >= crate::run::WINDOW, "{road:?}");
         }
     }

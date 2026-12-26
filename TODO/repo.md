@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:198-214`,
-  `scripts/gate.sh:389-392`). The help omits the work record, interop, the man
+  `scripts/gate.sh:393-396`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:137-426`).
+   (`scripts/gate.sh:137-430`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -4022,7 +4022,7 @@ identities (x25519-dalek, `podssh-ws` and `podssh-relay`), and its AEAD
 
 ## Premise
 
-- Read: `crates/podssh-ssh/Cargo.toml:23` and `crates/podssh-cli/Cargo.toml:212`
+- Read: `crates/podssh-ssh/Cargo.toml:23` and `crates/podssh-cli/Cargo.toml:213`
   ask for `sha1` 0.10.7, and the root `Cargo.toml:140` for `hmac` 0.12;
   `Cargo.lock` holds `sha1` 0.10.7 and 0.11.0, `hmac` 0.12.1 and 0.13.0,
   and `digest` 0.10.7 and 0.11.3, as russh 0.64.1 (vendor/russh/Cargo.toml)
@@ -8818,7 +8818,7 @@ host; each is fixed or made to skip with a true line.
 1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:421`): the socket went to
    `/run/user/0/podssh/mux/...`, where the test wants another short place.
 2. `node_restart_service` `a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_s`
-   (`crates/podssh-cli/tests/node_restart_service.rs:98`): the node in a terminal kept waiting out the 409 (3599 s)
+   (`crates/podssh-cli/tests/node_restart_service.rs:101`): the node in a terminal kept waiting out the 409 (3599 s)
    where it should end at 30 s.
 3. `persist_forwards` `ctrl_c_ends_persist_n_as_interrupted_up_and_waiting` and
    `w_and_l_say_a_down_target_and_a_policy_s_refusal_alike` (`crates/podssh-cli/tests/persist_forwards.rs:381`):
@@ -9071,7 +9071,7 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 
 Read at the code, 2026-12-10:
 
-1. `crates/podssh-cli/src/ssh/transport.rs:231` writes "the relay host H opened the session{road}" with `Opened::road()`
+1. `crates/podssh-cli/src/ssh/transport.rs:232` writes "the relay host H opened the session{road}" with `Opened::road()`
    of `pod-relay` (`h2_road.rs:83`): cleartext, HTTP/2 and QUIC are named, and `Road::Http1(NotChosen)` (the host's TLS
    chose http/1.1) gives `None`, so the common session names no road. Premise holds for the road; the "shape" of a
    session is `Road::words()` of a shaped or shared HTTP/2 stream, which `-v` shows already (`h2_road.rs:84`).

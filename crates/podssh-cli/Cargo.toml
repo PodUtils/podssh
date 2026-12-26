@@ -204,6 +204,7 @@ podssh-ssh = { path = "../podssh-ssh" }
 aws-lc-rs = "1.16.2"
 # `signal`: `podssh node` stops on Ctrl-C and SIGTERM.
 tokio = { workspace = true, features = ["signal", "process", "fs"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
 # The protocol of `podssh chat` between two podssh ends (T-099), with no I/O.
 podssh-core = { path = "../podssh-core" }
@@ -277,6 +278,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    # WMI, which starts a run outside of a job that lets none leave.
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_IO",
     # The job that ends a node's next binary with the one before it (T-678).

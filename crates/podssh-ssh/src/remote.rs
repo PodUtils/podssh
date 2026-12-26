@@ -5,7 +5,7 @@
 //! port or a path that podssh did not ask for is refused, in the handler.
 //! `~C` asks for one more, or stops one (T-291).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use russh::client::{Handle, Msg};
@@ -37,15 +37,42 @@ pub struct Bound {
 pub type Table = Arc<Mutex<Vec<Bound>>>;
 
 /// The destination's table, where a control master adds the forwards of
-/// `-O forward -R` (T-039): a process runs one chain of connections.
-static DESTINATION: Mutex<Option<Table>> = Mutex::new(None);
-
+/// `-O forward -R` (T-039). It is kept in the record of the session
+/// ([`crate::outcome`]): the process's, which runs one chain of connections,
+/// or a session's own, as two connections of a warm mux to one destination
+/// live side by side.
 pub fn set_destination(table: Table) {
-    *DESTINATION.lock().unwrap_or_else(|e| e.into_inner()) = Some(table);
+    crate::outcome::here().with(|r| *r.destination.lock().unwrap_or_else(|e| e.into_inner()) = Some(table));
 }
 
 pub fn destination() -> Option<Table> {
-    DESTINATION.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    crate::outcome::here().with(|r| r.destination.lock().unwrap_or_else(|e| e.into_inner()).clone())
+}
+
+/// The table of each connection that lives, by the connection's session
+/// identifier (RFC 4253, section 7.2), which no two connections share.
+static TABLES: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+type Kept = (Vec<u8>, Weak<Mutex<Vec<Bound>>>);
+
+fn session_id(handle: &Handle<Client>) -> Option<&[u8]> {
+    handle.agent_session_binding().map(|binding| binding.session_id().as_ref())
+}
+
+/// `table` is the one of the connection behind `handle`.
+pub(crate) fn keep(handle: &Handle<Client>, table: &Table) {
+    let Some(id) = session_id(handle) else { return };
+    let mut tables = TABLES.lock().unwrap_or_else(|e| e.into_inner());
+    tables.retain(|(_, table)| table.strong_count() > 0);
+    tables.push((id.to_vec(), Arc::downgrade(table)));
+}
+
+/// The table of the connection behind `handle`, and never that of another
+/// connection which the process made since: a forward that one asked for is
+/// not found in the other's.
+pub fn of(handle: &Handle<Client>) -> Option<Table> {
+    let id = session_id(handle)?;
+    let tables = TABLES.lock().unwrap_or_else(|e| e.into_inner());
+    tables.iter().find(|(of, _)| of == id).and_then(|(_, table)| table.upgrade())
 }
 
 /// Ask the server for each forward of `opts`, after the login. A refused one
@@ -159,38 +186,51 @@ pub(crate) async fn close_on_server(
 /// Ask the server for one forward: whether it took it, which is then in
 /// `table`.
 pub(crate) async fn ask(handle: &Handle<Client>, table: &Table, forward: &RemoteForward, log: &Log) -> bool {
-    // A port or a path named in advance is in the table before the request,
-    // as OpenSSH's client records it: the server may open a channel for it
-    // as soon as it answers, before this task reads the answer.
-    let early = named(forward);
     // A reason that an earlier request left is not this one's.
     let _ = take_debugged(table);
-    if let Some(at) = &early {
-        table.lock().unwrap_or_else(|e| e.into_inner()).push(Bound { at: at.clone(), forward: forward.clone() });
-    }
-    let Some(at) = open_on_server(handle, forward).await else {
+    let Some(at) = take(handle, table, forward).await else {
         // The reply has no text; a server that has one sends it just before.
         if let Some(why) = take_debugged(table) {
             reasons().insert((key(table), name(forward)), why);
-        }
-        if let Some(at) = early {
-            table.lock().unwrap_or_else(|e| e.into_inner()).retain(|b| !(b.at == at && b.forward == *forward));
         }
         return false;
     };
     // The server names a port only when it chose one; it may choose another
     // on each connection of a run.
-    if early.is_none() {
-        if let Listening::Port(chosen) = &at {
-            log.info(&format!("Allocated port {chosen} for remote forward to {}", target_words(forward)));
-        }
-        table.lock().unwrap_or_else(|e| e.into_inner()).push(Bound { at, forward: forward.clone() });
+    if let (None, Listening::Port(chosen)) = (named(forward), &at) {
+        log.info(&format!("Allocated port {chosen} for remote forward to {}", target_words(forward)));
     }
     // In the list of ~# from now on (T-041), open again if ~C had stopped
     // it, and up (T-840).
     let name = name(forward);
     crate::tally::opened(&name).set_state(&name, State::Up, None, None);
     true
+}
+
+/// Ask the server to listen for `forward`, and keep it in `table`: where it
+/// listens, or `None` when it refused.
+pub(crate) async fn take(handle: &Handle<Client>, table: &Table, forward: &RemoteForward) -> Option<Listening> {
+    // A port or a path named in advance is in the table before the request,
+    // as OpenSSH's client records it: the server may open a channel for it
+    // as soon as it answers, before this task reads the answer.
+    let early = named(forward);
+    let entry = |at: &Listening| Bound { at: at.clone(), forward: forward.clone() };
+    if let Some(at) = &early {
+        table.lock().unwrap_or_else(|e| e.into_inner()).push(entry(at));
+    }
+    let given = open_on_server(handle, forward).await;
+    let mut bound = table.lock().unwrap_or_else(|e| e.into_inner());
+    match (&early, &given) {
+        (Some(at), None) => {
+            // This request's own entry, not an equal one that stands.
+            if let Some(last) = bound.iter().rposition(|b| b.at == *at && b.forward == *forward) {
+                bound.remove(last);
+            }
+        }
+        (None, Some(at)) => bound.push(entry(at)),
+        _ => {}
+    }
+    given
 }
 
 /// `forward` stands at `state` (T-840). The server's answer to a request of

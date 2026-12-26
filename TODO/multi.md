@@ -32,9 +32,9 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
   stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:123-145`).
   Two hosts cannot be told apart.
 - Read: a host-key prompt waits for the user
-  (`crates/podssh-ssh/src/hostkey.rs:236-287`); N prompts at once cannot
+  (`crates/podssh-ssh/src/hostkey.rs:209-260`); N prompts at once cannot
   work. `known_hosts` is appended under a lock since T-029
-  (`crates/podssh-ssh/src/known_hosts.rs:345-422`).
+  (`crates/podssh-ssh/src/known_hosts.rs:349-426`).
 - Read: with no cached token, each session mints one
   (`PodUtils/podssh:crates/podssh-relay/src/token.rs:135-180`); the relay allows 120 attempts
   with no token for each minute and address (`docs/relay.md:697`).
@@ -47,7 +47,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    flags), and `--parallel N` (default 8, 64 at most), `--fail-fast`,
    `--output-dir DIR`.
 2. One runtime, one task for each host, each on the existing path: the relay
-   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:349-443`,
+   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:350-444`,
    `crates/podssh-ssh/src/run.rs:39-89`). Invariant: no second SSH client.
 3. Sinks: give `crates/podssh-ssh/src/io.rs:213-468` (and `crates/podssh-ssh/src/io/msg.rs:11-173`) a sink for stdout and
    stderr in place of the streams of the process, and give `Log` a prefix
@@ -57,7 +57,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
    An unknown host key refuses that host and gives its fingerprint and
    `-o StrictHostKeyChecking=accept-new`. stdin is not read
-   (`crates/podssh-cli/src/ssh/resolve.rs:414`).
+   (`crates/podssh-cli/src/ssh/resolve.rs:417`).
 5. Get the token once, before the fan-out. Serialize `known_hosts::append`
    in the process with a mutex; T-029 covers two processes.
 6. The exit status: the largest status of the hosts, and 255 for a host that
@@ -1360,7 +1360,7 @@ expect rule.
 
 1. `LocalCommand`: move it and `PermitLocalCommand` from IGNORED to
    HONOURED (`crates/podssh-cli/src/ssh/keywords.rs:25-102`), with fields in
-   `crates/podssh-cli/src/ssh/options.rs:21-110`. Run it when OpenSSH runs it
+   `crates/podssh-cli/src/ssh/options.rs:25-114`. Run it when OpenSSH runs it
    (check the order in the container). Expand the tokens with `Tokens::expand`
    (`crates/podssh-cli/src/ssh/tokens.rs:69-157`), which has `%p` and `%n`
    since T-238.
@@ -3620,11 +3620,11 @@ with no result file, no `--json`, no `--parallel` and no job record.
 ## Premise
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
-  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:23`),
+  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:25`),
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:257`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
-  (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
+  (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
 - Read: `--persist` refuses the same three (`crates/podssh-cli/src/ssh/persist.rs:68`); it stays as it is.
 - Not measured: a node whose TARGET is not an sshd. `job` needs the host's own `sh`; a node whose TARGET is a
@@ -5115,11 +5115,11 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:79`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:167`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:256`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:95`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:263`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:272`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -5439,7 +5439,7 @@ Read at `25d667a`:
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
    the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:78`). The next start waits for it, then
+   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:94`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -5454,7 +5454,7 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/man/examples.rs:288`). Manual text only: cp's code is T-1128's and T-1129's.
 4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
    (`crates/podssh-cli/src/health/mod.rs:119`).
-5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:393`) and
+5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:396`) and
    by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:70`), reaches
    `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:364`); the warning then says "Anything between you and
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
@@ -5546,8 +5546,8 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/win_client.rs:36-82` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:76`, then
-  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:82`,
+- Read: `crates/podssh-cli/src/mux/win_client.rs:36-89` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:80`, then
+  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:89`,
   with no turn around them.
 - Read: `crates/podssh-cli/src/mux/turn.rs:65` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
   (T-1132).
@@ -5966,7 +5966,7 @@ passes. A pipe such as `tar c . | podssh mux exec HOST gzip` can stop with no me
 ## Premise
 
 - The client awaits the write of a stdin frame inside a `select!` arm, so it reads no answer while the pipe is
-  full (`crates/podssh-cli/src/mux/win_client.rs:135`).
+  full (`crates/podssh-cli/src/mux/win_client.rs:142`).
 - The daemon is the mirror image: it awaits the write of a stdout frame, so it reads no stdin frame
   (`crates/podssh-cli/src/mux/win_exec.rs:77`).
 
@@ -6057,7 +6057,7 @@ it again. A link that is silent and not closed is not seen.
 
 ## Premise
 
-- The daemon returns when its connection ends (`crates/podssh-cli/src/mux/win_daemon.rs:154`); the manual says the same
+- The daemon returns when its connection ends (`crates/podssh-cli/src/mux/win_daemon.rs:155`); the manual says the same
   (`crates/podssh-cli/src/man/notes_mux.rs:10`).
 
 ## Approach
@@ -6090,8 +6090,8 @@ a new login.
 
 ## Premise
 
-- Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:176`).
-- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:181`).
+- Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:177`).
+- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:190`).
 
 ## Approach
 
@@ -6121,7 +6121,7 @@ A mux takes `-L` and `-D` only. Each reverse tunnel needs a process and a connec
 
 ## Premise
 
-- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:64`).
+- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:65`).
 
 ## Approach
 
@@ -6151,7 +6151,7 @@ version of podssh cannot take over without cutting running commands.
 
 ## Premise
 
-- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, `crates/podssh-cli/src/mux/win_daemon.rs:57`).
+- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, `crates/podssh-cli/src/mux/win_daemon.rs:58`).
 - A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:154`).
 
 ## Approach
@@ -6182,8 +6182,8 @@ tunnels, and cannot add, change or remove hosts while it runs.
 
 ## Premise
 
-- `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:13`); its request kinds are check, stop, exec and forward
-  (`crates/podssh-cli/src/mux/frame.rs:151`).
+- `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:15`); its request kinds are check, stop, exec and forward
+  (`crates/podssh-cli/src/mux/frame.rs:155`).
 
 ## Approach
 
@@ -6212,7 +6212,7 @@ A machine can have two ways in. When the first fails again and again, the mux do
 
 ## Premise
 
-- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:175`).
+- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:184`).
 
 ## Approach
 
@@ -6242,7 +6242,7 @@ and cannot be told the new pin while it runs.
 ## Premise
 
 - A mux is keyed by the host as `start` named it (`crates/podssh-cli/src/mux/place.rs:9`), and its flags are those of its own
-  start (`crates/podssh-cli/src/man/notes_mux.rs:14`).
+  start (`crates/podssh-cli/src/man/notes_mux.rs:19`).
 
 ## Approach
 

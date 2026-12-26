@@ -164,6 +164,7 @@ pub fn or_relay(args: &SshArgs, env: &Env, relay: Transport) -> Result<Transport
 pub fn check(args: &SshArgs, resolved: &Resolved) -> Result<(), Refusal> {
     let other = match &resolved.transport {
         Transport::Via { .. } => return Ok(()),
+        Transport::Exec(_) => "ProxyCommand exec:",
         Transport::Direct => "--direct",
         Transport::Relay { .. } => "the relay",
         Transport::Forwarder { .. } => "the forwarders",

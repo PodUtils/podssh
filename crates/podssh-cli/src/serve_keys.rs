@@ -444,7 +444,7 @@ mod tests {
         let dir = scratch("new");
         let file = dir.join("authorized_keys");
         let ((one, one_line), (two, two_line)) = (line("one"), line("two"));
-        std::fs::write(&file, format!("{one_line}\n")).unwrap();
+        crate::ssh::private_test_file::write(&file, &format!("{one_line}\n"));
         let sources = Sources::of(&[], &[file.display().to_string()], None).unwrap();
         let keys = Keys::new(sources.read(&mut Vec::new()).unwrap());
         std::fs::write(&file, format!("# the second alone now\n{two_line}\n")).unwrap();
@@ -461,7 +461,7 @@ mod tests {
         let dir = scratch("broken");
         let file = dir.join("authorized_keys");
         let ((one, one_line), (two, two_line)) = (line("one"), line("two"));
-        std::fs::write(&file, format!("{one_line}\n")).unwrap();
+        crate::ssh::private_test_file::write(&file, &format!("{one_line}\n"));
         let sources = Sources::of(&[], &[file.display().to_string()], None).unwrap();
         let keys = Keys::new(sources.read(&mut Vec::new()).unwrap());
         // A new key with its rules, and a line cut short: the line is said
@@ -488,7 +488,7 @@ mod tests {
         let dir = scratch("given");
         let file = dir.join("authorized_keys");
         let ((one, one_line), (two, two_line)) = (line("one"), line("two"));
-        std::fs::write(&file, format!("{two_line}\n")).unwrap();
+        crate::ssh::private_test_file::write(&file, &format!("{two_line}\n"));
         let sources = Sources::of(&[one_line], &[file.display().to_string()], None).unwrap();
         let keys = Keys::new(sources.read(&mut Vec::new()).unwrap());
         std::fs::write(&file, "").unwrap();

@@ -65,6 +65,7 @@ pub(super) fn check(args: &SshArgs, resolved: &mut Resolved) -> Result<(), Refus
 /// beside it (T-490; the other roads keep their own lists).
 pub(crate) fn road_name(transport: &Transport) -> &'static str {
     match transport {
+        Transport::Exec(_) => "ProxyCommand exec:",
         Transport::Direct => "--direct",
         Transport::Relay { .. } => "the relay",
         Transport::Forwarder { .. } => "the forwarders",
@@ -89,6 +90,7 @@ pub(crate) fn road_name(transport: &Transport) -> &'static str {
 pub(crate) fn road(transport: &Transport) -> &'static str {
     match transport {
         Transport::Relay { .. } => "relay",
+        Transport::Exec(_) => "exec",
         Transport::Direct => "direct",
         Transport::Node { .. } => "node",
         Transport::Iroh { .. } => "iroh",

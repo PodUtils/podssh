@@ -100,6 +100,14 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
     if let Err(refusal) = crate::pipe::listen::allowed() {
         return Err((refusal.code, format!("ControlMaster: {}", refusal.message)));
     }
+    let binding = plan
+        .mux_key
+        .as_deref()
+        .map(|key| {
+            let value = crate::mux::binding::Binding::new(key, resolved).map_err(|e| (e.code, e.message))?;
+            serde_json::to_string(&value).map_err(|_| (EXIT_FAILURE, "cannot encode the mux destination".to_string()))
+        })
+        .transpose()?;
     let shown = path.display().to_string();
     let listener = crate::pipe::listen::control_socket(&shown)
         .map_err(|(_, line)| (EXIT_FAILURE, format!("ControlMaster: {line}")))?;
@@ -116,6 +124,7 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
         );
     }
     let control = Control {
+        binding,
         listener,
         path: path.to_path_buf(),
         persist,
@@ -123,14 +132,30 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
         ask: matches!(plan.mode, Mode::Ask | Mode::AutoAsk),
         agent: opts.forward_agent != Agent::Off,
         host: opts.destination.host.clone(),
+        ahead: plan.ahead.unwrap_or(podssh_ssh::warm::sessions::AHEAD),
+        ahead_at_once: matches!(opts.request, Request::Nothing),
     };
     log.verbose(&format!("ControlMaster: listening on {shown}, mode 0600, for this user's programs only"));
     resolved.options.control = Some(ControlSlot::new(control));
     Ok(())
 }
 
+/// Ordinary ssh has no lease handle. Check this connection's hello before
+/// sending even a forward or a control operation. An unkeyed master speaks
+/// the usual OpenSSH protocol.
+fn keyed(mux: &MuxClient, log: &Log) -> bool {
+    if mux.binding().is_none() {
+        return false;
+    }
+    log.error("this control socket belongs to a keyed master. Use podssh mux with its exact handle");
+    true
+}
+
 /// The run through a master: its forwards first, then its request.
 async fn through(mut mux: MuxClient, resolved: &Resolved, log: &Arc<Log>) -> i32 {
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let opts = &resolved.options;
     let host = opts.destination.host.clone();
     log.verbose("a control master answers: the run goes through it");
@@ -209,6 +234,9 @@ async fn command_run(resolved: &Resolved, plan: &Plan, command: Command, log: &A
             return EXIT_FAILURE;
         }
     };
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let said = match command {
         Command::Check => mux.alive().await.map(|pid| format!("Master running (pid={pid})")),
         Command::Exit => mux.terminate().await.map(|()| "Exit request sent.".to_string()),
@@ -260,7 +288,7 @@ pub fn fwd_of(spec: &LocalSpec) -> Fwd {
 /// A forward of `-R` as OpenSSH's client sends it to a master: a path on
 /// either side is the port `PORT_STREAMLOCAL`, and SOCKS has no host and
 /// the port 0 (T-365).
-fn remote_fwd(forward: &RemoteForward) -> Fwd {
+pub fn remote_fwd(forward: &RemoteForward) -> Fwd {
     let (listen_host, listen_port) = match &forward.listen {
         podssh_ssh::RemoteListen::Port { bind, port } => (bind.clone().unwrap_or_default(), u32::from(*port)),
         podssh_ssh::RemoteListen::Path(path) => (path.clone(), PORT_STREAMLOCAL),
