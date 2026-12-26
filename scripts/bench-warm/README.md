@@ -41,8 +41,8 @@ Python 3 with its standard library, and Go for the delayed way (`netdelay`, buil
 "no" in the table means that the program has no such function or did not do it within the time that the note gives.
 
 **Gaps.** `keyecho` does not see prediction: it waits for the real echo, on Linux only. What the user sees first is for the worker `predict`:
-a line with a pty model that takes the shown character. `PodsshHome` in `adapters.py` follows the documents
-of `podssh mux add|restart --home` and has not run yet; `PodsshEngine` (`mux start|exec --home`) has.
+a line with a pty model that takes the shown character. `PodsshHome` in `adapters.py` (`--home`) is a
+  home of machines, `PodsshEngine` (`--engine`) one process for each host.
 
 ## On Windows 11, with a fastssh that runs already and a real machine
 

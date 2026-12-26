@@ -271,7 +271,7 @@ class ControlMaster(Adapter):
 
 
 class PodsshEngine(PodsshMain):
-    """The new engine as branch w-int has it: `podssh mux start|exec|check|stop --home DIR`, one process for each machine."""
+    """`podssh mux start|exec|check|stop --home DIR HOST` with no saved machines: one process for each host."""
     label = "podssh new"
     stock_note = "this build has no endpoint for stock ssh"
     tunnel_note = "this build has no standing tunnel on the engine"
@@ -302,7 +302,7 @@ class PodsshEngine(PodsshMain):
 
 
 class PodsshHome(PodsshEngine):
-    """A home of machines as branch w-home documents it: add, guard, tunnels, restart. Not run yet."""
+    """A home of machines: add, guard, tunnels, restart, and one process for all of them."""
     first_note = ""
 
     def __init__(self, lab, binary, name="home"):
@@ -342,6 +342,12 @@ class PodsshHome(PodsshEngine):
 
     def cold(self, machine):
         return [self.mux("start", "--all", "--json"), self.warm(machine, "true")]
+
+    def stock(self, machine, command):
+        block = self.home / f"stock-{machine}"
+        if not block.exists():
+            block.write_bytes(run(self.mux("ssh-config", machine), self.env)[2])
+        return ["ssh", "-F", str(block), machine, command]
 
     def tunnel(self, far, near):
         return run(self.mux("tunnel add", "m1", "-R", f"127.0.0.1:{far}:127.0.0.1:{near}"), self.env)[1] == 0
