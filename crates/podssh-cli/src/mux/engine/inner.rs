@@ -10,7 +10,7 @@
 
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use podssh_ssh::russh::client::Msg;
@@ -21,8 +21,8 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::inner_way::{copy_command, server_address};
-use super::link::ssh::SshConn;
-use super::link::Conn;
+use super::link;
+use super::link::Conn as _;
 use super::pool::{Ssh, WarmConn};
 
 /// Connections inside one at the most.
@@ -37,12 +37,12 @@ const QUIET: Duration = Duration::from_secs(120);
 /// failed.
 const LOGIN_LIMIT: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_secs(60);
+/// The minutes after each further login in a row that the server refused:
+/// the first connection can live on with a key that was taken back, and a
+/// server bans the address that comes too often.
+const REFUSED: [u64; 5] = [1, 2, 4, 8, 15];
 /// How often a client looks again whose session waits for a login.
 const LOOK: Duration = Duration::from_millis(100);
-/// How often an inner connection is asked, and how long it may take: the
-/// server's process of one can stand still alone.
-const ASK_EVERY: Duration = Duration::from_secs(10);
-const ASK_LIMIT: Duration = Duration::from_secs(5);
 
 /// [`Far::forwards`], 0 until the first try.
 const YES: u8 = 1;
@@ -55,6 +55,8 @@ pub(super) struct Far {
     address: tokio::sync::Mutex<Option<(IpAddr, u16)>>,
     /// The question for it had an answer, or none that helps.
     asked: AtomicBool,
+    /// It was asked ahead of the first login: a login asks by itself.
+    asking: AtomicBool,
     /// Whether the server forwards: with [`NO`] a session copies the bytes.
     forwards: AtomicU8,
     /// The failure that the log said last.
@@ -104,6 +106,8 @@ struct List {
     /// Logins under way.
     growing: usize,
     not_before: Option<Instant>,
+    /// Logins that the server refused in a row.
+    refused: usize,
     /// Sessions open ahead on each connection, raised by the demand.
     raised: usize,
     /// The last demand above the usual, while something waits to be undone.
@@ -242,16 +246,11 @@ impl WarmConn {
         let counts = self.sessions.counts();
         let demand = self.inners.count(counts.held) + waiting;
         // Asked before the sessions run out, as the answer takes one.
-        if demand > 1 {
+        if demand > 1 && !self.inners.far.asking.swap(true, Ordering::SeqCst) {
             let conn = self.clone();
-            if let Ok(address) = self.inners.far.address.try_lock() {
-                if address.is_none() {
-                    drop(address);
-                    tokio::spawn(async move {
-                        let _ = tokio::time::timeout(LOGIN_LIMIT, conn.address()).await;
-                    });
-                }
-            }
+            tokio::spawn(async move {
+                let _ = tokio::time::timeout(LOGIN_LIMIT, conn.address()).await;
+            });
         }
         if demand <= self.inners.ahead.max(1) {
             return;
@@ -265,7 +264,9 @@ impl WarmConn {
             let open = list.not_before.is_none_or(|at| at <= now);
             let have = list.up.len() + list.growing;
             let start = wanted(demand, counts.most.unwrap_or(PER_CONNECTION)).saturating_sub(have);
-            let start = if open { start } else { 0 };
+            // After a refusal one asks for all.
+            let most = if list.refused > 0 { 1usize.saturating_sub(list.growing) } else { MOST };
+            let start = if open { start.min(most) } else { 0 };
             list.growing += start;
             // With --ahead 0 nothing is opened that nobody asked for.
             let each = demand.div_ceil(1 + have + start).min(AHEAD_MOST);
@@ -339,8 +340,9 @@ impl WarmConn {
         Ok((channel, Carrier { _place: place, _inner: inner, count }))
     }
 
-    /// One more connection to the server, over this one.
-    async fn inside(&self) -> Result<Inner, String> {
+    /// One more connection to the server, over this one; `refused` is set
+    /// where the server took no login.
+    async fn inside(&self, refused: &AtomicBool) -> Result<Inner, String> {
         let far = &self.inners.far;
         let (ip, port) = self.address().await?;
         let mut carrier = None;
@@ -369,6 +371,7 @@ impl WarmConn {
             Err(e) => {
                 // The machine may have another address by now.
                 *far.address.lock().await = None;
+                refused.store(e.kind == link::Kind::Refused, Ordering::SeqCst);
                 return Err(e.text);
             }
         };
@@ -390,7 +393,8 @@ impl Drop for Told<'_> {
 
 /// Make one more connection inside `conn`, and watch it.
 async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
-    let made = tokio::time::timeout(LOGIN_LIMIT, conn.inside()).await;
+    let refused = AtomicBool::new(false);
+    let made = tokio::time::timeout(LOGIN_LIMIT, conn.inside(&refused)).await;
     let told = Told(&conn.inners.grown);
     let made = made.unwrap_or_else(|_| Err(format!("it took longer than {} s", LOGIN_LIMIT.as_secs())));
     let ssh = {
@@ -400,11 +404,19 @@ async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
             Ok(_) if list.over => return,
             Ok(inner) => {
                 let ssh = inner.ssh.clone();
+                list.refused = 0;
                 list.up.push(Arc::new(inner));
                 ssh
             }
             Err(why) => {
-                list.not_before = Some(Instant::now() + PAUSE);
+                let pause = if refused.load(Ordering::SeqCst) {
+                    let minutes = REFUSED[list.refused.min(REFUSED.len() - 1)];
+                    list.refused += 1;
+                    PAUSE * u32::try_from(minutes).unwrap_or(1)
+                } else {
+                    PAUSE
+                };
+                list.not_before = Some(Instant::now() + pause);
                 let mut said = conn.inners.far.said.lock().unwrap_or_else(PoisonError::into_inner);
                 if !list.over && *said != why {
                     log.info(&format!("mux: no further connection for more sessions: {why}"));
@@ -422,63 +434,9 @@ async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
     watch_inner(outer, gone).await;
 }
 
-/// Until the inner connection ends, or answers no more: no new work then.
-async fn watch_inner(outer: Weak<WarmConn>, inner: Weak<SshConn>) {
-    loop {
-        let Some(ssh) = inner.upgrade() else { return };
-        let answers = tokio::select! {
-            _ = ssh.closed() => false,
-            answer = tokio::time::timeout(ASK_LIMIT, ssh.probe()) => matches!(answer, Ok(Ok(_))),
-        };
-        if !answers {
-            if let Some(outer) = outer.upgrade() {
-                outer.inners.leave(&Ssh(ssh));
-            }
-            return;
-        }
-        drop(ssh);
-        tokio::time::sleep(ASK_EVERY).await;
-    }
-}
-
-/// After the busy time: the usual number of sessions ahead, and no inner
-/// connection that nobody uses.
-async fn calm(conn: Weak<WarmConn>) {
-    loop {
-        let at = {
-            let Some(conn) = conn.upgrade() else { return };
-            let at = conn.inners.lock().busy.map(|at| at + QUIET);
-            at.unwrap_or_else(Instant::now)
-        };
-        tokio::time::sleep_until(at).await;
-        let Some(conn) = conn.upgrade() else { return };
-        let ended = {
-            let mut list = conn.inners.lock();
-            if list.over {
-                return;
-            }
-            if list.busy.is_some_and(|busy| Instant::now() < busy + QUIET) {
-                continue;
-            }
-            let (ended, up) = std::mem::take(&mut list.up)
-                .into_iter()
-                .partition::<Vec<_>, _>(|inner| inner.sessions.end_unused("it was quiet for long"));
-            list.raised = 0;
-            // One with a command stays for one more quiet time.
-            list.busy = (!up.is_empty()).then(Instant::now);
-            list.up = up;
-            let last = list.busy.is_none();
-            (ended, last, list.up.clone())
-        };
-        let (ended, last, up) = ended;
-        ended.iter().for_each(|inner| inner.ssh.0.end());
-        conn.sessions.set_ahead(conn.inners.ahead);
-        up.iter().for_each(|inner| inner.sessions.set_ahead(conn.inners.ahead));
-        if last {
-            return;
-        }
-    }
-}
+#[path = "inner_watch.rs"]
+mod watch_over;
+use watch_over::{calm, watch_inner};
 
 #[cfg(test)]
 mod tests {

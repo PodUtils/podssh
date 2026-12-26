@@ -23,7 +23,7 @@ where
     let mut inbox = Inbox::new(rd, frames);
     let (say, lines) = lines();
     let up = saying(pool.fresh(deadline, say), lines, true, wr);
-    let answer = match inbox.beside(up).await {
+    let answer = match inbox.beside(up).await.and_then(std::convert::identity) {
         Err(Gone) => return,
         Ok(Ok(())) => frame::ok(serde_json::Map::new()),
         Ok(Err(why)) => frame::refused(code_of(&why), &Why::new(why.text, why.code, pool::word(why.kind))),

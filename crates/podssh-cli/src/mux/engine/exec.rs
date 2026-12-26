@@ -107,7 +107,7 @@ where
     let (reader, writer, taken, place) = loop {
         let (say, lines) = lines();
         let session = saying(pool.lease(deadline, say), lines, ask.told, wr);
-        let lease = match inbox.beside(session).await {
+        let lease = match inbox.beside(session).await.and_then(std::convert::identity) {
             Err(Gone) => return,
             Ok(Ok(lease)) => lease,
             Ok(Err(why)) => {
@@ -211,21 +211,22 @@ pub(super) fn lines() -> (Say, mpsc::UnboundedReceiver<String>) {
 }
 
 /// `work` to its end, with its `lines` sent to the client, where it takes
-/// them (`told`).
+/// them (`told`): a client that takes none any more went, also where so much
+/// of its input is kept that nobody reads on.
 pub(super) async fn saying<T, W: AsyncWrite + Unpin>(
     work: impl Future<Output = T>,
     mut lines: mpsc::UnboundedReceiver<String>,
     told: bool,
     wr: &mut W,
-) -> T {
+) -> Result<T, Gone> {
     tokio::pin!(work);
     loop {
         tokio::select! {
             biased;
-            got = &mut work => return got,
+            got = &mut work => return Ok(got),
             Some(line) = lines.recv() => {
                 if told {
-                    let _ = frame::write(wr, Kind::Message, line.as_bytes()).await;
+                    frame::write(wr, Kind::Message, line.as_bytes()).await.map_err(|_| Gone)?;
                 }
             }
         }

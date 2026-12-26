@@ -259,6 +259,13 @@ pub fn request_value(op: &Op) -> Value {
     }
 }
 
+/// The longest wait that a request can ask for, in seconds: a year.
+pub const WITHIN_MOST: u64 = 366 * 24 * 3600;
+
+fn within(value: &Value) -> Option<u64> {
+    value.get("within").and_then(Value::as_u64).map(|seconds| seconds.min(WITHIN_MOST))
+}
+
 /// A request as the daemon reads it, or why it cannot.
 pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("a request that is no JSON: {e}"))?;
@@ -271,13 +278,12 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
         "check" => Ok(Op::Check),
         "status" => Ok(Op::Status),
         "stop" => Ok(Op::Stop),
-        "up" => Ok(Op::Up { within: value.get("within").and_then(Value::as_u64) }),
+        "up" => Ok(Op::Up { within: within(&value) }),
         "exec" => match text("command") {
             Some(command) if !command.is_empty() => {
                 let told = value.get("told").and_then(Value::as_bool).unwrap_or(false);
                 let pty = value.get("pty").map(parse_pty).transpose()?;
-                let within = value.get("within").and_then(Value::as_u64);
-                Ok(Op::Exec(Exec { command, told, pty, within }))
+                Ok(Op::Exec(Exec { command, told, pty, within: within(&value) }))
             }
             _ => Err("exec with no command".into()),
         },

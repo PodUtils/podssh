@@ -306,6 +306,13 @@ impl<D: Dialer> Link<D> {
         current && matches!(&now.offer, Offer::Ready(door) if door.is_of(conn))
     }
 
+    /// [`Link::serves`], and no answer of `conn` is late: a command may go
+    /// out on it now.
+    pub(crate) fn takes(&self, conn: &Arc<D::Conn>) -> bool {
+        let late = matches!(&self.offer.borrow().offer, Offer::Ready(door) if door.holds(Instant::now()));
+        !late && self.serves(conn)
+    }
+
     /// Until new work does not get `conn` any more.
     pub(crate) async fn moved(&self, conn: &Arc<D::Conn>) {
         let mut offer = self.offer.clone();

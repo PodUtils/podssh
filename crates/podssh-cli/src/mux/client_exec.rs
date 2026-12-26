@@ -214,19 +214,25 @@ async fn attempt(
     let mut frames = Frames::default();
     let (mut sent, mut replied) = (false, false);
     loop {
-        // Until the command is sent the engine says every few seconds why it
-        // waits.
-        let owes = !replied && !sent;
+        // Until the reply, which follows the request at once, the engine says
+        // every few seconds why it waits. What it said comes before the end
+        // of the patience: a program that stood still finds both at once.
         let got = tokio::select! {
-            () = &mut up => continue,
+            biased;
             got = frames.next(&mut rd) => Ok(got),
-            () = tokio::time::sleep_until(patience.next()), if owes => Err(()),
+            () = &mut up => continue,
+            () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
         let event = match got {
             Err(()) => match patience.due() {
                 Ok(Some(line)) => Event::Said(line),
                 Ok(None) => continue,
+                Err(failed) if sent => {
+                    let line = format!("{}; the command may have run", failed.line);
+                    let why = Why::new(line.clone(), "no_answer", outcome::UNKNOWN);
+                    return Ok(End::failed(Failed { code: EXIT_FAILURE, line, why }, true));
+                }
                 Err(failed) => return Ok(End::failed(failed, false)),
             },
             Ok(Ok(Some((Kind::Stdout, data)))) => Event::Stdout(data),

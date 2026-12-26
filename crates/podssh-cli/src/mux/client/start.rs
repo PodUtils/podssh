@@ -9,7 +9,7 @@ use podssh_ssh::Log;
 use serde_json::{Map, Value};
 
 use super::super::binding::{self, Binding};
-use super::super::frame::Op;
+use super::super::frame::{Op, Why};
 use super::super::local::{self, Home, Site};
 use super::super::took::runs_already;
 use super::super::{engine, local_key, runtime, turn, MuxArgs, NO_RUNTIME};
@@ -209,8 +209,13 @@ fn connected(
     let host = args.host();
     let mut say = |line: String| drop(writeln!(err, "podssh mux: {line}"));
     let mut strange: Option<Instant> = None;
-    let mut told = false;
+    let (mut told, mut asked) = (false, false);
     loop {
+        // One that answers and is never ready ends no wait by itself.
+        if std::mem::replace(&mut asked, true) && until.over() {
+            let line = format!("the mux of {host} is there and was not ready within the time of --wait");
+            return Err(Failed { code: EX_TEMPFAIL, why: Why::new(line.clone(), "no_answer", "retry"), line });
+        }
         let check = binding::request(Some(host), None, &Op::Check);
         let reply = match runtime.block_on(ask(&at.into(), host, &check, until.left(), &mut say)) {
             Ok(reply) => reply,

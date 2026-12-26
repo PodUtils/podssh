@@ -25,6 +25,8 @@ const SAY_FIRST: Duration = Duration::from_secs(6);
 const SAY_EVERY: Duration = Duration::from_secs(5);
 /// How often a place whose queue is full is tried again.
 const STEP: Duration = Duration::from_millis(50);
+/// The longest wait that a clock can be asked for: a year.
+const MOST: Duration = Duration::from_secs(frame::WITHIN_MOST);
 /// What a mux has to say itself that a wait is over, before its client does.
 const GRACE: Duration = Duration::from_secs(2);
 
@@ -43,7 +45,7 @@ impl Patience {
     /// `within`: how long this client may wait in all.
     pub(in crate::mux) fn new(host: &str, within: Option<Duration>) -> Patience {
         let now = Instant::now();
-        let end = within.map(|within| now + within + GRACE);
+        let end = within.map(|within| now + within.min(MOST) + GRACE);
         Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end }
     }
 
@@ -162,7 +164,17 @@ pub(in crate::mux) async fn ask(
 ) -> Result<Map<String, Value>, Failed> {
     let mut patience = Patience::new(host, within);
     let mut stream = reach(at, host, &mut patience, say).await?;
-    if let Err(e) = frame::write(&mut stream, Kind::Request, request).await {
+    let wrote = {
+        let writing = frame::write(&mut stream, Kind::Request, request);
+        tokio::pin!(writing);
+        loop {
+            match tokio::time::timeout_at(patience.next(), &mut writing).await {
+                Ok(wrote) => break wrote,
+                Err(_) => patience.due()?.into_iter().for_each(&mut *say),
+            }
+        }
+    };
+    if let Err(e) = wrote {
         return Err(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))));
     }
     let mut frames = Frames::default();

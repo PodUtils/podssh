@@ -201,8 +201,11 @@ impl Pool {
     }
 
     /// Commands and streams on each connection, and the clients that wait.
+    /// These first: one that gets its session meanwhile counts twice, and
+    /// never not at all.
     pub(super) fn busy(&self) -> usize {
-        self.live().iter().map(|conn| conn.busy()).sum::<usize>() + self.waiting.load(Ordering::SeqCst)
+        let waiting = self.waiting.load(Ordering::SeqCst);
+        waiting + self.live().iter().map(|conn| conn.busy()).sum::<usize>()
     }
 
     fn live(&self) -> Vec<Arc<WarmConn>> {
@@ -251,7 +254,9 @@ impl Pool {
                 }
             };
             match got {
-                Ok((channel, place, inner)) if self.link.serves(&conn) => {
+                // An answer can be late since the wait began: then the next
+                // turn waits for it.
+                Ok((channel, place, inner)) if self.link.takes(&conn) => {
                     conn.worked.store(true, Ordering::SeqCst);
                     return Ok(Lease { channel, place: Box::new(Held { _place: place, _inner: inner, conn }) });
                 }
