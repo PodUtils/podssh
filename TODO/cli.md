@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8690-8692`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8702-8704`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:382`,
 `crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
-Its refusals name the real remedies (`docs/cli.md:8647-8649`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8659-8661`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
@@ -2472,13 +2472,13 @@ nothing.
   (`scripts/check-repo.py:170-191`), and these listen, each when the user asks: `pipe`'s
   `tcp-listen:` and `unix-listen:` (`crates/podssh-cli/src/pipe/listen.rs:149-163`, `:190-214`),
   the control socket of `-M` (`:216-224`), `-L` and `-D` on a port or a path
-  (`crates/podssh-cli/src/ssh/local_bind.rs:79-89`, `:113-130`), `podssh agent`
+  (`crates/podssh-cli/src/ssh/local_bind.rs:90-100`, `:130-147`), `podssh agent`
   (`crates/podssh-cli/src/agent/serve.rs:45-48`) and `podssh session`
   (`crates/podssh-cli/src/session/daemon.rs:175`); on Windows, `bind` and `listen` together
   (`crates/podssh-cli/src/pipe/listen_win.rs:147`).
 - Read: a refused listener exits 77 in `pipe`, `podssh agent` and `podssh session`
   (`crates/podssh-cli/src/pipe/listen.rs:68-75`), and 255 in `-L` and `-D`, with the system's
-  words and "this host refuses the listener" (`crates/podssh-cli/src/ssh/local_bind.rs:90-97`).
+  words and "this host refuses the listener" (`crates/podssh-cli/src/ssh/local_bind.rs:101-108`).
   The issue's amendment says that `-L` exits 77: it exits 255, as OpenSSH's ssh does for a
   failure of its own (`crates/podssh-ssh/src/run.rs:28`).
 - Read: `crates/podssh-cli/src/flags.rs` line 364 at `48a8744` says "join two byte streams, as socat does, with no

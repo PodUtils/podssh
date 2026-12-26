@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1266 entries: 32 open, 19 partial, 26 blocked, 1189 done.**
+**1267 entries: 33 open, 19 partial, 26 blocked, 1189 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 170 | 188 |
 | P2 | 22 | 11 | 9 | 459 | 501 |
-| P3 | 3 | 3 | 11 | 556 | 573 |
-| **All** | 32 | 19 | 26 | 1189 | 1266 |
+| P3 | 4 | 3 | 11 | 556 | 574 |
+| **All** | 33 | 19 | 26 | 1189 | 1267 |
 
 ## Entries
 
@@ -1342,3 +1342,4 @@ repository and CI).
 | [T-1333](ssh.md) | P2 | S | M10 | defect | open | The gateway's grace after the end of a client does not start while its backlog is full |
 | [T-1334](ssh.md) | P3 | M | M10 | defect | open | With many copies at once, the least window of each is more than the path should hold |
 | [T-1335](ssh.md) | P2 | M | M10 | defect | open | The outside review of the russh patches: what is left |
+| [T-1336](ssh.md) | P3 | M | M10 | defect | open | The smaller lines of the outside pass on v1.1.0-beta.4 |

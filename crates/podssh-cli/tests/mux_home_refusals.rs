@@ -51,11 +51,12 @@ fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
     let spec = format!("{port}:127.0.0.1:{}", lab.port());
     let added = lab.good(&["tunnel", "add", "m1", "-L", &spec]);
     let row = &added["tunnel"];
-    assert_eq!((&row["up"], &row["state"], &row["reason_code"]), (&false.into(), &"refused".into(), &"port_held".into()));
+    assert_eq!(
+        (&row["up"], &row["state"], &row["reason_code"]),
+        (&false.into(), &"refused".into(), &"port_held".into())
+    );
     drop(holder);
-    wait("the tunnel has the port", SOON, || {
-        (lab.good(&["tunnel", "list"])["tunnels"][0]["up"] == true).then_some(())
-    });
+    wait("the tunnel has the port", SOON, || (lab.good(&["tunnel", "list"])["tunnels"][0]["up"] == true).then_some(()));
 }
 
 /// `PODSSH_LISTEN=no` refuses a listener of this host also where the process

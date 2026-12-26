@@ -85,7 +85,9 @@ mod sys {
         match pod_core::process::run_bounded("systemctl", &all, None, LIMIT) {
             Ok(ran) if ran.success() => Ok(()),
             Ok(ran) => Err(ran.said()),
-            Err(RunFault::Start(e) | RunFault::Wait(e)) => Err(format!("systemctl did not run: {}", crate::mux::home::place::said(&e))),
+            Err(RunFault::Start(e) | RunFault::Wait(e)) => {
+                Err(format!("systemctl did not run: {}", crate::mux::home::place::said(&e)))
+            }
             Err(late @ RunFault::Limit(_)) => Err(late.to_string()),
         }
     }

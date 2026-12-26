@@ -12259,9 +12259,9 @@ podssh mux
 
   A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on
   Windows, can stand still: it is stopped, or this host is very busy. start,
-  exec, check and stop wait for it for 60 s, or for --wait SECONDS, and say so
-  each 5 s. Then they give 75, and exec's reason_code is no_answer: nothing
-  ran. They never say that no mux runs, and start makes no second one.
+  exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS,
+  and say so each 5 s. Then they give 75, and exec's reason_code is no_answer:
+  nothing ran. They never say that no mux runs, and start makes no second one.
 
   THE HOST: each subcommand names the host as start named it: the mux of
   example.org and the mux of user@example.org are two. A host of at most 64
@@ -12308,7 +12308,10 @@ podssh mux
   value that it reads. Then ssh NAME uses the connection of the mux, with a
   terminal and with no login at HOST. So do scp, sftp, rsync, git and an editor
   that calls ssh. -L, -D and -W work too. NAME is HOST with no login name where
-  none is given. The mux must run. With none, ssh says so and gives 255.
+  none is given. The mux must run. With none, ssh says so and gives 255. A
+  command waits for a machine that is away as long as it takes: the
+  ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS writes a
+  limit into the block, and ssh gives 255 past it.
 
   The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
   and stdout to the mux, which is an SSH server there. No key is asked, as the
@@ -12393,16 +12396,20 @@ podssh mux
 
   podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME
   take a machine by its name or by an alias. exec and connect start a home that
-  was not stopped and does not run. --fallback WORDS is a further way. After
-  three failures of a way the next one is tried. While a further way serves,
-  the first is tried again after 2 minutes, then ever less often, up to 30
-  minutes. status says first or fallback. A home dials four machines at a time.
+  was not stopped and does not run. A name that no machine has gives 78.
+  --fallback WORDS is a further way. After three failures of a way the next one
+  is tried. While a further way serves, the first is tried again after 2
+  minutes, then ever less often, up to 30 minutes. status says first or
+  fallback. A home dials four machines at a time.
 
   podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L
   and -D the local ones. It is there again after each break and each start.
   podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and returns once
   the port is free. podssh mux tunnel list [NAME] shows each of them. podssh
-  mux forward add, rm and list on a machine are the same three.
+  mux forward add, rm and list on a machine are the same three. add gives 0
+  once the tunnel is kept, and says whether it is up. A -L or -D with no
+  address is up only with 127.0.0.1 and ::1 both. Where another program has one
+  of them it waits, and its state is refused.
 
   podssh mux start --all and stop --all start and stop the home; with NAME in
   place of --all, one machine. start returns once the home runs; with --wait

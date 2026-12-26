@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8520-8663`
+   so that only the notes change. No document changes: `docs/cli.md:8525-8675`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8520-8663` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8525-8675` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8655-8660`). A person who types slowly must not meet a limit
+  `docs/cli.md:8667-8672`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8690-8692` asks for a limit on the whole operation.
+   `docs/cli.md:8702-8704` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -6741,7 +6741,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 
 ## Premise
 
-- Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:94`,
+- Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:105`,
   `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:319`,
   `crates/podssh-cli/src/ssh/transport.rs:362`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
@@ -9348,3 +9348,47 @@ A test for each point first. Then the least change in the patch that brings it, 
 
 One table of tests in `crates/podssh-ssh` with a server that misbehaves in each of the ways of the Premise. Each row ends
 with a bounded number of channels and bytes, and no payload in the log.
+
+# T-1336: The smaller lines of the outside pass on v1.1.0-beta.4
+
+**Source:** the thirteenth outside black-box pass of T-809, 2026-12-26 (one tester with the static binary and the documents alone, on Linux, `sshd` copies on the loopback), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The eight findings that mattered are repaired in the beta. These are left:
+
+1. `mux start NAME --wait 5` gives 75 for a refused login in 2 of 5 tries, where its last try was under 5 s ago; the manual says 77.
+2. `--wait N` of `exec`, `check` and `stop` lasts N + 2 s with a process that stands still, and the line names the longer time.
+3. A `restart` leaves a short gap: 1 to 5 of 150 new connections to a tunnel were refused in one run.
+4. With no home, `mux start` in the first 0.3 s after a loss gives 255: a program listens on the socket already.
+5. `status` says `it was not started` for a machine that was stopped; `exec` says `was stopped`.
+6. The line `podssh mux start starts it` lacks `--all` or the name: `podssh mux start` alone is 64.
+7. `start NAME` of a stopped machine, and `start --all --processes one`, say `runs already` though they changed something.
+8. The line for a wrong host key names `--host-key-fingerprint`, and not `podssh mux change NAME --host-key`.
+9. `mux add --host-key FILE` with a private key says `the file holds 7 keys, not one`.
+10. `podssh ssh does not take the words "..."` does not say which word.
+11. `mux ssh-config` for a name that no machine has writes a block and gives 0.
+12. `podssh ssh -o ProxyCommand=exec:` says `names no program` with no subject.
+13. `mux autostart off` leaves the unit `not-found active exited` in systemd until it is stopped.
+14. A home with a long path leaves its empty directory in `/tmp/podssh-UID` after `stop --all`.
+15. `--help` of each subcommand of `mux` is the same 464 lines.
+16. `restart --json` names no version and no pid.
+17. `mux tunnel remove` of a tunnel that is not there is `usage` (64), where a machine that is not there is `refused` (78).
+
+## Premise
+
+Each as the tester gave it, with the command and how often; read the code of each before the change.
+
+## Approach
+
+Each line made true, or the manual moved to the code where the code is right. Exit codes and JSON fields only within the
+schema 1 of `docs/cli.md`, as programs read them.
+
+## Prove
+
+`cargo test -p podssh-cli --test mux_home_refusals`, one row for each item that changes an exit code or a line.

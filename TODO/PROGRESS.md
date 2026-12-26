@@ -89,7 +89,7 @@ Read on 2026-12-26; the next session may resume on another host.
 
 In order (2026-12-26): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) N4 on `podssh net`: T-1319
 first, then T-1320 to T-1330; (3) T-1307 to T-1310 of the warm SSH list, T-1305 and T-1306 from `w-keep`, `w-batch-b`, and
-T-1332 to T-1335; T-1299 only after its security review; (4) what is left of the twelfth pass: T-1285, T-1288, T-1289,
+T-1332 to T-1336; T-1299 only after its security review; (4) what is left of the twelfth pass: T-1285, T-1288, T-1289,
 T-1290; (5) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement of memory
 and copies with 40 machines.No operator question is open: the owner settled each on 2026-12-09 and 2026-12-25 (`docs/decisions.md`).
 
@@ -102,7 +102,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1266 entries: 32 open, 19 partial, 26 blocked, 1189 done.
+`TODO/INDEX.md` holds 1267 entries: 33 open, 19 partial, 26 blocked, 1189 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -123,7 +123,7 @@ limits no port), T-1326, T-1327, T-1328, T-1329 (four smaller faults), T-1330 (s
 **The rest of the warm SSH of dot-bridge** (GitHub #455 to #463, and dot-bridge's needs of 2026-12-25), in this order:
 T-1300 (S7, partial: a file of ssh_config names a program), T-1305 (S13), T-1306 (S14), T-1307 (S15), T-1308 (S16),
 T-1309 (S17), T-1310 (S18), T-1299 (S11, after its security review), T-1311 (each command uses the warm connection), and
-T-1332 to T-1335 (what the outside reviews of 2026-12-26 left).
+T-1332 to T-1336 (what the outside reviews and the outside test of 2026-12-26 left).
 **The rules of the order**, first to last:
 
 1. A red gate, then a test that fails at random, before any other work.

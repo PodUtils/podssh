@@ -1490,7 +1490,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
 - podssh-ssh binds nothing: the caller gives `Options::command_line`, a
   `Forwarder` (`crates/podssh-ssh/src/escape_command.rs:141`) that reads a
   spec as its command line reads one and makes the listeners of `-L` and
-  `-D` with the same probe (`crates/podssh-cli/src/ssh/local_bind.rs:245`),
+  `-D` with the same probe (`crates/podssh-cli/src/ssh/local_bind.rs:262`),
   as the binder of a control master does. Lost: a bind inside podssh-ssh,
   which would break the rule of the crate and repeat the probe; a closure
   type as the master's `Binder`, which has no place for the reading of `-R`.
@@ -1582,8 +1582,8 @@ a session with a pty:
   `unread`. `io.rs`, `session.rs`, `options.rs`: the caller's `Forwarder`
   to the pump.
 - `crates/podssh-cli/src/ssh/local_bind.rs`: the TCP listener and the
-  socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:167`
-  and `crates/podssh-cli/src/ssh/local_bind.rs:214`), and the `Forwarder`
+  socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:184`
+  and `crates/podssh-cli/src/ssh/local_bind.rs:231`), and the `Forwarder`
   of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:401` gives to
   each session.
 - The manual: the note of the terminal names `~C`, and a note of its own
@@ -1648,7 +1648,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   (`crates/podssh-ssh/src/remote.rs:186-208`), and so does a control master for `-O forward -R`
   (`crates/podssh-ssh/src/mux/fwd.rs` line 52 at `6f6eda2`); `-G` prints it from those fields
   (`crates/podssh-cli/src/ssh/dump.rs:181-193`), and `~C -R` reads it with the same parser
-  (`crates/podssh-cli/src/ssh/local_bind.rs:305-307`).
+  (`crates/podssh-cli/src/ssh/local_bind.rs:317-319`).
 - Read: the handler joins a `forwarded-tcpip` channel that podssh asked for
   (`crates/podssh-ssh/src/handler.rs:259-279`), and refuses each
   `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:268-285`,

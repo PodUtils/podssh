@@ -183,7 +183,8 @@ fn a_tunnel_carries_and_goes_over_to_a_new_process() {
     // A change of another machine leaves the tunnels alone; a kill does not
     // end them.
     // On a busy host an answer can be late, and the row says that alone.
-    let since = || wait("the row of the tunnel", SOON, || Some(row(&lab, far)["since"].clone()).filter(|s| !s.is_null()));
+    let since =
+        || wait("the row of the tunnel", SOON, || Some(row(&lab, far)["since"].clone()).filter(|s| !s.is_null()));
     let before = since();
     lab.good(&["change", "m2", "--ahead", "1"]);
     assert_eq!(since(), before);

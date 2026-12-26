@@ -101,7 +101,8 @@ fn join(at: &Found, host: &str, within: Option<Duration>) -> Result<std::io::Res
         loop {
             let stream = client::reach(at, host, &mut patience, &mut say).await?;
             let Found::Machine(_, name) = at else { return Ok(connect::stdio(stream).await) };
-            let taken = super::home::client::taken(stream, name, within, client::STILL).await.map_err(Failed::of_home)?;
+            let taken =
+                super::home::client::taken(stream, name, within, client::STILL).await.map_err(Failed::of_home)?;
             if let Some(talk) = taken {
                 return Ok(connect::stdio(talk.stream).await);
             }
