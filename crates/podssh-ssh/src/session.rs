@@ -90,17 +90,10 @@ pub async fn attach(
     }
 
     let stdin_tty = terminal::stdin_is_terminal();
-    let want_pty = match opts.request_tty {
-        RequestTty::No => false,
-        RequestTty::Force => true,
-        RequestTty::Yes => {
-            if !stdin_tty {
-                log.info("Pseudo-terminal will not be allocated because stdin is not a terminal.");
-            }
-            stdin_tty
-        }
-        RequestTty::Auto => stdin_tty && opts.request == Request::Shell,
-    };
+    if opts.request_tty == RequestTty::Yes && !stdin_tty {
+        log.info("Pseudo-terminal will not be allocated because stdin is not a terminal.");
+    }
+    let want_pty = wants_pty(opts, stdin_tty);
     let mut early = Vec::new();
     let mut pty = false;
     // The modes of the pty also give the keys that end su's read (T-501).
@@ -305,6 +298,25 @@ pub async fn attach(
 /// SFTP's opens have theirs: a refusal in the server's reason, and a
 /// connection that ended first in its cause, never read as a refusal
 /// (T-464, GitHub #104).
+/// Whether the session gets a pty, by what the user asked and whether stdin is
+/// a terminal.
+pub fn wants_pty(opts: &Options, stdin_tty: bool) -> bool {
+    match opts.request_tty {
+        RequestTty::No => false,
+        RequestTty::Force => true,
+        RequestTty::Yes => stdin_tty,
+        RequestTty::Auto => stdin_tty && opts.request == Request::Shell,
+    }
+}
+
+/// What the connection of `opts` carries, for the size of its messages.
+pub fn load(opts: &Options) -> crate::pace::Load {
+    match wants_pty(opts, terminal::stdin_is_terminal()) {
+        true => crate::pace::Load::Keys,
+        false => crate::pace::Load::Bulk,
+    }
+}
+
 async fn open_session(handle: &Handle<Client>, limit: Duration) -> Result<Channel<Msg>, String> {
     match tokio::time::timeout(limit, handle.channel_open_session()).await {
         Err(_) => Err(format!("the server did not answer the open of a session within {} s", limit.as_secs())),

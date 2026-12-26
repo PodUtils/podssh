@@ -16,6 +16,8 @@ struct Server {
     gone: AtomicBool,
     /// How long after its end a session still counts, in milliseconds.
     lag: AtomicUsize,
+    /// What a session that opens now is like.
+    kind: AtomicUsize,
 }
 
 /// A session at the stand-in: it counts until it is closed.
@@ -72,6 +74,10 @@ impl Open for Opener {
         drop(session);
     }
 
+    fn kind(&self) -> u32 {
+        self.0.kind.load(SeqCst) as u32
+    }
+
     fn ended(&self) -> bool {
         self.0.gone.load(SeqCst)
     }
@@ -115,6 +121,23 @@ async fn an_open_session_costs_no_flight() {
     }
 }
 
+/// A session that waits open is replaced when new ones are of another kind,
+/// one that a client holds is not, and a client that comes meanwhile gets one.
+#[tokio::test(start_paused = true)]
+async fn open_sessions_of_an_old_kind_are_replaced() {
+    let (sessions, server) = pool(4, 3);
+    tokio::time::sleep(FLIGHT * 2).await;
+    server.kind.store(1, SeqCst);
+    let works = client(&sessions, FLIGHT * 20);
+    tokio::time::sleep(FLIGHT / 4).await;
+    assert_eq!(client(&sessions, FLIGHT).await.unwrap().map(|waited| waited <= FLIGHT * 2), Ok(true));
+    tokio::time::sleep(FLIGHT * 4).await;
+    let kinds: Vec<u32> = sessions.shared.lock().spares.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(kinds, [1, 1, 1]);
+    assert_eq!(server.open.load(SeqCst), 4, "the one that works, and three that wait");
+    assert!(!works.is_finished());
+}
+
 /// More clients than the server takes sessions, with any number ahead: each
 /// gets one, none is refused, and those open ahead keep no place from them.
 #[tokio::test(start_paused = true)]
@@ -156,6 +179,40 @@ async fn a_refusal_right_after_an_end_is_asked_again() {
         tokio::time::sleep(QUIET).await;
         assert!(sessions.counts().most.is_none_or(|most| most == limit), "{:?} of {limit}", sessions.counts());
     }
+}
+
+/// Sessions that ended at the server and are held here a moment longer, as
+/// their last output is on its way to a client, do not raise the limit that
+/// people read. A server that really takes more does.
+#[tokio::test(start_paused = true)]
+async fn the_limit_is_the_servers_and_not_what_is_still_held_here() {
+    let (sessions, server) = pool(10, 0);
+    let slow = |work: Duration| {
+        let sessions = sessions.clone();
+        tokio::spawn(async move {
+            let (session, place) = sessions.get().await.unwrap();
+            tokio::time::sleep(work).await;
+            drop(session);
+            tokio::time::sleep(SETTLE / 2).await;
+            drop(place);
+        })
+    };
+    let running: Vec<_> = (0..60).map(|n| slow(FLIGHT + Duration::from_millis(37 * n))).collect();
+    let mut seen = 0;
+    while !running.iter().all(|one| one.is_finished()) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Some(most) = sessions.counts().most {
+            assert!(most <= 10, "{most} of 10");
+            seen += 1;
+        }
+    }
+    assert!(seen > 50, "the limit was reached");
+
+    server.limit.store(14, SeqCst);
+    let running: Vec<_> = (0..14).map(|_| client(&sessions, FLIGHT * 60)).collect();
+    tokio::time::sleep(FLIGHT * 40).await;
+    assert_eq!(sessions.counts().most, Some(14));
+    drop(running);
 }
 
 /// A refusal with nothing of ours open is no limit: it is said at once, and
@@ -228,7 +285,7 @@ async fn a_session_that_the_server_closed_is_not_given_out() {
     let (sessions, _server) = pool(10, 2);
     tokio::time::sleep(FLIGHT * 2).await;
     for spare in &sessions.shared.lock().spares {
-        spare.closed.store(true, SeqCst);
+        spare.1.closed.store(true, SeqCst);
     }
     assert_eq!(client(&sessions, FLIGHT).await.unwrap(), Ok(FLIGHT), "a new one was opened for it");
 }
@@ -241,7 +298,7 @@ async fn an_open_session_hears_the_end_of_the_connection() {
     tokio::time::sleep(FLIGHT * 2).await;
     server.gone.store(true, SeqCst);
     for spare in &sessions.shared.lock().spares {
-        spare.closed.store(true, SeqCst);
+        spare.1.closed.store(true, SeqCst);
     }
     // The stand-in wakes nobody: a look does.
     sessions.shared.look.notify_one();

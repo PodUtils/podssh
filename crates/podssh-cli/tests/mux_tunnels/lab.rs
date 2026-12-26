@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::kit::Kit;
+use crate::kit::{self, text, until, Kit};
 
 /// A line to `to`, each byte `delay` late each way.
 pub struct Line {
@@ -180,4 +180,74 @@ pub fn row(k: &Kit, port: u16) -> Value {
 /// The machine's row.
 pub fn status(k: &Kit) -> Value {
     ask(k, json!({"schema": 1, "op": "status"}))
+}
+
+pub const NONE: Duration = Duration::ZERO;
+
+/// The link waits longer after a connection that lived for less than ten
+/// seconds, and does not replace two for a silence within ten.
+pub const STEADY: Duration = Duration::from_secs(11);
+
+pub fn spec(remote: u16, local: u16) -> String {
+    format!("{remote}:127.0.0.1:{local}")
+}
+
+/// The sshd process of the connection that new commands get now.
+pub fn server(k: &Kit) -> i32 {
+    text(&k.exec(&["-n", &k.host, "echo $PPID"], b"").stdout).trim().parse().unwrap()
+}
+
+/// Start the mux of `k`. A test that is killed cannot stop it: it ends by
+/// itself then, after a time that no test needs.
+pub fn started(k: &Kit, words: &[&str]) {
+    k.started(&[&["--control-persist", "10m"], words].concat());
+}
+
+pub fn kill(pid: i32) {
+    // SAFETY: a signal to a process of this test's own sshd, which named it.
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGKILL) }, 0);
+}
+
+pub fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only asks.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+pub fn up(k: &Kit, port: u16) -> bool {
+    row(k, port)["up"] == true
+}
+
+pub fn median(took: &mut [Duration]) -> (Duration, Duration) {
+    took.sort();
+    (took[took.len() / 2], took[took.len() - 1])
+}
+
+/// How long three tunnels are away after `break_` of the connection, each
+/// time the three together.
+pub fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Kit)) -> Vec<Duration> {
+    (0..rounds)
+        .map(|round| {
+            let begun = Instant::now();
+            while !ports.iter().all(|port| up(k, *port)) {
+                assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            break_(k);
+            let begun = Instant::now();
+            // The far listeners go with the old session, then come again.
+            let all = |up: bool| {
+                while !ports.iter().all(|port| listens(*port) == up) {
+                    assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            };
+            all(false);
+            all(true);
+            let back = begun.elapsed();
+            for port in ports {
+                until("the tunnel carries", || says(*port, "x").is_ok_and(|got| got == "ex"));
+            }
+            back
+        })
+        .collect()
 }

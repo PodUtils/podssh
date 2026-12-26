@@ -19,6 +19,7 @@ mod remote;
 pub(super) mod side;
 mod tunnel;
 
+use std::future::Future;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -237,10 +238,9 @@ impl Tunnels {
     }
 
     /// Keep exactly `wanted`: what is new starts, what has another target
-    /// moves, and what is not in it goes. Done once each port of those is
-    /// free.
-    #[allow(dead_code)] // The process of a home asks it.
-    pub(in crate::mux) async fn set(&self, wanted: &[Spec]) {
+    /// moves, and what is not in it goes: at once, and the future ends once
+    /// each port of those is free.
+    pub(in crate::mux) fn set(&self, wanted: &[Spec]) -> impl Future<Output = ()> + Send + use<> {
         let wanted: Vec<Asked> = wanted.iter().filter_map(|spec| Asked::read(spec).ok()).collect();
         let gone: Vec<Arc<Tunnel>> = {
             let stays = |t: &Arc<Tunnel>| wanted.iter().any(|w| w.kind == t.kind && w.place == t.place);
@@ -249,10 +249,15 @@ impl Tunnels {
             *list = stay;
             gone
         };
+        for tunnel in &gone {
+            tunnel.stop.send_replace(true);
+        }
         for one in wanted {
             self.keep(one, None);
         }
-        futures_util::future::join_all(gone.iter().map(ended)).await;
+        async move {
+            futures_util::future::join_all(gone.iter().map(ended)).await;
+        }
     }
 
     /// The `-R` of a client of this mux: it comes back after a break as each
@@ -271,7 +276,7 @@ impl Tunnels {
         });
         let (word, port, trouble) = match first.await {
             Ok(live) => (live.word, live.port, live.trouble.clone()),
-            Err(_) => return Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
+            Err(_) => return Err(Refused::new("not_running", Kind::Refused, "the mux is ending")),
         };
         match trouble {
             Some(t) if word != Word::Up => Err(Refused::new(t.code, t.kind, t.text)),
@@ -301,11 +306,16 @@ impl Tunnels {
     }
 
     /// Give each port up, for another process that takes this machine over;
-    /// done once they are free. The open streams go on, and [`Self::set`]
-    /// starts the tunnels again.
-    #[allow(dead_code)] // The process of a home asks it.
+    /// done once they are free. The open streams go on, and so does the `-R`
+    /// of a client, which only this process can serve. [`Self::set`] starts
+    /// the tunnels again.
     pub(in crate::mux) async fn hold(&self) {
-        let all = std::mem::take(&mut *self.list());
+        let all: Vec<Arc<Tunnel>> = {
+            let mut list = self.list();
+            let (lent, all) = std::mem::take(&mut *list).into_iter().partition(|t| t.is_lent());
+            *list = lent;
+            all
+        };
         futures_util::future::join_all(all.iter().map(ended)).await;
     }
 }

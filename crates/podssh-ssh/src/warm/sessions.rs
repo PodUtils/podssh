@@ -15,18 +15,17 @@
 //! with the close, and that can be our next open. So a refusal shortly after
 //! an end ([`SETTLE`]) says nothing: the open is asked again, soon.
 //!
-//! One future opens channels ([`run`]), beside whatever its owner does; the
+//! One future opens channels ([`opener`]), beside whatever its owner does; the
 //! rest is a lock held for a few instructions.
 
 use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use futures_util::stream::{FuturesUnordered, StreamExt};
 use tokio::sync::{oneshot, Notify};
 use tokio::time::Instant;
 
@@ -44,15 +43,6 @@ pub const PROBE: Duration = Duration::from_secs(2);
 
 /// How long after the end of a session a refusal can be about its place.
 pub const SETTLE: Duration = Duration::from_secs(2);
-/// The first pause before an open is asked again within [`SETTLE`]; each
-/// next one doubles, up to the most.
-const AGAIN: Duration = Duration::from_millis(5);
-const AGAIN_MOST: Duration = Duration::from_millis(160);
-
-/// How often, and how far apart, the connection is asked whether it ended
-/// once a channel that nobody used closed.
-const ENDED_ASKS: u32 = 10;
-const ENDED_STEP: Duration = Duration::from_millis(10);
 
 /// Why the server gave no session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +64,15 @@ pub trait Open: Send + Sync {
     fn close(channel: Self::Channel);
     /// Whether the connection itself has ended.
     fn ended(&self) -> bool;
+    /// What a channel that opens now is like. One that waits open and is of
+    /// another kind still serves, and is replaced once nobody waits.
+    fn kind(&self) -> u32 {
+        0
+    }
 }
+
+/// A channel with its [`Open::kind`].
+type Kinded<C> = (u32, C);
 
 type Answer<O> = Result<Given<O>, NotOpened>;
 
@@ -86,7 +84,7 @@ struct Waiter<O: Open> {
 
 struct State<O: Open> {
     /// Open, and nobody's.
-    spares: VecDeque<O::Channel>,
+    spares: VecDeque<Kinded<O::Channel>>,
     /// The clients that wait, the first first.
     waiters: VecDeque<Waiter<O>>,
     /// Given out, their guards alive.
@@ -98,10 +96,30 @@ struct State<O: Open> {
     again: Option<(Instant, Duration)>,
     /// How many were open when the server refused one more.
     most: Option<usize>,
+    /// Since when more are open than that.
+    above: Option<Instant>,
     /// Nothing is opened ahead before this.
     quiet: Option<Instant>,
     /// Why no session comes any more.
     over: Option<String>,
+}
+
+impl<O: Open> State<O> {
+    /// More are open than a refusal showed: the limit is higher, once they are
+    /// open for a while, as one that ended there is held here until its client
+    /// has its last output. The moment to look again.
+    fn raise(&mut self, now: Instant) -> Option<Instant> {
+        let open = self.held + self.spares.len();
+        if self.most.is_none_or(|most| most >= open) {
+            self.above = None;
+            return None;
+        }
+        let at = *self.above.get_or_insert(now) + SETTLE;
+        if now >= at {
+            (self.most, self.above) = (Some(open), None);
+        }
+        (now < at).then_some(at)
+    }
 }
 
 struct Shared<O: Open> {
@@ -144,7 +162,7 @@ impl<O: Open> Drop for Sessions<O> {
             std::mem::take(&mut state.spares)
         };
         self.shared.look.notify_one();
-        spares.into_iter().for_each(O::close);
+        spares.into_iter().for_each(|(_, channel)| O::close(channel));
     }
 }
 
@@ -164,13 +182,13 @@ impl<O: Open> Drop for Place<O> {
 /// A channel on its way to a client: one that the client no longer takes
 /// goes back to the open ones.
 struct Given<O: Open> {
-    channel: Option<O::Channel>,
+    channel: Option<Kinded<O::Channel>>,
     shared: Arc<Shared<O>>,
 }
 
 impl<O: Open> Given<O> {
     fn take(mut self) -> Option<(O::Channel, Place<O>)> {
-        let channel = self.channel.take()?;
+        let (_, channel) = self.channel.take()?;
         Some((channel, Place(self.shared.clone())))
     }
 }
@@ -182,7 +200,7 @@ impl<O: Open> Drop for Given<O> {
         state.held -= 1;
         if state.over.is_some() {
             drop(state);
-            return O::close(channel);
+            return O::close(channel.1);
         }
         state.spares.push_front(channel);
         drop(state);
@@ -201,6 +219,7 @@ impl<O: Open> Sessions<O> {
             ended: None,
             again: None,
             most: None,
+            above: None,
             quiet: None,
             over: None,
         };
@@ -239,7 +258,7 @@ impl<O: Open> Sessions<O> {
             }
             // Those that wait go first; with one waiting no channel is spare.
             match live(&mut state.spares, O::poll_closed) {
-                Some(channel) => {
+                Some((_, channel)) => {
                     state.held += 1;
                     drop(state);
                     self.shared.look.notify_one();
@@ -290,10 +309,10 @@ impl<O: Open> Sessions<O> {
 /// The first open channel that the server did not close meanwhile, as an
 /// sshd with a `ChannelTimeout` closes an idle one: a request on that one
 /// would be lost.
-fn live<C>(spares: &mut VecDeque<C>, closed: fn(&mut C, &mut Context<'_>) -> Poll<()>) -> Option<C> {
+fn live<C>(spares: &mut VecDeque<Kinded<C>>, closed: fn(&mut C, &mut Context<'_>) -> Poll<()>) -> Option<Kinded<C>> {
     let mut cx = Context::from_waker(std::task::Waker::noop());
     while let Some(mut channel) = spares.pop_front() {
-        if closed(&mut channel, &mut cx).is_pending() {
+        if closed(&mut channel.1, &mut cx).is_pending() {
             return Some(channel);
         }
     }
@@ -313,165 +332,15 @@ fn end<O: Open>(shared: &Shared<O>, why: &str) {
     drop(spares);
 }
 
-/// The opener: as many opens under way as clients wait and spares lack,
-/// within the server's limit.
-async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
-    let mut opening = FuturesUnordered::new();
-    let mut probed = Instant::now();
-    // A channel that closed can be the connection's end, which russh says a
-    // moment later: it is asked a few times then, and at no other time.
-    let mut asks = 0;
-    loop {
-        // One that came back from a client that gave up.
-        hand_out(&shared);
-        let now = Instant::now();
-        let mut wake = None;
-        if asks > 0 {
-            if opener.ended() {
-                return end(&shared, "the connection ended");
-            }
-            asks -= 1;
-            wake = Some(now + ENDED_STEP);
-        }
-        let start = {
-            let state = shared.lock();
-            if state.over.is_some() {
-                return;
-            }
-            let ahead = match state.quiet {
-                Some(until) if now < until => {
-                    wake = Some(wake.map_or(until, |wake: Instant| wake.min(until)));
-                    0
-                }
-                _ => shared.ahead.load(Ordering::Relaxed),
-            };
-            let wanted = (state.waiters.len() + ahead).saturating_sub(state.spares.len() + opening.len());
-            let open = state.held + state.spares.len() + opening.len();
-            let mut room = state.most.map_or(usize::MAX, |most| most.saturating_sub(open));
-            // One that takes a refusal for its answer gets the server's own.
-            let now_or_never = state.waiters.iter().filter(|w| w.now).count();
-            room = room.max(now_or_never.saturating_sub(opening.len()));
-            // At the limit with somebody waiting: one try above it now and
-            // then.
-            if room == 0 && !state.waiters.is_empty() && opening.is_empty() {
-                if now >= probed + PROBE {
-                    room = 1;
-                } else {
-                    let at = probed + PROBE;
-                    wake = Some(wake.map_or(at, |wake: Instant| wake.min(at)));
-                }
-            }
-            match state.again {
-                Some((at, _)) if now < at => {
-                    wake = Some(wake.map_or(at, |wake: Instant| wake.min(at)));
-                    0
-                }
-                _ => wanted.min(room),
-            }
-        };
-        for _ in 0..start {
-            opening.push(opener.open());
-        }
-        tokio::select! {
-            Some(outcome) = opening.next(), if !opening.is_empty() => match outcome {
-                Ok(channel) => deliver(&shared, channel),
-                Err(NotOpened::Ended(why)) => return end(&shared, &why),
-                Err(NotOpened::Refused(why)) => {
-                    probed = Instant::now();
-                    refused(&shared, why, opening.len());
-                }
-            },
-            () = shared.look.notified() => {}
-            () = until(wake) => {}
-            () = one_closed(&shared) => {
-                asks = ENDED_ASKS;
-            }
-        }
-    }
-}
-
-async fn until(at: Option<Instant>) {
-    match at {
-        Some(at) => tokio::time::sleep_until(at).await,
-        None => std::future::pending().await,
-    }
-}
-
-/// Until the server closed one of the open channels, which then goes.
-fn one_closed<O: Open>(shared: &Shared<O>) -> impl Future<Output = ()> + '_ {
-    std::future::poll_fn(move |cx| {
-        let mut state = shared.lock();
-        let before = state.spares.len();
-        state.spares.retain_mut(|channel| O::poll_closed(channel, cx).is_pending());
-        match state.spares.len() < before {
-            true => Poll::Ready(()),
-            false => Poll::Pending,
-        }
-    })
-}
-
-/// A new channel, for the first client that still waits, else kept.
-fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: O::Channel) {
-    let mut state = shared.lock();
-    state.again = None;
-    state.spares.push_back(channel);
-    // More are open than the refusal showed: the limit is higher.
-    let open = state.held + state.spares.len();
-    if state.most.is_some_and(|most| most < open) {
-        state.most = Some(open);
-    }
-    drop(state);
-    hand_out(shared);
-}
-
-/// Each open channel to a client that waits, in their order.
-fn hand_out<O: Open>(shared: &Arc<Shared<O>>) {
-    loop {
-        let (waiter, channel) = {
-            let mut state = shared.lock();
-            state.waiters.retain(|w| !w.give.is_closed());
-            if state.waiters.is_empty() {
-                return;
-            }
-            let Some(channel) = live(&mut state.spares, O::poll_closed) else { return };
-            let Some(waiter) = state.waiters.pop_front() else { return };
-            state.held += 1;
-            (waiter, channel)
-        };
-        // A client that went at this moment: `Given` puts the channel back.
-        let _ = waiter.give.send(Ok(Given { channel: Some(channel), shared: shared.clone() }));
-    }
-}
-
-/// The server refused an open; `opening` more are under way.
-fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
-    let waiter = {
-        let mut state = shared.lock();
-        let now = Instant::now();
-        if state.ended.is_some_and(|at| now < at + SETTLE) {
-            let pause = state.again.map_or(AGAIN, |(_, pause)| (pause * 2).min(AGAIN_MOST));
-            state.again = Some((now + pause, pause));
-            return;
-        }
-        let open = state.held + state.spares.len();
-        if open > 0 {
-            state.most = Some(open);
-            // The opens that are still under way may serve the others.
-            let now_or_never = state.waiters.iter().filter(|w| w.now).count();
-            let last = state.waiters.iter().rposition(|w| w.now).filter(|_| now_or_never > opening);
-            last.and_then(|at| state.waiters.remove(at))
-        } else {
-            state.quiet = Some(now + QUIET);
-            state.waiters.pop_front()
-        }
-    };
-    if let Some(waiter) = waiter {
-        let _ = waiter.give.send(Err(NotOpened::Refused(why)));
-    }
-}
+#[path = "sessions_opener.rs"]
+mod opener;
+use opener::run;
 
 #[path = "sessions_burst.rs"]
 mod burst;
+
+#[path = "replaced.rs"]
+mod kinds;
 
 #[cfg(test)]
 #[path = "sessions_tests.rs"]

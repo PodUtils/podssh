@@ -1,32 +1,23 @@
-//! Who serves a place: for `list`, and for a `start` that finds one taken.
+//! `list`: who serves each place.
 
 use std::io::Write;
 
 use serde_json::Value;
 
-use super::super::binding::{self, Binding};
+use super::super::binding;
 use super::super::frame::Op;
 use super::super::local::{self, Home, Site};
 use super::super::{runtime, MuxArgs, ASK_WAIT, NO_RUNTIME};
-use super::{ask, no_place};
+use super::no_place;
+use super::reach::ask;
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 
-/// An engine that answers.
-pub(super) struct Live {
-    pub pid: u64,
-    /// The host that its `start` named, when it says one.
-    host: Option<String>,
-    /// Its login, with a handle; the outer `None` is one that does not read.
-    pub binding: Option<Option<Binding>>,
-}
-
-/// Who serves `at`, within [`ASK_WAIT`]: the engine of `key`, or whoever it is.
-pub(super) async fn who(at: &str, key: Option<&str>) -> Option<Live> {
-    let request = binding::request(key, None, &Op::Check);
-    let reply = tokio::time::timeout(ASK_WAIT, ask(at, key.unwrap_or(at), &request)).await.ok()?.ok()?;
-    let binding = reply.get("binding").cloned().map(serde_json::from_value).transpose().ok();
-    let host = reply.get("host").and_then(Value::as_str).map(str::to_string);
-    Some(Live { pid: reply.get("pid").and_then(Value::as_u64)?, host, binding })
+/// The pid of who serves `at`, and the host that its `start` named, when it
+/// says one, within [`ASK_WAIT`].
+async fn who(at: &str) -> Option<(u64, Option<String>)> {
+    let request = binding::request(None, None, &Op::Check);
+    let reply = tokio::time::timeout(ASK_WAIT, ask(&at.into(), at, &request, None, &mut |_| {})).await.ok()?.ok()?;
+    Some((reply.get("pid").and_then(Value::as_u64)?, reply.get("host").and_then(Value::as_str).map(str::to_string)))
 }
 
 /// `list`: a line for each mux of the site: its host as `start` named it
@@ -34,7 +25,11 @@ pub(super) async fn who(at: &str, key: Option<&str>) -> Option<Live> {
 /// place; four fields with a tab between.
 pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let none = |err: &mut dyn Write| {
-        let _ = writeln!(err, "podssh mux: no mux runs");
+        let line = match args.home().is_some_and(|dir| super::super::home::has_machines(&dir)) {
+            true => "no mux of one host runs; podssh mux status shows the machines of this home",
+            false => "no mux runs",
+        };
+        let _ = writeln!(err, "podssh mux: {line}");
         0
     };
     let site = match args.home() {
@@ -58,13 +53,13 @@ pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Wr
     }
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     for (key, at) in found {
-        let answer = runtime.block_on(who(&at, None));
+        let answer = runtime.block_on(who(&at));
         // The engine's host, when it is one line whose place this is.
-        let host = answer.as_ref().and_then(|live| live.host.as_deref()).filter(|host| {
+        let host = answer.as_ref().and_then(|(_, host)| host.as_deref()).filter(|host| {
             let own = local::place(&site, &local::key(host)).is_ok_and(|its| its == at);
             own && !host.chars().any(char::is_control)
         });
-        let state = answer.as_ref().map_or_else(|| "no-answer\t-".into(), |live| format!("running\t{}", live.pid));
+        let state = answer.as_ref().map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
         let _ = writeln!(out, "{}\t{state}\t{at}", host.unwrap_or(&key));
     }
     0

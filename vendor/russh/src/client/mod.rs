@@ -405,6 +405,7 @@ pub struct Handle<H: Handler> {
     channel_buffer_size: usize,
     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
     step: Step,
+    config: Arc<Config>,
 }
 
 impl<H: Handler> Drop for Handle<H> {
@@ -416,6 +417,12 @@ impl<H: Handler> Drop for Handle<H> {
 impl<H: Handler> Handle<H> {
     pub fn is_closed(&self) -> bool {
         self.sender.is_closed()
+    }
+
+    /// The largest message of the channels that open now (podssh's patch,
+    /// vendor/patches/russh/).
+    pub fn packet_size(&self) -> u32 {
+        self.config.packet_size()
     }
 
     /// The step that the session's loop awaits in, for a watch of a loop
@@ -1387,6 +1394,7 @@ where
         );
     }
     let channel_buffer_size = config.channel_buffer_size;
+    let handle_config = config.clone();
     let mut session = Session::new(
         config.window_size,
         CommonSession {
@@ -1438,6 +1446,7 @@ where
         channel_buffer_size,
         agent_session_binding,
         step,
+        config: handle_config,
     })
 }
 
@@ -2970,6 +2979,10 @@ pub struct Config {
     pub window_size: u32,
     /// The maximal size of a single packet.
     pub maximum_packet_size: u32,
+    /// The size for the channels that open now, where it is given and not 0:
+    /// the owner may change it while the connection lives. podssh's patch
+    /// (vendor/patches/russh/).
+    pub packet_size_now: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
     /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream)
     pub channel_buffer_size: usize,
     /// Lists of preferred algorithms.
@@ -2994,6 +3007,15 @@ pub struct Config {
     pub first_kex_follows: bool,
 }
 
+impl Config {
+    /// The largest message for a channel that opens now (podssh's patch,
+    /// vendor/patches/russh/).
+    pub(crate) fn packet_size(&self) -> u32 {
+        let now = self.packet_size_now.as_ref().map_or(0, |size| size.load(std::sync::atomic::Ordering::Relaxed));
+        if now == 0 { self.maximum_packet_size } else { now.min(65535) }
+    }
+}
+
 impl Default for Config {
     fn default() -> Config {
         Config {
@@ -3006,6 +3028,7 @@ impl Default for Config {
             limits: Limits::default(),
             window_size: 2097152,
             maximum_packet_size: 32768,
+            packet_size_now: None,
             channel_buffer_size: 100,
             preferred: Default::default(),
             inactivity_timeout: None,
@@ -3451,6 +3474,13 @@ pub trait Handler: Sized + Send {
     fn window_low(&mut self, channel: ChannelId, target: u32) -> u32 {
         target / 2
     }
+
+    /// An adjust of `channel`'s window went out that lets the server send
+    /// `more` bytes (podssh's patch, vendor/patches/russh/). It can go out
+    /// between two messages, once a reader took what waited, so what a later
+    /// `window_target` gives says nothing about it.
+    #[allow(unused_variables)]
+    fn window_granted(&mut self, channel: ChannelId, more: u32) {}
 
     /// Called when the server announces its host keys
     /// (`hostkeys-00@openssh.com`, sent by OpenSSH after authentication).

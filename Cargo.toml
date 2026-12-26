@@ -197,8 +197,17 @@ opt-level = 2
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
+# A home of `podssh mux` loses the task of one machine and keeps the others;
+# each other command still ends with the first panic (podssh-cli/src/fault.rs).
+panic = "unwind"
 strip = true
+
+# The slim binary of a bootstrap host (release.yml, job linux-slim): it keeps
+# no home, so it aborts at a panic and carries no unwind tables, about a fifth
+# of the full binary's size.
+[profile.slim]
+inherits = "release"
+panic = "abort"
 
 # TLS's record layer at full speed (T-1142). At "z" the pure provider's
 # AES-GCM sealed 30 to 38 MiB/s on one core of a 2.1 GHz Xeon, its blocks

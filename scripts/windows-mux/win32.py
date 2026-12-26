@@ -181,6 +181,8 @@ class Limited:
         adv.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, w.LPVOID]
         ok = adv.OpenProcessToken(k32.GetCurrentProcess(), 0xF01FF, ctypes.byref(own))
         ok = ok and adv.CreateRestrictedToken(own, 4, 0, None, 0, None, 0, None, ctypes.byref(less))
+        if ok:
+            self._open_to_its_user(adv, less)
         how.cb = ctypes.sizeof(how)
         block = ctypes.create_unicode_buffer("".join("%s=%s\0" % item for item in sorted(env.items())) + "\0")
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(args))
@@ -190,6 +192,25 @@ class Limited:
         if not ok:
             raise ctypes.WinError(ctypes.get_last_error())
         self._handle, self.pid = made.process, made.pid
+
+    @staticmethod
+    def _open_to_its_user(adv, token):
+        """What such a process makes is its user's: the list of an administrator's token names the
+        administrators alone, and a program without that right could not even start (0xC0000142)."""
+        user, size, words = (ctypes.c_byte * 256)(), w.DWORD(), w.LPWSTR()
+        adv.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD, w.LPVOID]
+        adv.SetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
+        adv.ConvertSidToStringSidW.argtypes = [w.LPVOID, w.LPVOID]
+        adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [w.LPCWSTR, w.DWORD, w.LPVOID, w.LPVOID]
+        adv.GetSecurityDescriptorDacl.argtypes = [w.LPVOID] * 4
+        adv.GetTokenInformation(token, 1, user, 256, ctypes.byref(size))
+        adv.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(user), ctypes.byref(words))
+        at, there, acl, by_default = w.LPVOID(), w.BOOL(), w.LPVOID(), w.BOOL()
+        adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            "D:(A;;GA;;;%s)(A;;GA;;;SY)" % words.value, 1, ctypes.byref(at), None)
+        adv.GetSecurityDescriptorDacl(at, ctypes.byref(there), ctypes.byref(acl), ctypes.byref(by_default))
+        if not adv.SetTokenInformation(token, 6, ctypes.byref(acl), ctypes.sizeof(acl)):
+            raise ctypes.WinError(ctypes.get_last_error())
 
     def wait(self, seconds):
         code = w.DWORD()

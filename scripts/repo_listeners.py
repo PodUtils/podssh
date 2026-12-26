@@ -54,7 +54,7 @@ LISTENERS = {
     # And the test of who holds a port, on the loopback.
     "TcpListener": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
-        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
@@ -101,11 +101,16 @@ LISTENERS = {
     # client asks for with -A and serve's user allows by the key's rules: a
     # socket of mode 0600 in a directory of 0700, after PODSSH_LISTEN, the
     # bind its probe; a refused bind starts the shell without it.
+    # And the stream of each process of a home of `podssh mux`, which the user
+    # asks for with `mux start --home`: a socket of mode 0600 in a directory
+    # of 0700, after PODSSH_LISTEN, the bind its probe (pipe/listen.rs binds
+    # it; mux/home/listen.rs names its type and publishes it by a rename).
     "UnixListener": [
         "crates/podssh-ssh/src/server/agent_relay.rs",
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/pipe/cover_tests.rs",
         "crates/podssh-cli/src/pipe/listen.rs",
+        "crates/podssh-cli/src/mux/home/listen.rs",
         "crates/podssh-relay/src/serve/control.rs",
         "crates/podssh-cli/src/ssh/local_bind.rs",
         "crates/podssh-ssh/src/agent_forward_tests.rs",
@@ -206,7 +211,7 @@ LISTENERS = {
     # And the link's tests, as above.
     "bind(": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
-        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         # The -L and -D that a mux keeps (#460), through ssh/local_bind.rs.
         "crates/podssh-cli/src/mux/engine/tunnels.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/local.rs",

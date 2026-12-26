@@ -165,17 +165,17 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, exec, forward, connect, ssh-config, check, stop or list"),
+                    .help("start, exec, forward, connect, ssh-config, check, stop or list; with --home also add, change, remove, status, tunnel, restart or autostart"),
             )
             .arg(
                 Arg::new("word")
                     .value_name("HOST")
-                    .help("the host, as podssh ssh takes it; forward: add, rm or list, then the host"),
+                    .help("the host, as podssh ssh takes it; forward: add, rm or list, then the host; with --home: the name of a machine; tunnel: add, remove or list, then the name; autostart: on, off or status"),
             )
             .arg(
                 Arg::new("second")
                     .value_name("COMMAND")
-                    .help("exec: the command to run on the host; forward: the host; ssh-config: the name that ssh gets"),
+                    .help("exec: the command to run on the host; forward: the host; ssh-config: the name that ssh gets; tunnel: the name; add and change: the words of podssh ssh, after --"),
             )
             .arg(
                 Arg::new("remote-command")

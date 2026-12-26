@@ -13,6 +13,8 @@ use tokio::process::Command;
 
 use super::address::Address;
 use super::pump::End;
+#[cfg(windows)]
+use crate::relay_settings::Refusal;
 
 /// Why an end could not be opened: the exit code, and the words.
 #[derive(Debug)]
@@ -98,7 +100,7 @@ fn native_name(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-pub(crate) fn native_program(program: &str) -> Result<String, String> {
+pub(crate) fn native_program(program: &str) -> Result<String, Refusal> {
     use std::{env, path::PathBuf};
     let mut file = PathBuf::from(program);
     native_name(&file)?;
@@ -115,18 +117,21 @@ pub(crate) fn native_program(program: &str) -> Result<String, String> {
             .filter(|dir| !dir.as_os_str().is_empty())
             .map(|dir| dir.join(&file))
             .find(|p| p.is_file())
-            .ok_or_else(|| format!("ProxyCommand exec: executable {program:?} was not found"))?
+            .ok_or_else(|| Refusal::config(format!("ProxyCommand exec: executable {program:?} was not found")))?
     } else {
         file
     };
-    let resolved =
-        path.canonicalize().map_err(|e| format!("ProxyCommand exec: {program:?}: {}", podssh_ws::text::said(&e)))?;
+    // A program that is missing is a wrong setting (78), as it is where the
+    // start itself finds it.
+    let resolved = path
+        .canonicalize()
+        .map_err(|e| Refusal::config(format!("ProxyCommand exec: {program:?}: {}", podssh_ws::text::said(&e))))?;
     // A link can point to a different file type, even a dotfile with no extension.
     if resolved.extension().is_none() || !resolved.is_file() {
         return Err("ProxyCommand exec: the target must be a native Windows executable".into());
     }
     native_name(&resolved)?;
-    resolved.into_os_string().into_string().map_err(|_| "the executable path is not Unicode".into())
+    resolved.into_os_string().into_string().map_err(|_| Refusal::usage("the executable path is not Unicode"))
 }
 
 fn exec_with(

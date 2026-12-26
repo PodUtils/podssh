@@ -50,7 +50,7 @@ fn appended_in(verb: &str, long: &str) -> bool {
     matches!(
         (verb, long),
         ("serve", "listen" | "gateway-ca" | "gateway-upstream-net")
-            | ("mux", "forward-local" | "dynamic-forward" | "forward-remote")
+            | ("mux", "forward-local" | "dynamic-forward" | "forward-remote" | "fallback" | "alias")
             | ("relay", "acme" | "token-secret" | "fallback")
     )
 }
@@ -59,7 +59,7 @@ fn appended_in(verb: &str, long: &str) -> bool {
 /// word whatever it is: `keygen -V -5m:+1h` (T-021), where clap read the
 /// value as flags and refused it with 64.
 fn takes_hyphen_value(long: &str) -> bool {
-    matches!(long, "validity")
+    matches!(long, "validity" | "fallback")
 }
 
 /// A pod name in the parser's grammar. `ssh`/`cp` take their own so that a
@@ -85,11 +85,10 @@ fn add_flag(cmd: Command, row: &'static FlagRow, keep_each: bool) -> Command {
     arg = match row.arg {
         // `ssh` keeps each value of a repeated flag, and `ssh::args` picks one
         // the way OpenSSH does, or refuses the repeat.
-        Some(a) if keep_each || appended(row.long) => arg.value_name(a).num_args(1).action(ArgAction::Append),
-        Some(a) if takes_hyphen_value(row.long) => {
-            arg.value_name(a).num_args(1).action(ArgAction::Set).allow_hyphen_values(true)
+        Some(a) => {
+            let each = if keep_each || appended(row.long) { ArgAction::Append } else { ArgAction::Set };
+            arg.value_name(a).num_args(1).action(each).allow_hyphen_values(takes_hyphen_value(row.long))
         }
-        Some(a) => arg.value_name(a).num_args(1).action(ArgAction::Set),
         None if counted(row.long) => arg.action(ArgAction::Count),
         None => arg.action(ArgAction::SetTrue),
     };

@@ -67,71 +67,9 @@ fn what_the_machine_says_of_a_port_is_read() {
     assert_eq!(read("", &dead), Answer::default());
 }
 
-/// The script itself, on processes of this test: what a mark does not name
-/// exactly is never ended.
+/// The script itself, on real processes. Each condition of the proof has a
+/// process here that meets all the others: with the condition taken out of
+/// the script, its test fails.
 #[cfg(target_os = "linux")]
-mod script {
-    use std::io::Write;
-    use std::process::{Child, Command, Stdio};
-
-    use super::*;
-
-    fn said(shell: &[&str], words: &str) -> String {
-        let mut child = Command::new(shell[0])
-            .args(&shell[1..])
-            .arg("-s")
-            .args(words.split(' '))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(SCRIPT.as_bytes()).unwrap();
-        String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
-    }
-
-    /// The mark of `child`, as the script makes one.
-    fn mark_of(child: &Child) -> (u32, u64, String) {
-        let stat = std::fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
-        let start = stat.rsplit(") ").next().unwrap().split(' ').nth(19).unwrap().parse().unwrap();
-        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
-        (child.id(), start, boot.trim().to_string())
-    }
-
-    #[test]
-    fn it_ends_the_process_of_the_mark_and_no_other() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let me = std::process::id();
-        for shell in [&["dash"][..], &["bash"], &["busybox", "sh"]] {
-            if Command::new(shell[0]).args(&shell[1..]).args(["-c", ":"]).stderr(Stdio::null()).status().is_err() {
-                eprintln!("did not run: no {shell:?} here");
-                continue;
-            }
-            let mut victim = Command::new("sleep").arg("60").spawn().unwrap();
-            let (pid, start, boot) = mark_of(&victim);
-            // Another start, another boot, and a process of another user.
-            for other in
-                [format!("{pid}:{}:{boot}", start + 1), format!("{pid}:{start}:{}", BOOT), format!("2:{start}:{boot}")]
-            {
-                let said = said(shell, &format!("look {port} {other}"));
-                assert!(said.contains(&format!("gone {other}")), "{shell:?}: {said}");
-                assert!(said.contains(&format!("port {port} held")), "{shell:?}: {said}");
-                assert!(said.contains(&format!(" {me} ")), "it names this test as the holder: {said}");
-                assert!(victim.try_wait().unwrap().is_none(), "{shell:?}: {other} ended {pid}");
-            }
-            // The true mark, but nobody has the port: no need to end it.
-            let free = said(shell, &format!("look 1 {pid}:{start}:{boot}"));
-            assert!(free.contains("port 1 free") && victim.try_wait().unwrap().is_none(), "{shell:?}: {free}");
-            let own = said(shell, &format!("look {port} {pid}:{start}:{boot}"));
-            assert!(own.contains(&format!("ended {pid}:{start}:{boot}")), "{shell:?}: {own}");
-            assert!(victim.wait().unwrap().code().is_none(), "a signal ended it");
-        }
-    }
-
-    /// A shell whose parent is no sshd gets no mark: here it is this test.
-    #[test]
-    fn a_parent_that_is_no_session_of_sshd_is_not_marked() {
-        let said = said(&["sh"], "mark");
-        assert!(said.starts_with("none ") && !said.contains("mark "), "{said}");
-    }
-}
+#[path = "script_tests.rs"]
+mod script;

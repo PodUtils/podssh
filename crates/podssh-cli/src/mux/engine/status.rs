@@ -39,7 +39,7 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "dial_exit_code": state.dial_exit_code,
         "retry_at": time(state.retry_at),
         "way": if state.way == 0 { "first" } else { "fallback" },
-        "way_name": Value::Null,
+        "way_name": if state.way == 0 { "first".into() } else { format!("fallback {}", state.way) },
         "sessions_open": facts.counts.0,
         "sessions_waiting": facts.counts.1,
         "connections": state.connections,

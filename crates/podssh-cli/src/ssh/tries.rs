@@ -62,6 +62,7 @@ pub(super) async fn tries(resolved: &Resolved, log: &Arc<Log>) -> (i32, Option<p
         // A rank in the session's background, with RelayRank auto (T-608).
         let ranker = crate::relay_rank_auto::spawn(&resolved.transport, reached.relay.is_some());
         opts.window_cap = window::cap(window::road(&resolved.transport, &reached));
+        opts.load = podssh_ssh::session::load(&opts);
         // The direct road after the relay hosts (T-363) has no relay in it (T-1132): the reach says so
         // itself, as a reach with no relay leg can be the HTTP road or a forwarder too (T-1183).
         opts.direct_road = direct_road(resolved.options.direct_road, &reached);

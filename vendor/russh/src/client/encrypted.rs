@@ -885,13 +885,16 @@ impl Session {
                     return Err(crate::Error::Inconsistent.into());
                 };
 
+                // One size for the channel and its confirmation (podssh's patch,
+                // vendor/patches/russh/).
+                let packet_size = self.common.config.packet_size();
                 let channel_params = ChannelParams {
                     recipient_channel: msg.recipient_channel,
                     sender_channel: id,
                     recipient_window_size: msg.recipient_window_size,
                     sender_window_size: self.common.config.window_size,
                     recipient_maximum_packet_size: msg.recipient_maximum_packet_size,
-                    sender_maximum_packet_size: self.common.config.maximum_packet_size,
+                    sender_maximum_packet_size: packet_size,
                     confirmed: true,
                     wants_reply: false,
                     pending_data: std::collections::VecDeque::new(),
@@ -911,7 +914,7 @@ impl Session {
                     recipient_channel: msg.recipient_channel,
                     sender_channel: id,
                     window_size: self.common.config.window_size,
-                    packet_size: self.common.config.maximum_packet_size,
+                    packet_size,
                     channel_ref,
                     channel_params,
                 };
@@ -1812,6 +1815,7 @@ impl Session {
         let Some(ref mut enc) = self.common.encrypted else {
             return Ok(());
         };
+        let before = enc.sender_window_size(channel);
         // What waits for the reader counts as still in the window, where the
         // reader opens it (a later patch); 0 for each other channel.
         let read = self.channels.get(&channel).map(|c| c.window_size().read().clone());
@@ -1838,6 +1842,10 @@ impl Session {
             }
         }
         if adjusted {
+            // What the adjust added, after `data` was taken off the window.
+            let left = before.checked_sub(data.len()).unwrap_or(before);
+            let more = enc.sender_window_size(channel).saturating_sub(left);
+            client.window_granted(channel, more as u32);
             let next_window = client.adjust_window(channel, self.target_window_size);
             if next_window > 0 {
                 self.target_window_size = next_window

@@ -18,10 +18,11 @@ impl Session {
         let result = if let Some(ref mut enc) = self.common.encrypted {
             match enc.state {
                 EncryptedState::Authenticated => {
-                    let sender_channel = enc.new_channel(
-                        self.common.config.window_size,
-                        self.common.config.maximum_packet_size,
-                    );
+                    // Read once: the owner may change it (podssh's patch,
+                    // vendor/patches/russh/).
+                    let packet_size = self.common.config.packet_size();
+                    let sender_channel =
+                        enc.new_channel(self.common.config.window_size, packet_size);
                     push_packet!(enc.write, {
                         msg::CHANNEL_OPEN.encode(&mut enc.write)?;
                         kind.encode(&mut enc.write)?;
@@ -37,11 +38,7 @@ impl Session {
                             .encode(&mut enc.write)?;
 
                         // max packet size.
-                        self.common
-                            .config
-                            .as_ref()
-                            .maximum_packet_size
-                            .encode(&mut enc.write)?;
+                        packet_size.encode(&mut enc.write)?;
 
                         write_suffix(&mut enc.write)?;
                     });

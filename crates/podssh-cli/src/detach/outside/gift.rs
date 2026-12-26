@@ -202,7 +202,7 @@ fn decode(bytes: &[u8]) -> Option<Vec<OsString>> {
     if u32::from_le_bytes(*length) as usize != text.len() || !text.len().is_multiple_of(2) {
         return None;
     }
-    let units: Vec<u16> = text.chunks_exact(2).map(|two| u16::from_le_bytes([two[0], two[1]])).collect();
+    let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|two| u16::from_le_bytes(*two)).collect();
     let words = units.strip_suffix(&[0])?.split(|unit| *unit == 0);
     Some(words.map(OsString::from_wide).collect())
 }
