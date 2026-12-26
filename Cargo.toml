@@ -269,7 +269,7 @@ opt-level = 3
 # cargo says so: podcrates carries the fork to that version first.
 [patch.crates-io]
 russh = { path = "vendor/russh" }
-iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.98.0" }
+iroh-relay = { git = "https://github.com/PodUtils/podcrates", rev = "31f38137680db07cdac38f226d3e18a85c1a8fef" }
 # ssh-key, whose release refuses an ECDSA key of OpenSSH whose scalar has a
 # leading zero byte (T-609).
 ssh-key = { path = "vendor/ssh-key" }

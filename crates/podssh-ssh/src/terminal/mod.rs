@@ -44,6 +44,20 @@ pub struct Size {
 
 static RAW: AtomicBool = AtomicBool::new(false);
 
+/// Whether a caller catches the fault of this thread, as the program told
+/// ([`caught_by`]).
+static CAUGHT: OnceLock<fn() -> bool> = OnceLock::new();
+
+/// `asked` says whether the fault of this thread is caught and the session
+/// goes on: the terminal then stays as the session has it.
+pub fn caught_by(asked: fn() -> bool) {
+    let _ = CAUGHT.set(asked);
+}
+
+fn caught() -> bool {
+    CAUGHT.get().is_some_and(|asked| asked())
+}
+
 /// Whether podssh currently holds the local terminal in raw mode (log lines
 /// then need CR LF).
 pub fn raw_active() -> bool {

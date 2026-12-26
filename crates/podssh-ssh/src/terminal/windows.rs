@@ -125,7 +125,9 @@ impl RawMode {
         unsafe { SetConsoleCtrlHandler(Some(restore_then_end), 1) };
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            restore_saved();
+            if !super::caught() {
+                restore_saved();
+            }
             previous(info);
         }));
         Ok(RawMode(()))
