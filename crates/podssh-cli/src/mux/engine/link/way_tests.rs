@@ -5,7 +5,7 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 const LOST: Plan = Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed");
-const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "dial_refused");
 
 #[tokio::test(start_paused = true)]
 async fn every_third_failure_of_a_way_tries_the_next() {
@@ -18,12 +18,12 @@ async fn every_third_failure_of_a_way_tries_the_next() {
     assert_eq!((wire.way, rig.state().way), (1, 1));
 }
 
-/// A way that refused is passed over for five minutes; the machine is
+/// A way that refused is passed over for a minute; the machine is
 /// refused only when each way refused.
 #[tokio::test(start_paused = true)]
 async fn a_refusal_of_one_way_tries_the_next_and_of_each_way_ends_the_wait() {
     let rig = Rig::new(Machine::new(vec![REFUSED, LOST]));
-    tokio::time::sleep(secs(200)).await;
+    tokio::time::sleep(secs(45)).await;
     let ways = rig.machine.ways();
     assert_eq!((ways[0], ways[1..].iter().all(|w| *w == 1)), (0, true), "{ways:?}");
     assert_eq!(rig.state().phase, Phase::Down);
@@ -32,9 +32,9 @@ async fn a_refusal_of_one_way_tries_the_next_and_of_each_way_ends_the_wait() {
     let started = Instant::now();
     assert_eq!(rig.within(secs(100)).await.err().unwrap().kind, Kind::Refused);
     assert!(started.elapsed() < secs(1) && rig.machine.ways() == [0, 1]);
-    tokio::time::sleep(secs(290)).await;
+    tokio::time::sleep(secs(45)).await;
     assert_eq!(rig.machine.ways(), [0, 1]);
-    tokio::time::sleep(secs(100)).await;
+    tokio::time::sleep(secs(20)).await;
     assert_eq!(rig.machine.ways(), [0, 1, 0, 1]);
 }
 

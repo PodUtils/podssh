@@ -35,7 +35,7 @@ impl<D: Dialer> Actor<D> {
             (None, None) => Offer::Wait,
         };
         let same = |old: &Offered<D::Conn>| match (&old.offer, &offer) {
-            _ if old.changes != self.changes => false,
+            _ if (old.changes, old.wants) != (self.changes, self.wants) => false,
             (Offer::Ready(_), Offer::Ready(_)) => self.offered == offered,
             (Offer::Wait, Offer::Wait) => true,
             (Offer::No(a), Offer::No(b)) => a == b,
@@ -44,7 +44,7 @@ impl<D: Dialer> Actor<D> {
         let same = same(&self.offer_out.borrow());
         if !same {
             self.offered = offered;
-            self.offer_out.send_replace(Offered { offer, changes: self.changes });
+            self.offer_out.send_replace(Offered { offer, changes: self.changes, wants: self.wants });
         }
     }
 

@@ -271,7 +271,7 @@ impl Tunnels {
         });
         let (word, port, trouble) = match first.await {
             Ok(live) => (live.word, live.port, live.trouble.clone()),
-            Err(_) => return Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
+            Err(_) => return Err(Refused::new("not_running", Kind::Refused, "the mux is ending")),
         };
         match trouble {
             Some(t) if word != Word::Up => Err(Refused::new(t.code, t.kind, t.text)),

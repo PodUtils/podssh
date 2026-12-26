@@ -7,7 +7,7 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 const LOST: Plan = Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed");
-const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "dial_refused");
 
 fn near(took: Duration, wanted: Duration) -> bool {
     took >= wanted && took <= wanted.mul_f64(1.2) + millis(1)
@@ -27,7 +27,7 @@ async fn after_a_loss_it_dials_at_once_then_with_growing_pauses() {
     tokio::time::sleep(secs(60)).await;
     let lost = Instant::now();
     wire.cut();
-    tokio::time::sleep(secs(400)).await;
+    tokio::time::sleep(secs(1200)).await;
     let dials: Vec<Duration> = rig.machine.lock().dials[1..].iter().map(|d| d.0 - lost).collect();
     assert_eq!(dials[0], Duration::ZERO, "the first try waits for nothing");
     let pauses = pauses(&rig.machine, 1);
@@ -35,13 +35,10 @@ async fn after_a_loss_it_dials_at_once_then_with_growing_pauses() {
         assert!(near(*pause, millis(wanted)), "{pause:?}, not {wanted} ms: {pauses:?}");
     }
     for (at, pause) in dials.iter().zip(&pauses) {
-        let wanted = match at.as_secs() {
-            0..=5 => continue,
-            6..=59 => secs(2),
-            61..=299 => secs(5),
-            301.. => secs(15),
-            _ => continue,
-        };
+        if *at < secs(6) {
+            continue;
+        }
+        let wanted = (*at / 10).clamp(secs(2), secs(50));
         assert!(near(*pause, wanted), "{pause:?} after {at:?}, not {wanted:?}");
     }
     let state = rig.state();
@@ -78,23 +75,101 @@ async fn a_connection_with_work_that_is_killed_is_dialed_again_at_once() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_kick_tries_now_and_a_refusal_waits_five_minutes() {
+async fn a_kick_tries_now_and_a_refusal_waits_a_minute() {
     let rig = Rig::new(Machine::new(vec![REFUSED]));
     let refused = rig.within(secs(100)).await.err().unwrap();
-    assert_eq!((refused.code, refused.kind), ("login_refused", Kind::Refused));
-    assert!(refused.text.contains("login_refused over way 0"), "{}", refused.text);
+    assert_eq!((refused.code, refused.kind), ("dial_refused", Kind::Refused));
+    assert!(refused.text.contains("dial_refused over way 0"), "{}", refused.text);
     let state = rig.state();
     assert_eq!((state.phase, state.dial_exit_code), (Phase::Refused, Some(77)));
     tokio::time::sleep(secs(1000)).await;
     let pauses = pauses(&rig.machine, 0);
-    assert!(pauses.len() >= 2 && pauses.iter().all(|p| near(*p, secs(300))), "{pauses:?}");
-    // A command that comes in between ends at once too.
-    let started = Instant::now();
-    assert!(rig.within(secs(100)).await.is_err());
-    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert!(pauses.len() >= 2 && pauses.iter().all(|p| near(*p, secs(50))), "{pauses:?}");
     rig.machine.lock().usual = vec![UP];
     rig.link.kick();
     assert_eq!(rig.until("up", State::connected).await, millis(100));
+}
+
+/// A login that the SSH server refuses is tried after 1, 2, 4, 8 and then
+/// each 15 minutes, however many commands come: each hears the refusal at
+/// once. `start`, a kick and another key file ask again at once.
+#[tokio::test(start_paused = true)]
+async fn a_refused_login_is_no_reason_for_a_ban() {
+    let login = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+    let rig = Rig::new(Machine::new(vec![login]));
+    rig.until("refused", |s| s.phase == Phase::Refused).await;
+    let begun = Instant::now();
+    while begun.elapsed() < secs(3600) {
+        tokio::time::sleep(secs(7)).await;
+        let asked = Instant::now();
+        let refused = rig.within(secs(5)).await.err().expect("no login");
+        // One that comes with a try waits for that alone.
+        assert!(refused.code == "login_refused" && asked.elapsed() < millis(100), "{refused:?}");
+    }
+    let minutes: Vec<f64> = pauses(&rig.machine, 0).iter().map(|p| p.as_secs_f64() / 60.0).collect();
+    let want = [1.0, 2.0, 4.0, 8.0, 15.0, 15.0];
+    let near = minutes.iter().zip(want).all(|(got, want)| (want..=want * 1.21).contains(got));
+    assert!(near && (5..=6).contains(&minutes.len()), "{minutes:?}");
+
+    let dials = rig.machine.dials();
+    assert!(rig.link.fresh(Some(Instant::now() + secs(20)), rig.say()).await.is_err());
+    assert_eq!(rig.machine.dials(), dials + 1, "start asks");
+    rig.machine.keys.store(1, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(secs(60)).await;
+    assert_eq!(rig.machine.dials(), dials + 2, "another key file is one try");
+    tokio::time::sleep(secs(300)).await;
+    assert_eq!(rig.machine.dials(), dials + 2, "and one only");
+    rig.machine.keys.store(2, std::sync::atomic::Ordering::SeqCst);
+    rig.machine.lock().usual = vec![UP];
+    assert!(rig.within(secs(5)).await.is_ok(), "a command sees the new key at once");
+}
+
+/// Somebody signed in again: a command that comes over 5 s after the last
+/// dial starts one and gets its result, one that comes sooner hears the
+/// refusal at once, and `start` waits for the 5 s and never hears the old one.
+#[tokio::test(start_paused = true)]
+async fn who_comes_after_a_refusal_has_a_dial_of_its_own() {
+    // How long after the refusal, whether as `start`, whether the machine
+    // takes it by then, how long it waits, and what it gets.
+    for (after, sure, open, waits, up) in [
+        (2, false, true, 0, false),
+        (6, false, true, 100, true),
+        (6, false, false, 0, false),
+        (2, true, true, 3100, true),
+        (6, true, true, 100, true),
+        (2, true, false, 3000, false),
+    ] {
+        let rig = Rig::new(Machine::new(vec![REFUSED]));
+        rig.until("refused", |s| s.phase == Phase::Refused).await;
+        tokio::time::sleep(secs(after)).await;
+        if open {
+            rig.machine.lock().usual = vec![UP];
+        }
+        let started = Instant::now();
+        let deadline = Some(started + secs(20));
+        let got = match sure {
+            true => rig.link.fresh(deadline, rig.say()).await,
+            false => rig.link.current(deadline, rig.say()).await,
+        };
+        let row = format!("{after} s, sure {sure}, open {open}");
+        assert_eq!((got.is_ok(), started.elapsed()), (up, millis(waits)), "{row}");
+        assert_eq!(got.err().map(|r| r.kind), (!up).then_some(Kind::Refused), "{row}");
+        assert_eq!(rig.machine.dials(), if waits > 0 || after == 6 { 2 } else { 1 }, "{row}");
+    }
+}
+
+/// A machine that is away for an hour is dialed each minute, and at once for
+/// a command that comes, but for many commands only once in 5 s.
+#[tokio::test(start_paused = true)]
+async fn a_command_shortens_a_long_pause_and_many_make_no_storm() {
+    let rig = Rig::new(Machine::new(vec![LOST]));
+    tokio::time::sleep(secs(3600)).await;
+    let before = rig.machine.dials();
+    for _ in 0..200 {
+        assert!(rig.within(millis(100)).await.is_err());
+    }
+    let dials = rig.machine.dials() - before;
+    assert!((4..=5).contains(&dials), "{dials} dials in 20 s");
 }
 
 #[tokio::test(start_paused = true)]

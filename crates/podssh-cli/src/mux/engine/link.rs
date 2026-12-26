@@ -95,6 +95,12 @@ pub(crate) trait Dialer: Send + Sync + 'static {
     fn ways(&self) -> usize {
         1
     }
+
+    /// The state of the files that the logins read their keys from: another
+    /// number once one of them changed.
+    fn keys(&self) -> u64 {
+        0
+    }
 }
 
 /// A connection, logged in.
@@ -174,18 +180,26 @@ const SAY_EVERY: Duration = Duration::from_secs(5);
 
 /// What the task that owns the connections is asked.
 enum Ask<D> {
-    Change { dialer: D, drop_now: bool },
+    Change {
+        dialer: D,
+        drop_now: bool,
+    },
     Set(Settings),
     Kick,
+    /// Somebody waits for a connection ([`Pace::wanted`](pace::Pace::wanted)).
+    Want {
+        sure: bool,
+    },
     Woke,
     Retire,
     End,
 }
 
-/// What new work finds, and how many changes were done by then.
+/// What new work finds, and how many changes and wishes were heard by then.
 struct Offered<C> {
     offer: Offer<C>,
     changes: u64,
+    wants: u64,
 }
 
 enum Offer<C> {
@@ -204,6 +218,9 @@ pub(crate) struct Link<D: Dialer> {
     offer: watch::Receiver<Offered<D::Conn>>,
     /// The changes asked so far: an offer from before the last one is none.
     changes: AtomicU64,
+    /// The wishes for a connection: a refusal from before one is no answer
+    /// to it.
+    wants: AtomicU64,
 }
 
 impl<D: Dialer> Link<D> {
@@ -211,19 +228,31 @@ impl<D: Dialer> Link<D> {
     pub(crate) fn start(dialer: D, settings: Settings, slots: Arc<dyn Slots>) -> Link<D> {
         let (asks, asked) = mpsc::unbounded_channel();
         let (state_out, state) = watch::channel(State::default());
-        let (offer_out, offer) = watch::channel(Offered { offer: Offer::Wait, changes: 0 });
+        let (offer_out, offer) = watch::channel(Offered { offer: Offer::Wait, changes: 0, wants: 0 });
         let (name, wall) = (settings.name.clone(), settings.wall.clone());
         tokio::spawn(actor::Actor::new(dialer, settings, slots, state_out, offer_out).run(asked));
-        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0) }
+        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0), wants: AtomicU64::new(0) }
     }
 
     /// The connection for NEW work, waited for. `say` gets the reason of the
     /// wait after 1.5 s and then every 5 s. It fails only at `deadline`, when
-    /// the machine refuses for good, or when this link retires. The caller
+    /// the machine refuses, or when this link retires. A machine that refused
+    /// is asked again first where its last dial is over 5 s ago. The caller
     /// counts its work in [`Conn::busy`] within [`held::HANDED`]; the
     /// connection stays that long for it.
     pub(crate) async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<D::Conn>, Refused> {
+        self.waited(false, deadline, say).await
+    }
+
+    /// [`Link::current`], and a refusal from before this call is no answer:
+    /// it comes from a dial after it.
+    pub(crate) async fn fresh(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<D::Conn>, Refused> {
+        self.waited(true, deadline, say).await
+    }
+
+    async fn waited(&self, sure: bool, deadline: Option<Instant>, say: Say) -> Result<Arc<D::Conn>, Refused> {
         let started = Instant::now();
+        let mut want = None;
         let mut next_line = started + SAY_FIRST;
         let mut offer = self.offer.clone();
         loop {
@@ -236,18 +265,22 @@ impl<D: Dialer> Link<D> {
                             return Ok(conn);
                         }
                     }
-                    Offer::No(refused) => return Err(refused.clone()),
-                    Offer::Wait => {}
+                    Offer::No(refused) if want.is_some_and(|want| now.wants >= want) => return Err(refused.clone()),
+                    Offer::No(_) | Offer::Wait => {}
                 }
             }
             if deadline.is_some_and(|at| at <= Instant::now()) {
                 return Err(self.late(started));
             }
+            if want.is_none() {
+                want = Some(self.wants.fetch_add(1, Ordering::SeqCst) + 1);
+                self.ask(Ask::Want { sure });
+            }
             let until = deadline.map_or(next_line, |at| at.min(next_line));
             tokio::select! {
                 changed = offer.changed() => if changed.is_err() {
                     let text = format!("the mux of {} ended", self.name);
-                    return Err(Refused { code: "not_running", kind: Kind::Retry, text });
+                    return Err(Refused { code: "not_running", kind: Kind::Refused, text });
                 },
                 () = tokio::time::sleep_until(until) => if Instant::now() >= next_line {
                     say(&self.waits(started));
@@ -280,6 +313,9 @@ impl<D: Dialer> Link<D> {
 
     /// The answer at the deadline of a wait.
     fn late(&self, started: Instant) -> Refused {
+        if let Offer::No(refused) = &self.offer.borrow().offer {
+            return refused.clone();
+        }
         let code = self.state.borrow().reason_code.unwrap_or("dial_timeout");
         let text = format!("no connection to {} within {} s: {}", self.name, started.elapsed().as_secs(), self.why());
         Refused { code, kind: Kind::Retry, text }

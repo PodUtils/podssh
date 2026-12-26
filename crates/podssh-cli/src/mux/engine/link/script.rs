@@ -2,7 +2,7 @@
 //! answer. It keeps the counts that each test and the random run check.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -44,6 +44,8 @@ pub(super) struct Machine {
     pub facts: Mutex<Facts>,
     pub dialing: AtomicUsize,
     pub dialing_most: AtomicUsize,
+    /// What stands for the key files.
+    pub keys: AtomicU64,
 }
 
 impl Machine {
@@ -127,6 +129,10 @@ impl Dialer for Script {
                 }
             }
         })
+    }
+
+    fn keys(&self) -> u64 {
+        self.machine.keys.load(SeqCst)
     }
 
     fn ways(&self) -> usize {
