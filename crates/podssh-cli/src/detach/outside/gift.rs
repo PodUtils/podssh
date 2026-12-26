@@ -2,12 +2,13 @@
 //! a random name, whose access list holds this user alone, the starter says
 //! the environment, the directory and the streams, which it copied into the
 //! new process before. A stream that is a console is not copied: the new
-//! process joins the starter's console and opens it, so a prompt is answered
-//! there. Each end checks the other: the starter takes the process that it
+//! process joins the starter's console and opens it. It joins it too where a
+//! program that is started directly would share it, so a prompt is answered
+//! there whichever way started the process. Each end checks the other: the starter takes the process that it
 //! started and no other, and that one a pipe of this user alone.
 //!
 //! The words: a length of 4 bytes, then UTF-16 with a NUL after each of the
-//! starter's pid, stdin, stdout, stderr, the directory, and each NAME=VALUE.
+//! starter's pid (0: its console is not for the new process), stdin, stdout, stderr, the directory, and each NAME=VALUE.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -32,7 +33,8 @@ use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_NOWAIT, PIPE_REJECT_REMOTE_CLIENTS,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, PROCESS_DUP_HANDLE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    GetCurrentProcess, OpenProcess, CREATE_NEW_CONSOLE, CREATE_NO_WINDOW, DETACHED_PROCESS, PROCESS_DUP_HANDLE,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
 };
 
 use super::{Away, Stream, Streams, GIVEN_FLAG};
@@ -95,14 +97,24 @@ impl Gift {
     }
 
     /// Give `to` what `cmd` and `streams` say, once it asks.
-    pub(super) fn give(mut self, to: &Away, cmd: &Command, streams: &Streams, limit: Duration) -> Result<(), String> {
+    /// `flags` are those of a direct start.
+    pub(super) fn give(
+        mut self,
+        to: &Away,
+        cmd: &Command,
+        streams: &Streams,
+        flags: u32,
+        limit: Duration,
+    ) -> Result<(), String> {
         self.asked(to, limit)?;
-        let mut words: Vec<OsString> = vec![std::process::id().to_string().into()];
+        let mut words: Vec<OsString> = vec![OsString::new()];
         for (stream, which) in streams.iter().zip(WHICH) {
             words.push(
                 copied(stream, which, to).map_err(|e| format!("a stream: {}", podssh_ws::text::said(&e)))?.into(),
             );
         }
+        let joins = shares_console(flags) || words.iter().any(|word| word == CONSOLE);
+        words[0] = if joins { std::process::id() } else { 0 }.to_string().into();
         let dir = cmd.get_current_dir().map(PathBuf::from).map_or_else(std::env::current_dir, Ok);
         words.push(dir.map(PathBuf::into_os_string).unwrap_or_default());
         words.extend(environment(cmd));
@@ -143,6 +155,11 @@ impl Gift {
         }
         Ok(())
     }
+}
+
+/// Whether a program that is started with `flags` shares its starter's console.
+fn shares_console(flags: u32) -> bool {
+    flags & (CREATE_NEW_CONSOLE | CREATE_NO_WINDOW | DETACHED_PROCESS) == 0
 }
 
 /// The word for a stream, which is now in `to` where it is a handle.
@@ -233,10 +250,10 @@ fn taken(name: &OsStr) -> Option<()> {
     let words = decode(&bytes)?;
     let [starter, streams @ .., _] = words.get(..5)? else { return None };
     let dir = &words[4];
-    if streams.iter().any(|word| word == CONSOLE) {
-        let starter = starter.to_str()?.parse().ok()?;
-        // SAFETY: no precondition; one that fails leaves no console, and the
-        // streams of it open below as none.
+    let starter = starter.to_str()?.parse().ok()?;
+    if starter != 0 {
+        // SAFETY: no precondition; one that fails leaves the console that this
+        // process shares already, or none, and its streams open below as none.
         unsafe { AttachConsole(starter) };
     }
     for (word, which) in streams.iter().zip(WHICH) {

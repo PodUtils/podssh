@@ -135,7 +135,7 @@ fn given(cmd: &Command, streams: &Streams, flags: u32, note: &mut dyn FnMut(&str
         own.into_iter().chain(words[1..].iter().map(String::as_str)).collect::<Vec<_>>().join(" ")
     };
     let away = made(&line, &mut gift, flags, note).map_err(|e| podssh_ws::text::said(&e))?;
-    gift.give(&away, cmd, streams, LIMIT).inspect_err(|_| {
+    gift.give(&away, cmd, streams, flags, LIMIT).inspect_err(|_| {
         let _ = away.kill();
     })?;
     Ok(away)
