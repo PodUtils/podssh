@@ -48,7 +48,11 @@ function Start-Native([string] $Program, [string[]] $Words, [string] $Out, [stri
     $one
 }
 function Wait-Native($One) {
-    if ($One.WaitForExit(60000)) { $script:code = $One.ExitCode } else { $One.Kill(); $script:code = 'none within 60 s' }
+    if ($One.WaitForExit(60000)) { $script:code = $One.ExitCode } else {
+        # With what it started: git leaves its ssh.
+        $null = taskkill /T /F /PID $One.Id 2>&1
+        $script:code = 'none within 60 s'
+    }
 }
 function Invoke-Native([string] $Program, [string[]] $Words) {
     $out = Join-Path $dir 'native.out'
