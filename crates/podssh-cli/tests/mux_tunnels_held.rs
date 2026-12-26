@@ -45,6 +45,40 @@ fn a_port_that_a_dead_session_of_ours_holds_is_taken_back() {
     assert!(worst < Duration::from_secs(10), "{took:?}");
 }
 
+/// With `-R 0` the machine chooses the port, which is taken back as a named one
+/// is, and stays the same.
+#[test]
+fn a_port_that_the_machine_chose_is_taken_back() {
+    let Some(mut k) = kit("tun-chosen", "ClientAliveInterval 0\nTCPKeepAlive no\n") else { return };
+    let line = Line::new(k.port, NONE);
+    k.port = line.port;
+    started(&k, &["-R", &spec(0, echo("e"))]);
+    until("the tunnel is up", || rows(&k)[0]["up"] == true);
+    let chosen = rows(&k)[0]["remote_port"].as_u64().unwrap() as u16;
+    std::thread::sleep(STEADY);
+    let dead = server(&k);
+    line.lose();
+    until("the dead session is ended", || !alive(dead));
+    until("the tunnel is back", || says(chosen, "x").is_ok_and(|got| got == "ex"));
+    assert_eq!(rows(&k)[0]["remote_port"], chosen);
+}
+
+/// The connection is lost and the machine cannot be asked: nobody knows whether
+/// the port is free, and `remove` does not say that it is.
+#[test]
+fn a_port_of_a_machine_that_is_away_is_not_said_to_be_free() {
+    let Some(mut k) = kit("tun-away", "") else { return };
+    let (port, local) = (free_port(), echo("e"));
+    started(&k, &["-R", &spec(port, local)]);
+    until("the tunnel is up", || up(&k, port));
+    let session = server(&k);
+    k.stop_server();
+    kill(session);
+    until("the loss is seen", || !up(&k, port));
+    let said = remove(&k, "R", &spec(port, local));
+    assert_eq!((&said["ok"], &said["free"]), (&true.into(), &false.into()), "{said}");
+}
+
 /// A stock `ssh -N -R` of this user to the sshd of `k`, ended when it drops.
 struct Stock(std::process::Child);
 
@@ -109,6 +143,10 @@ fn a_port_of_somebody_else_is_waited_for() {
     until("each is asked for again", || rows(&k).iter().all(|row| row["held_by"] == "foreign"));
     assert!(alive(session) && says(theirs, "x").unwrap() == "otherx", "the other mux lost its tunnel");
     assert_eq!(says(stock, "x").unwrap(), "stockx", "the stock ssh lost its forward");
+    let spare = TcpListener::bind("127.0.0.1:0").unwrap();
+    let held = spec(spare.local_addr().unwrap().port(), local);
+    assert_eq!(add(&k, "R", &held)["reason_code"], "port_held");
+    assert_eq!(remove(&k, "R", &held)["free"], false, "a program has it");
     drop(ssh);
     until("the tunnel is up once the stock ssh ended", || says(stock, "x").is_ok_and(|got| got == "ownx"));
     drop(program);
