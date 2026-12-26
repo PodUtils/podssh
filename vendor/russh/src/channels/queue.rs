@@ -34,8 +34,27 @@ fn data_parts(msg: &ChannelMsg) -> Option<(Option<u32>, &Bytes)> {
     }
 }
 
+/// Data of this size or more is passed on as it came: joining it to other
+/// data would copy it, into memory that is new to the process each time. The
+/// data of one stretch of the queue is then more than one entry, and still
+/// takes one slot (podssh's patch, vendor/patches/russh/).
+const WHOLE: usize = 16 * 1024;
+
+/// A run of joined data grows to this size, for the same reason.
+const RUN: usize = 256 * 1024;
+
+fn is_data(entry: Option<&Entry>) -> bool {
+    match entry {
+        Some(Entry::Data(..)) => true,
+        Some(Entry::Msg(msg)) => data_parts(msg).is_some(),
+        None => false,
+    }
+}
+
 struct State {
     entries: VecDeque<Entry>,
+    /// The slots that the entries take
+    slots: usize,
     capacity: usize,
     sender_gone: bool,
     receiver_closed: bool,
@@ -54,9 +73,13 @@ impl State {
         if data.is_empty() {
             return Ok(());
         }
+        if data.len() >= WHOLE {
+            return self.push_entry(msg);
+        }
         // The tail is a single data message. Convert it to a run that can grow
         if let Some(Entry::Msg(tail)) = self.entries.back()
             && let Some((tail_ext, tail_data)) = data_parts(tail)
+            && tail_data.len() < WHOLE
         {
             let mut buf = BytesMut::with_capacity(tail_data.len() + data.len());
             buf.extend_from_slice(tail_data);
@@ -67,6 +90,9 @@ impl State {
         let Some(Entry::Data(buf, stretches)) = self.entries.back_mut() else {
             return self.push_entry(msg);
         };
+        if buf.len() >= RUN {
+            return self.push_entry(msg);
+        }
         buf.extend_from_slice(data);
         match stretches.back_mut() {
             Some((last, len)) if *last == ext => *len += data.len(),
@@ -76,6 +102,16 @@ impl State {
     }
 
     fn pop(&mut self) -> Option<ChannelMsg> {
+        let (data, entries) = (is_data(self.entries.front()), self.entries.len());
+        let msg = self.pop_msg();
+        // A stretch of data gives its slot back with its last entry
+        if self.entries.len() < entries && !(data && is_data(self.entries.front())) {
+            self.slots -= 1;
+        }
+        msg
+    }
+
+    fn pop_msg(&mut self) -> Option<ChannelMsg> {
         let Some(Entry::Data(buf, stretches)) = self.entries.front_mut() else {
             return match self.entries.pop_front()? {
                 Entry::Msg(msg) => Some(msg),
@@ -102,8 +138,12 @@ impl State {
     }
 
     fn push_entry(&mut self, msg: ChannelMsg) -> Result<(), ChannelMsg> {
-        if self.entries.len() >= self.capacity {
-            return Err(msg);
+        let joins = data_parts(&msg).is_some() && is_data(self.entries.back());
+        if !joins {
+            if self.slots >= self.capacity {
+                return Err(msg);
+            }
+            self.slots += 1;
         }
         self.entries.push_back(Entry::Msg(msg));
         Ok(())
@@ -137,6 +177,7 @@ pub struct QueueReceiver(Arc<Shared>);
 pub fn queue(capacity: usize) -> (QueueSender, QueueReceiver) {
     let shared = Arc::new(Shared(Mutex::new(State {
         entries: VecDeque::new(),
+        slots: 0,
         capacity: capacity.max(1),
         sender_gone: false,
         receiver_closed: false,
@@ -362,5 +403,41 @@ mod tests {
         assert!(sender.send(data(b"b")).await.is_err());
         assert!(matches!(receiver.recv().await, Some(ChannelMsg::Data { .. })));
         assert!(receiver.recv().await.is_none());
+    }
+
+    /// Large data goes through as it came, a long run of small data in parts,
+    /// and a stretch of both takes one slot, in order.
+    #[tokio::test]
+    async fn large_data_is_not_copied_and_a_stretch_takes_one_slot() {
+        let (sender, mut receiver) = queue(2);
+        let large = Bytes::from(vec![7u8; WHOLE]);
+        let small = Bytes::from(vec![8u8; 8 * 1024]);
+        for _ in 0..3 {
+            sender.try_send(ChannelMsg::Data { data: large.clone() }).expect("the stretch's slot");
+            sender.try_send(ChannelMsg::Data { data: small.clone() }).expect("the stretch's slot");
+        }
+        for _ in 0..64 {
+            sender.try_send(ChannelMsg::Data { data: small.clone() }).expect("the stretch's slot");
+        }
+        sender.try_send(ChannelMsg::Eof).expect("the second slot");
+        assert!(sender.try_send(ChannelMsg::Close).is_err());
+
+        let mut sizes = Vec::new();
+        for _ in 0..3 {
+            let Some(ChannelMsg::Data { data }) = receiver.recv().await else { panic!("data") };
+            assert_eq!(data.as_ptr(), large.as_ptr(), "the same bytes, not a copy");
+            assert!(sender.try_send(ChannelMsg::Close).is_err(), "the stretch is not read yet");
+            let Some(ChannelMsg::Data { data }) = receiver.recv().await else { panic!("data") };
+            sizes.push(data.len());
+        }
+        while let Some(ChannelMsg::Data { data }) = receiver.recv().await {
+            sizes.push(data.len());
+        }
+        // The Eof was taken with the last of these
+        assert_eq!(sizes.iter().sum::<usize>(), 67 * small.len(), "{sizes:?}");
+        assert!(sizes.iter().all(|size| *size <= RUN + small.len()), "{sizes:?}");
+        sender.try_send(ChannelMsg::Close).expect("both slots are free");
+        sender.try_send(ChannelMsg::Eof).expect("both slots are free");
+        assert!(sender.try_send(ChannelMsg::Eof).is_err());
     }
 }

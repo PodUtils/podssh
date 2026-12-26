@@ -15,44 +15,55 @@ impl Session {
     where
         F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
     {
-        let result = if let Some(ref mut enc) = self.common.encrypted {
-            match enc.state {
-                EncryptedState::Authenticated => {
-                    let sender_channel = enc.new_channel(
-                        self.common.config.window_size,
-                        self.common.config.maximum_packet_size,
-                    );
-                    push_packet!(enc.write, {
-                        msg::CHANNEL_OPEN.encode(&mut enc.write)?;
-                        kind.encode(&mut enc.write)?;
-
-                        // sender channel id.
-                        sender_channel.encode(&mut enc.write)?;
-
-                        // window.
-                        self.common
-                            .config
-                            .as_ref()
-                            .window_size
-                            .encode(&mut enc.write)?;
-
-                        // max packet size.
-                        self.common
-                            .config
-                            .as_ref()
-                            .maximum_packet_size
-                            .encode(&mut enc.write)?;
-
-                        write_suffix(&mut enc.write)?;
-                    });
-                    sender_channel
-                }
-                _ => return Err(crate::Error::NotAuthenticated),
+        match self.common.encrypted {
+            Some(ref enc) if matches!(enc.state, EncryptedState::Authenticated) => {
+                self.write_channel_open(kind, write_suffix)
             }
-        } else {
+            Some(_) => Err(crate::Error::NotAuthenticated),
+            None => Err(crate::Error::Inconsistent),
+        }
+    }
+
+    /// The open's packet, whatever the login's state.
+    pub(super) fn write_channel_open<F>(
+        &mut self,
+        kind: &[u8],
+        write_suffix: F,
+    ) -> Result<ChannelId, crate::Error>
+    where
+        F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
+    {
+        let Some(ref mut enc) = self.common.encrypted else {
             return Err(crate::Error::Inconsistent);
         };
-        Ok(result)
+        let sender_channel = enc.new_channel(
+            self.common.config.window_size,
+            self.common.config.maximum_packet_size,
+        );
+        push_packet!(enc.write, {
+            msg::CHANNEL_OPEN.encode(&mut enc.write)?;
+            kind.encode(&mut enc.write)?;
+
+            // sender channel id.
+            sender_channel.encode(&mut enc.write)?;
+
+            // window.
+            self.common
+                .config
+                .as_ref()
+                .window_size
+                .encode(&mut enc.write)?;
+
+            // max packet size.
+            self.common
+                .config
+                .as_ref()
+                .maximum_packet_size
+                .encode(&mut enc.write)?;
+
+            write_suffix(&mut enc.write)?;
+        });
+        Ok(sender_channel)
     }
 
     pub fn channel_open_session(&mut self) -> Result<ChannelId, crate::Error> {

@@ -208,7 +208,9 @@ async fn run_inner<S>(stream: S, opts: &Options, log: &Arc<Log>) -> Result<i32, 
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let handles = connect_hops(stream, opts, log).await.map_err(|e| {
+    let session_follows = !matches!(opts.request, Request::Nothing | Request::StdioForward(_));
+    let login = Options { session_follows, ..opts.clone() };
+    let handles = connect_hops(stream, &login, log).await.map_err(|e| {
         crate::outcome::failed(e.class());
         podssh_ws::text::said(&e)
     })?;
@@ -368,7 +370,9 @@ where
         // A jump hop is reached over the same road as the first hop.
         direct_road: opts.direct_road,
     };
-    let config = Arc::new(client_config(opts, &policy));
+    let mut config = client_config(opts, &policy);
+    config.session_with_login = is_destination && opts.session_follows;
+    let config = Arc::new(config);
     // Only the destination may use the agent (-A) and the display (-X),
     // never a jump hop.
     let forwarded = if is_destination { opts.forward_agent.clone() } else { Agent::Off };

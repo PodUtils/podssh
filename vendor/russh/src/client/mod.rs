@@ -80,6 +80,7 @@ mod kex;
 mod open_failure_text;
 mod session;
 mod window;
+mod early_session;
 
 pub use open_failure_text::with_open_failure_text;
 
@@ -135,6 +136,9 @@ pub struct Session {
     /// The step of the session's loop that awaits, and since when (podssh's
     /// patch, T-780).
     pub(crate) step: Step,
+    /// The session channel whose open went with the login (podssh's patch,
+    /// vendor/patches/russh/).
+    opened_with_login: Option<ChannelId>,
 }
 
 /// The step that the session's loop awaits in, and since when; none while it
@@ -253,6 +257,13 @@ pub enum Msg {
     },
     AuthGssapiExchangeComplete {
         token: Option<Vec<u8>>,
+    },
+    /// As `Authenticate`, and a session channel opened behind the request
+    /// (podssh's patch, vendor/patches/russh/).
+    AuthenticateAndOpen {
+        user: String,
+        method: auth::Method,
+        channel_ref: ChannelRef,
     },
     Signed {
         data: Vec<u8>,
@@ -416,6 +427,9 @@ pub struct Handle<H: Handler> {
     reads: UnboundedSender<crate::channels::ReadEvent>,
     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
     step: Step,
+    /// A session channel that opens with the login (podssh's patch,
+    /// vendor/patches/russh/); None where the application asked for none.
+    with_login: Option<early_session::OnItsWay>,
 }
 
 impl<H: Handler> Drop for Handle<H> {
@@ -619,14 +633,30 @@ impl<H: Handler> Handle<H> {
         key: PrivateKeyWithHashAlg,
     ) -> Result<AuthResult, crate::Error> {
         let user = user.into();
+        let method = auth::Method::PublicKeyDirect { key };
+        if self.with_login.is_none() {
+            self.sender
+                .send(Msg::Authenticate { user, method })
+                .await
+                .map_err(|_| crate::Error::SendError)?;
+            return self.wait_recv_reply().await;
+        }
+        let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
+        let channel_ref = ChannelRef::new(sender);
+        let window = channel_ref.window_size().clone();
         self.sender
-            .send(Msg::Authenticate {
+            .send(Msg::AuthenticateAndOpen {
                 user,
-                method: auth::Method::PublicKeyDirect { key },
+                method,
+                channel_ref,
             })
             .await
             .map_err(|_| crate::Error::SendError)?;
-        self.wait_recv_reply().await
+        let answer = self.wait_recv_reply().await;
+        if let (Ok(AuthResult::Success), Some(with_login)) = (&answer, &self.with_login) {
+            with_login.put((receiver, window));
+        }
+        answer
     }
 
     /// Perform public OpenSSH Certificate-based SSH authentication
@@ -1003,6 +1033,15 @@ impl<H: Handler> Handle<H> {
     /// usable when it's confirmed by the server, as indicated by the
     /// `confirmed` field of the corresponding `Channel`.
     pub async fn channel_open_session(&self) -> Result<Channel<Msg>, crate::Error> {
+        // The one that went with the login, if one did (podssh's patch,
+        // vendor/patches/russh/).
+        if let Some((receiver, window)) = self.with_login.as_ref().and_then(|w| w.take()) {
+            match self.wait_channel_confirmation(receiver, window).await {
+                // It could not go: opened now.
+                Err(crate::Error::Disconnect) => {}
+                opened => return opened,
+            }
+        }
         let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
         let channel_ref = ChannelRef::new(sender);
         let window_size_ref = channel_ref.window_size().clone();
@@ -1462,6 +1501,11 @@ where
     let reads = session.reads_sender.clone();
     let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
     let step = session.step.clone();
+    let with_login = session
+        .common
+        .config
+        .session_with_login
+        .then(early_session::OnItsWay::default);
     let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
 
     let agent_session_binding = match kex_done_signal_rx.await {
@@ -1483,6 +1527,7 @@ where
         reads,
         agent_session_binding,
         step,
+        with_login,
     })
 }
 
@@ -1549,6 +1594,7 @@ impl Session {
             pending_auth_requests: 0,
             accepted_server_key: None,
             step: Step::default(),
+            opened_with_login: None,
         }
     }
 
@@ -1853,6 +1899,15 @@ impl Session {
         match msg {
             Msg::Authenticate { user, method } => {
                 self.write_auth_request_if_needed(&user, method)?;
+            }
+            Msg::AuthenticateAndOpen {
+                user,
+                method,
+                channel_ref,
+            } => {
+                if self.write_auth_request_if_needed(&user, method)? {
+                    self.open_with_login(channel_ref)?;
+                }
             }
             Msg::Signed { .. } | Msg::SignFailed => {}
             Msg::AuthInfoResponse { .. } => {}
@@ -2758,6 +2813,7 @@ mod tests {
             reads: session.reads_sender.clone(),
             agent_session_binding: None,
             step: session.step.clone(),
+            with_login: None,
         };
 
         gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)
@@ -3675,6 +3731,12 @@ pub struct Config {
     /// and host key algorithm are the client's first. podssh's patch
     /// (vendor/patches/russh/).
     pub first_kex_follows: bool,
+    /// Open a session channel with the login of
+    /// [`Handle::authenticate_publickey_direct`], a round trip less for the
+    /// first [`Handle::channel_open_session`]: for an application that opens
+    /// one after each login, as a channel that nobody takes stays open.
+    /// podssh's patch (vendor/patches/russh/).
+    pub session_with_login: bool,
 }
 
 impl Default for Config {
@@ -3699,6 +3761,7 @@ impl Default for Config {
             gex: Default::default(),
             nodelay: false,
             first_kex_follows: false,
+            session_with_login: false,
         }
     }
 }

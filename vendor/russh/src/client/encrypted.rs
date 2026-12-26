@@ -189,6 +189,11 @@ impl Session {
                                 auth_request.current = None;
                             }
                             auth_request.methods = remaining_methods.clone();
+                            super::early_session::refused(
+                                &mut self.opened_with_login,
+                                &mut enc.channels,
+                                &mut self.channels,
+                            );
 
                             let no_more_methods = auth_request.methods.is_empty();
                             self.common.auth_method = None;
