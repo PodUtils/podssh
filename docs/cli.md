@@ -8589,7 +8589,19 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no
   option of a machine is written.
 - `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,
-  `refused`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name.
+  `refused`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name. A field with
+  no value is `null`, never missing; a time is RFC 3339, UTC; a later podssh can add fields, and removes none
+  within a schema.
+  - `mux status`: `running`, `version`, `pid` and `since` of the guard, `home`, and `machines`, each with `name`,
+    `state` (`connecting`, `up`, `silent`, `down`, `refused`, `no_answer`), `connected`, `since`, `silent_since`,
+    `round_trip_ms`, `drops`, `failed_tries`, `waiting_reason`, `reason_code`, `dial_exit_code`, `retry_at`, `way`
+    (`first`, `fallback`), `way_name`, `sessions_open`, `sessions_waiting`, `connections`, `silent_limit_s`,
+    `dial_limit_s`, `host_key`, `version`, `pid`, `dial_ms`, `login_ms`, `restarts` (how often a fault of the
+    program ended this machine's tasks since its process began), `retiring` (an older process still ends its
+    commands) and `taking_over`.
+  - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,
+    `local_port`, `state` (`up`, `waiting`, `refused`), `up`, `since`, `last_error`, `reason_code`, `held_by`
+    (`own_dead_session`, `foreign`), `held_by_name`, `connections_open` and `connections_total`.
 
 ## `podssh session`
 

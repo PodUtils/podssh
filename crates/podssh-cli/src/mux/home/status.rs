@@ -47,6 +47,9 @@ pub struct MachineStatus {
     /// How long the dial and the login of the present connection took.
     pub dial_ms: Option<u64>,
     pub login_ms: Option<u64>,
+    /// How often a fault of the program ended its tasks since its process
+    /// began; it started again each time.
+    pub restarts: u64,
     /// An older process of this machine still ends its running commands.
     pub retiring: bool,
     /// A new process takes over just now.

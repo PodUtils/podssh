@@ -40,6 +40,8 @@ struct Served {
     warm: Result<Arc<Warm>, String>,
     /// Starts it again after a fault.
     watch: Option<AbortHandle>,
+    /// How often that was.
+    restarts: u64,
 }
 
 impl Served {
@@ -276,7 +278,7 @@ impl Machines {
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
         let warm = ways.map(|ways| self.warm(&machine, ways));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
-        Served { machine, tunnels, warm, watch }
+        Served { machine, tunnels, warm, watch, restarts: 0 }
     }
 
     fn warm(&self, machine: &Machine, ways: Vec<Resolved>) -> Arc<Warm> {
@@ -320,6 +322,7 @@ impl Machines {
                 let Some(served) = all.get_mut(&name) else { return };
                 warm = own.warm(&machine, ways);
                 served.warm = Ok(warm.clone());
+                served.restarts += 1;
                 if own.has_ports.load(Ordering::SeqCst) {
                     drop(served.serve_tunnels());
                 }
@@ -344,13 +347,11 @@ impl Machines {
     }
 
     pub fn rows(&self) -> Vec<MachineStatus> {
-        let all: Vec<_> = self.all().values().map(|s| (s.machine.clone(), s.warm.clone())).collect();
-        let row = |(machine, warm): (Machine, Result<Arc<Warm>, String>)| match warm {
+        let all: Vec<_> = self.all().values().map(|s| (s.machine.clone(), s.warm.clone(), s.restarts)).collect();
+        let row = |(machine, warm, restarts): (Machine, Result<Arc<Warm>, String>, u64)| match warm {
             Ok(warm) => {
-                let mut row: MachineStatus =
-                    serde_json::from_value(warm.row().into()).unwrap_or_else(|_| MachineStatus::of(&machine));
-                row.host_key = machine.fingerprint();
-                row
+                let row = serde_json::from_value(warm.row().into()).unwrap_or_else(|_| MachineStatus::of(&machine));
+                MachineStatus { host_key: machine.fingerprint(), restarts, ..row }
             }
             Err(why) => MachineStatus::without(&machine, "refused", "config_bad", &why),
         };

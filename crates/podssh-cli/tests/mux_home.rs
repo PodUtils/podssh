@@ -214,6 +214,8 @@ fn a_fault_in_one_machine_ends_no_other() {
         assert_eq!(runtime.block_on(task).unwrap().unwrap().out, "whole");
     }
     assert_eq!((lab.pid(Who::All), &lab.machine("m1")["since"]), (process, &since));
+    let restarts = |name| lab.machine(name)["restarts"].clone();
+    assert_eq!((restarts("m1"), restarts("m2")), (0.into(), 1.into()));
 }
 
 /// Each of them is killed: any call that needs the home brings it back, a
