@@ -224,7 +224,8 @@ where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let legs = Mutex::new(Some(first));
-    let layer = crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
+    let layer =
+        crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
     // A signal that the command took (T-586) ends the session: at once
     // before the node took it, else as the end of the application's bytes.
     let hangup = crate::hangup::taken();

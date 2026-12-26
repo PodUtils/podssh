@@ -476,7 +476,9 @@ mod tests {
         let old = Ticket { derp: Key([8; 32]), ..ticket() }.to_string();
         let why = parse_ticket(&old).unwrap_err();
         assert!(why.contains("not the key of its node") && why.contains("again on the node, once its podssh"), "{why}");
-        assert!(old_line("lab", &old).is_some_and(|line| line.contains("DERP road is not tried") && line.ends_with(&why)));
+        assert!(
+            old_line("lab", &old).is_some_and(|line| line.contains("DERP road is not tried") && line.ends_with(&why))
+        );
         assert_eq!((old_line("lab", ""), old_line("lab", &text)), (None, None));
         let once = destination(&format!("tester@{text}")).unwrap().unwrap();
         let twice = destination(&format!("tester@derp:{text}/web")).unwrap().unwrap();

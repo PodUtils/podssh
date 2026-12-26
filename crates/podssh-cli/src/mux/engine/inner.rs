@@ -22,7 +22,6 @@ use tokio::time::Instant;
 
 use super::inner_way::{copy_command, server_address};
 use super::link;
-use super::link::Conn as _;
 use super::pool::{Ssh, WarmConn};
 
 /// Connections inside one at the most.
