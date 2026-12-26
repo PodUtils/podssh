@@ -64,8 +64,8 @@ fn nothing_is_cut_by_a_change_under_load() {
     changes.sort();
     waits.sort();
     eprintln!(
-        "a change took {:?} (median); a command {:?} (median), {:?} at most",
-        changes[10], waits[2000], waits[3999]
+        "a change took {:?} (median); a command {:?} (median), {:?} (all but 40), {:?} at most",
+        changes[10], waits[2000], waits[3960], waits[3999]
     );
     assert!(waits[3999] < Duration::from_secs(3), "{:?}", waits[3999]);
 }

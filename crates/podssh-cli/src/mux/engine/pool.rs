@@ -254,13 +254,21 @@ impl Pool {
                 }
             };
             match got {
-                // An answer can be late since the wait began: then the next
-                // turn waits for it.
-                Ok((channel, place, inner)) if self.link.takes(&conn) => {
-                    conn.worked.store(true, Ordering::SeqCst);
-                    return Ok(Lease { channel, place: Box::new(Held { _place: place, _inner: inner, conn }) });
+                Ok((channel, place, inner)) => {
+                    // An answer can be late since the wait began: the session
+                    // is kept until it comes, or many clients would each open
+                    // one more on a server that is only slow.
+                    let still = match self.link.takes(&conn) {
+                        true => Ok(true),
+                        false => self.current(deadline, say.clone()).await.map(|now| Arc::ptr_eq(&now, &conn)),
+                    };
+                    if let Ok(true) = still {
+                        conn.worked.store(true, Ordering::SeqCst);
+                        return Ok(Lease { channel, place: Box::new(Held { _place: place, _inner: inner, conn }) });
+                    }
+                    Russh::<Ssh>::close(channel);
+                    still?;
                 }
-                Ok((channel, ..)) => Russh::<Ssh>::close(channel),
                 Err(NotOpened::Refused(why)) => {
                     let text = format!("the server opened no session: open failed: {why}");
                     return Err(Refused::new("session_refused", Kind::Refused, text));

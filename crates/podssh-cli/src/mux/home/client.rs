@@ -19,6 +19,8 @@ const ASK: Duration = Duration::from_secs(10);
 /// How long a guard has for its start.
 const GUARD_STARTS: Duration = Duration::from_secs(30);
 const STEP: Duration = Duration::from_millis(25);
+/// How often a client that waits for a process sees whether a guard runs.
+const LOOK_AGAIN: Duration = Duration::from_millis(500);
 
 /// See that a guard runs; whether this call started it. Two calls at once
 /// start one.
@@ -64,7 +66,7 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
     let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
     let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
-    let mut looked = false;
+    let mut look = Instant::now();
     loop {
         let off = home.off(&name).exists();
         if !off {
@@ -84,9 +86,11 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         if off || home.stopped().exists() {
             return Err(Fail::not_running(format!("{name} was stopped; podssh mux start starts it")));
         }
-        if !looked {
+        // Again and again: a guard that was killed just now can still look
+        // alive at the first look.
+        if Instant::now() >= look {
             ensure_guard(home).await?;
-            looked = true;
+            look = Instant::now() + LOOK_AGAIN;
         }
         if Instant::now() >= until {
             return Err(Fail::busy(format!("the process of {name} does not take a client")));

@@ -17,7 +17,7 @@ mod ssh_harness;
 mod throughput_harness;
 
 use std::io::Write;
-use std::net::{IpAddr, TcpListener, UdpSocket};
+use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -85,7 +85,18 @@ impl Routed {
         let inspect = ["inspect", "-f", "{{.NetworkSettings.IPAddress}}", &id];
         let out = Command::new("podman").args(inspect).output().map_err(|e| format!("podman inspect: {e}"))?;
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        // The bridge of a podman with no root is in a network of its own.
+        let meets = |addr: IpAddr| {
+            (0..20).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                TcpStream::connect_timeout(&(addr, ROUTED_PORT).into(), std::time::Duration::from_secs(1)).is_ok()
+            })
+        };
         match text.parse::<IpAddr>() {
+            Ok(addr) if !addr.is_loopback() && !meets(addr) => {
+                drop(routed(addr));
+                Err(format!("this host does not reach the bridge of podman: {addr}"))
+            }
             Ok(addr) if !addr.is_loopback() => Ok(routed(addr)),
             _ => {
                 drop(routed(IpAddr::from([0, 0, 0, 0])));
