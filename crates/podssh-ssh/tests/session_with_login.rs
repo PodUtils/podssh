@@ -11,7 +11,6 @@
 
 #![cfg(unix)]
 
-#[allow(dead_code)]
 mod warm_kit;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
