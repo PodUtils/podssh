@@ -316,7 +316,11 @@ mod tests {
     /// row less.
     #[tokio::test]
     async fn a_port_held_on_either_loopback_address_is_held() {
-        let forwards = EscapeForwards { gateway_ports: false, unlink: false, log: Arc::new(Log::new(podssh_ssh::LogLevel::Quiet)) };
+        let forwards = EscapeForwards {
+            gateway_ports: false,
+            unlink: false,
+            log: Arc::new(Log::new(podssh_ssh::LogLevel::Quiet)),
+        };
         for address in ["127.0.0.1", "::1"] {
             let Ok(holder) = std::net::TcpListener::bind((address, 0)) else { continue };
             let port = holder.local_addr().unwrap().port();
