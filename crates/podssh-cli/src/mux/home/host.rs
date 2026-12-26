@@ -65,6 +65,8 @@ pub(super) struct Host {
     pub taken: u64,
     /// This process was asked to retire.
     pub retiring: AtomicBool,
+    /// Another process has the name, and answers for the home.
+    pub gone: AtomicBool,
     /// The process before this one still ends its commands.
     pub before_ends: AtomicBool,
     /// Clients whose request is not answered yet.
@@ -132,8 +134,8 @@ impl Drop for Client {
 
 /// One client: the machine that it means, then its request; with no machine
 /// named, a request of the home itself.
-async fn client(host: Arc<Host>, mut talk: Talk) {
-    let counted = Client::of(&host);
+async fn client(counted: Client, mut talk: Talk) {
+    let host = counted.0.clone();
     let mut machine = None;
     let request = loop {
         let first = tokio::time::timeout(FIRST, talk.frames.first(&mut talk.stream)).await;
@@ -163,6 +165,9 @@ async fn client(host: Arc<Host>, mut talk: Talk) {
         return of_machine(&host, &name, talk, &request).await;
     }
     let answer = match request["op"].as_str() {
+        Some(_) if host.gone.load(Ordering::SeqCst) => wire::left(),
+        // Between two processes a stop is for the one that will have the name.
+        Some("stop") if !host.has_name() => wire::left(),
         Some("status") => host.status(),
         Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
         Some("reload") => host.reload().await,
@@ -253,15 +258,27 @@ pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     }
 }
 
+/// [`begin`], and why it failed for good, where the status finds it.
 async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Done<i32> {
+    let done = begin(home.clone(), only, take_over, log).await;
+    match &done {
+        Err(fail) if fail.kind == super::answer::Kind::Refused && !take_over => {
+            home.keep_failure(Who::of(only), fail);
+        }
+        Err(_) if !take_over => home.forget_failure(Who::of(only)),
+        _ => {}
+    }
+    done
+}
+
+async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Done<i32> {
     let registry = Registry::load(&home)?;
     let only = only.map(|name| registry.find(name).ok_or_else(|| Fail::no_machine(name))).transpose()?;
     let only = only.map(|machine| machine.name.clone());
     let who = Who::of(only.as_deref());
     let address = home.address(who);
-    let no_stream = |e: std::io::Error| Fail::config(format!("no local stream: {}", place::said(&e)));
     let machines = Machines::new(&home, only.as_deref(), log);
-    let mut door = Door::make(&address).map_err(no_stream)?;
+    let mut door = Door::make(&address).map_err(|e| Fail::no_stream(&e))?;
     let (lock, before, taken) = if take_over {
         let busy = || Fail::busy("another process takes over already");
         let taking = place::take(&home.take_lock(who), PATIENCE).await?.ok_or_else(busy)?;
@@ -281,13 +298,14 @@ async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         let busy = || Fail::busy("the process of this home runs already");
         let lock = place::take(&home.lock(who), PATIENCE).await?.ok_or_else(busy)?;
         // The address first: a client that comes now waits here, not nowhere.
-        door.publish(&address).map_err(no_stream)?;
+        door.publish(&address).map_err(|e| Fail::no_stream(&e))?;
         let taken = place::now_ms();
         let _ = home.write_record(who, taken);
         log.say(&format!("starts, podssh {}", super::version()));
         machines.set(&registry).await;
         (lock, None, taken)
     };
+    home.forget_failure(who);
     machines.serve_tunnels();
     let (ctl, asked) = mpsc::channel(8);
     let host = Arc::new(Host {
@@ -299,6 +317,7 @@ async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         ctl,
         taken,
         retiring: AtomicBool::new(false),
+        gone: AtomicBool::new(false),
         before_ends: AtomicBool::new(false),
         clients: AtomicUsize::new(0),
         left: Notify::new(),
@@ -325,7 +344,8 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
         tokio::select! {
             got = door.accept() => match got {
                 Ok(stream) => {
-                    tokio::spawn(client(host.clone(), Talk::new(stream)));
+                    // Counted from here on, not from its task's first turn.
+                    tokio::spawn(client(Client::of(&host), Talk::new(stream)));
                 }
                 Err(e) => {
                     host.log.say(&format!("the local stream: {}", place::said(&e)));
@@ -372,21 +392,25 @@ fn republish(door: &mut Door, address: &std::path::Path) -> std::io::Result<()> 
 }
 
 /// The end after a take-over: first the clients that came to the old
-/// address at the last moment, then what runs, however long it takes.
+/// address at the last moment, then what runs, however long it takes, or
+/// until the home is stopped.
 async fn leave(host: &Arc<Host>, mut door: Door) {
+    host.gone.store(true, Ordering::SeqCst);
     host.left.notify_waiters();
+    door.last_clients();
     while let Ok(Ok(stream)) = tokio::time::timeout(LAST_CLIENTS, door.accept()).await {
-        tokio::spawn(client(host.clone(), Talk::new(stream)));
+        tokio::spawn(client(Client::of(host), Talk::new(stream)));
     }
     drop(door);
     host.log.say(&format!("left its name; {} commands and streams go on here", host.runs()));
     super::takeover::crash_at("old:draining");
-    while host.runs() > 0 {
+    while host.runs() > 0 && !host.home.stopped().exists() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    let why = if host.runs() > 0 { "the home is stopped" } else { "nothing runs here any more" };
     host.machines.retire();
     host.machines.end().await;
-    host.log.say("ends, as nothing runs here any more");
+    host.log.say(&format!("ends, as {why}"));
 }
 
 /// Hold a stream to the guard, and start a guard where it ended.

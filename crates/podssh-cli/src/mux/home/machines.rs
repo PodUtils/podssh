@@ -309,10 +309,11 @@ impl Machines {
                         break;
                     }
                 }
+                // The end of a machine that was removed or changed is no fault.
+                let Some(own) = own.upgrade().filter(|own| own.serves(&name, &warm)) else { return };
                 faults = if began.elapsed() > GOOD { 1 } else { faults + 1 };
                 log.say(&format!("{name}: a fault of the program ended its task; it starts again"));
                 tokio::time::sleep(pause(faults)).await;
-                let Some(own) = own.upgrade() else { return };
                 let Some(machine) = own.all().get(&name).map(|served| served.machine.clone()) else { return };
                 let Ok(ways) = ways(&machine) else { return };
                 let mut all = own.all();
@@ -325,6 +326,11 @@ impl Machines {
             }
         };
         crate::fault::needed(tokio::spawn(watching))
+    }
+
+    /// Whether `warm` is what serves the machine `name` now.
+    fn serves(&self, name: &str, warm: &Arc<Warm>) -> bool {
+        self.all().get(name).and_then(|served| served.warm.as_ref().ok()).is_some_and(|its| Arc::ptr_eq(its, warm))
     }
 
     /// The machine that `name` or an alias of it names.

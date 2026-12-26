@@ -16,14 +16,14 @@
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer, ServerOptions};
 use windows_sys::Win32::Foundation::{GENERIC_ALL, HANDLE};
 use windows_sys::Win32::Security::{
     AddAccessAllowedAce, EqualSid, GetKernelObjectSecurity, GetLengthSid, GetSecurityDescriptorOwner, InitializeAcl,
-    InitializeSecurityDescriptor, IsWellKnownSid, SetSecurityDescriptorDacl, SetSecurityDescriptorOwner,
-    WinBuiltinAdministratorsSid, ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, OWNER_SECURITY_INFORMATION,
-    SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, TOKEN_USER,
+    InitializeSecurityDescriptor, SetSecurityDescriptorDacl, SetSecurityDescriptorOwner, ACCESS_ALLOWED_ACE, ACL,
+    ACL_REVISION, OWNER_SECURITY_INFORMATION, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, TOKEN_USER,
 };
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -187,6 +187,22 @@ pub(super) struct Listener {
     name: String,
     owner: OwnerOnly,
     next: Option<NamedPipeServer>,
+    /// No instance is made after `next`.
+    last: bool,
+}
+
+/// How long a new process waits for a free instance of the one before it.
+const BESIDE: Duration = Duration::from_secs(1);
+/// `ERROR_PIPE_BUSY`: each instance has a client.
+const PIPE_BUSY: i32 = 231;
+
+/// The pipe's list does not let this process in.
+fn closed_to_us(name: &str) -> io::Error {
+    let why = format!(
+        "{name} is closed to this process: a program of another user has the name, or one of this user with \
+         administrator rights where this one has none"
+    );
+    io::Error::new(io::ErrorKind::PermissionDenied, why)
 }
 
 impl Listener {
@@ -196,7 +212,7 @@ impl Listener {
     pub(super) fn first(name: &str, host: &str) -> Result<Listener, (i32, String)> {
         let made = OwnerOnly::new().and_then(|mut owner| {
             let next = owner.instance(name, true)?;
-            Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+            Ok(Listener { name: name.to_string(), owner, next: Some(next), last: false })
         });
         made.map_err(|e| {
             let why = format!(
@@ -212,16 +228,36 @@ impl Listener {
     /// replaced, once that is known to be this user's.
     pub(super) fn beside(name: &str) -> io::Result<Listener> {
         let mut owner = owner()?;
-        if let Ok(client) = tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
-            if !served_by_this_user(&client)? {
-                return Err(not_ours(name, "a process"));
+        let until = Instant::now() + BESIDE;
+        let next = loop {
+            let made = match tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
+                Ok(client) => match served_by_this_user(&client) {
+                    Ok(true) => owner.instance(name, false),
+                    Ok(false) => return Err(not_ours(name, "a process")),
+                    // It ended just now.
+                    Err(e) => Err(e),
+                },
+                Err(e) if e.kind() == io::ErrorKind::NotFound => owner.instance(name, true),
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(closed_to_us(name)),
+                // Each instance has a client: whose they are is not known yet.
+                Err(e) => Err(e),
+            };
+            match made {
+                Ok(next) => break next,
+                Err(e) if Instant::now() > until && e.raw_os_error() == Some(PIPE_BUSY) => {
+                    let why = format!("{name}: whoever has this name takes no client, and does not say whose it is");
+                    return Err(io::Error::new(io::ErrorKind::WouldBlock, why));
+                }
+                Err(e) if Instant::now() > until => return Err(e),
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
             }
-        }
-        let next = match owner.instance(name, true) {
-            Ok(first) => first,
-            Err(_) => owner.instance(name, false)?,
         };
-        Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+        Ok(Listener { name: name.to_string(), owner, next: Some(next), last: false })
+    }
+
+    /// Take the client that the last instance may have, and no other one.
+    pub(super) fn last_clients(&mut self) {
+        self.last = true;
     }
 
     /// The next client of this user; another user's is closed, and `say`
@@ -229,6 +265,9 @@ impl Listener {
     pub(super) async fn accept(&mut self, say: &mut (dyn FnMut(&str) + Send)) -> io::Result<NamedPipeServer> {
         loop {
             if self.next.is_none() {
+                if self.last {
+                    return Err(io::ErrorKind::NotConnected.into());
+                }
                 // The last one could not be made: try again.
                 self.next = Some(self.owner.instance(&self.name, false)?);
             }
@@ -238,20 +277,27 @@ impl Listener {
                 if let Err(e) = waiting.connect().await {
                     // A client that came and went leaves an instance that
                     // takes no other one.
-                    self.next = self.owner.instance(&self.name, false).ok();
+                    self.next = self.another();
                     return Err(e);
                 }
             }
             let Some(server) = self.next.take() else { continue };
             // The next instance at once: a client that comes meanwhile
             // finds it; one that cannot be made is made at the next accept.
-            self.next = self.owner.instance(&self.name, false).ok();
+            self.next = self.another();
             match pipe_pid(&server).and_then(|pid| same_user(self.owner.user(), pid)) {
                 Ok(true) => return Ok(server),
                 Ok(false) => say("closed a client of another user: this mux is for this user"),
                 Err(e) => say(&format!("closed a client whose user is not known: {}", podssh_ws::text::said(&e))),
             }
         }
+    }
+
+    fn another(&mut self) -> Option<NamedPipeServer> {
+        if self.last {
+            return None;
+        }
+        self.owner.instance(&self.name, false).ok()
     }
 }
 
@@ -263,7 +309,10 @@ pub(super) fn user_tag() -> io::Result<String> {
 /// The pipe `name` as a client, once its server is known to run as this
 /// user. A pipe whose instances are all busy is asked again for 5 s.
 pub(super) async fn connect(name: &str) -> io::Result<NamedPipeClient> {
-    let client = crate::pipe::unix::named_pipe(name).await?;
+    let client = crate::pipe::unix::named_pipe(name).await.map_err(|e| match e.kind() {
+        io::ErrorKind::PermissionDenied => closed_to_us(name),
+        _ => e,
+    })?;
     if served_by_this_user(&client)? {
         return Ok(client);
     }
@@ -276,8 +325,8 @@ pub(super) async fn connect(name: &str) -> io::Result<NamedPipeClient> {
 /// itself. The process alone is no proof: one can make a pipe, leave it to
 /// another process and end, and Windows gives its number to a new process,
 /// which can be this user's. Another user cannot make a pipe that this one
-/// owns; a group of the system (S-1-5-32-544) owns what an administrator makes
-/// where the policy says so.
+/// owns, and each pipe of podssh names its user as the owner
+/// ([`OwnerOnly::new`]), so the group of the administrators is no sign of it.
 pub(crate) fn served_by_this_user(client: &impl AsRawHandle) -> io::Result<bool> {
     let ours = owner()?;
     if !owned_by(client.as_raw_handle() as HANDLE, ours.user())? {
@@ -295,8 +344,7 @@ fn server_pid(client: &impl AsRawHandle) -> io::Result<u32> {
     Ok(pid)
 }
 
-/// Whether `pipe` is owned by the user of `ours`, a `TOKEN_USER`, or by the
-/// administrators.
+/// Whether `pipe` is owned by the user of `ours`, a `TOKEN_USER`.
 fn owned_by(pipe: HANDLE, ours: &[u64]) -> io::Result<bool> {
     let mut length = 0;
     // SAFETY: a call with no buffer asks for the length.
@@ -313,7 +361,7 @@ fn owned_by(pipe: HANDLE, ours: &[u64]) -> io::Result<bool> {
             return Err(io::Error::last_os_error());
         }
         let user = (*(ours.as_ptr() as *const TOKEN_USER)).User.Sid;
-        Ok(!sid.is_null() && (EqualSid(sid, user) != 0 || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0))
+        Ok(!sid.is_null() && EqualSid(sid, user) != 0)
     }
 }
 

@@ -110,10 +110,17 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
         guard.reap_until_none().await;
         return Err(Fail::busy("a guard of this home runs already"));
     }
+    // The record says that this guard serves: that of the one before goes.
+    place::remove(&guard.home.record(Who::Guard));
     listen::sweep(&guard.home.file("m"));
     let address = guard.home.address(Who::Guard);
     let made = Door::make(&address).and_then(|mut door| door.publish(&address).map(|()| door));
-    let door = made.map_err(|e| Fail::config(format!("no local stream: {}", place::said(&e))))?;
+    let door = made.map_err(|e| {
+        let fail = Fail::no_stream(&e);
+        // Who started it says why; kept while the lock is held.
+        guard.home.keep_failure(Who::Guard, &fail);
+        fail
+    })?;
     let _ = guard.home.write_record(Who::Guard, place::now_ms());
     log.say(&format!("starts, podssh {}", super::version()));
     guard.read_registry();

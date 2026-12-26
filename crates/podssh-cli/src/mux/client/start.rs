@@ -75,13 +75,14 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     }
     let site = match args.home() {
         None => Site::Own,
-        Some(dir) => match Home::make(&dir) {
-            Ok(home) => {
+        Some(dir) => match super::super::home::place::Home::check_owner(&dir).map(|()| Home::make(&dir)) {
+            Err(fail) => return Failed::of_home(fail).say(args, err),
+            Ok(Ok(home)) => {
                 crate::pins::keep_logins_in(home.cache());
                 crate::detach::log_in(home.log());
                 Site::Home(home)
             }
-            Err(e) => {
+            Ok(Err(e)) => {
                 let why = format!("the home {}: {}", dir.display(), podssh_ws::text::said(&e));
                 return Refusal::config(why).report("mux", err);
             }

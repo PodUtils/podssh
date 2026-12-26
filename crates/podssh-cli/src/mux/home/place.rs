@@ -52,14 +52,19 @@ impl<'a> Who<'a> {
 }
 
 impl Home {
-    /// The home at `dir`, made when it is missing and `make`.
+    /// The home at `dir`, made when it is missing and `make`; never one of
+    /// another user, whom its files and its processes obey.
     pub fn open(dir: &Path, make: bool) -> Done<Home> {
         let shown = dir.display();
         let full = std::path::absolute(dir).map_err(|e| Fail::config(format!("--home {shown}: {}", said(&e))))?;
+        Home::check_owner(&full)?;
         if make {
             for part in [full.clone(), full.join("m"), full.join("run")] {
-                podssh_relay::cache::private_dir(&part)
-                    .map_err(|e| Fail::config(format!("--home {}: {}", part.display(), said(&e))))?;
+                if let Err(e) = podssh_relay::cache::own_dir(&part) {
+                    // It became another's between the two looks.
+                    Home::check_owner(&full)?;
+                    return Err(Fail::config(format!("--home {}: {}", part.display(), said(&e))));
+                }
             }
         }
         // Two spellings of one directory are one home.
@@ -74,8 +79,74 @@ impl Home {
         Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())) })
     }
 
+    /// 77 where `dir` is there and is another user's; nothing is passed that
+    /// could not be judged.
+    pub fn check_owner(dir: &Path) -> Done<()> {
+        use std::io::ErrorKind::{NotADirectory, NotFound, PermissionDenied};
+        match Home::whose(dir) {
+            Ok(()) => Ok(()),
+            // One that is missing, or no directory, is said where it is used.
+            Err(e) if matches!(e.kind(), NotFound | NotADirectory) => Ok(()),
+            Err(e) => {
+                let text = format!("the home {}: {}; nothing in it was read or changed", dir.display(), said(&e));
+                Err(if e.kind() == PermissionDenied { Fail::foreign(text) } else { Fail::config(text) })
+            }
+        }
+    }
+
+    /// The directory itself says it. One below a directory of the whole host
+    /// can name nobody: then its `run` does, which every build made for its
+    /// user alone; and one that holds nothing of podssh's is free to take.
+    fn whose(dir: &Path) -> std::io::Result<()> {
+        use podssh_relay::cache::{dir_owner, Whose};
+        let there = |name: &str| match dir.join(name).symlink_metadata() {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        };
+        match dir_owner(dir)? {
+            Whose::Ours => return Ok(()),
+            Whose::Nobody => {}
+            other => return Err(other.refusal(dir)),
+        }
+        if there("run")? {
+            let run = dir.join("run");
+            return match dir_owner(&run)? {
+                Whose::Ours => Ok(()),
+                other => Err(other.refusal(dir)),
+            };
+        }
+        match there("registry.json")? || there("guard.lock")? || there("m")? {
+            true => Err(Whose::Nobody.refusal(dir)),
+            false => Ok(()),
+        }
+    }
+
     pub fn registry(&self) -> PathBuf {
         self.dir.join("registry.json")
+    }
+
+    /// Keep why the process of `who` could not start, for who asks.
+    pub fn keep_failure(&self, who: Who, fail: &Fail) {
+        let text = json!({"text": fail.text, "code": fail.code, "kind": fail.kind.word(), "exit": fail.exit});
+        let _ = replace(&with(&self.base(who), ".fail"), text.to_string().as_bytes());
+    }
+
+    pub fn forget_failure(&self, who: Who) {
+        remove(&with(&self.base(who), ".fail"));
+    }
+
+    /// Whether the guard serves: it has its lock, and then its record, which
+    /// it writes once its stream is there.
+    pub fn guard_serves(&self) -> bool {
+        self.held(Who::Guard) && self.record(Who::Guard).exists()
+    }
+
+    pub fn failure(&self, who: Who) -> Option<Fail> {
+        let kept: Value = serde_json::from_str(&read(&with(&self.base(who), ".fail")).ok()??).ok()?;
+        let word = |field: &str| kept[field].as_str().unwrap_or_default();
+        let why = crate::mux::frame::Why::new(word("text"), word("code"), word("kind"));
+        Some(Fail::said(&why, i32::try_from(kept["exit"].as_i64()?).ok()?))
     }
 
     /// There while `stop --all` holds: nobody starts a guard by itself.

@@ -12,6 +12,7 @@ use tokio::io::AsyncRead;
 use tokio::time::Instant;
 
 use super::super::frame::{self, Frames, Kind, Op, Why};
+use super::super::home::answer::Kind::Retry;
 use super::super::{local, runtime, MuxArgs, NO_RUNTIME};
 use super::{find, no_protocol, request, said_no, unreached, Failed, Found, Stream};
 use crate::exitmap::sysexits::EX_TEMPFAIL;
@@ -116,8 +117,10 @@ pub(in crate::mux) async fn reach(
             let bound = patience.next().saturating_duration_since(Instant::now());
             match super::super::home::client::reach(home, name, bound).await {
                 Ok(talk) => return Ok(talk.stream),
-                Err(fail) if fail.code != "busy_elsewhere" => return Err(Failed::of_home(fail)),
-                Err(_) => patience.due()?.into_iter().for_each(&mut *say),
+                Err(fail) if fail.code == "busy_elsewhere" && fail.kind == Retry => {
+                    patience.due()?.into_iter().for_each(&mut *say);
+                }
+                Err(fail) => return Err(Failed::of_home(fail)),
             }
         },
     };

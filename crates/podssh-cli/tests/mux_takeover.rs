@@ -57,9 +57,8 @@ fn nothing_is_cut_by_a_change_under_load() {
     assert!(!lab.log().contains("a fault of the program"), "the end of a machine was taken for a fault: {}", lab.log());
     let mut ran: Vec<String> = std::fs::read_to_string(&once).unwrap().lines().map(String::from).collect();
     ran.sort();
-    ran.dedup();
-    let lines = std::fs::read_to_string(&once).unwrap().lines().count();
-    assert_eq!((ran.len(), lines), (4000, 4000), "a command ran twice, or not at all");
+    let twice: Vec<_> = ran.windows(2).filter(|two| two[0] == two[1]).map(|two| two[0].clone()).collect();
+    assert_eq!((ran.len(), &twice), (4000, &Vec::new()), "a command ran twice, or not at all");
     assert_eq!(lab.pid(Who::Guard), guard, "the same program needs no new guard");
     assert_eq!(zombies(guard), 0);
     changes.sort();
@@ -143,6 +142,28 @@ fn two_restarts_at_once_are_one_change() {
     }
     let log = lab.log();
     assert_eq!(log.lines().filter(|l| l.contains("] has the name")).count(), 1, "{log}");
+}
+
+/// A change while the process of the one before still has a command: the new
+/// one asks the process that has the name, and no command is cut.
+#[test]
+fn a_restart_does_not_wait_for_the_end_of_the_one_before() {
+    let lab = Lab::new(1);
+    lab.start();
+    let runtime = runtime();
+    let count = "i=0; while [ $i -lt 60 ]; do echo $i; i=$((i+1)); sleep 0.05; done";
+    let mut long = Vec::new();
+    for _ in 0..4 {
+        let home = lab.home.clone();
+        long.push(runtime.spawn(async move { exec(&home, "m1", count).await }));
+        std::thread::sleep(Duration::from_millis(300));
+        lab.good(&["restart"]);
+    }
+    assert!(lab.processes().len() > 2, "each older process ended before its command");
+    for one in long {
+        assert_eq!(runtime.block_on(one).unwrap().expect("a long command").out.lines().count(), 60);
+    }
+    wait("the old processes ended", Duration::from_secs(2), || (lab.processes().len() == 2).then_some(()));
 }
 
 /// Another program file: the guard becomes the new program in its own

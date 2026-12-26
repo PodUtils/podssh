@@ -73,11 +73,45 @@ pub fn request(op: &str, more: Value) -> Value {
     Value::Object(fields)
 }
 
-/// One question to `who`, at most `limit` in all.
+/// The word of a process that gave its name to another one: that one is asked.
+const LEFT: &str = "left";
+/// How often it is asked for, and how often an answer that broke is.
+const AGAIN: Duration = Duration::from_millis(20);
+const BROKEN: u32 = 3;
+
+pub fn left() -> Value {
+    no(LEFT, "another process has the name now")
+}
+
+/// Whether the answer is of a process that has no name any more.
+pub fn is_left(answer: &Value) -> bool {
+    answer["reason_code"] == LEFT
+}
+
+/// One question to `who`, at most `limit` in all. In a take-over it can come
+/// to the process that leaves: then the one that has the name now is asked.
 pub async fn ask(home: &Home, who: Who<'_>, value: &Value, limit: Duration) -> io::Result<Value> {
     let address = home.address(who);
-    let asked = async { Talk::connect(&address).await?.ask(value).await };
+    // What can be asked twice.
+    let twice = matches!(value["op"].as_str(), Some("status" | "tunnels" | "reload" | "want"));
+    let asked = async {
+        let mut broken = 0;
+        loop {
+            match Talk::connect(&address).await?.ask(value).await {
+                Ok(answer) if is_left(&answer) => {}
+                Err(e) if twice && broken < BROKEN && ended(&e) => broken += 1,
+                done => return done,
+            }
+            tokio::time::sleep(AGAIN).await;
+        }
+    };
     tokio::time::timeout(limit, asked).await.unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()))
+}
+
+/// Whether the other end went away before its answer.
+fn ended(e: &io::Error) -> bool {
+    use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    matches!(e.kind(), BrokenPipe | ConnectionReset | UnexpectedEof)
 }
 
 /// Whether an answer says yes.

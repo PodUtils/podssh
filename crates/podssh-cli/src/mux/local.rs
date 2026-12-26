@@ -58,7 +58,7 @@ impl Home {
     pub(super) fn make(dir: &Path) -> io::Result<Home> {
         podssh_relay::cache::make_dirs(dir)?;
         let home = Home::find(dir)?;
-        podssh_relay::cache::private_dir(&home.run())?;
+        podssh_relay::cache::own_dir(&home.run())?;
         Ok(home)
     }
 
