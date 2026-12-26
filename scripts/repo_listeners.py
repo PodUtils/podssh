@@ -55,6 +55,7 @@ LISTENERS = {
     "TcpListener": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
@@ -207,6 +208,7 @@ LISTENERS = {
     "bind(": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         # The -L and -D that a mux keeps (#460), through ssh/local_bind.rs.
         "crates/podssh-cli/src/mux/engine/tunnels.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/local.rs",
