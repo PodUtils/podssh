@@ -280,8 +280,10 @@ fn four_dials_at_once_and_a_start_asks_again_who_refused() {
     assert_eq!((code, &said["reason_code"], &said["kind"]), (77, &"dial_refused".into(), &"refused".into()), "{said}");
     assert!(said["error"].as_str().unwrap().contains("sign in again"), "{said}");
     std::fs::write(&signed, "").unwrap();
+    // With no wait too, long before its next try of its own, in a minute.
+    lab.good(&["start", "door"]);
+    wait("it is asked again", Duration::from_secs(12), || (lab.machine("door")["state"] == "up").then_some(()));
     lab.good(&["start", "door", "--wait", "20"]);
-    assert_eq!(lab.machine("door")["state"], "up");
     let (code, said) = lab.ask(&["start", "away1", "--wait", "1"]);
     assert_eq!((code, &said["kind"]), (75, &"retry".into()), "{said}");
 }

@@ -12353,17 +12353,90 @@ podssh mux
   each program that runs as you can run commands through the mux, as it can
   with your keys. No key, password or token crosses the socket or the pipe.
 
-  Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm] [HOST [COMMAND...]]
+  A HOME, for a program that keeps many machines: --home DIR, or
+  PODSSH_MUX_HOME, names one installation, with its machines, its tunnels and
+  its processes. Two homes never meet. One process holds all machines; a fault
+  of the program in one of them ends no other. With podssh mux start --all
+  --processes each every machine has a process of its own, which takes more
+  memory; one is the way back, and the home keeps the choice. A guard starts a
+  process again when it ended, after a pause that grows from 0.2 s to 30 s.
+  When the guard itself is killed, the machines go on, and their process, or
+  the next call, starts a new one.
+
+  podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST
+  keeps a machine: the words after -- are those of podssh ssh. NAME is free
+  text of at most 64 characters; on Windows its case does not count. KEY is the
+  line of the machine's public host key, or a file that holds it. Without it
+  add gives 78: no key is taken that nobody checked. A relative path in the
+  words is read from DIR. podssh mux change NAME takes the same flags and
+  changes what is given. Another key or another host ends the old connection at
+  once, with what runs on it. A command that waits then runs on the new
+  machine. podssh mux remove NAME ends its connection and drops its tunnels.
+  None of them touches another machine. The machines are in DIR/registry.json,
+  which is replaced whole; a file that is damaged is named and left as it is
+  (78).
+
+  podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME
+  take a machine by its name or by an alias. exec and connect start a home that
+  was not stopped and does not run. --fallback WORDS is a further way. After
+  three failures of a way the next one is tried. While a further way serves,
+  the first is tried again after 2 minutes, then ever less often, up to 30
+  minutes. status says first or fallback. A home dials four machines at a time.
+
+  podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L
+  and -D the local ones. It is there again after each break and each start.
+  podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and returns once
+  the port is free. podssh mux tunnel list [NAME] shows each of them. podssh
+  mux forward add, rm and list on a machine are the same three.
+
+  podssh mux start --all and stop --all start and stop the home; with NAME in
+  place of --all, one machine. start returns once the home runs; with --wait
+  SECONDS once each machine is connected, else with the reason of the first
+  that is not (75, 77 or 78). It dials at once to a machine that refused
+  before. A home that was stopped stays so until the next start. podssh mux
+  status shows each machine and starts nothing. It answers within a second,
+  also when a process hangs, whose state is then no_answer. podssh mux
+  autostart on lets the home start at the sign-in, off ends that, and status
+  says which. It is one entry for each home: on Windows in the Run key of the
+  user, with no window and no right of an administrator; on Linux a user unit
+  of systemd. Where there is neither, it changes nothing and says which line to
+  put where (78).
+
+  A NEW VERSION: put the new program in the place of the old one, then run
+  podssh mux restart with it. On Windows a program that runs can be renamed,
+  not replaced: rename podssh.exe to another name, put the new one in its
+  place, run restart, and delete the old one later. A new process connects each
+  machine first and then takes the name and the tunnels. The old one ends its
+  running commands and streams and then itself. A stock ssh keeps the process
+  that it came to, its -R too. No moment is without a process that answers.
+  When the new process fails first, the old one goes on, and restart gives 75
+  and says why. A process whose version of the take-over is not known is
+  stopped instead, and a line says that its commands ended.
+
+  FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when
+  ok is false also error, reason_code and kind: retry, refused or usage. The
+  exit codes of a home: 0 done; 64 usage; 69 nothing runs, also from status and
+  tunnel list, whose document is whole then; 75 try again; 78 a configuration,
+  such as a missing host key. DIR/mux.log has the events of each process, 2 MiB
+  at most with one older file. It has the reasons of failures, which can name a
+  host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND
+  runs a command on a machine by its name.
+
+  Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm | remove | list] [HOST
+      [COMMAND...] | NAME [-- WORDS...]]
 
   Arguments:
     [SUBCOMMAND]
-        start, exec, forward, connect, ssh-config, check, stop or list.
+        start, exec, forward, connect, ssh-config, check, stop or list; with
+        --home also add, change, remove, status, tunnel, restart or autostart.
     [HOST]
         the host, as podssh ssh takes it; forward: add, rm or list, then the
-        host.
+        host; with --home: the name of a machine; tunnel: add, remove or list,
+        then the name; autostart: on, off or status.
     [COMMAND]
         exec: the command to run on the host; forward: the host; ssh-config:
-        the name that ssh gets.
+        the name that ssh gets; tunnel: the name; add and change: the words of
+        podssh ssh, after --.
     [ARG]...
         exec: more words of the command, joined with spaces.
 
@@ -12382,26 +12455,26 @@ podssh mux
         start makes the directory, and no two installations meet; also env
         PODSSH_MUX_HOME.
     --ahead N
-        start: how many sessions the mux keeps open for the next commands, from
-        0 to 8 (default 3): a command that finds one open takes one round trip
-        in place of two.
+        start, and add and change of a home: how many sessions the mux keeps
+        open for the next commands, from 0 to 8 (default 3): a command that
+        finds one open takes one round trip in place of two.
     --wait SECONDS
         start: give up with 75 when the machine is not connected by then, and
-        leave nothing; exec: how long the command may wait to be sent, as -o
-        ConnectTimeout; check and stop: how long a mux that does not answer is
-        waited for (default 60).
+        leave nothing (a home of machines goes on); exec: how long the command
+        may wait to be sent, as -o ConnectTimeout; check and stop: how long a
+        mux that does not answer is waited for (default 60).
     --result FILE
         exec: write one JSON object to FILE at the end: whether the command was
         sent, its status or its signal, and why podssh failed.
     -L, --forward-local SPEC
-        start, forward add and rm: a local forward,
+        start, forward add and rm, tunnel add and remove: a local forward,
         [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it
         on its connection.
     -D, --dynamic-forward SPEC
-        start, forward add and rm: a SOCKS proxy on [bind_address:]port, as
-        podssh ssh -D.
+        start, forward add and rm, tunnel add and remove: a SOCKS proxy on
+        [bind_address:]port, as podssh ssh -D.
     -R, --forward-remote SPEC
-        start, forward add and rm: a remote forward,
+        start, forward add and rm, tunnel add and remove: a remote forward,
         [bind_address:]port:host:hostport, as podssh ssh -R; a mux of a home
         asks for it again after each break, and until its port is free.
     -t, --force-tty
@@ -12456,6 +12529,31 @@ podssh mux
     --no-resume
         start: node://NAME: no resume; the mux's session ends with its link,
         and the node keeps nothing of it after a loss.
+    --json
+        the commands of the machines of a home: one JSON document on stdout, of
+        the contract's version 1.
+    --all
+        start and stop with --home: each machine of the home, and the guard
+        over them.
+    --processes one|each
+        start --all: one process for all machines of the home (the default,
+        with little memory), or each machine in one of its own; the home keeps
+        it.
+    --host-key KEY
+        add and change: the one host key that is taken from the machine: a
+        public key's line, or a file that holds it.
+    --silent-limit TIME
+        add and change: how long a machine that does not answer keeps its
+        connection and its commands (default 10m; 0: for ever).
+    --dial-limit TIME
+        add and change: how long one try to reach the machine may take (default
+        4m; 0: no limit).
+    --fallback WORDS
+        add and change: the words of podssh ssh for a further way to the
+        machine, as one argument; repeatable; none: no further way.
+    --alias NAME
+        add and change: one more name of the machine; repeatable; none: no
+        other name.
     --help
         Print help for this subcommand and exit.
 
@@ -15460,7 +15558,8 @@ ENVIRONMENT
   PODSSH_MUX_HOME
       The directory of an installation of podssh mux, as --home DIR: its muxes
       are apart from those of each other directory, and from this user's own
-      (see podssh mux). --home wins; empty is as not set.
+      (see podssh mux). --home wins; empty is as not set. The commands of its
+      machines, such as mux add and mux status, need the one or the other.
   PODSSH_MUX_MACHINE
       Set by podssh for the program that is the way of a mux (-o
       ProxyCommand=exec:PROGRAM): the name of that mux. podssh does not read
@@ -15468,6 +15567,9 @@ ENVIRONMENT
   PODSSH_MUX_WAIT
       Set by podssh mux start for its own run in the background: what is left
       of --wait, in milliseconds. Do not set it.
+  PODSSH_MUX_TAKE_OVER
+      Set by the guard of a home for a new process that takes the place of the
+      one before. Do not set it.
   PODSSH_SERVE_REAPER
       podssh's own, for the run of serve that its reaper starts (--reap, or PID
       1): the reaper's pid, so that the run does not reap again. A run whose
@@ -16225,6 +16327,8 @@ EXIT STATUS
       its pid is said. podssh detached stop: the run still holds its lock after
       it was killed. podssh verify-access: the bound of a required road passed.
       podssh mux start: another start of the host still connected after 120 s.
+      podssh mux with a home: a process did not end, or a new one did not take
+      over and the one before goes on.
   77
       podssh proxy: the relay or the proxy refused (a token, or each as a relay
       that issues none answers 503; a blocked address; a proxy's 403 or 407).
@@ -16265,18 +16369,20 @@ EXIT STATUS
       be armed. podssh session start and serve: PODSSH_LISTEN is no, or no
       directory takes the session's socket. podssh mux start and forward add:
       PODSSH_LISTEN is no; for start, also no directory that takes the mux's
-      socket. podssh serve: no authorized key, or a key file or the host key
-      that cannot be used, or no shell that runs. podssh node and serve:
-      --run-as names a user with no entry in /etc/passwd. podssh agent: no
-      terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password.
-      podssh verify-access: a setting or a pair that cannot be used, as for
-      podssh ssh. Each command: a secret file that a flag or a variable names
-      (see FILES) cannot be used. It is a link, another user's, open to others
-      by its mode, missing, or no regular file; the line names the file and the
-      cause. podssh ssh and health: the file of --policy cannot be read or
-      used, or the server's algorithms do not meet it. podssh serve: the file
-      of --policy cannot be used, or judges no client. podssh doctor: the file
-      of --policy cannot be used.
+      socket. podssh mux with a home: a machine without a host key, a name that
+      is taken or not known, or a registry that cannot be read. podssh mux
+      autostart: no way to start at the sign-in. podssh serve: no authorized
+      key, or a key file or the host key that cannot be used, or no shell that
+      runs. podssh node and serve: --run-as names a user with no entry in
+      /etc/passwd. podssh agent: no terminal and no SSH_ASKPASS that runs, to
+      ask a passphrase or a password. podssh verify-access: a setting or a pair
+      that cannot be used, as for podssh ssh. Each command: a secret file that
+      a flag or a variable names (see FILES) cannot be used. It is a link,
+      another user's, open to others by its mode, missing, or no regular file;
+      the line names the file and the cause. podssh ssh and health: the file of
+      --policy cannot be read or used, or the server's algorithms do not meet
+      it. podssh serve: the file of --policy cannot be used, or judges no
+      client. podssh doctor: the file of --policy cannot be used.
   130
       SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in
       flight stops, and each partial copy stays with its record; the same
