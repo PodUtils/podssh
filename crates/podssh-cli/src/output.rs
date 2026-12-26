@@ -99,6 +99,7 @@ impl Write for Checked<'_> {
 /// Whether descriptor 1 was closed when the process started, as the
 /// constructor of the binary read it before Rust's runtime put /dev/null
 /// there (T-1234).
+#[cfg(unix)]
 static CLOSED_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Reads descriptor 1 before Rust's runtime runs: the binary calls it from
