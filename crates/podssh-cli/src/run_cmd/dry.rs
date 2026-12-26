@@ -15,14 +15,15 @@ use crate::cp::sync::Synced;
 /// that the run would make, the actions of the copy as `cp -r --dry-run`
 /// says them, then `run cd DIR && COMMAND`. The paths that the excludes left
 /// out are counted on stderr, as the summary of a run counts them. The
-/// exit: 0, or 255 when the far side could not be read, with no plan. A
+/// exit: 0, or 255 when the far side could not be read or the run would
+/// fail (a name that is not UTF-8), with no plan. A
 /// write of the plan that fails is said by `output::deliver`, which
 /// `run_run` puts around the run: 74, or 0 for a reader that went away, as
 /// for each output (T-965, T-1059).
 pub(super) fn answer(plan: &Plan, parents: &[String], synced: &Synced, log: &Log, out: &mut dyn Write) -> i32 {
     if synced.failed.is_some() {
         // Each failure was said as it came; half a plan would read as all of it.
-        log.error(&format!("the dry run could not read {}, so it gives no plan", plan.far.path));
+        log.error(&format!("the dry run failed as said above, so it gives no plan of {}", plan.far.path));
         return EXIT_FAILURE;
     }
     let text = lines(plan, parents, &synced.plan);

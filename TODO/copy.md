@@ -3319,7 +3319,7 @@ destination too.
   and a second copy of a changed file replaces the far one with exit 0 and nothing on stderr.
   Read: `CP_FLAGS` has no such row (`crates/podssh-cli/src/flags/copy.rs`, lines 10-82 at
   `38f424c`), and each copy
-  ends with a rename over its destination (`crates/podssh-cli/src/cp/transfer.rs:258-277`), by
+  ends with a rename over its destination (`crates/podssh-cli/src/cp/transfer.rs:260-279`), by
   `posix-rename@openssh.com` where the server has it
   (`crates/podssh-ssh/src/sftp/mod.rs:421-430`).
 - Read: `hardlink@openssh.com` gives a file a second name
@@ -4624,7 +4624,7 @@ moved the file and removed the local source. A dry run must change nothing on an
 
 ## Approach
 
-Under `-r --dry-run`, a source that is no directory is planned by `dry::file` (`crates/podssh-cli/src/cp/dry.rs:154`): the source is
+Under `-r --dry-run`, a source that is no directory is planned by `dry::file` (`crates/podssh-cli/src/cp/dry.rs:156`): the source is
 looked at (missing: 66; no regular file: 66), the destination is placed as the copy would place it (`remote_target`, the exec road's
 `target`, or `local_target`), and the plan is that of a file of a tree: `skip`, `backup` then `copy`, as `-n`, `-u` and `-b` say.
 Nothing is written, moved or removed, and no `done` object is printed. Between servers and within one, the dry run plans `copy`,
@@ -5189,7 +5189,7 @@ matched. The `--jsonl` plan put a link's target in `destination`, and a skip's r
 `dry::Planned` (`crates/podssh-cli/src/cp/dry.rs:28`) has `action`, `source`, `destination`, and `target` for a `link` or a
 `hardlink`, `reason` for a `skip`; a key that does not apply is null. Its text line is the one of before. Each dry run leaves out a
 directory that is there (`crates/podssh-cli/src/cp/tree_copy.rs:240`, and here for a copy down) and plans a link as the copy would
-act (`dry::link_plan`, `crates/podssh-cli/src/cp/dry.rs:134`): nothing for a link that names the same, a skip under `-n` or `-u`,
+act (`dry::link_plan`, `crates/podssh-cli/src/cp/dry.rs:136`): nothing for a link that names the same, a skip under `-n` or `-u`,
 the backup first under `-b`. The manual and `docs/cli.md` give the keys.
 
 ## Prove
@@ -6209,7 +6209,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 4. `prefixes` (`crates/podssh-cli/src/sftp/commands.rs:127`) reads a line's `-` and `@` for `parse_line` and for
    `batch` (`crates/podssh-cli/src/sftp/mod.rs:367`): each line is printed as written, and a refused line with `-`
    goes on.
-5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:276`) and `docs/cli.md` ("`podssh scp` and
+5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:280`) and `docs/cli.md` ("`podssh scp` and
    `podssh sftp`") say both.
 
 ## Decision

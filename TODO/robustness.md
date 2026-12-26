@@ -338,7 +338,7 @@ byte test that a person wrote with the same mistake.
 
 Read:
 
-- `crates/podssh-ssh/src/log.rs:159-175` turns LF into CR LF when the terminal
+- `crates/podssh-ssh/src/log.rs:169-185` turns LF into CR LF when the terminal
   is raw. The help of `~?` (`crates/podssh-ssh/src/escape.rs:141-150`) goes
   through it. The raw state is a global (`raw_active`), so a test cannot set
   it from outside.
@@ -423,7 +423,7 @@ sh scripts/dev.sh check                           # the model and tmux agree on 
 ```
 
 Each command exits 0. Planted defect: remove the CR LF conversion
-(`crates/podssh-ssh/src/log.rs:171-173`); the help case must fail. After M5,
+(`crates/podssh-ssh/src/log.rs:181-183`); the help case must fail. After M5,
 `cargo test -p podssh-terminal --test oracle` must fail while T-127 is open.
 
 ## Correction
@@ -694,7 +694,7 @@ Read: the candidates, each a pure function or a state machine with no I/O.
 - `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:291-347`).
 - The escape filter, which keeps its state from one read to the next
   (`crates/podssh-ssh/src/escape.rs:94-138`).
-- The sanitizer (`crates/podssh-ws/src/text.rs:12-57`).
+- The sanitizer (`crates/podssh-ws/src/text.rs:12-86`).
 
 Read: no crate uses a library for property tests. `proptest` is pure Rust;
 the gate must show it.
@@ -1891,7 +1891,7 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
 (`crates/podssh-ssh/src/hostkey.rs:276` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
-  (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error
+  (`crates/podssh-ssh/src/log.rs:214`, `copy_lines`), as it gives the hint of an error
   (`hint_errors`), and only where `journal::install` found the journal
   (`crates/podssh-cli/src/journal.rs:46-48`); each line that a log puts on stderr goes to it with
   its priority, in stderr's words, and T-640's sink keeps only what is above `info`. Lost: a sink in
@@ -1917,7 +1917,7 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
   each line wherever it went (the journal would get lines that the stream never had, where the user
   named a file for them).
 - The binary's remedy after an error (the limit of open files, T-564) goes at the error's priority
-  (`crates/podssh-ssh/src/log.rs:240`), as it explains that error in a read by priority too.
+  (`crates/podssh-ssh/src/log.rs:250`), as it explains that error in a read by priority too.
 - The client's other lines of a failure at `info` (a listener of `-L` that closed, a target that
   refused one connection, a key file that could not be used) keep their level: each is the client's
   choice of level, as OpenSSH's is, and this entry moves no level, only a line's copy. Lost: each of
@@ -5782,7 +5782,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:463`). The gateway's HTTP reason stays
    the first line of the whole failure.
 3. The lines before the direct road say no "-v gives the relay's lines"
-   (`crates/podssh-cli/src/ssh/transport/after.rs:206`, `crates/podssh-cli/src/ssh/transport/after.rs:218`): the manual
+   (`crates/podssh-cli/src/ssh/transport/after.rs:208`, `crates/podssh-cli/src/ssh/transport/after.rs:220`): the manual
    keeps its true sentence.
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
    the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:337-339`).
@@ -5918,7 +5918,7 @@ Read at `25d667a`:
 
 1. `crate::output` gains two hooks (`crates/podssh-cli/src/output.rs:30`, `crates/podssh-cli/src/output.rs:42`):
    `aside`, a failed write to stdout beside the checked writer (cp's progress objects,
-   `crates/podssh-cli/src/cp/gauge.rs:275`), which `deliver` counts as the answer's own; and `instead`, the words that
+   `crates/podssh-cli/src/cp/gauge.rs:306`), which `deliver` counts as the answer's own; and `instead`, the words that
    replace `deliver`'s plain line, for a command that did something lasting. Thread-local: each command and its
    current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
    stays no failure, wherever it was seen.

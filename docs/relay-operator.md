@@ -8,7 +8,7 @@ operator runs from another repository: by default the forward road
 (`podssh ssh`, `proxy`, `cp` and the others) and the reverse road
 (`podssh node`, `operator` and `ssh node://`) go through it. The relay's
 live document, `https://tcp.ssh.relay.ajam.dev/llms-full.txt`, is the
-contract; podssh uses version `2026-10-03-r2`, and [relay.md](relay.md)
+contract; podssh uses version `2026-12-25-r1`, and [relay.md](relay.md)
 gives the parts that it uses.
 
 Since 2026-11-02 the relay is also a role of podssh itself (Q63 in

@@ -1483,8 +1483,9 @@ podssh ssh
   are refused (exit 64).
 
   -P on ssh is the Tag of OpenSSH, which Match tagged reads, not a port; a tag
-  that is a number gets a note on stderr. On scp and sftp, -P is the port. Use
-  -p for the port of ssh.
+  that is a number gets a note on stderr, which says that the port is
+  unchanged, and it goes on; it is no refusal, as OpenSSH takes it too. On scp
+  and sftp, -P is the port. Use -p for the port of ssh.
 
   -G prints the settings in effect, as ssh -G does: a line of keyword and value
   for each keyword of OpenSSH that podssh applies, defaults included, then
@@ -2803,9 +2804,10 @@ podssh each
   At the end a summary on stderr gives each host and its status; -q leaves it
   out. The exit status is the largest of the hosts': 0 only when each host gave
   0, and 255 when one could not connect or log in. When stdout cannot take the
-  lines or the object of --json, one line says so, and a run of 0 gives 74.
-  With --fail-fast no host starts after one failed, and the hosts that run end
-  as they end.
+  lines or the object of --json, one line says so, and a run of 0 gives 74. A
+  reader that went away (| head) is no failure: the lines stop, and the exit
+  stays the hosts'. With --fail-fast no host starts after one failed, and the
+  hosts that run end as they end.
 
   For a program: --result-file FILE writes one JSON object to FILE at the end,
   a new file for its owner alone, and the lines stay as they are; - is refused
@@ -3413,7 +3415,8 @@ podssh run
   that is not there as it is here; then the line run cd DIR && COMMAND. Nothing
   changes on either side and nothing runs; stderr counts the paths that the
   excludes left out. It exits 0, or 255 when the far side cannot be read, with
-  no plan.
+  no plan. It fails too where the run would: a name that is not UTF-8 is a
+  failure of the run (255), as of podssh cp -r (66), so the plan says it.
 
   The command runs as cd DIR && COMMAND in the login shell, with stdin, as
   podssh ssh runs one. When the copy used most of what the relay carries in one
@@ -3648,8 +3651,9 @@ podssh job
   no byte twice. A dead link is found within 30 s, as for each call. --from-end
   starts at the size of the output then. --jsonl writes one JSON object for
   each line, {"event":"line","text":...}, or "base64" for bytes that are not
-  UTF-8, then {"event":"end","state":...,"status":...}. A reader that went (|
-  head) ends it, with 0.
+  UTF-8, then {"event":"end","state":...,"status":...}. At --timeout the last
+  object is {"event":"timeout","state":...,"status":null} instead, for the job
+  has not ended. A reader that went (| head) ends it, with 0.
 
   podssh job submit HOST -- COMMAND queues the command on the host and prints
   its ID; a runner in the host's tmux, podssh-runner, starts the oldest queued
@@ -7457,9 +7461,11 @@ podssh cp
   once. An operand names a server when a : comes before any /: [user@]host:path
   or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\x. An
   empty path, host:, is the login directory, as a source and as a destination.
-  A remote source whose last name holds * or ? names the files of its directory
-  that it matches, in order, over SFTP; a name that starts with . only by a
-  pattern that does. A pattern that matches nothing exits 66.
+  So is a ~ that starts the path: host:~/x is x there, as in OpenSSH's scp;
+  ~user is not expanded. A remote source whose last name holds * or ? names the
+  files of its directory that it matches, in order, over SFTP; a name that
+  starts with . only by a pattern that does. A pattern that matches nothing
+  exits 66.
 
   node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME
   (see podssh node). It is reached as podssh ssh node://NAME reaches it, on the
@@ -7486,8 +7492,10 @@ podssh cp
   The SHA-256 of what was sent is compared with the far side's; then the file
   takes the source's permission bits and is renamed onto the destination, at
   once where the server has posix-rename. A failure before the first byte
-  removes the temporary file. A later one keeps it for the same command, and
-  its line names it and its record. Either leaves the destination as it was. A
+  removes the temporary file. A cut later (a broken link, a spent session,
+  SIGINT, SIGTERM) keeps it for the same command; its line names it and its
+  record. Another failure later, as a source that changed, a full disk or
+  unequal digests, removes it. Each leaves the destination as it was. A
   read-only destination file is replaced too, as the rename replaces it where
   its directory is writable; OpenSSH's scp fails to open it. podssh cp H:f H:f,
   one file onto itself, rewrites it through a temporary file; podssh mv refuses
@@ -7532,7 +7540,9 @@ podssh cp
   it is copied. A missing destination becomes the tree's root, up as down, with
   a trailing / too. A directory that cannot be made is said once (exit 73), and
   nothing under it is tried. A name that is not UTF-8 is not copied, from
-  either side (exit 66); --delete leaves it, with a note. When scp -r follows
+  either side (exit 66); --delete leaves it, with a note. A control byte in a
+  name, as ESC, is written as an escape (\033). The lines of the file commands
+  and the listing of sftp ls do so, as OpenSSH's sftp does. When scp -r follows
   links, a directory reached on two paths is copied twice, as OpenSSH's scp
   copies it. A link back to a directory that holds it is a loop: it is said,
   not followed, and the exit is 66. A directory goes over SFTP: a server with
@@ -7542,7 +7552,8 @@ podssh cp
   too, with or without -r. It names only what would change: a directory or a
   link that is there already is no action. With --jsonl each action is a plan
   object: action, source and destination, with target for a link and reason for
-  a skip. A key that does not apply is null.
+  a skip. A key that does not apply is null. With -r it fails as the copy
+  would, for a name that is not UTF-8 (exit 66), and says so.
 
   Several files go at once, each over an SFTP session of its own in the one
   connection. So do the files of a tree with -r: as many as the row of
@@ -7597,10 +7608,11 @@ podssh cp
   file that stays is said at -v. -b (--backup) keeps the old destination at its
   name with the suffix ~, or that of --suffix. It does so by a hard link before
   the rename, so that the name is never missing. Else it renames first, which
-  -v says; an older backup there is replaced, and --delete never deletes a name
-  with the suffix. -n with -b, and -b with --inplace, are refused (exit 64).
-  With --jsonl a file left out is a skipped object, its why exists or not
-  newer, and a done object holds backup; --dry-run says skip and backup.
+  -v says; an older backup there is replaced, and with --delete, -b spares each
+  name with the suffix; without -b such a name is deleted like any other. -n
+  with -b, and -b with --inplace, are refused (exit 64). With --jsonl a file
+  left out is a skipped object, its why exists or not newer, and a done object
+  holds backup; --dry-run says skip and backup.
 
   A server with no SFTP subsystem gets a copy by exec, and podssh says so. Each
   step is one command with no pty, sh -c 'SCRIPT' sh PATH..., so the login
@@ -7707,7 +7719,7 @@ podssh cp
         second and another size, as rsync's -u.
     -b, --backup
         keep the old destination at its name with a suffix (~), an older backup
-        there replaced; --delete never deletes such a name.
+        there replaced; with --delete, a name with the suffix stays.
     --suffix SUFFIX
         with --backup, the suffix of the old file's name, in place of ~.
     --inbox
@@ -8478,7 +8490,7 @@ podssh mv
         second and another size, as rsync's -u.
     -b, --backup
         keep the old destination at its name with a suffix (~), an older backup
-        there replaced; --delete never deletes such a name.
+        there replaced; with --delete, a name with the suffix stays.
     --suffix SUFFIX
         with --backup, the suffix of the old file's name, in place of ~.
     --inbox
@@ -11865,8 +11877,9 @@ podssh play
   refused (exit 1), and so is a directory, a FIFO or a device. An event of
   another kind than output is passed over. A time below 0, or one too large to
   wait for, is refused as a bad line (exit 1). An event earlier than the one
-  before it plays at once. A --speed so small that one second would wait past
-  any clock is a usage error (64). A wait that no clock can keep is refused as
+  before it plays at once. A --speed below about 5e-20, where one second would
+  wait past any clock, is a usage error (64). A larger one plays, and waits as
+  long as it says; Ctrl-C ends it. A wait that no clock can keep is refused as
   a bad line (exit 1).
 
   A recording holds what the session showed, its secrets too (a key that was

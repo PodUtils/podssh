@@ -100,7 +100,7 @@ pub(super) const MORE: &[&str] = &[
      a -N master with no client for that long; podssh does not go to the background. On Windows, -M, -S \
      and -O are refused (exit 64).",
     "-P on ssh is the Tag of OpenSSH, which Match tagged reads, not a port; a tag that is a number gets \
-     a note on stderr. On scp and sftp, -P is the port. Use -p for the port of ssh.",
+     a note on stderr, which says that the port is unchanged, and it goes on; it is no refusal, as OpenSSH takes it too. On scp and sftp, -P is the port. Use -p for the port of ssh.",
     "-G prints the settings in effect, as ssh -G does: a line of keyword and value for each keyword of \
      OpenSSH that podssh applies, defaults included, then exits 0 with nothing opened. The defaults \
      that differ from OpenSSH's do on purpose: ServerAliveInterval and ConnectTimeout are 60, and no \

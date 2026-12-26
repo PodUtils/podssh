@@ -29,7 +29,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
   and `podssh ssh 'web1,web2' true` exits 64 (`',' is not allowed`).
 - Read: remote output goes straight to the stdout and stderr of the process
   (`crates/podssh-ssh/src/io/msg.rs:156-173`), and podssh's own messages go to
-  stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:123-145`).
+  stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:123-155`).
   Two hosts cannot be told apart.
 - Read: a host-key prompt waits for the user
   (`crates/podssh-ssh/src/hostkey.rs:209-260`); N prompts at once cannot
@@ -1811,7 +1811,7 @@ a ticket, or a tool that asks an AI.
 - Read: podssh's messages leave through two writers: `Streams.err` in the
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
-  (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
+  (`crates/podssh-ssh/src/log.rs:123-155`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-481`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
   status (`docs/cli.md:8075-8078`), which is not a failure of podssh.
@@ -1921,7 +1921,7 @@ program for each exit that is not 0; the remote `exit 3` check must fail.
 ## Correction
 
 The premise of two writers is not whole. `Log` writes to the file of `-E`
-in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:123-145`),
+in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:123-155`),
 and `podssh node`, `operator`, `chat`, `pipe` and `agent` write their lines
 while they serve with `eprintln!`, which is neither writer
 (`crates/podssh-cli/src/node.rs:355`). The report keeps what goes through
@@ -2267,7 +2267,7 @@ a command.
 ## Premise
 
 - Read: `run` leaves out the default excludes, and reads `.podsshignore` at the project's root
-  when it is there (`crates/podssh-cli/src/run_cmd/mod.rs:44-48`, `:163-173`; lines 141-149 at
+  when it is there (`crates/podssh-cli/src/run_cmd/mod.rs:44-48`, `:165-175`; lines 141-149 at
   `b02d8c4`), as the manual's note says (`crates/podssh-cli/src/man/notes_run.rs:12-21`). So the
   issue's first ask, a `.podsshignore` read by default, is met, as its comment found.
 - Read, at `b02d8c4`: the rows of `run`, which `--help` shows, name neither the defaults nor the
@@ -3622,7 +3622,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
   `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:25`),
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
-  `crates/podssh-cli/src/run_cmd/mod.rs:257`).
+  `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
   (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
@@ -4489,7 +4489,7 @@ copies a file". A remote file of `--files` that cannot be read was 255 too, whic
   `create_dir_all` after the connection and the far script's answer (line 116), says the system's words, and sets
   one flag `failed` for every fault (lines 108, 117 and 128), which ends as `EXIT_FAILURE` (line 145): a fault here
   and a fault of the host are one 255.
-- The failure of a copy carries its fault (`crates/podssh-cli/src/cp/transfer.rs:76`): `CantCreate` for a
+- The failure of a copy carries its fault (`crates/podssh-cli/src/cp/transfer.rs:78`): `CantCreate` for a
   destination that cannot be written, which is here for a fetch.
 
 ## Approach
@@ -5272,7 +5272,7 @@ change of a forward.
 ## Premise
 
 - Read: `job log --follow --jsonl` gives one object for each output line and a last `end` with the state and the
-  status (`crates/podssh-cli/src/job/follow.rs:77`), and the verbs of `job` are start, submit, list, log, wait, fetch
+  status (`crates/podssh-cli/src/job/follow.rs:88`), and the verbs of `job` are start, submit, list, log, wait, fetch
   and stop (`crates/podssh-cli/src/job/args.rs:12`).
 - Read: the forwards and their states are in the result (`crates/podssh-cli/src/ssh/result.rs:44`).
 
@@ -5460,7 +5460,7 @@ Read at `25d667a`:
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
-   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:241`). No behaviour changes.
+   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:245`). No behaviour changes.
 7. The manual: the mux's "STARTS AT ONCE" paragraph (`man/notes_mux.rs`), the 75 and 255 rows of EXIT STATUS for `mux
    start` (`man/data.rs`), status's paragraph (`crates/podssh-cli/src/man/notes.rs:327`); `docs/cli.md` ("`podssh mux`"
    and "`podssh status`").
@@ -6166,6 +6166,17 @@ keeps its running commands and ends after the last. `--home DIR` or `PODSSH_MUX_
 An update under load cuts no command and no stream. A crash of the old version in the middle of the hand-over does
 not take the machines with it. The mux starts at sign-in with no window, and survives the program that started it. Run with `cargo test -p podssh-cli`.
 
+## Correction
+
+2026-12-25, the lead's decision: one process for all machines of a home is the default, and one process for each machine
+is a setting. Measured by a worker the same day with 40 machines: 40 processes 60 MiB private, one process 24, fastssh
+10.3. So the registry and the guard keep one process by default: each machine is a task of its own with its own state, a
+panic is caught at the edge of that task (it needs `panic = "unwind"` in the release profile; check size, speed and code
+that relies on abort), that machine starts again and the others go on, with bounds of memory and queues for each. Nothing
+in the engine is a global of the process. The hand-over to a new version takes the machines of one process as a whole or
+one by one. The Prove also holds one machine frozen beside 39 that answer, a panic planted in one machine, and a
+`kill -9` of the whole process with 40 sessions, saying what is lost.
+
 # T-1302: The state of the mux is not readable by a program: no `--json` for status and tunnels
 
 **Source:** dot-bridge's needs, 2026-12-25 (S9), no issue
@@ -6196,6 +6207,13 @@ others. Exit codes separate "try again" (75) from "will not work" (77, 78).
 
 Tests hold the fields of `status --json` and `tunnel list --json` as a contract, documented. A host is added,
 changed and removed while the mux runs, and a command on another host goes on.
+
+## Correction
+
+2026-12-25, the lead's decision (T-1301): one process serves all machines of a home by default. `status --json` and
+`tunnel list --json` report each machine on its own within that process, and answer also while one machine's task hangs
+or has just started again after a panic; the number of its restarts is a field. Under the setting of one process for each
+machine, the same fields come from each process.
 
 # T-1303: The mux has no second way to a machine when the first one fails
 
@@ -6272,8 +6290,8 @@ output and the real exit code.
 ## Premise
 
 - `job` with `--no-tmux` writes stdout and stderr into one file (`crates/podssh-cli/src/job/far_notmux.sh:152`).
-- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:149`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
-  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:154`).
+- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:160`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
+  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:165`).
 - Nothing reads the boot id of the far host.
 
 ## Approach

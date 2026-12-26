@@ -140,7 +140,7 @@ corrects a claim that the code does not support.
 
 ## Requests after the triage (#51 on)
 
-#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348, #364 to #366, #374, #383 to #386, #429 to #434, #446 to #449 and #452 to #454 are pull requests;
+#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348, #364 to #366, #374, #383 to #386, #429 to #434, #446 to #449, #452 to #454 and #464 are pull requests;
 Dependabot's #44 to #47, updates of a major version, are T-330, but #47 (aes-gcm 0.11), which is
 T-333 (done on 2026-10-31, after the ruling of Q48); Dependabot's #57 and #64
 to #68 are T-355, and so is #77 (pageant 0.2.5 in `fuzz/Cargo.lock`, as in the
@@ -193,7 +193,7 @@ the four once `main` held them, and opened #301 for webpki-roots 1.0.12 alone, a
 | #100 | `cp` chooses `--parallel` itself for many small files | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-03, its entry done (`f55c61d`) | T-474 (Q23 sets the default of relay sessions; the files at once are channels of one connection: T-474's Decision) |
 | #101 | `podssh mcp` offers `cp`, `job` and `health` as tools | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-03, its entry done (`f8eaeb4`) | T-488 (with `session`, which the issue names too; the copy's local side behind a new `--allow-dir`, the sessions behind `--allow-session`) |
 | #102 | `chat --listen --linger`, and a word on the end of stdin | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-03, its entry done (`ea2a70b`) | T-489 (the listener connects out to the relay, so `--linger` adds no listener) |
-| #103 | `run` reads a `.podsshignore` by default, and `--dry-run` | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed (535893e, 2026-11-03) | T-475 (its first ask is met already, `crates/podssh-cli/src/run_cmd/mod.rs:163-173`, as its comment found) |
+| #103 | `run` reads a `.podsshignore` by default, and `--dry-run` | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed (535893e, 2026-11-03) | T-475 (its first ask is met already, `crates/podssh-cli/src/run_cmd/mod.rs:165-175`, as its comment found) |
 | #104 | A target that ends the connection right after the login reads as a refused session | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-02, its entry done (`772275c`) | T-464 (the words "Disconnected" and "Channel send error" are russh's, not the server's) |
 | #105 | `cp -r` says a skip twice, and exits 66 for a skip | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-03, its entry done (`a383ce9`) | T-476 (the line said twice is the first failure of the tree, not the last skip) |
 | #106 | The fallback to other products' forwarders should be asked for: 20.8 s against 0.14 s on a dead target, and the target goes to three services | deleted (text: `docs/reports/deleted-issues-2026-12-25.md`); before: closed 2026-11-03, its entry done (`b32ecef`) | T-509 (the fallback follows the relay's answer about the target too, a 502 or a refusal by policy, which no forwarder mends; the default of off is the operator's to rule, as Q56 set it on) |

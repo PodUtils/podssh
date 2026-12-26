@@ -770,7 +770,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
-   `crates/podssh-cli/src/doctor/relay_checks.rs:53-115` (zuko's doctor checks its ticket and state).
+   `crates/podssh-cli/src/doctor/relay_checks.rs:53-120` (zuko's doctor checks its ticket and state).
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-152`). New variables go in `VARIABLES`
    (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:320` there), examples in
@@ -5738,7 +5738,7 @@ answered. The manual's EXIT STATUS gives 77 to a refusal of the relay, and the s
   (PodUtils/podcrates:crates/pod-relay/src/token.rs, `TokenError`).
 - Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:483`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
   `401` or `403` of the upgrade was `EX_NOPERM` (77). `relay_layer.rs` already reads a mint's `401`/`403` as a refusal
-  (`crates/podssh-cli/src/relay_layer.rs:394`). `ssh`, `pipe`, `chat` and the layer take the same map.
+  (`crates/podssh-cli/src/relay_layer.rs:407`). `ssh`, `pipe`, `chat` and the layer take the same map.
 
 ## Approach
 

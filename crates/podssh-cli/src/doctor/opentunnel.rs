@@ -42,6 +42,6 @@ pub(super) async fn check(report: &mut Report<'_>, trust: &Trust) {
             report.ok(&label, format!("/health answered {status} in {ms} ms, certificate verified; no tunnel made"));
         }
         Ok(status) => report.fail(&label, format!("/health answered {status}: the API's host does not serve here")),
-        Err(why) => report.fail(&label, why),
+        Err(why) => report.fail(&label, podssh_ws::text::host_named(&why, "OpenTunnel's API")),
     }
 }

@@ -5185,7 +5185,7 @@ names no version and no way to a newer release. Docs.
   35a0d19` exits 1). The notes of `v1.0.1` (T-584, partial) say that it carries the work of M10
   that `main` holds since `v1.0.0` (`docs/releases/v1.0.1.md:5-6`).
 - Read: an unknown subcommand's words list this binary's subcommands, with no version
-  (`crates/podssh-cli/src/refuse.rs:167-170`).
+  (`crates/podssh-cli/src/refuse.rs:170-173`).
 - Read: `podssh serve` is M5 in `docs/ROADMAP.md:179`, and the operator holds its entries (T-107
   to T-113, Q32); the roadmap gives milestones, not releases, and its line says no hold.
 
@@ -5250,7 +5250,7 @@ Read at `38f424c` (2026-11-03): since the entry was written, `v1.0.1` (`6ece1f9`
 `v1.1.0-beta.1` (`5d95e5f`, published at 08:31 UTC) are out, and each holds the exit:
 `git merge-base --is-ancestor 0b07025 6ece1f9` exits 0. The tester's case is now answered by an
 update; the page still said nothing of `main` or of the releases, and T-584 is done. The words
-that list the subcommands are at `crates/podssh-cli/src/refuse.rs:172-176`; the premise's lines are
+that list the subcommands are at `crates/podssh-cli/src/refuse.rs:175-179`; the premise's lines are
 the arm of an unknown word with no close subcommand. The build image has no Python, so the plant
 installs it first (SETUP), as T-430's plant does.
 
@@ -9672,3 +9672,35 @@ tools, and fail with a line that says what to do. Name the optional prerequisite
 
 A run with no APT or sudo and `--dev-tools` fails with the missing names; a run that installed all reports each
 verified tool; the static smoke build has no PT_INTERP and no DT_NEEDED.
+
+# T-1331: The plant `--plant-moved-line` fails when the relay adds a line
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+When the relay's document adds a line, the live facts still hold, with a note, but the job `checks` turns red at the
+plant of a moved line.
+
+## Premise
+
+- Read: the plant adds one line at the top (`scripts/relay_sections.py:73-76`), then asks that each fact moved to its
+  pinned `line` plus 1 (`scripts/check-relay-spec.py:448-454`). A fact that the relay moved by N lines already is at
+  hint plus N plus 1, so it counts as unmoved and the plant fails.
+- Read: the workflow runs the plant against the live document (`.github/workflows/build.yml:280`); the facts' lines were
+  moved by hand at `16042e2e7`.
+
+## Approach
+
+The plant compares each fact with the line where the unplanted document has it (locate, then plant, then expect that line
+plus 1), not with the pinned hint.
+
+## Prove
+
+`python scripts/check-relay-spec.py --plant-moved-line --offline FILE` exits 0 on a copy of the document with lines added
+above the facts, and still fails on `--plant-moved-section`.

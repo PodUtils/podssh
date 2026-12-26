@@ -41,7 +41,7 @@ pub(super) async fn check(report: &mut Report<'_>, trust: &Trust) {
             }
             Err(missed) => {
                 report.handshake(Of::Derp, &server.host, met_of(missed.cut));
-                report.fail(&label, missed.why);
+                report.fail(&label, podssh_ws::text::host_named(&missed.why, "the DERP server"));
             }
         }
     }
@@ -85,7 +85,7 @@ async fn main_line(report: &mut Report<'_>, main: &[Server], trust: &Trust) -> O
             }
             Err(miss) => {
                 report.handshake(Of::Derp, &server.host, met_of(miss.cut));
-                missed.push(miss.why);
+                missed.push(podssh_ws::text::host_named(&miss.why, "the DERP server"));
             }
         }
     }

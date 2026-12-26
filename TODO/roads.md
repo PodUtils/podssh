@@ -11101,7 +11101,7 @@ forwarder mudlet (...): could not reach the proxy 127.0.0.1:1: Connection refuse
 
 ## Approach
 
-1. podssh plains each line where it shows it: `failed_line` (`crates/podssh-cli/src/forwarder/fallback.rs:153`) for
+1. podssh plains each line where it shows it: `failed_line` (`crates/podssh-cli/src/forwarder/fallback.rs:155`) for
    one forwarder, and `none_carried` for the joined line, by `podssh_ws::text::plain`.
 2. Asked of podcrates (a COORD issue for the lead): pod-egress's `ForwarderError::line` says an `io::Error` by its
    kind's words, with no "(os error N)", so that each user of the crate gets the plain line.

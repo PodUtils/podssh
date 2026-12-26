@@ -53,6 +53,8 @@ fn a_run_with_no_command_no_project_or_no_place_is_refused() {
         ("build1", dir.clone(), &[][..], "give the command"),
         ("build1", dir.join("none"), &["true"][..], "is no directory here"),
         ("build1:~", dir.clone(), &["true"][..], "the home directory or the root"),
+        ("build1:~/", dir.clone(), &["true"][..], "the home directory or the root"),
+        ("scp://build1/~", dir.clone(), &["true"][..], "the home directory or the root"),
         ("build1:/", dir.clone(), &["true"][..], "the home directory or the root"),
         ("a/b", dir.clone(), &["true"][..], "names no host"),
     ] {

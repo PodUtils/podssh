@@ -244,7 +244,7 @@ impl Job<'_, '_> {
     /// what the client asked to hear ([`LOST_EXT`], [`UNWRITTEN_EXT`]).
     async fn answer(&self, request: Message, stream: &mut UnixStream, told: Told) -> bool {
         let reply = match request {
-            Message::AliveCheck { rid } => Message::Alive { rid, pid: std::process::id() },
+            Message::AliveCheck { rid } => alive(rid, self.handle.is_closed()),
             Message::Terminate { rid } => {
                 if !self.confirm(&format!("Terminate shared connection to {}? ", self.host)).await {
                     return denied(stream, rid).await;
@@ -335,6 +335,15 @@ pub(super) fn kind_name(kind: FwdKind) -> &'static str {
     }
 }
 
+/// The answer to `check`: alive, but for a master whose connection is
+/// closed. It is ending, though its loop has not left yet (T-1291).
+fn alive(rid: u32, closed: bool) -> Message {
+    match closed {
+        true => Message::Failure { rid, reason: "the master's connection is closed, and it is ending".into() },
+        false => Message::Alive { rid, pid: std::process::id() },
+    }
+}
+
 async fn denied(stream: &mut UnixStream, rid: u32) -> bool {
     wire::write(stream, &Message::PermissionDenied { rid, reason: "Permission denied".into() }).await.is_ok()
 }
@@ -359,5 +368,18 @@ impl Job<'_, '_> {
         let (reply, answer) = oneshot::channel();
         self.ops.send(Op::Close(fwd, reply)).await.map_err(|_| "the master is ending".to_string())?;
         answer.await.map_err(|_| "the master is ending".to_string())?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window between the connection's end and the master's is short, so
+    /// the answer is tested and not the race.
+    #[test]
+    fn a_master_whose_connection_is_closed_is_not_said_alive() {
+        assert!(matches!(alive(7, true), Message::Failure { rid: 7, reason } if reason.contains("it is ending")));
+        assert!(matches!(alive(7, false), Message::Alive { rid: 7, pid } if pid == std::process::id()));
     }
 }

@@ -61,7 +61,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FACTS_FILE = ROOT / "crates" / "podssh-probe" / "facts" / "relay-facts.toml"
 # The module beside this script, also under `python -I`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from relay_sections import locate, plant_moved_line, plant_moved_section  # noqa: E402
+from relay_sections import hints_moved, locate, plant_moved_line, plant_moved_section  # noqa: E402
 
 # Bounded. An unbounded read on a host whose egress hangs is a gate that hangs,
 # and a gate that hangs is a gate whose verdict nobody reads.
@@ -425,6 +425,8 @@ def main() -> int:
 
     try:
         if args.plant_moved_line:
+            # From where the document says each fact now, not from old hints.
+            facts = hints_moved(facts, check(facts, lines)[1])
             lines = plant_moved_line(lines)
         if args.plant_moved_section:
             planted = "reverse-node-path"
@@ -442,8 +444,7 @@ def main() -> int:
         print("check-relay-spec: THE GATE IS VACUOUS. A planted defect did not "
               "fail it.", file=sys.stderr)
         return 1
-    # Each fact moved by one line within its section: each must hold, with a
-    # note; a fact read at its line alone fails here (T-338).
+    # Each fact one line down in its section must hold, with a note (T-338).
     if args.plant_moved_line:
         unmoved = {f["id"] for f in facts["facts"]} | {r["id"] for r in facts["relations"]}
         unmoved -= {entry["fact"] for entry in moved if entry["to"] == entry["from"] + 1}

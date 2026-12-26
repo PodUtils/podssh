@@ -87,6 +87,7 @@ fn minus_p_on_ssh_with_a_number_prints_a_notice() {
         let text = String::from_utf8(err).unwrap();
         assert_eq!(text.contains(&format!("-P {tag} is a Tag")), noted, "{text}");
         assert_eq!(text.contains("For a port use -p"), noted, "{text}");
+        assert_eq!(text.contains("the port stays what -p or the configuration gives"), noted, "{text}");
     }
 }
 

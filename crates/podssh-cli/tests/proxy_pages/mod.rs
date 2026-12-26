@@ -7,7 +7,9 @@
 //! manual gives it (`proxy` and `pipe` 77 for a proxy's 403, 69 for its
 //! 405). At the upgrade, the bench's proxy ends TLS for the relay's name
 //! and refuses the upgrade with a page of HTML: `ping` and `relay rank`
-//! say the way's line, as every other command does (T-1258).
+//! say the way's line, as every other command does (T-1258). Where the
+//! CONNECT names the target, not the relay, the same rule holds
+//! (T-1286): `ssh --direct` and `ssh --forwarder`.
 
 use crate::http_road_cli_support::{echo_target, run, Bench};
 use crate::refusing_proxy::refusing_proxy_with;
@@ -112,4 +114,68 @@ fn a_proxy_s_page_at_the_upgrade_is_the_way_s_in_ping_and_relay_rank() {
         assert!(said.contains(&way), "{name}: the way's line: {said}");
     }
     assert!(bench.seen.upgrades.load(std::sync::atomic::Ordering::SeqCst) > 0, "the proxy refused an upgrade");
+}
+
+#[test]
+fn a_proxy_s_page_where_the_connect_names_the_target_is_said_as_a_page() {
+    let s = Session::start("proxy-pages-target");
+    let page = format!("403 Forbidden ({})", podssh_ws::text::PROXY_PAGE);
+    // (row, the words after `ssh`, the line that names the road)
+    let rows: [(&str, Vec<&str>, &str); 2] = [
+        ("direct", vec!["--direct"], "target.test:22"),
+        ("forwarder", vec!["--forwarder", "wss://f.test/?host={host}&port={port}"], "the forwarder"),
+    ];
+    for (row, words, road) in rows {
+        let (proxy, seen) = refusing_proxy_with(403, "Forbidden", "text/html", PAGE);
+        let mut args: Vec<String> = vec!["ssh".into()];
+        args.extend(words.iter().map(|w| w.to_string()));
+        // A name, which the proxy is given: an address of the loopback goes round it.
+        args.extend(["-o", "BatchMode=yes", "git@target.test", "true"].map(String::from));
+        let mut cmd = command_in(&s.home, &args);
+        for var in crate::throughput_harness::PROXY_VARS {
+            cmd.env_remove(var);
+        }
+        let url = format!("http://127.0.0.1:{proxy}");
+        cmd.env("HTTPS_PROXY", &url).env("https_proxy", &url);
+        for var in ["PODSSH_CLEARTEXT", "PODSSH_LAST_RESORT", "PODSSH_FORWARDER_FALLBACK"] {
+            cmd.env(var, "no");
+        }
+        let ran = run(cmd, Vec::new());
+        let said = format!("{}{}", String::from_utf8_lossy(&ran.out), ran.err);
+        no_page_and_no_relay_blamed(row, &said);
+        assert!(said.contains(road) && said.contains(&page), "{row}: the road's line with a page said: {said}");
+        assert!(!seen.lock().unwrap().is_empty(), "{row}: the CONNECT went to the proxy");
+    }
+}
+
+/// T-1287: through a proxy that refuses each CONNECT, a run of the default
+/// relay that no road carried ends on its failure, not on the announcement of
+/// the last road tried; and `doctor` says of ECH that nothing was measured, as
+/// no hello went. The proxy lets nothing out.
+#[test]
+fn a_run_that_nothing_carried_ends_on_its_failure_and_doctor_measured_no_ech() {
+    let s = Session::start("proxy-pages-end");
+    let (proxy, seen) = refusing_proxy_with(403, "Forbidden", "text/html", PAGE);
+    let url = format!("http://127.0.0.1:{proxy}");
+    let ran = |words: &[&str]| {
+        let args: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let mut cmd = command_in(&s.home, &args);
+        for var in crate::throughput_harness::PROXY_VARS {
+            cmd.env_remove(var);
+        }
+        for var in ["PODSSH_LAST_RESORT", "PODSSH_ECH", "PODSSH_RELAY", "PODSSH_SETTINGS"] {
+            cmd.env_remove(var);
+        }
+        cmd.env("HTTPS_PROXY", &url).env("https_proxy", &url);
+        run(cmd, Vec::new())
+    };
+    let ssh = ran(&["ssh", "-o", "BatchMode=yes", "git@target.test", "true"]);
+    let last = ssh.err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or_default();
+    assert!(last.contains("the session to target.test:22 was not carried: "), "the last line: {last}\n{}", ssh.err);
+    assert!(ssh.err.contains("public VLESS or Trojan node"), "the round of the nodes ran: {}", ssh.err);
+    let doctor = ran(&["doctor", "--quick"]);
+    let said = String::from_utf8_lossy(&doctor.out).into_owned();
+    let ech = said.lines().find(|l| l.contains("not measured: no connection to"));
+    assert!(ech.is_some_and(|l| l.contains("????") && l.contains("ech")), "{said}");
+    assert!(!seen.lock().unwrap().is_empty(), "the CONNECTs went to the proxy");
 }
