@@ -2,7 +2,7 @@
 //! where its sshd forbids forwards, whether its far process was asked for, and
 //! the questions of who has a port, which go together in one session.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -34,6 +34,18 @@ pub(in crate::mux::engine) struct Side {
     asking: Mutex<Vec<Asking>>,
     /// Who has it asks for all that wait.
     turn: tokio::sync::Mutex<()>,
+    /// The sessions that ask for this process, and no client.
+    own: AtomicUsize,
+}
+
+/// A session that asks for this process: it is no work that a process waits
+/// for before it ends, however long its server takes to answer.
+struct Own<'a>(&'a AtomicUsize);
+
+impl Drop for Own<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Side {
@@ -48,7 +60,19 @@ impl Side {
             watched: AtomicBool::new(false),
             asking: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
+            own: AtomicUsize::new(0),
         }
+    }
+
+    /// Count one session of this process, for as long as it is held.
+    fn own_session(&self) -> Own<'_> {
+        self.own.fetch_add(1, Ordering::SeqCst);
+        Own(&self.own)
+    }
+
+    /// The sessions that ask for this process now.
+    pub(in crate::mux::engine) fn own(&self) -> usize {
+        self.own.load(Ordering::SeqCst)
     }
 
     /// Whether the far side listens for somebody on this connection.
@@ -110,6 +134,7 @@ pub(super) fn watch(hub: &Arc<Hub>, conn: &Arc<WarmConn>) {
     let (asker, asked) = (hub.clone(), conn.clone());
     let mark = async move {
         let Ok((channel, _place)) = asked.sessions.get().await else { return };
+        let _own = asked.side.own_session();
         match tokio::time::timeout(held::LIMIT, held::mark(channel)).await {
             Ok(Ok(mark)) => asker.marks.is(number, mark),
             Ok(Err(why)) => {
@@ -146,6 +171,7 @@ pub(super) async fn look(marks: &Marks, conn: &WarmConn, port: u32) -> Port {
     let ports: Vec<u32> = asking.iter().map(|(port, _)| *port).collect();
     let looked = tokio::time::timeout(held::LIMIT, async {
         let (channel, _place) = conn.sessions.get().await.ok()?;
+        let _own = conn.side.own_session();
         Some(held::look(channel, &ports, marks).await)
     });
     let said = looked.await.ok().flatten().unwrap_or_default();

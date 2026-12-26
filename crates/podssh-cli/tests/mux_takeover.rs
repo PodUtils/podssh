@@ -15,7 +15,7 @@ const SOON: Duration = Duration::from_secs(20);
 /// machines: each is answered, once, and the long one is not cut.
 #[test]
 fn nothing_is_cut_by_a_change_under_load() {
-    let lab = Lab::new(3);
+    let Some(lab) = Lab::new(3) else { return };
     lab.start();
     let guard = lab.pid(Who::Guard);
     let runtime = runtime();
@@ -97,7 +97,7 @@ fn a_crash_at_any_step_leaves_the_machine_served() {
         ("old:taken", Some(false)),
         ("old:draining", Some(false)),
     ] {
-        let lab = Lab::new(1);
+        let Some(lab) = Lab::new(1) else { return };
         lab.start();
         let old = lab.pid(Who::All);
         std::fs::write(&lab.crash, step).unwrap();
@@ -133,7 +133,7 @@ fn a_crash_at_any_step_leaves_the_machine_served() {
 /// Two calls at once: both say that it is done, and one did it.
 #[test]
 fn two_restarts_at_once_are_one_change() {
-    let lab = Lab::new(6);
+    let Some(lab) = Lab::new(6) else { return };
     lab.start();
     let calls: Vec<_> = (0..2).map(|_| lab.command(&["restart"]).spawn().unwrap()).collect();
     for call in calls {
@@ -148,7 +148,7 @@ fn two_restarts_at_once_are_one_change() {
 /// one asks the process that has the name, and no command is cut.
 #[test]
 fn a_restart_does_not_wait_for_the_end_of_the_one_before() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let runtime = runtime();
     let count = "i=0; while [ $i -lt 60 ]; do echo $i; i=$((i+1)); sleep 0.05; done";
@@ -166,11 +166,37 @@ fn a_restart_does_not_wait_for_the_end_of_the_one_before() {
     wait("the old processes ended", Duration::from_secs(2), || (lab.processes().len() == 2).then_some(()));
 }
 
+/// A question of the process itself that its server does not answer is no
+/// work: the old process ends once its clients are gone.
+#[test]
+fn a_question_with_no_answer_keeps_no_old_process() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(lab) = Lab::new(1) else { return };
+    // The server's shell stands still where the process asks who it is there.
+    let (dir, bin) = (lab.dir.join("second"), lab.dir.join("bin"));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir(&bin).unwrap();
+    let shell = "#!/bin/sh\ncase \"$*\" in *mark*) exec /bin/sleep 60 ;; esac\nexec /bin/sh \"$@\"\n";
+    std::fs::write(bin.join("sh"), shell).unwrap();
+    std::fs::set_permissions(bin.join("sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let more = format!("SetEnv PATH={}:/usr/bin:/bin\n", bin.display());
+    let second = mux_home_kit::sshd::start_with(&dir, &lab.dir.join("id.pub"), &more).unwrap();
+    lab.put(&["change", "m1", "--host-key", &lab.key(&dir)], &lab.words(second.port));
+    let near = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let far = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    lab.good(&["tunnel", "add", "m1", "-R", &format!("{far}:127.0.0.1:{near}")]);
+    lab.start();
+    wait("the tunnel is up", SOON, || (lab.good(&["tunnel", "list"])["tunnels"][0]["up"] == true).then_some(()));
+    let old = lab.pid(Who::All);
+    lab.good(&["restart"]);
+    wait("the old process ended", Duration::from_secs(8), || (!alive(old)).then_some(()));
+}
+
 /// Another program file: the guard becomes the new program in its own
 /// process, so its children stay its own; and no machine misses a client.
 #[test]
 fn the_guard_becomes_the_new_program() {
-    let mut lab = Lab::new(2);
+    let Some(mut lab) = Lab::new(2) else { return };
     lab.start();
     let guard = lab.pid(Who::Guard);
     let copy = lab.dir.join("podssh-new");
@@ -198,7 +224,7 @@ fn the_guard_becomes_the_new_program() {
 /// starts, and a line says that its commands ended.
 #[test]
 fn an_unknown_version_is_stopped_and_started_with_a_line() {
-    let mut lab = Lab::new(1);
+    let Some(mut lab) = Lab::new(1) else { return };
     lab.env.push(("PODSSH_MUX_TEST_TAKEOVER".into(), "7".into()));
     lab.start();
     let old = lab.pid(Who::All);

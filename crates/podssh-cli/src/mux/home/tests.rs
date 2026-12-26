@@ -37,7 +37,9 @@ fn each_name_has_a_file_name_of_its_own() {
 #[cfg(unix)]
 #[test]
 fn an_address_is_short_and_of_one_home() {
-    let base = scratch("address");
+    // Not the temporary directory, whose own name is long on macOS.
+    let base = std::path::PathBuf::from(format!("/tmp/pma-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
     let deep = base.join("d".repeat(90));
     let (near, far) = (Home::open(&base, true).unwrap(), Home::open(&deep, true).unwrap());
     for home in [&near, &far] {

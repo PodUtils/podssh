@@ -89,9 +89,10 @@ impl Conn for WarmConn {
     }
 
     /// The sessions given out and the streams; one that only waits open is
-    /// no work.
+    /// no work, nor is one that asks for this process itself.
     fn busy(&self) -> usize {
-        self.inners.count(self.sessions.counts().held) + self.ssh.0.busy()
+        let given = self.inners.count(self.sessions.counts().held) + self.ssh.0.busy();
+        given.saturating_sub(self.side.own())
     }
 
     fn worked(&self) -> bool {
