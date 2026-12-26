@@ -5,7 +5,7 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 const LOST: Plan = Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed");
-const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "dial_refused");
 
 #[tokio::test(start_paused = true)]
 async fn every_third_failure_of_a_way_tries_the_next() {
