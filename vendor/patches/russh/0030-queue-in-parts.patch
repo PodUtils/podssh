@@ -1,0 +1,111 @@
+diff --git a/src/channels/queue.rs b/src/channels/queue.rs
+index db025c8..610b5f2 100644
+--- a/src/channels/queue.rs
++++ b/src/channels/queue.rs
+@@ -34,8 +34,24 @@ fn data_parts(msg: &ChannelMsg) -> Option<(Option<u32>, &Bytes)> {
+     }
+ }
+ 
++/// Joined data grows to this size, and then the next message begins, in the
++/// same slot (podssh's patch, vendor/patches/russh/). An application opens a
++/// window as it is done with a message: one that holds most of a window leaves
++/// the peer with none until the whole of it is written.
++const RUN: usize = 64 * 1024;
++
++fn is_data(entry: Option<&Entry>) -> bool {
++    match entry {
++        Some(Entry::Data(..)) => true,
++        Some(Entry::Msg(msg)) => data_parts(msg).is_some(),
++        None => false,
++    }
++}
++
+ struct State {
+     entries: VecDeque<Entry>,
++    /// The slots that the entries take
++    slots: usize,
+     capacity: usize,
+     sender_gone: bool,
+     receiver_closed: bool,
+@@ -67,6 +83,9 @@ impl State {
+         let Some(Entry::Data(buf, stretches)) = self.entries.back_mut() else {
+             return self.push_entry(msg);
+         };
++        if buf.len() >= RUN {
++            return self.push_entry(msg);
++        }
+         buf.extend_from_slice(data);
+         match stretches.back_mut() {
+             Some((last, len)) if *last == ext => *len += data.len(),
+@@ -76,6 +95,16 @@ impl State {
+     }
+ 
+     fn pop(&mut self) -> Option<ChannelMsg> {
++        let (data, entries) = (is_data(self.entries.front()), self.entries.len());
++        let msg = self.pop_msg();
++        // A stretch of data gives its slot back with its last entry
++        if self.entries.len() < entries && !(data && is_data(self.entries.front())) {
++            self.slots -= 1;
++        }
++        msg
++    }
++
++    fn pop_msg(&mut self) -> Option<ChannelMsg> {
+         let Some(Entry::Data(buf, stretches)) = self.entries.front_mut() else {
+             return match self.entries.pop_front()? {
+                 Entry::Msg(msg) => Some(msg),
+@@ -102,8 +131,12 @@ impl State {
+     }
+ 
+     fn push_entry(&mut self, msg: ChannelMsg) -> Result<(), ChannelMsg> {
+-        if self.entries.len() >= self.capacity {
+-            return Err(msg);
++        let joins = data_parts(&msg).is_some() && is_data(self.entries.back());
++        if !joins {
++            if self.slots >= self.capacity {
++                return Err(msg);
++            }
++            self.slots += 1;
+         }
+         self.entries.push_back(Entry::Msg(msg));
+         Ok(())
+@@ -137,6 +170,7 @@ pub struct QueueReceiver(Arc<Shared>);
+ pub fn queue(capacity: usize) -> (QueueSender, QueueReceiver) {
+     let shared = Arc::new(Shared(Mutex::new(State {
+         entries: VecDeque::new(),
++        slots: 0,
+         capacity: capacity.max(1),
+         sender_gone: false,
+         receiver_closed: false,
+@@ -363,4 +397,31 @@ mod tests {
+         assert!(matches!(receiver.recv().await, Some(ChannelMsg::Data { .. })));
+         assert!(receiver.recv().await.is_none());
+     }
++
++    /// Data that waits comes in messages of a bounded size, in order, and the
++    /// whole stretch of it takes one slot until its last byte is read.
++    #[tokio::test]
++    async fn a_long_stretch_comes_in_parts_and_takes_one_slot() {
++        let (sender, mut receiver) = queue(2);
++        const PACKET: usize = 32 * 1024;
++        for n in 0..64u8 {
++            let data = Bytes::from(vec![n; PACKET]);
++            sender.try_send(ChannelMsg::Data { data }).expect("the stretch's slot");
++        }
++        sender.try_send(ChannelMsg::Eof).expect("the second slot");
++        assert!(sender.try_send(ChannelMsg::Close).is_err());
++
++        let mut read = Vec::new();
++        while read.len() < 64 * PACKET {
++            assert!(sender.try_send(ChannelMsg::Close).is_err(), "the stretch is not read yet");
++            let Some(ChannelMsg::Data { data }) = receiver.recv().await else { panic!("data") };
++            assert!(data.len() < RUN + PACKET, "{} bytes at once", data.len());
++            read.extend_from_slice(&data);
++        }
++        assert!(read.chunks(PACKET).zip(0..).all(|(packet, n)| packet.iter().all(|byte| *byte == n)));
++        sender.try_send(ChannelMsg::Close).expect("the stretch's slot is free");
++        assert!(sender.try_send(ChannelMsg::Close).is_err());
++        assert!(matches!(receiver.recv().await, Some(ChannelMsg::Eof)));
++        sender.try_send(ChannelMsg::Close).expect("the second slot is free");
++    }
+ }
