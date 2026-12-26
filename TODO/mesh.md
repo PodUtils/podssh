@@ -19214,6 +19214,13 @@ the end of a session, ask PodUtils/podcrates by a COORD issue.
 session ends within 5 s, a resume of it is refused, and another member's session goes on. The test fails without the
 change.
 
+## Correction
+
+2026-12-26: a first try in podssh alone does not reach the relay's road. An ordinary node is served in `pod_relay::reverse::node`, whose
+channel is `pod_e2e::ends::serve_asked` of PodUtils/podcrates. A wrapper of the target's stream is no way either, as a handover to
+the next binary takes the socket by its type. So podcrates has to offer the hook: a future that `serve_asked` races with the
+carry, which gives the reason of the end. podssh's part then asks the door again when the list changed.
+
 # T-1320: Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair
 
 **Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue

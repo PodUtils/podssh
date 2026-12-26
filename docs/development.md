@@ -257,7 +257,7 @@ the index must list linux/amd64 and linux/arm64, which the release builds),
 write it into the Dockerfile, and run the gate.
 
 `scripts/gate.sh` is the gate. CI runs the same file in the same image. Its
-steps, in order: `lint`, `libs`, `record`, `ssh`, `ts`, `iroh`, `tor`, `gsr`,
+steps, in order: `lint`, `libs`, `record`, `ssh`, `mux`, `ts`, `iroh`, `tor`, `gsr`,
 `m6` and `release`; `sh scripts/gate.sh --list` prints them. With no argument, the
 gate runs each step; with names, those steps, in the order given. CI runs
 each step in a job of its own, at the same time: its job `plan` reads the
@@ -380,8 +380,8 @@ The other steps make sure that:
    Ctrl-C, `vi`, `less`, `top`, `~.`). The same checks run against
    `podssh serve` on the loopback, with OpenSSH's `ssh -tt` and podssh's own
    client (`scripts/interop-servepty.py`, T-110). A session whose output nobody reads
-   for 30 s, while the server writes 50 MB, must peak under half of that
-   (`scripts/interop-limits.sh`, T-201). Each exit code of the matrix and
+   for 30 s, while the server writes 400 MB, must stay under one window and
+   8 MiB of its own memory (`scripts/interop-limits.sh`, T-201, T-1341). Each exit code of the matrix and
    of the refusals is checked twice (T-225): `ssh.ID` against its literal,
    and `ref.ID` against OpenSSH's own client, run first with the same
    arguments (`scripts/interop-reference.sh`). A difference on purpose is a

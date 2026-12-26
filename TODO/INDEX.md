@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1267 entries: 33 open, 19 partial, 26 blocked, 1189 done.**
+**1273 entries: 38 open, 19 partial, 26 blocked, 1190 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 7 | 5 | 6 | 170 | 188 |
-| P2 | 22 | 11 | 9 | 459 | 501 |
-| P3 | 4 | 3 | 11 | 556 | 574 |
-| **All** | 33 | 19 | 26 | 1189 | 1267 |
+| P1 | 7 | 5 | 6 | 171 | 189 |
+| P2 | 25 | 11 | 9 | 459 | 504 |
+| P3 | 6 | 3 | 11 | 556 | 576 |
+| **All** | 38 | 19 | 26 | 1190 | 1273 |
 
 ## Entries
 
@@ -1343,3 +1343,9 @@ repository and CI).
 | [T-1334](ssh.md) | P3 | M | M10 | defect | open | With many copies at once, the least window of each is more than the path should hold |
 | [T-1335](ssh.md) | P2 | M | M10 | defect | open | The outside review of the russh patches: what is left |
 | [T-1336](ssh.md) | P3 | M | M10 | defect | open | The smaller lines of the outside pass on v1.1.0-beta.4 |
+| [T-1337](ssh.md) | P2 | M | M10 | defect | open | A tunnel of a mux came back late in one run, and its question to the server can stay unanswered |
+| [T-1338](ssh.md) | P3 | S | M10 | defect | open | Three tests with a limit of time fail on a busy host, and two test files of Windows run only where they were built |
+| [T-1339](ssh.md) | P2 | M | M10 | measurement | open | The full binary for Linux x86_64 grew from 21 to 47 MB |
+| [T-1340](ssh.md) | P2 | S | M10 | measurement | open | How often a command beside a download is slow on Windows is not known |
+| [T-1341](ssh.md) | P1 | S | M10 | defect | done | A slow reader of a fast server held three windows of memory |
+| [T-1342](ssh.md) | P3 | M | M10 | defect | open | The window grows to 16 MiB also where the reader is the slow part |

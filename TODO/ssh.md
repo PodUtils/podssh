@@ -9392,3 +9392,197 @@ schema 1 of `docs/cli.md`, as programs read them.
 ## Prove
 
 `cargo test -p podssh-cli --test mux_home_refusals`, one row for each item that changes an exit code or a line.
+
+# T-1337: A tunnel of a mux came back late in one run, and its question to the server can stay unanswered
+
+**Source:** the benchmark and the Windows suite of v1.1.0-beta.4, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+1. After a cut a `-R` of a home came back in 4.5 s at the median and 10.8 s at worst in one run of the benchmark, where three other
+   runs gave 1.5 to 2.4 s.
+2. Each connection asks its server once which session it is. On a Windows `sshd` that question had no answer within its 20 s in
+   1 of 10 connections. Until it is answered, a port that this session leaves behind cannot be taken back.
+3. Under an `sshd` of root the kernel hides which session has a port. Where another session of the same user has it, a dead
+   session of the mux can be ended for nothing. The other one is never ended.
+
+## Premise
+
+- Measured, 2026-12-26, `scripts/bench-warm`, 145 ms each way, the line `tunnel`: 4549 / 10784 ms (n 4) once; 2440 / 2451, 2369 / 2414 and
+  1528 / 1557 ms in the runs after it.
+- Measured, 2026-12-26, `scripts/windows-mux/t15_change.py`: an old process stayed 13.6 s after its last command in 1 of 10 changes, until the
+  end of the question (`crates/podssh-cli/src/mux/engine/tunnels/side.rs`). It waits for it no more since that day.
+- Read: `crates/podssh-cli/src/mux/engine/tunnels/held.sh`, `has`.
+
+## Approach
+
+Repeat the line `tunnel` 20 times with the log of the engine, and see what a late return waits for: the server that still has the
+port, the pause between two tries, or the question. Ask again where a question has no answer after 3 s.
+
+## Prove
+
+20 runs of the line `tunnel` with no return over 4 s, and a test in `crates/podssh-cli/tests/mux_tunnels_held.rs` with a server that leaves the
+first question unanswered.
+
+# T-1338: Three tests with a limit of time fail on a busy host, and two test files of Windows run only where they were built
+
+**Source:** the test runs for v1.1.0-beta.4, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+0. `mux_takeover`'s change under load allows a command 3 s. On one host of six that limit was passed (3.3 to 5.1 s, three runs), with nothing
+   lost and nothing run twice; on another of the same kind the longest wait was 0.3 to 0.5 s in the same hour. The cause is not known.
+1. `carrier_dns` and `carrier_dns_faults` each fail at times with "the carrier's node did not end the session in time" where three
+   test programs run at once on four processors. Alone each passed in each of 4 runs.
+2. `detach_windows` and `session` have the path of the program built in, so a cross build cannot run them on a real Windows.
+   Only GitHub's Windows job runs them.
+
+## Premise
+
+- Measured, 2026-12-26: 3 red runs of 3 beside other programs, one test each; green in 4 of 4 alone.
+- Read: `crates/podssh-cli/tests/mux_home_windows.rs` takes `PODSSH_TEST_BINARY`; the two others do not.
+
+## Approach
+
+See whether the limit is the test's or the carrier's: where a busy host makes a user wait too, the carrier's limit is what must
+change. Let the two files take `PODSSH_TEST_BINARY`.
+
+## Prove
+
+`cargo test -p podssh-cli --test carrier_dns --test carrier_dns_faults` ten times beside a load on each processor; both Windows files from a cross
+build on a real Windows.
+
+# T-1339: The full binary for Linux x86_64 grew from 21 to 47 MB
+
+**Source:** the builds of v1.1.0-beta.4, 2026-12-26, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`v1.1.0-beta.3` is 20.8 MB, and a build of the candidate with the roads iroh and WARP is 47.0 MB. A user on a slow way waits for it.
+
+## Premise
+
+- Measured, 2026-12-26: `main` before the warm SSH was 29.4 MB with no road of a feature. A build that ends at a panic (`panic = "abort"`) was
+  30.3 MB where the same with unwinding was 38.6 MB. A home needs the unwinding to lose one machine and keep the others.
+
+## Approach
+
+List the largest crates and functions (`cargo bloat`), and measure what each road adds. Then choose: a road less in the full
+binary, less generic code, or a smaller table of the unwinding.
+
+## Prove
+
+A table in `docs/STATUS.md` with the size by part, and a limit in `scripts/release-short.sh` that a later release cannot pass unseen.
+
+# T-1340: How often a command beside a download is slow on Windows is not known
+
+**Source:** the Windows suite of the builds of 2026-12-26, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In one run on a busy Windows host the median of 20 commands beside a download was 1.4 s. Each other run gave 0.1 to 0.3 s.
+The cause is not known.
+
+## Premise
+
+- Measured, 2026-12-26, `scripts/windows-mux/t17_rates.py`: 1.4 s once with the build `2459ab570`; 165, 136 and 230 ms in the three runs of later
+  builds. `true` alone took 150 to 180 ms there.
+
+## Approach
+
+50 fresh connections with a download each and 6 commands beside it, with the engine's window and rate in the log of each slow one.
+
+## Prove
+
+The share of slow connections, with its number, in `docs/STATUS.md`; and a repair where it is over 1 of 50.
+
+# T-1341: A slow reader of a fast server held three windows of memory
+
+**Source:** CI of the candidate of v1.1.0-beta.4 (`limits.slow_reader`), 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podssh ssh HOST 'cat FILE' | slow` used up to 54 MB of its own memory on a fast road, where v1.1.0-beta.3 used 3 MB.
+
+## Premise
+
+- Measured, 2026-12-26, 400 MB over the loopback, `RssAnon`: 53.8 MB with a fast reader, 53.7 MB with one that stopped, 30.8 MB with one of
+  20 MB/s. v1.1.0-beta.3: 2.2 MB each.
+- Read: `vendor/russh/src/channels/queue.rs` of russh 0.67.1 joins the data that waits in one buffer. It doubled as it grew, and the reader took
+  all of it at once, which counted as read: one window being written, one in the queue, and the room of the buffer.
+- Read: the window of `--direct` grows to 16 MiB (T-662). Before, russh's queue of 100 messages of 4 KiB held the server back first, and
+  with it each other channel of the connection.
+
+## Approach
+
+A run of data ends at 256 KiB, and the next one begins behind it with no slot of the queue
+(`vendor/patches/russh/0031-queue-in-runs.patch`). The check counts podssh's own memory, against the window and 4 MiB.
+
+## Decision
+
+The window itself stays at 16 MiB at most. A smaller one for a slow reader would hold 3 MB again, but the window has to tell a slow
+reader from a far server first: T-1342.
+
+## Prove
+
+`cargo test --manifest-path vendor/russh/Cargo.toml --lib channels::queue`, and `limits.slow_reader` of `scripts/interop-limits.sh`,
+which fails on the program of before.
+
+## Done
+
+2026-12-26: `cargo test --manifest-path vendor/russh/Cargo.toml --lib` 296 passed. 400 MB over the loopback, `RssAnon` of the release build:
+20.0 MB with a fast reader and with one that stopped, 13.9 MB with one of 20 MB/s, where the build of before had 53.8, 53.7 and 53.7 MB. The
+fast reader had all of it in 3.5 s, before in 6.2 s. The check of `scripts/interop-limits.sh` has its limit between the two, at 24 MiB.
+
+# T-1342: The window grows to 16 MiB also where the reader is the slow part
+
+**Source:** T-1341, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Where the reader of the output is slower than the way, the window brings nothing, and podssh holds up to 16 MiB of output.
+v1.1.0-beta.3 held 3 MB there.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/pace/target.rs` makes the window of the rate and the round trip, and asks not whether the data waits unread.
+- Measured: T-1341.
+
+## Approach
+
+Let russh say how long data has waited unread without a break. After 250 ms of it the window stays at its start, 512 KiB, until the reader
+has emptied the queue.
+
+## Prove
+
+The same runs with `RssAnon` under 6 MB, and 48 MB down at 145 ms each way as fast as before (`scripts/bench-warm`, the line `rate`).
