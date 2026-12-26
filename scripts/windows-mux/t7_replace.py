@@ -32,7 +32,17 @@ def body(lab, report):
     report.check(run.out == b"again\n", "the old mux connects again", repr(run))
     lab.ask("stop")
     left = until(lambda: not win32.look(pid), 10)
-    os.remove(old) if left else None
+
+
+    def removed():
+        # Windows frees the file a moment after the end of its process.
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+        return not os.path.exists(old)
+
+    until(removed, 5)
     report.check(bool(left) and not os.path.exists(old), "after stop the old file can be removed")
 
 

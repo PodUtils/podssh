@@ -49,8 +49,13 @@ class Run:
 class Lab:
     def __init__(self, exe, name="t"):
         self.dir = tempfile.mkdtemp(prefix="podssh-lab-%s-" % name, dir=os.environ.get("PODSSH_TEST_DIR")).replace("\\", "/")
+        free, least = shutil.disk_usage(self.dir).free / 1e9, float(os.environ.get("PODSSH_TEST_FREE_GB", "10"))
+        if free < least:  # a full disk gives short files and strange ends
+            os.rmdir(self.dir)
+            raise SystemExit("only %.0f GB are free, less than %.0f (PODSSH_TEST_FREE_GB)" % (free, least))
         self.exe = "%s/podssh-%s.exe" % (self.dir, os.path.basename(self.dir)[-8:])
         shutil.copyfile(exe, self.exe)
+        shutil.copyfile(HERE + "/dial.py", self.dir + "/dial.py")
         self.home = self.dir + "/home"
         self.dials, self.mode_file = self.dir + "/dials.log", self.dir + "/mode"
         self.user = os.environ.get("USERNAME", "agent")
@@ -93,7 +98,7 @@ class Lab:
         with open(d + "/sshd.conf", "w", newline="\n") as f:
             f.write("Port %d\nListenAddress 127.0.0.1\nHostKey %s/host\nAuthorizedKeysFile %s/auth\nPidFile %s/sshd.pid\n"
                     "StrictModes no\nPasswordAuthentication no\nMaxSessions %d\nMaxStartups 100\nLogLevel INFO\n"
-                    "UseDNS no\nPerSourcePenalties no\n" % (self.port, d, d, d, max_sessions))
+                    "UseDNS no\nPerSourcePenalties no\nSubsystem sftp internal-sftp\n" % (self.port, d, d, d, max_sessions))
         # Its log goes nowhere: one that nobody reads in time makes this sshd stand still, and one of -E is closed to us.
         self.sshd = subprocess.Popen([self.sshd_exe, "-D", "-e", "-f", d + "/sshd.conf"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -111,6 +116,11 @@ class Lab:
                 time.sleep(0.05)
         raise SystemExit("the test's sshd did not start in %s" % d)
 
+    def again(self, max_sessions):
+        """Another server in the place of the one whose job was closed."""
+        self.job = win32.Job(win32.KILL_ON_CLOSE | win32.BREAKAWAY_OK)
+        self.serve(max_sessions)
+
     def mode(self, word):
         with open(self.mode_file, "w") as f:
             f.write(word)
@@ -120,7 +130,7 @@ class Lab:
 
     def start_args(self, host, extra=()):
         proxy = 'ProxyCommand=exec:"%s" -I -S "%s/dial.py" 127.0.0.1 %d "%s" "%s"' % (
-            sys.executable.replace("\\", "/"), HERE.replace("\\", "/"), self.port, self.dials, self.mode_file)
+            sys.executable.replace("\\", "/"), self.dir, self.port, self.dials, self.mode_file)
         return [self.exe, "mux", "start", "--home", self.home, "-F", "none", "-i", self.dir + "/key",
                 "-o", "BatchMode=yes", "-o", proxy, "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
                 "-o", 'UserKnownHostsFile="%s/pins"' % self.dir, "-o", "HostKeyAlias=lab", *extra, host]
@@ -268,7 +278,9 @@ class Report:
 def main(name, body, limit):
     """Run `body(lab, report)` within `limit` seconds: `python NAME.py PODSSH.EXE [--keep]`."""
     if len(sys.argv) < 2:
-        raise SystemExit("usage: python %s.py PODSSH.EXE [--keep]" % name)
+        raise SystemExit("usage: python %s.py PODSSH.EXE [--keep] [--out FILE]" % name)
+    if "--out" in sys.argv:  # pythonw has no output
+        sys.stdout = sys.stderr = open(sys.argv[sys.argv.index("--out") + 1], "w")
     report = Report(name)
     lab = Lab(sys.argv[1], name)
 
