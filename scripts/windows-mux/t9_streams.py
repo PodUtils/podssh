@@ -2,6 +2,7 @@
 gets that end once the shell ended, however the shell sent the output of `mux start` away."""
 import os
 import shutil
+import subprocess
 import time
 
 from lab import main, until
@@ -32,8 +33,11 @@ def body(lab, report):
         rows.append(("PowerShell 7, *> $null", [shutil.which("pwsh"), *shell, "start7.ps1"]))
     if os.path.exists(git):
         rows.append(("Git Bash, >/dev/null 2>&1", [git, "start.sh"]))
-    for what, args in rows:
-        run = lab.run(args, limit=20)  # it reads both pipes to their end
+    # A program that shares its starter's console gets copies of its streams from Windows itself, so each
+    # way is tried with a console (of its own, not shown) and with none.
+    hidden = dict(creationflags=0x10, startupinfo=subprocess.STARTUPINFO(dwFlags=1, wShowWindow=0))
+    for what, args, how in [(w + end, a, h) for end, h in (("", {}), (", with a console", hidden)) for w, a in rows]:
+        run = lab.run(args, data=b"", limit=20, **how)  # it reads both pipes to their end
         alive = lab.exec("echo alive", limit=20)
         report.check(run.rc == 0 and alive.out == b"alive\n", "the output of the shell ends, the mux lives: " + what,
                      "%s after %.1f s, %s" % (run.rc, run.secs, alive.out) + ("" if run.rc == 0 else " %r" % run))
