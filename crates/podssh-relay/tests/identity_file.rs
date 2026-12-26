@@ -345,6 +345,7 @@ fn the_node_s_key_is_made_in_the_first_writable_place_past_a_shut_one() {
 }
 
 /// The places of a test: `dirs` in order, read and written.
+#[cfg(unix)]
 fn pod_core_places(dirs: Vec<PathBuf>) -> pod_core::files::Places {
     pod_core::files::Places { dirs, ..Default::default() }
 }

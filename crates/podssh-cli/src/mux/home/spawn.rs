@@ -115,6 +115,9 @@ pub fn guard_once(home: &Home) -> io::Result<Option<Kid>> {
         return Ok(None);
     }
     home.forget_failure(Who::Guard);
+    // The record of one that was killed would say that the new one serves
+    // from the moment that it has the lock.
+    super::place::remove(&home.record(Who::Guard));
     #[cfg_attr(windows, allow(unused_mut))]
     let mut started = start(home, &guard_words(home), false)?;
     // The next one looks for the guard's lock, so this turn lasts until it

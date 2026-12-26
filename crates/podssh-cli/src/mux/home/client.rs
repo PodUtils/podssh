@@ -46,7 +46,8 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
         if home.guard_serves() {
             return Ok(started.is_some());
         }
-        if started.is_some() || Instant::now() > until {
+        // Another one can be starting: the loop waits for it.
+        if (started.is_some() && !home.held(Who::Guard)) || Instant::now() > until {
             if let Some(fail) = home.failure(Who::Guard) {
                 return Err(Fail { text: format!("the guard did not start: {}", fail.text), ..fail });
             }
