@@ -139,7 +139,8 @@ fn windows_batch_helpers_are_refused_before_spawn() {
         command.arg("ssh").args(args);
         command.env("PODSSH_TEST_HELPER_MARKER", &marker).env("PATH", &home.0);
         let (code, out, err) = run(&home.0, command);
-        assert_eq!((code, out.as_str()), (64, ""), "{err}");
+        let want = if file == "fixture" { 78 } else { 64 }; // By its name none is found.
+        assert_eq!((code, out.as_str()), (want, ""), "{err}");
         assert!(!marker.exists());
     }
 }

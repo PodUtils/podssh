@@ -19,7 +19,7 @@ const SOON: Duration = Duration::from_secs(20);
 /// also where it is refused; and a question starts nothing.
 #[test]
 fn the_commands_answer_as_the_contract_says() {
-    let lab = Lab::new(0);
+    let lab = Lab::new(0).unwrap();
     lab.good(&["add", "m1", "--host-key", KEY, "u@h.invalid"]);
     for (words, code, reason, kind) in [
         (&["add", "x", "u@h"][..], 78, "host_key_missing", "refused"),
@@ -78,7 +78,7 @@ fn the_commands_answer_as_the_contract_says() {
 /// of each other one stay the same.
 #[test]
 fn a_change_of_one_machine_does_not_touch_the_others() {
-    let lab = Lab::new(3);
+    let Some(lab) = Lab::new(3) else { return };
     lab.start();
     let others = |state: &Value| -> Vec<Value> {
         let machines = state["machines"].as_array().unwrap().iter();
@@ -119,7 +119,7 @@ fn a_change_of_one_machine_does_not_touch_the_others() {
 /// does is refused.
 #[test]
 fn a_tunnel_is_added_and_removed_while_the_home_runs() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let added = lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
     assert_eq!(added["applied"], true, "{added}");
@@ -136,7 +136,7 @@ fn a_tunnel_is_added_and_removed_while_the_home_runs() {
 #[test]
 fn whoever_is_killed_comes_back_and_the_others_live_on() {
     for (each, count) in [("one", 2), ("each", 3)] {
-        let lab = Lab::new(2);
+        let Some(lab) = Lab::new(2) else { return };
         lab.good(&["start", "--all", "--processes", each]);
         lab.all_up();
         let who = |name: &'static str| if each == "one" { Who::All } else { Who::Machine(name) };
@@ -177,7 +177,7 @@ fn whoever_is_killed_comes_back_and_the_others_live_on() {
 /// The home changes its shape while it runs, both ways.
 #[test]
 fn a_home_changes_between_one_process_and_one_for_each() {
-    let lab = Lab::new(3);
+    let Some(lab) = Lab::new(3) else { return };
     lab.start();
     for (each, count) in [("each", 4), ("one", 2)] {
         lab.good(&["start", "--all", "--processes", each]);
@@ -191,7 +191,7 @@ fn a_home_changes_between_one_process_and_one_for_each() {
 /// by itself, and the commands of the others are not cut.
 #[test]
 fn a_fault_in_one_machine_ends_no_other() {
-    let lab = Lab::new(3);
+    let Some(lab) = Lab::new(3) else { return };
     lab.start();
     let (process, runtime) = (lab.pid(Who::All), runtime());
     let long: Vec<_> = ["m1", "m3"]
@@ -222,7 +222,7 @@ fn a_fault_in_one_machine_ends_no_other() {
 /// question does not.
 #[test]
 fn a_home_that_was_killed_as_a_whole_is_started_by_a_call() {
-    let lab = Lab::new(2);
+    let Some(lab) = Lab::new(2) else { return };
     lab.start();
     for pid in lab.processes() {
         lab.kill(pid);
@@ -237,7 +237,7 @@ fn a_home_that_was_killed_as_a_whole_is_started_by_a_call() {
 /// Many starts at once make one guard; after a stop nobody starts one.
 #[test]
 fn starts_at_once_make_one_guard_and_a_stop_holds() {
-    let lab = Lab::new(2);
+    let Some(lab) = Lab::new(2) else { return };
     let calls: Vec<_> = (0..12).map(|_| lab.command(&["start", "--all"]).spawn().unwrap()).collect();
     for call in calls {
         assert!(call.wait_with_output().unwrap().status.success());
@@ -273,7 +273,7 @@ fn starts_at_once_make_one_guard_and_a_stop_holds() {
 #[test]
 fn the_processes_outlive_the_starter_and_hold_nothing_of_it() {
     use std::os::unix::process::CommandExt;
-    let lab = Lab::new(2);
+    let Some(lab) = Lab::new(2) else { return };
     // A shell with a descriptor of its own, whose whole group is killed.
     let line = format!(
         "exec 7>&1; {} mux --home {} start --all; echo done; sleep 60",
@@ -310,7 +310,7 @@ fn the_processes_outlive_the_starter_and_hold_nothing_of_it() {
 #[test]
 fn a_status_comes_within_a_second_also_when_processes_hang() {
     for (each, hangs) in [("each", 10), ("one", 40)] {
-        let lab = Lab::new(40);
+        let Some(lab) = Lab::new(40) else { return };
         lab.good(&["start", "--all", "--processes", each]);
         lab.all_up();
         lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
@@ -339,7 +339,7 @@ fn a_status_comes_within_a_second_also_when_processes_hang() {
 /// No option of a machine is in the log, as it can hold a secret.
 #[test]
 fn the_log_shows_no_option_of_a_machine() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.good(&["add", "s", "--host-key", KEY, "--", "-o", "SetEnv=TOKEN=hush-hush", "u@away.invalid"]);
     lab.good(&["start", "--all"]);
     wait("the machine is away", SOON, || (lab.machine("s")["failed_tries"] != 0).then_some(()));

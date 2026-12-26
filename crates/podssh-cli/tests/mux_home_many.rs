@@ -52,7 +52,7 @@ fn p(all: &[Duration], percent: usize) -> Duration {
 /// much: the 39 others answer as before.
 #[test]
 fn a_machine_that_stands_still_holds_up_no_other() {
-    let lab = Lab::new(40);
+    let Some(lab) = Lab::new(40) else { return };
     lab.start();
     let (runtime, home) = (runtime(), lab.home.clone());
     let others = names(2);
@@ -90,7 +90,7 @@ fn a_machine_that_stands_still_holds_up_no_other() {
 /// each client waits for it, and nobody starts a second one.
 #[test]
 fn a_process_that_is_only_slow_is_waited_for() {
-    let lab = Lab::new(3);
+    let Some(lab) = Lab::new(3) else { return };
     lab.start();
     let (runtime, process, guard) = (runtime(), lab.pid(Who::All), lab.pid(Who::Guard));
     signal(process, libc::SIGSTOP);
@@ -125,7 +125,7 @@ fn a_process_that_is_only_slow_is_waited_for() {
 /// machine is back.
 #[test]
 fn a_kill_of_the_process_costs_what_runs_and_nothing_else() {
-    let lab = Lab::new(40);
+    let Some(lab) = Lab::new(40) else { return };
     lab.start();
     let (runtime, process) = (runtime(), lab.pid(Who::All));
     let ran = lab.dir.join("ran");
@@ -159,7 +159,7 @@ fn a_kill_of_the_process_costs_what_runs_and_nothing_else() {
 /// their own notes count too.
 #[test]
 fn a_copy_leaves_no_large_buffer_behind() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let (runtime, home) = (runtime(), lab.home.clone());
     let ask = |op: &str| {

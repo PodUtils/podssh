@@ -21,7 +21,7 @@ const PLANTED: &str = "PODSSH_TEST_FAULT";
 /// a fault in a thread beside it.
 #[test]
 fn a_fault_in_a_thread_ends_each_command() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let home = lab.home.dir.display().to_string();
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -51,7 +51,7 @@ fn a_fault_in_a_thread_ends_each_command() {
 /// command that runs there is whole.
 #[test]
 fn a_fault_in_a_thread_does_not_end_the_machines() {
-    let mut lab = Lab::new(2);
+    let Some(mut lab) = Lab::new(2) else { return };
     lab.env.push((PLANTED.into(), "1".into()));
     // The guard is a command like each other: it dies of its own planted
     // fault, so the process of the machines is started alone.

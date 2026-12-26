@@ -22,7 +22,7 @@ fn text(bytes: &[u8]) -> String {
 /// advice sends it to a host by that name. A damaged registry is said as that.
 #[test]
 fn a_name_that_no_machine_has_is_said_by_each_command() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let file = lab.dir.join("result").display().to_string();
     for words in [&["exec", "--result", &file, "nosuch", "true"][..], &["check", "nosuch"], &["connect", "nosuch"]] {
@@ -44,7 +44,7 @@ fn a_name_that_no_machine_has_is_said_by_each_command() {
 /// of `localhost` would else reach the program that has one of them.
 #[test]
 fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let holder = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = holder.local_addr().unwrap().port();
@@ -63,7 +63,7 @@ fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
 /// that would listen runs already; one of the far side is none.
 #[test]
 fn a_tunnel_that_listens_here_is_refused_where_listeners_are_off() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     for (words, code) in [
         (["tunnel", "add", "m1", "-L", "1:h:1"], 78),
@@ -80,7 +80,7 @@ fn a_tunnel_that_listens_here_is_refused_where_listeners_are_off() {
 /// is away.
 #[test]
 fn a_stock_client_of_a_machine_that_is_away_has_a_limit() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.add("away", &[]);
     lab.put(&["change", "away"], &["--direct", "-F", "none", "-p", "1", "nobody@127.0.0.1"].map(String::from));
     lab.good(&["start", "--all"]);

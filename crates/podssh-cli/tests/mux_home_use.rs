@@ -85,7 +85,7 @@ impl Drop for Stays {
 /// a mux of one host work for it too.
 #[test]
 fn every_client_finds_a_machine_by_its_name() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.add("M \u{f6} 2", &["--alias", "two"]);
     // A name that no machine has, and no mux of a host.
     assert_eq!(lab.typed(&["exec", "nobody", "true"], b"").status.code(), Some(78));
@@ -139,7 +139,7 @@ fn row(lab: &Lab, port: u16) -> Value {
 /// its client.
 #[test]
 fn a_tunnel_carries_and_goes_over_to_a_new_process() {
-    let lab = Lab::new(2);
+    let Some(lab) = Lab::new(2) else { return };
     let (far, near, own) = (free_port(), free_port(), free_port());
     let far_spec = format!("{far}:127.0.0.1:{}", echo("r"));
     let near_spec = format!("{near}:127.0.0.1:{}", echo("l"));
@@ -201,7 +201,7 @@ fn a_tunnel_carries_and_goes_over_to_a_new_process() {
 /// its command, and the old key is taken no more.
 #[test]
 fn a_new_key_and_address_are_used_at_once() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     let away: Vec<String> = lab.words(1);
     lab.good(&["start", "--all"]);
     lab.all_up();
@@ -240,7 +240,7 @@ fn a_new_key_and_address_are_used_at_once() {
 /// Three failures of the first way, then the second; the status names it.
 #[test]
 fn a_further_way_is_taken_after_three_failures() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     let tries = lab.dir.join("tries");
     let first = lab.program_way("first", &format!("echo x >>{}; echo 'no lease' >&2; exit 75\n", tries.display()));
     let quoted = lab.words(lab.port()).join(" ");
@@ -258,7 +258,7 @@ fn a_further_way_is_taken_after_three_failures() {
 /// in again" is asked again by a start, whose wait gives its words.
 #[test]
 fn four_dials_at_once_and_a_start_asks_again_who_refused() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     let log = lab.dir.join("dials");
     let script = format!("echo + >>{0}; sleep 0.4; echo - >>{0}; exit 75\n", log.display());
     let way = lab.program_way("slow", &script);
@@ -302,7 +302,7 @@ fn four_dials_at_once_and_a_start_asks_again_who_refused() {
 /// once.
 #[test]
 fn stock_clients_miss_no_change_of_the_process() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let ran = lab.dir.join("ran");
     let config = stock(&lab, "true", "m1", &[]);

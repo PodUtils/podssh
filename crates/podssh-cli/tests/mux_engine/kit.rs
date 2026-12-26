@@ -32,14 +32,15 @@ impl Drop for Kit {
         let _ = self.mux(&["stop", &self.host]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         self.sshd = None;
         self.also.push(self.dir.clone());
-        for dir in &self.also {
-            for _ in 0..100 {
-                let _ = std::fs::remove_dir_all(dir);
-                if !dir.exists() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
+        // A client that ends late can make a file in them once more.
+        let mut gone = 0;
+        for _ in 0..100 {
+            self.also.iter().for_each(|dir| drop(std::fs::remove_dir_all(dir)));
+            gone = if self.also.iter().any(|dir| dir.exists()) { 0 } else { gone + 1 };
+            if gone == 10 {
+                break;
             }
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 }
@@ -58,13 +59,7 @@ pub fn kit(name: &str, more: &str) -> Option<Kit> {
         .status()
         .unwrap();
     assert!(made.success());
-    let sshd = match sshd::start_with(&dir, &key.with_extension("pub"), more) {
-        Ok(sshd) => sshd,
-        Err(why) => {
-            eprintln!("did not run: {why}");
-            return None;
-        }
-    };
+    let sshd = sshd::here(sshd::start_with(&dir, &key.with_extension("pub"), more))?;
     let port = sshd.port;
     Some(Kit { dir, sshd: Some(sshd), port, host: "box".into(), also: Vec::new() })
 }

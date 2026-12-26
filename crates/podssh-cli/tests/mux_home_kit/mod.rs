@@ -97,8 +97,9 @@ pub fn wait<T>(what: &str, limit: Duration, mut look: impl FnMut() -> Option<T>)
 }
 
 impl Lab {
-    /// A home with `count` machines, `m1` and so on, not started.
-    pub fn new(count: usize) -> Lab {
+    /// A home with `count` machines, `m1` and so on, not started; `None`,
+    /// said, where a machine needs an sshd and this host has none.
+    pub fn new(count: usize) -> Option<Lab> {
         // The client of this process starts the program, not the test.
         // SAFETY: each test sets the one same value.
         unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", program()) };
@@ -112,12 +113,12 @@ impl Lab {
             keygen.args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
             assert!(keygen.status().unwrap().success());
             let more = "MaxStartups 200\nLogLevel ERROR\n";
-            lab.sshd = Some(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), more).expect("a stock sshd"));
+            lab.sshd = Some(sshd::here(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), more))?);
         }
         for n in 1..=count {
             lab.add(&format!("m{n}"), &[]);
         }
-        lab
+        Some(lab)
     }
 
     /// Keep the machine `name` on the test's sshd.

@@ -34,7 +34,7 @@ fn names(dir: &Path) -> Vec<std::ffi::OsString> {
 /// home: each command refuses it, and changes nothing there.
 #[test]
 fn no_command_works_in_the_home_of_another_user() {
-    let mut lab = Lab::new(0);
+    let mut lab = Lab::new(0).unwrap();
     let theirs = of_another_user(&lab);
     let before = names(&theirs);
     let own = std::mem::replace(&mut lab.home.dir, theirs.clone());
@@ -79,7 +79,7 @@ fn no_command_works_in_the_home_of_another_user() {
 /// the next start, once that is repaired, works.
 #[test]
 fn a_guard_that_cannot_start_says_why() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     let address = lab.home.address(Who::Guard);
     std::fs::create_dir(&address).unwrap();
     std::fs::write(address.join("x"), "").unwrap();
@@ -93,7 +93,7 @@ fn a_guard_that_cannot_start_says_why() {
 /// The status says why the process of the machines cannot start.
 #[test]
 fn a_process_that_cannot_start_is_no_process_that_was_not_started() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     let address = lab.home.address(Who::All);
     std::fs::create_dir(&address).unwrap();
     std::fs::write(address.join("x"), "").unwrap();
@@ -110,7 +110,7 @@ fn a_process_that_cannot_start_is_no_process_that_was_not_started() {
 /// The end of a machine that is removed, changed or stopped is no fault.
 #[test]
 fn a_machine_that_is_removed_ends_with_no_fault() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     for n in 0..10 {
         let name = format!("x{n}");
@@ -126,7 +126,7 @@ fn a_machine_that_is_removed_ends_with_no_fault() {
 /// home.
 #[test]
 fn a_stop_ends_the_process_that_was_replaced_too() {
-    let lab = Lab::new(1);
+    let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let old = lab.pid(Who::All);
     let (runtime, home) = (runtime(), lab.home.clone());

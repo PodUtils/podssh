@@ -37,6 +37,20 @@ fn program() -> Option<PathBuf> {
     on_path.or_else(|| Some(PathBuf::from("/usr/sbin/sshd")).filter(|p| p.is_file()))
 }
 
+/// The server, or `None`, said, where this host has none that runs: the test
+/// ends there then. With `PODSSH_TEST_SSHD=need`, as in the gate's step `mux`,
+/// it fails instead.
+#[allow(dead_code)] // Not each test binary asks it.
+pub fn here(started: Result<Sshd, String>) -> Option<Sshd> {
+    let why = match started {
+        Ok(sshd) => return Some(sshd),
+        Err(why) => why,
+    };
+    assert!(std::env::var_os("PODSSH_TEST_SSHD").is_none(), "a stock sshd: {why}");
+    eprintln!("did not run: {why}");
+    None
+}
+
 /// Start the server in `dir` for this user, who logs in with the public key
 /// in `authorized`; else why none can run here.
 pub fn start(dir: &Path, authorized: &Path) -> Result<Sshd, String> {

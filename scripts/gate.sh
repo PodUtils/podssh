@@ -18,7 +18,7 @@ set -u
 
 # The steps, in the order of a full run. A step that is not in this list runs
 # nowhere: not here, and not in CI.
-STEPS="lint libs record ssh ts iroh tor gsr m6 release"
+STEPS="lint libs record ssh mux ts iroh tor gsr m6 release"
 
 if [ "$#" -eq 1 ] && [ "$1" = --list ]; then
     for _s in $STEPS; do
@@ -321,6 +321,19 @@ step_ssh() {
     # about 15 min that the job's limit has no room for.
     run "Python, for the stand-in relay" retry3 apk add --no-cache python3
     run "relay pairing leaves its private TMPDIR empty" python3 crates/podssh-cli/tests/relay_code_role_cleanup.py
+}
+
+# The warm SSH against OpenSSH: its server, client, scp and sftp, and git and
+# rsync. The other steps have no sshd, so these tests say there that they did
+# not run; here a missing one fails (PODSSH_TEST_SSHD).
+step_mux() {
+    run "OpenSSH, git, rsync and python, for the tests of the warm SSH" retry3 apk add --no-cache \
+        openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng
+    tests "the warm SSH and a home of machines, against OpenSSH: tests" \
+        env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test mux_engine \
+        --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
+        --test mux_home_use --test mux_link --test mux_openssh --test mux_takeover --test mux_tunnels \
+        --test mux_tunnels_held -- --test-threads=1
 }
 
 # The Tailscale adapter (feature `ts`) links the vendored tailscale-rs fork,

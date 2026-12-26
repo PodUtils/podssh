@@ -49,7 +49,8 @@ async fn a_command_has_its_output_its_status_its_environment_and_a_terminal() {
 
     let out = lab.ok("ssh", &["-tt", "box1", "tty; stty size; echo $TERM"]).await;
     let said = text(&out.stdout);
-    assert!(said.starts_with("/dev/pts/"), "{said:?}");
+    // Linux names it the first way, macOS the second.
+    assert!(said.starts_with("/dev/pts/") || said.starts_with("/dev/ttys"), "{said:?}");
     // A signal's end: ssh has no status for it.
     let out = lab.run("ssh", &["box1", "kill -TERM $$"]).await;
     assert_eq!(out.status.code(), Some(255), "{out:?}");
@@ -124,7 +125,9 @@ async fn files_are_copied_by_each_program_of_openssh_and_by_rsync_and_git() {
     lab.ok("sftp", &["-b", &at("batch"), "box1"]).await;
     same("got");
 
-    if std::process::Command::new("rsync").arg("--version").output().is_ok() {
+    // macOS has another rsync, which takes no path with a space (no `-s`).
+    let version = std::process::Command::new("rsync").arg("--version").output();
+    if version.is_ok_and(|out| !text(&out.stdout).contains("openrsync")) {
         lab.ok("rsync", &["-s", "-a", &at("near"), &sftp_far("synced")]).await;
         same("synced");
     }

@@ -133,8 +133,10 @@ fn a_local_forward_goes_over_the_mux_and_a_lost_server_is_told() {
     // The listener is gone; the child of this server that holds the mux's
     // connection goes too, found by that connection.
     // Of its two processes the second can go with the first.
-    let script = "n=1; for pid in $(ss -tnpH \"dport = :$1\" | grep -o 'pid=[0-9]*' | sort -u | cut -d= -f2); do \
-                  kill $pid 2>/dev/null && n=0; done; exit $n";
+    let script = "n=1; if command -v ss >/dev/null; then \
+                  all=$(ss -tnpH \"dport = :$1\" | grep -o 'pid=[0-9]*' | sort -u | cut -d= -f2); \
+                  else all=$(lsof -nP -a -c sshd -t \"-iTCP:$1\"); fi; \
+                  for pid in $all; do kill $pid 2>/dev/null && n=0; done; exit $n";
     let killed = Command::new("sh").args(["-c", script, "sh", &port]).status();
     assert!(killed.is_ok_and(|status| status.success()), "no process has the mux's connection");
     let out = waited(child, "the command that was lost");
