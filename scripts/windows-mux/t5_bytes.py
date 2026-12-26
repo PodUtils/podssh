@@ -114,8 +114,8 @@ def body(lab, report):
     report.check(not wrong and grown, "%d short commands, four at a time: right, and the mux does not grow" % count,
                  "%.0f s, wrong %s, before %s, after %s" % (took, wrong[:2], before, after))
     log = ""
-    for root, _, files in os.walk(lab.dir + "/cache"):
-        for file in files:
+    for root, _, files in os.walk(lab.dir):
+        for file in [name for name in files if name.endswith(".log")]:
             with open(os.path.join(root, file), errors="replace") as f:
                 log += f.read()
     report.check("10035" not in log and "would block" not in log.lower(), "no error 10035 in the logs of the muxes",

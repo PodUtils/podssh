@@ -11,7 +11,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = ("t1_starts", "t3_windows", "t4_life", "t5_bytes", "t6_breaks", "t7_replace", "t8_numbers",
          "t9_streams", "t10_tunnels", "t11_callers",
-         "t12_session")
+         "t12_session", "t13_states")
 LIMIT = 1300
 
 

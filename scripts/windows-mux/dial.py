@@ -4,7 +4,7 @@
 
 It adds a line `pid` to LOG as it starts. MODEFILE holds one word, read at each start:
 good; silent (never answers); exit75, exit77, exit78, exit1 (a line on stderr, then the end);
-flood (much stderr, then good); stay (good, but goes on after its connection ended).
+flood (much stderr, then good); slow (good, after 3 s); stay (good, but goes on after its connection ended).
 """
 import os
 import socket
@@ -32,6 +32,8 @@ def main():
         for i in range(20000):
             sys.stderr.write("dial: line %d of much that nobody needs %s\n" % (i, "x" * 60))
         sys.stderr.flush()
+    if mode == "slow":
+        time.sleep(3)
     s = socket.create_connection((host, port), 10)
     s.settimeout(None)
     s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
