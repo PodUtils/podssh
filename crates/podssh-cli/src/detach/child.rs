@@ -143,6 +143,39 @@ pub fn keep_own_handles() {
 #[cfg(not(windows))]
 pub fn keep_own_handles() {}
 
+/// [`keep_own_handles`], for each handle of this process: its own starter can
+/// have left it more than the standard ones, and a child would hold those for
+/// as long as it lives. The streams that a command gives a child are copies of
+/// their own.
+#[cfg(windows)]
+pub(super) fn keep_each_handle() {
+    use windows_sys::Win32::Foundation::{GetHandleInformation, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+    /// Windows numbers the handles of a process in steps of four, the free ones
+    /// first; a number above this needs 65536 of them.
+    const LAST: usize = 1 << 18;
+    let mut left = 0;
+    // SAFETY: the pseudo-handle of this process; `left` takes the number.
+    if unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut left) } == 0 {
+        left = u32::MAX;
+    }
+    for number in (4..=LAST).step_by(4) {
+        let (handle, mut flags) = (number as HANDLE, 0);
+        // SAFETY: a number that is no handle is refused; only whether a child
+        // inherits it changes.
+        if unsafe { GetHandleInformation(handle, &mut flags) } == 0 {
+            continue;
+        }
+        if flags & HANDLE_FLAG_INHERIT != 0 {
+            unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+        }
+        left = left.saturating_sub(1);
+        if left == 0 {
+            return;
+        }
+    }
+}
+
 /// The end of a child, waited for.
 pub type End = Box<dyn FnOnce() -> std::io::Result<std::process::ExitStatus>>;
 
