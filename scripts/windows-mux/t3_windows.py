@@ -84,13 +84,15 @@ def body(lab, report):
     session = w.DWORD()
     win32.k32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
     report.note("session %d, console window of this program: %s" % (session.value, win32.k32.GetConsoleWindow()))
+    if session.value == 0:
+        report.note("no desktop here, so no window is ever seen: only the exit codes count (see the head of the file)")
     # The watcher must see a console: a small one, minimised, that takes no focus.
     control = Watch()
     info = subprocess.STARTUPINFO(dwFlags=1, wShowWindow=7)
     subprocess.run([sys.executable.replace("pythonw", "python"), "-I", "-S", "-c", "import time; time.sleep(0.3)"],
                    creationflags=0x10, startupinfo=info)
     control.end()
-    report.check(any(kind in CONSOLES for kind, _ in control.windows), "the watcher sees a console window that comes",
+    report.check(session.value == 0 or any(kind in CONSOLES for kind, _ in control.windows), "the watcher sees a console window that comes",
                  str(control.windows))
     for flags, how in ((NO_WINDOW, "CREATE_NO_WINDOW"), (8, "DETACHED_PROCESS")):
         watch, codes = Watch(), []

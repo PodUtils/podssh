@@ -48,7 +48,7 @@ def over_the_network():
     """Whether this logon came over the network (S-1-5-2 in the token)."""
     sid, member = ctypes.create_string_buffer(68), ctypes.wintypes.BOOL()
     adv, size = ctypes.WinDLL("advapi32"), ctypes.wintypes.DWORD(68)
-    adv.CreateWellKnownSid(12, None, sid, ctypes.byref(size))
+    adv.CreateWellKnownSid(9, None, sid, ctypes.byref(size))
     adv.CheckTokenMembership(None, sid, ctypes.byref(member))
     return bool(member.value)
 
@@ -117,17 +117,16 @@ def body(lab, report):
         return
 
     # From a session of a stock sshd, which ends. A file holds the words, as three shells would read
-    # their quotes; the key of the server is known before, as this ssh.exe can hang once it added one.
-    ssh = lab.sshd_exe.replace("sshd.exe", "ssh.exe")
+    # their quotes. The client is that of Git, where it is there: Windows' own stands still at the end
+    # of some sessions, whatever ran in them.
+    git = os.path.join(os.environ["ProgramFiles"], "Git", "usr", "bin", "ssh.exe")
+    ssh = git if os.path.exists(git) else lab.sshd_exe.replace("sshd.exe", "ssh.exe")
     with open(lab.dir + "/start.sh", "w", newline="\n") as f:
         f.write("export PODSSH_CACHE_DIR=%s/cache\n%s\n" % (
             lab.dir, " ".join("'%s'" % word for word in lab.start_args(lab.host()))))
-    # Its output goes to files: into pipes this ssh.exe stands still after a few pieces, whoever wrote them.
-    said = open(lab.dir + "/ssh.out", "wb")
     remote = lab.run([ssh, "-F", "none", "-i", lab.dir + "/key", "-p", str(lab.port), "-o", "StrictHostKeyChecking=yes",
                       "-o", "HostKeyAlias=lab", "-o", "UserKnownHostsFile=%s/pins" % lab.dir,
-                      "%s@127.0.0.1" % lab.user, "sh %s/start.sh" % lab.dir], limit=30, stdout=said, stderr=said)
-    said.close()
+                      "%s@127.0.0.1" % lab.user, "sh %s/start.sh" % lab.dir], limit=30)
     time.sleep(1)
     run = lab.exec("echo alive", limit=20)
     report.check(remote.rc == 0 and run.out.strip() == b"alive", "the ssh session that started it ended, the mux lives",
