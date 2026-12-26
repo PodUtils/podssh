@@ -50,8 +50,8 @@ pub const MUX: &[&str] = &[
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \
      stays, tries each minute, and gives 77 to each command, or 78 for a bad setting. A command or a start that comes \
      over 5 s after the last try is a try of its own. So a new sign-in is enough, and no stop is needed. A login that \
-     the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15 minutes: a server can ban an address \
-     that comes too often. There a command is no try: only a start or a changed key file is. The first start waits \
+     the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15 minutes. A server can ban an address \
+     that comes more often. There a command is no try: only a start or a changed key file is. The first start waits \
      for a host that is away, for --wait SECONDS where that is given: then it gives 75 and the reason. It gives 77 \
      for a login or a host key that is refused, and 78 for a bad setting. A start that fails, or that is killed before \
      the connection is up, leaves no mux and no program. start --no-reconnect ends the mux with its \

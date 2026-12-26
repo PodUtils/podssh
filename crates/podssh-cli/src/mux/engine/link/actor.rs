@@ -447,7 +447,13 @@ impl<D: Dialer> Actor<D> {
         // A connection that is not the one for new work leaves once idle.
         let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
         let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now));
-        let tick = now + if looks { TICK } else { LONGEST };
+        let tick = match (looks, self.pace.login_refused()) {
+            (true, _) => TICK,
+            // A key file may change.
+            (_, true) => super::pace::LONGEST,
+            _ => LONGEST,
+        };
+        let tick = now + tick;
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
         let times = looks.chain([self.pace.next()]).chain(self.pace.back());
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))
