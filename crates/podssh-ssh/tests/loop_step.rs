@@ -101,7 +101,9 @@ async fn a_channel_that_nobody_reads_holds_the_loop_in_its_queue() {
         .expect("logged in to the stand-in");
     let handle = handles.last().expect("the destination");
     let step = handle.step();
-    assert_eq!(step.now().map(|s| s.what), None, "a loop in its select is in no step");
+    // It may still take the server's last words of the login.
+    let idle = step_until(&step, Duration::from_secs(10), |now| now.is_none()).await;
+    assert_eq!(idle, None, "a loop in its select is in no step");
     let mut channel = handle.channel_open_session().await.expect("a session channel");
     channel.exec(true, "flood").await.expect("the exec sent");
 
