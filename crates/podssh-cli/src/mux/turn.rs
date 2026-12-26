@@ -80,11 +80,17 @@ pub fn take(socket: &Path, bound: Duration) -> Turn {
 
 /// The turn of the start of `host`, whose socket (on Windows, the place that
 /// stands for it) is `socket`; `None` where no lock can be had, said at `-v`.
-/// Another start that holds it past [`WAIT`] ends this one with 75 and a
+/// Another start that holds it past `bound` ends this one with 75 and a
 /// line: it may wait at a prompt.
-pub fn wait(host: &str, socket: &Path, verbose: bool, err: &mut dyn Write) -> Result<Option<Held>, i32> {
+pub fn wait(
+    host: &str,
+    socket: &Path,
+    bound: Duration,
+    verbose: bool,
+    err: &mut dyn Write,
+) -> Result<Option<Held>, i32> {
     let lock = path_of(socket);
-    match take(socket, WAIT) {
+    match take(socket, bound) {
         Turn::Held(held) => Ok(Some(held)),
         Turn::Busy(pid) => {
             let by = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
@@ -93,7 +99,7 @@ pub fn wait(host: &str, socket: &Path, verbose: bool, err: &mut dyn Write) -> Re
                 "podssh mux: another start of {host}{by} still holds {} after {} s, and may wait at a prompt; \
                  run podssh mux start {host} again once it ends",
                 lock.display(),
-                WAIT.as_secs()
+                bound.as_secs()
             );
             Err(crate::exitmap::sysexits::EX_TEMPFAIL)
         }

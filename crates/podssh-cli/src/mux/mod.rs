@@ -55,6 +55,8 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+pub(crate) use outcome::Before;
+
 use crate::exitmap::sysexits::EX_SOFTWARE;
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
@@ -99,6 +101,9 @@ pub struct MuxArgs {
     /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
     /// to be sent; [`check`] reads it.
     pub within: Option<u64>,
+    /// `--wait SECONDS`: how long the run may wait.
+    pub wait: Option<u64>,
+    pub bad_wait: Option<String>,
     /// `--ahead N`: the sessions that wait open.
     pub ahead: Option<usize>,
     /// `--ahead`'s value where it is no number in its range.
@@ -118,6 +123,9 @@ impl MuxArgs {
         ssh.destination = None;
         ssh.command.clear();
         let ahead = one("ahead");
+        let wait = one("wait");
+        // More than a day is a mistake, and no number of the clock.
+        let seconds = |text: &String| text.parse().ok().filter(|n| (1..=86_400).contains(n));
         let number = |text: &String| text.parse().ok().filter(|n| *n <= podssh_ssh::warm::sessions::AHEAD_MOST);
         MuxArgs {
             subcommand: one("subcommand"),
@@ -129,6 +137,8 @@ impl MuxArgs {
             home: one("home"),
             no_reconnect: m.get_flag("no-reconnect"),
             within: None,
+            bad_wait: wait.clone().filter(|text| seconds(text).is_none()),
+            wait: wait.as_ref().and_then(seconds),
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
             result: one("result"),
@@ -193,9 +203,22 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
         return helper(args.word.as_deref(), out, err);
     }
     let mut args = args.clone();
+    outcome::taken();
+    // An old file goes before anything else, and a place that takes none ends
+    // the run here: nothing was sent yet.
+    let result = args.result.clone().filter(|_| args.subcommand.as_deref() == Some("exec"));
+    if let Some(why) = result.as_deref().and_then(|file| outcome::prepare(file).err()) {
+        let _ = writeln!(err, "podssh mux: {why}");
+        return crate::exitmap::sysexits::EX_CANTCREAT;
+    }
     let ask = match check(&mut args) {
         Ok(ask) => ask,
-        Err(refusal) => return refusal.report("mux", err),
+        Err(refusal) => {
+            if let Some(file) = &result {
+                outcome::refused(file, refusal.code, &refusal.message, err);
+            }
+            return refusal.report("mux", err);
+        }
     };
     // -q: no line of podssh's own once the command line passed, errors
     // included, as for `podssh session`; the exit code stays. `start` gives
@@ -205,12 +228,6 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     if matches!(ask, Ask::Forward { add: true, spec: Spec::Local(_) | Spec::Dynamic(_) }) {
         if let Err(refusal) = crate::pipe::listen::allowed() {
             return refusal.report("mux", err);
-        }
-    }
-    if let Some(file) = &args.result {
-        if let Some(why) = crate::ssh::result::no_place_for(outcome::FLAG, file) {
-            let _ = writeln!(err, "podssh mux: {why}");
-            return crate::exitmap::sysexits::EX_CANTCREAT;
         }
     }
     act(&args, ask, tty, out, err)
@@ -279,8 +296,12 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             return Err("--mux-key takes a plain host name or handle and a subcommand for one host".into());
         }
     }
+    if let Some(text) = &args.bad_wait {
+        return Err(format!("--wait {text}: a number of seconds from 1 to 86400").into());
+    }
     if sub == "exec" && args.engine() {
-        args.within = connect_timeout(&mut args.ssh)?;
+        let within = connect_timeout(&mut args.ssh)?;
+        args.within = within.into_iter().chain(args.wait).min();
     }
     let ssh = &args.ssh;
     let forwards =
@@ -288,6 +309,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     for (given, flag, takes) in [
         (args.control_persist.is_some(), "--control-persist", &["start"][..]),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
+        (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
@@ -306,6 +328,9 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     if !args.engine() && args.no_reconnect {
         return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
+    }
+    if !args.engine() && args.wait.is_some() {
+        return Err("--wait is for a mux of a home on this system: give --home DIR".into());
     }
     if !args.engine() && matches!(sub.as_str(), "connect" | "ssh-config") {
         return Err(format!("{sub} is for a mux of a home on this system: give --home DIR").into());

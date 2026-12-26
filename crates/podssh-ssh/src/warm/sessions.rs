@@ -98,10 +98,30 @@ struct State<O: Open> {
     again: Option<(Instant, Duration)>,
     /// How many were open when the server refused one more.
     most: Option<usize>,
+    /// Since when more are open than that.
+    above: Option<Instant>,
     /// Nothing is opened ahead before this.
     quiet: Option<Instant>,
     /// Why no session comes any more.
     over: Option<String>,
+}
+
+impl<O: Open> State<O> {
+    /// More are open than a refusal showed: the limit is higher, once they are
+    /// open for a while, as one that ended there is held here until its client
+    /// has its last output. The moment to look again.
+    fn raise(&mut self, now: Instant) -> Option<Instant> {
+        let open = self.held + self.spares.len();
+        if self.most.is_none_or(|most| most >= open) {
+            self.above = None;
+            return None;
+        }
+        let at = *self.above.get_or_insert(now) + SETTLE;
+        if now >= at {
+            (self.most, self.above) = (Some(open), None);
+        }
+        (now < at).then_some(at)
+    }
 }
 
 struct Shared<O: Open> {
@@ -201,6 +221,7 @@ impl<O: Open> Sessions<O> {
             ended: None,
             again: None,
             most: None,
+            above: None,
             quiet: None,
             over: None,
         };
@@ -334,9 +355,12 @@ async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
             wake = Some(now + ENDED_STEP);
         }
         let start = {
-            let state = shared.lock();
+            let mut state = shared.lock();
             if state.over.is_some() {
                 return;
+            }
+            if let Some(at) = state.raise(now) {
+                wake = Some(wake.map_or(at, |wake: Instant| wake.min(at)));
             }
             let ahead = match state.quiet {
                 Some(until) if now < until => {
@@ -415,11 +439,6 @@ fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: O::Channel) {
     let mut state = shared.lock();
     state.again = None;
     state.spares.push_back(channel);
-    // More are open than the refusal showed: the limit is higher.
-    let open = state.held + state.spares.len();
-    if state.most.is_some_and(|most| most < open) {
-        state.most = Some(open);
-    }
     drop(state);
     hand_out(shared);
 }
@@ -455,7 +474,10 @@ fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
         }
         let open = state.held + state.spares.len();
         if open > 0 {
-            state.most = Some(open);
+            // Those that ended there and are still held here make it look
+            // higher.
+            state.most = Some(state.most.map_or(open, |most| most.min(open)));
+            state.above = None;
             // The opens that are still under way may serve the others.
             let now_or_never = state.waiters.iter().filter(|w| w.now).count();
             let last = state.waiters.iter().rposition(|w| w.now).filter(|_| now_or_never > opening);

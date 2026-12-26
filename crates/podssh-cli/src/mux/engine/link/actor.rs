@@ -69,6 +69,8 @@ pub(super) struct Actor<D: Dialer> {
     offered: Option<u64>,
     /// The changes done so far.
     changes: u64,
+    /// The wishes heard so far.
+    wants: u64,
     held: Vec<Held<D::Conn>>,
     dial: Option<Dial<D::Conn>>,
     pace: Pace,
@@ -104,6 +106,7 @@ impl<D: Dialer> Actor<D> {
             offer_out,
             offered: None,
             changes: 0,
+            wants: 0,
             held: Vec::new(),
             dial: None,
             pace,
@@ -187,6 +190,10 @@ impl<D: Dialer> Actor<D> {
             }
             Ask::Set(settings) => self.settings = settings,
             Ask::Kick => self.pace.now(now),
+            Ask::Want { sure } => {
+                self.wants += 1;
+                self.pace.wanted(sure, now);
+            }
             Ask::Woke => self.woke(),
             Ask::Retire => {
                 self.retiring = true;

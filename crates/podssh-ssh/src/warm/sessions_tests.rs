@@ -158,6 +158,40 @@ async fn a_refusal_right_after_an_end_is_asked_again() {
     }
 }
 
+/// Sessions that ended at the server and are held here a moment longer, as
+/// their last output is on its way to a client, do not raise the limit that
+/// people read. A server that really takes more does.
+#[tokio::test(start_paused = true)]
+async fn the_limit_is_the_servers_and_not_what_is_still_held_here() {
+    let (sessions, server) = pool(10, 0);
+    let slow = |work: Duration| {
+        let sessions = sessions.clone();
+        tokio::spawn(async move {
+            let (session, place) = sessions.get().await.unwrap();
+            tokio::time::sleep(work).await;
+            drop(session);
+            tokio::time::sleep(SETTLE / 2).await;
+            drop(place);
+        })
+    };
+    let running: Vec<_> = (0..60).map(|n| slow(FLIGHT + Duration::from_millis(37 * n))).collect();
+    let mut seen = 0;
+    while !running.iter().all(|one| one.is_finished()) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Some(most) = sessions.counts().most {
+            assert!(most <= 10, "{most} of 10");
+            seen += 1;
+        }
+    }
+    assert!(seen > 50, "the limit was reached");
+
+    server.limit.store(14, SeqCst);
+    let running: Vec<_> = (0..14).map(|_| client(&sessions, FLIGHT * 60)).collect();
+    tokio::time::sleep(FLIGHT * 40).await;
+    assert_eq!(sessions.counts().most, Some(14));
+    drop(running);
+}
+
 /// A refusal with nothing of ours open is no limit: it is said at once, and
 /// nothing is opened ahead for a while. The next client asks again.
 #[tokio::test(start_paused = true)]

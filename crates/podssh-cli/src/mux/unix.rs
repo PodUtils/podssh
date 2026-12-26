@@ -42,7 +42,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     let _turn = if child {
         None
     } else {
-        match turn::wait(&host, &path, args.ssh.verbose > 0, err) {
+        match turn::wait(&host, &path, turn::WAIT, args.ssh.verbose > 0, err) {
             Ok(turn) => turn,
             Err(code) => return code,
         }
@@ -125,7 +125,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
 /// the end that it recorded, and whether the command was sent. The master
 /// gives a signal as 128 and its number alone.
 fn ended(code: i32, host: &str) -> (Ended, bool) {
-    let why = |text: String, word: &str| Some(Why::new(text, word, "retry"));
+    let why = |text: String, word: &str| Some(Why::new(text, word, super::outcome::UNKNOWN));
     let ended = |lost, why| Ended { code, signal: None, lost, why };
     match podssh_ssh::outcome::record().facts.end {
         Some("shared") => (ended(false, None), true),
@@ -134,8 +134,9 @@ fn ended(code: i32, host: &str) -> (Ended, bool) {
         Some(_) => (ended(true, why(format!("the connection to {host} was lost"), "connection_lost")), true),
         None => {
             let running = place::find(host).is_some();
-            let word = if running { "internal" } else { "not_running" };
-            (ended(false, why(format!("the mux of {host} did not run the command"), word)), false)
+            let (word, kind) = if running { ("internal", "retry") } else { ("not_running", "refused") };
+            let why = Why::new(format!("the mux of {host} did not run the command"), word, kind);
+            (ended(false, Some(why)), false)
         }
     }
 }
