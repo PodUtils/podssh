@@ -62,7 +62,8 @@ fn nothing_is_cut_by_a_change_under_load() {
     assert_eq!((ran.len(), lines), (4000, 4000), "a command ran twice, or not at all");
     assert_eq!(lab.pid(Who::Guard), guard, "the same program needs no new guard");
     assert_eq!(zombies(guard), 0);
-    (changes.sort(), waits.sort());
+    changes.sort();
+    waits.sort();
     eprintln!(
         "a change took {:?} (median); a command {:?} (median), {:?} at most",
         changes[10], waits[2000], waits[3999]

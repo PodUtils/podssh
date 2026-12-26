@@ -8436,7 +8436,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   After a break each `-R` is asked for again at once, all in one flight. A
   refused one is asked again each second, after ten tries slower, up to
   15 s, until `rm`. `forward add -R` waits up to 8 s and gives 75 where the
-  tunnel is not up yet; it is kept. The same one again is no error, and the
+  tunnel is not up by then; it is kept. The same one again is no error, and the
   same place with another target moves it: open streams stay. `rm` returns
   once the server said that the port is free. With no bind address the
   server is asked for `127.0.0.1`, not for `localhost` as `podssh ssh -R`
