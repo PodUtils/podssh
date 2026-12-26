@@ -20,7 +20,7 @@ use super::place::Home;
 
 /// The start as a command line's words, for this home.
 fn words(home: &Home) -> Done<Vec<String>> {
-    let program = std::env::current_exe().map_err(|e| Fail::internal(super::place::said(&e)))?;
+    let program = std::env::current_exe().map_err(|e| Fail::internal(crate::mux::home::place::said(&e)))?;
     let text = |path: &std::path::Path| path.to_str().map(String::from);
     let (Some(program), Some(dir)) = (text(&program), text(&home.dir)) else {
         return Err(Fail::config("a path that is no Unicode text cannot stand in the entry of a sign-in"));
@@ -85,7 +85,7 @@ mod sys {
         match pod_core::process::run_bounded("systemctl", &all, None, LIMIT) {
             Ok(ran) if ran.success() => Ok(()),
             Ok(ran) => Err(ran.said()),
-            Err(RunFault::Start(e) | RunFault::Wait(e)) => Err(format!("systemctl did not run: {}", super::place::said(&e))),
+            Err(RunFault::Start(e) | RunFault::Wait(e)) => Err(format!("systemctl did not run: {}", crate::mux::home::place::said(&e))),
             Err(late @ RunFault::Limit(_)) => Err(late.to_string()),
         }
     }

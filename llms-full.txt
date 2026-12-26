@@ -3,7 +3,7 @@
 The manual is the output of `podssh man --no-pager`.
 
 ```text
-podssh 1.1.0-beta.3 - no-privilege SSH over a WebSocket relay
+podssh 1.1.0-beta.4 - no-privilege SSH over a WebSocket relay
 
 SYNOPSIS
   podssh COMMAND [OPTIONS]
@@ -1440,13 +1440,12 @@ podssh ssh
   the session where it was, for as long as the relay keeps it, 10 minutes by
   default. The new link goes to the same relay, or to the process that its
   /relays.json names as forward.host; one line tells of each loss and each
-  resume. -v names the road of the first link: over a WebSocket, or on the HTTP
-  road where the way refuses the upgrade. It names each later link whose road
-  differs; it does not say which of HTTP/2, QUIC or the upgrade of HTTP/1.1
-  carries a link's WebSocket, as the layer's links do not tell it. SSH's
-  keepalives are off unless ServerAliveInterval is given, as the layer's
-  heartbeat finds a dead link. -4 and -6 hold for each link. A host that offers
-  none takes the contract's road, as podssh proxy does, with one line under
+  resume. -v names the road of the first link: the upgrade of HTTP/1.1, HTTP/2,
+  QUIC, cleartext, or the HTTP road and its form where the way refuses the
+  upgrade. It names each later link whose road differs. SSH's keepalives are
+  off unless ServerAliveInterval is given, as the layer's heartbeat finds a
+  dead link. -4 and -6 hold for each link. A host that offers none takes the
+  contract's road, as podssh proxy does, with one line under
   PODSSH_RELAY_LAYER=yes alone. So does a host that has no room for a new
   resumable session, with one line. So does a host whose first link fails for a
   reason that another host may not share; so does --no-resume. The copies, run,
@@ -1582,18 +1581,18 @@ podssh ssh
   podssh sends keepalives (ServerAliveInterval), so the relay does not close an
   idle session. To a node, the resumable layer keeps the link busy and finds a
   dead one, and SSH sends none unless ServerAliveInterval is set: a keepalive
-  with no answer would end a session that the layer carries onto a new link.
-  Through the relay a session carries 64 MiB at most, both ways together: once
-  it has carried 60 MiB (less under a relay's smaller limits, or
-  PODSSH_SESSION_BUDGET), podssh says so once (with -q, nothing); podssh cp
-  copies more on new sessions. With keepalives off, or slower than the relay's
-  idle cut (180 s with no payload), podssh warns once 30 s before the cut. The
-  warning shows in the window's title where the notice of a silent far end
-  shows, else as a line on stderr. It comes again only after a payload crossed;
-  --idle-warn SECONDS sets the lead, and 0, or -q, turns it off. The warning
-  sends nothing. With --persist each run that crosses the relay warns too, and
-  adds that --persist attaches again after the cut; --upgrade warns while its
-  session crosses the relay.
+  with no answer would end a session that the layer carries onto a new link. A
+  relay can have a cap of a session: 64 MiB both ways together where it
+  publishes none. Once the session has carried 60 MiB (or the budget under the
+  published cap, or PODSSH_SESSION_BUDGET), podssh says so once (with -q,
+  nothing); podssh cp copies more on new sessions. With keepalives off, or
+  slower than the relay's idle cut (180 s with no payload), podssh warns once
+  30 s before the cut. The warning shows in the window's title where the notice
+  of a silent far end shows, else as a line on stderr. It comes again only
+  after a payload crossed; --idle-warn SECONDS sets the lead, and 0, or -q,
+  turns it off. The warning sends nothing. With --persist each run that crosses
+  the relay warns too, and adds that --persist attaches again after the cut;
+  --upgrade warns while its session crosses the relay.
 
   podssh reads options before and after the host, as OpenSSH does. So a host
   that a script did not write can be read as a flag. Put -- before it: podssh
@@ -1682,12 +1681,13 @@ podssh ssh
   the same rule, up to the cap of its road. A window is what a road may hold
   for a slow reader: 16 MiB with --direct, on the iroh road and at podssh's
   relay role (podssh relay serve); 1.5 MiB through the default relay; 768 KiB
-  on a node's pair road; 512 KiB on each other; the channels that carry bulk
-  share it, each with 512 KiB at least, and the requests in flight of cp, scp
-  and sftp follow it. podssh's own uploads (cp, sftp, and the local side of
-  each forward) wait while a key waits for its echo, a second at most. Each TCP
-  socket that podssh dials keeps 16 KiB unsent at most, where the system takes
-  that option (Linux and macOS).
+  on a node's pair road, or three quarters of what its relay says that it
+  holds; 512 KiB on each other; the channels that carry bulk share it, each
+  with 512 KiB at least, and the requests in flight of cp, scp and sftp follow
+  it. podssh's own uploads (cp, sftp, and the local side of each forward) wait
+  while a key waits for its echo, a second at most. Each TCP socket that podssh
+  dials keeps 16 KiB unsent at most, where the system takes that option (Linux
+  and macOS).
 
   upterm://SESSION@HOST[:PORT] reaches a session of upterm's host
   (owenthereal/upterm) as its guests reach it: a WebSocket to the uptermd at
@@ -12153,24 +12153,24 @@ podssh mux
   command that was not sent yet waits, and says why each 5 s. A command that
   was sent ends with 255 and a line that it may still run there. It is never
   sent again. A host that gives no answer for 2 s has not lost its connection:
-  its commands stay, and a second connection takes the new ones. The silent
-  connection ends after 10 min with no answer, or once the second one answers
-  for 30 s and it does not. After a long break that time is longer. Where start
-  gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the
-  limit in place of the 10 min; an interval of 0 is no limit. -R, -L and -D
-  serve on through all this. With no --home, a login that is refused later ends
-  the mux, as it may need a person. A mux of a home stays, tries each minute,
-  and gives 77 to each command, or 78 for a bad setting. A command or a start
-  that comes over 5 s after the last try is a try of its own. So a new sign-in
-  is enough, and no stop is needed. A login that the SSH server itself refuses
-  is tried after 1, 2, 4, 8 and then each 15 minutes. A server can ban an
-  address that comes more often. There a command is no try: only a start or a
-  changed key file is. The first start waits for a host that is away, for
-  --wait SECONDS where that is given: then it gives 75 and the reason. It gives
-  77 for a login or a host key that is refused, and 78 for a bad setting. A
-  start that fails, or that is killed before the connection is up, leaves no
-  mux and no program. start --no-reconnect ends the mux with its first
-  connection (255).
+  its commands stay, and a second connection takes the new ones. A command that
+  comes while an answer is late is held back, not sent. The silent connection
+  ends after 10 min with no answer, or once the second one answers for 30 s and
+  it does not. After a long break that time is longer. Where start gets
+  ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit
+  in place of the 10 min; an interval of 0 is no limit. -R, -L and -D serve on
+  through all this. With no --home, a login that is refused later ends the mux,
+  as it may need a person. A mux of a home stays, tries each minute, and gives
+  77 to each command, or 78 for a bad setting. A command or a start that comes
+  over 5 s after the last try is a try of its own. So a new sign-in is enough,
+  and no stop is needed. A login that the SSH server itself refuses is tried
+  after 1, 2, 4, 8 and then each 15 minutes. A server can ban an address that
+  comes more often. There a command is no try: only a start or a changed key
+  file is. The first start waits for a host that is away, for --wait SECONDS
+  where that is given: then it gives 75 and the reason. It gives 77 for a login
+  or a host key that is refused, and 78 for a bad setting. A start that fails,
+  or that is killed before the connection is up, leaves no mux and no program.
+  start --no-reconnect ends the mux with its first connection (255).
 
   A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
   once, where that mux is connected. Else it asks that mux to connect and waits
@@ -12368,13 +12368,15 @@ podssh mux
 
   A HOME, for a program that keeps many machines: --home DIR, or
   PODSSH_MUX_HOME, names one installation, with its machines, its tunnels and
-  its processes. Two homes never meet. One process holds all machines; a fault
-  of the program in one of them ends no other. With podssh mux start --all
-  --processes each every machine has a process of its own, which takes more
-  memory; one is the way back, and the home keeps the choice. A guard starts a
-  process again when it ended, after a pause that grows from 0.2 s to 30 s.
-  When the guard itself is killed, the machines go on, and their process, or
-  the next call, starts a new one.
+  its processes. Two homes never meet. A home is its user's alone: in that of
+  another user each command gives 77 and changes nothing, for root and an
+  administrator too. One process holds all machines; a fault of the program in
+  one of them ends no other. With podssh mux start --all --processes each every
+  machine has a process of its own, which takes more memory; one is the way
+  back, and the home keeps the choice. A guard starts a process again when it
+  ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is
+  killed, the machines go on, and their process, or the next call, starts a new
+  one.
 
   podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST
   keeps a machine: the words after -- are those of podssh ssh. NAME is free
@@ -12429,11 +12431,12 @@ podssh mux
   FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when
   ok is false also error, reason_code and kind: retry, refused or usage. The
   exit codes of a home: 0 done; 64 usage; 69 nothing runs, also from status and
-  tunnel list, whose document is whole then; 75 try again; 78 a configuration,
-  such as a missing host key. DIR/mux.log has the events of each process, 2 MiB
-  at most with one older file. It has the reasons of failures, which can name a
-  host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND
-  runs a command on a machine by its name.
+  tunnel list, whose document is whole then; 75 try again; 77 a host that
+  refuses, or a home or a name of another user; 78 a configuration, such as a
+  missing host key. DIR/mux.log has the events of each process, 2 MiB at most
+  with one older file. It has the reasons of failures, which can name a host,
+  and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a
+  command on a machine by its name.
 
   Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm | remove | list] [HOST
       [COMMAND...] | NAME [-- WORDS...]]

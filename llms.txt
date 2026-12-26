@@ -1,6 +1,6 @@
 # podssh
 
-> no-privilege SSH over a WebSocket relay. Version 1.1.0-beta.3.
+> no-privilege SSH over a WebSocket relay. Version 1.1.0-beta.4.
 
 podssh carries SSH, or another TCP stream, through a WebSocket relay on port 443. It is one static binary for hosts whose only way out is HTTPS, often through an HTTP CONNECT proxy. It needs no installed ssh, no root, no pty, no DNS and no user database entry.
 Answers go to stdout. Diagnostics go to stderr, so stdout can carry a protocol.

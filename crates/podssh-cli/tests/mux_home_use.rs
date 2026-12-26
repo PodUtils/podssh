@@ -98,7 +98,10 @@ fn every_client_finds_a_machine_by_its_name() {
     for name in ["m1", "M \u{f6} 2", "two"] {
         let out = lab.typed(&["exec", "--result", &file, name, "cat; echo err >&2; exit 4"], b"in");
         assert_eq!((out.status.code(), text(&out.stdout)), (Some(4), "in".into()), "{name}: {}", text(&out.stderr));
-        assert_eq!(text(&out.stderr), "err\n", "{name}");
+        // A client that waits 2 s for a login says so, as on a busy host.
+        let err = text(&out.stderr);
+        let err: Vec<&str> = err.lines().filter(|l| !l.starts_with("podssh mux: waiting for ")).collect();
+        assert_eq!(err, ["err"], "{name}");
         assert_eq!((&read()["exit_code"], &read()["sent"]), (&4.into(), &true.into()));
     }
     lab.all_up();
@@ -175,9 +178,11 @@ fn a_tunnel_carries_and_goes_over_to_a_new_process() {
 
     // A change of another machine leaves the tunnels alone; a kill does not
     // end them.
-    let since = row(&lab, far)["since"].clone();
+    // On a busy host an answer can be late, and the row says that alone.
+    let since = || wait("the row of the tunnel", SOON, || Some(row(&lab, far)["since"].clone()).filter(|s| !s.is_null()));
+    let before = since();
     lab.good(&["change", "m2", "--ahead", "1"]);
-    assert_eq!(row(&lab, far)["since"], since);
+    assert_eq!(since(), before);
     lab.kill(lab.pid(Who::All));
     wait("the tunnels are back", SOON, || (says(far, "z")? == "rz" && says(near, "z")? == "lz").then_some(()));
     lab.good(&["tunnel", "remove", "m1", "-R", &far.to_string()]);
