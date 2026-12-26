@@ -210,6 +210,13 @@ impl<C: Conn> Held<C> {
         }
     }
 
+    /// How long an answer takes at most where nothing is wrong. Before the
+    /// first one the login tells it, which took more than two round trips.
+    fn longest(&self) -> Option<Duration> {
+        let trips = self.round_trip.map(|trip| trip * 2).or(self.took.login).or(self.took.dial);
+        trips.map(|trips| trips + SLOW)
+    }
+
     /// The PC slept, or its network changed: ask now, and count nothing that
     /// passed before.
     pub(super) fn woke(&mut self, now: Instant) {
@@ -217,7 +224,7 @@ impl<C: Conn> Held<C> {
         self.ask_now = true;
         if let Some((started, _)) = &mut self.probing {
             *started = now;
-            self.door.asks(self.round_trip.map(|trip| (now, trip * 2 + SLOW)));
+            self.door.asks(self.longest().map(|most| (now, most)));
         }
         if let Some(silence) = &mut self.silence {
             silence.counted = now;
@@ -267,7 +274,7 @@ impl<C: Conn> Held<C> {
             let _ = out.send(Event::Probed { generation, answer });
         });
         self.probing = Some((now, Task(task)));
-        self.door.asks(self.round_trip.map(|trip| (now, trip * 2 + SLOW)));
+        self.door.asks(self.longest().map(|most| (now, most)));
     }
 
     /// When [`Held::look`] has something to do next, apart from the ticks.

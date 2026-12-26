@@ -12,7 +12,9 @@ const UP: Plan = Plan::Up(millis(100));
 /// another one serves.
 #[tokio::test(start_paused = true)]
 async fn silence_begins_with_the_first_late_answer() {
-    for (used, work, listens, asked) in [(false, 0, false, 10), (true, 0, false, 3), (true, 1, false, 3), (false, 0, true, 3)] {
+    for (used, work, listens, asked) in
+        [(false, 0, false, 10), (true, 0, false, 3), (true, 1, false, 3), (false, 0, true, 3)]
+    {
         let rig = Rig::new(Machine::new(vec![Plan::Hangs]));
         rig.machine.then([UP]);
         let started = Instant::now();
