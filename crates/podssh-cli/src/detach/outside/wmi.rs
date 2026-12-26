@@ -130,7 +130,7 @@ pub(super) fn create(line: String, limit: Duration) -> Result<u32, String> {
             unsafe { CoUninitialize() };
         }
     };
-    std::thread::Builder::new().name("detach-wmi".into()).spawn(work).map_err(|e| format!("no thread: {e}"))?;
+    std::thread::Builder::new().name("detach-wmi".into()).spawn(work).map_err(|e| format!("no thread: {}", podssh_ws::text::said(&e)))?;
     told.recv_timeout(limit).unwrap_or_else(|_| Err(format!("WMI: no answer within {} s", limit.as_secs())))
 }
 
