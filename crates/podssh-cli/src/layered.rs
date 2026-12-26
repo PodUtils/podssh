@@ -224,7 +224,7 @@ where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let legs = Mutex::new(Some(first));
-    let layer = crate::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
+    let layer = crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
     // A signal that the command took (T-586) ends the session: at once
     // before the node took it, else as the end of the application's bytes.
     let hangup = crate::hangup::taken();
@@ -276,7 +276,7 @@ where
         // session: there is no end of it to wait for.
         let moving = matches!(ended.end, End::Moving);
         let previous = if moving { None } else { lock(legs_ref).take() };
-        async move { next_leg(config, legs_ref, previous, moving).await }
+        async move { crate::relay_layer::pair_offer::same(next_leg(config, legs_ref, previous).await, moving) }
     };
     let silence = shell.map(|shell| shell.silence);
     let note = |note: Note| {
@@ -411,13 +411,12 @@ pub(crate) async fn last(legs: &Mutex<Option<JoinHandle<LegOutcome>>>) -> Option
     tokio::time::timeout(crate::leg_end::now(), handle).await.ok()?.ok()
 }
 
-/// A new leg in place of a lost one, or of the one that `moving` leaves,
-/// unless the lost one ended with a close that a new leg would only get again.
+/// A new leg in place of a lost one, unless the lost one ended with a close
+/// that a new leg would only get again.
 async fn next_leg(
     config: &OperatorConfig<'_>,
     legs: &Mutex<Option<JoinHandle<LegOutcome>>>,
     previous: Option<JoinHandle<LegOutcome>>,
-    moving: bool,
 ) -> Next<DuplexStream> {
     if let Some(handle) = previous {
         if let Ok(Ok(outcome)) = tokio::time::timeout(LEG_WAIT, handle).await {
@@ -433,11 +432,7 @@ async fn next_leg(
     match legs::start(&config, leg_end).await {
         Ok(handle) => {
             *lock(legs) = Some(handle);
-            if moving {
-                Next::SameRelay(link)
-            } else {
-                Next::Link(link)
-            }
+            Next::Link(link)
         }
         Err(e) if is_final(&e) => Next::Stop(podssh_ws::text::said(&e)),
         Err(e) => Next::Retry(podssh_ws::text::said(&e)),

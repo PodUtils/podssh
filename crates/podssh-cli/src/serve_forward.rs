@@ -193,7 +193,7 @@ impl Forward {
             }
             podssh_ssh::err_line!("podssh serve: {label}: {line}");
         };
-        crate::pair_offer::read(&made.relay, &trust).await;
+        crate::relay_layer::pair_offer::read(&made.relay, &trust).await;
         let mut config = NodeConfig {
             pair: made,
             label: Some(label.clone()),

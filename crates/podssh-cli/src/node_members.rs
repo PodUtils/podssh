@@ -78,7 +78,7 @@ where
         async move {
             let at = relay_name(&pair.relay);
             let line = |line: String| say(line);
-            crate::pair_offer::read(&pair.relay, trust).await;
+            crate::relay_layer::pair_offer::read(&pair.relay, trust).await;
             let mut config = NodeConfig {
                 pair,
                 // Not stored: a member's pair lives with this run.

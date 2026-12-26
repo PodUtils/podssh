@@ -166,9 +166,9 @@ pub(super) const MORE: &[&str] = &[
     "podssh sends keepalives (ServerAliveInterval), so the relay does not close an idle session. To a \
      node, the resumable layer keeps the link busy and finds a dead one, and SSH sends none unless \
      ServerAliveInterval is set: a keepalive with no answer would end a session that the layer carries \
-     onto a new link. A relay can cap the bytes of a session, both ways together. Where it publishes no cap, podssh takes 64 MiB. \
-     Once a session comes near the cap (60 of 64 MiB, or PODSSH_SESSION_BUDGET), podssh says so once, but not \
-     with -q. podssh cp copies more on new sessions. A relay that publishes that it has no cap gets no such line. With keepalives off, or slower than the relay's \
+     onto a new link. Through a relay with a cap of a session, 64 MiB both ways together where it publishes none, once the session \
+     has carried 60 MiB (or the budget under the published cap, or PODSSH_SESSION_BUDGET), podssh says so \
+     once (with -q, nothing); podssh cp copies more on new sessions. With keepalives off, or slower than the relay's \
      idle cut (180 s with no payload), podssh warns once 30 s before the cut. The warning shows in the window's title \
      where the notice of a silent far end shows, else as a line on stderr. It comes again only after a payload \
      crossed; --idle-warn SECONDS sets the lead, and 0, or -q, turns it off. The warning sends \

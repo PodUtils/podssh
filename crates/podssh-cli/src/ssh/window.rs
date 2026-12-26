@@ -61,7 +61,7 @@ pub fn on(opts: &Options, road: Road) -> Options {
 /// The most SSH window on `road`: on the pair's, what its relay published.
 pub fn cap(road: Road) -> u32 {
     match road {
-        Road::Pair => crate::pair_offer::ssh_cap(),
+        Road::Pair => crate::relay_layer::pair_offer::ssh_cap(),
         road => road.cap(),
     }
 }

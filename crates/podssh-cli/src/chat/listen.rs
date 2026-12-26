@@ -111,7 +111,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
     let shown = label.clone();
     let say = move |line: String| podssh_ssh::err_line!("podssh chat: {shown}: {line}");
     let proxy = ProxyChoice::FromEnvironment;
-    crate::pair_offer::read(&pair.relay, &trust).await;
+    crate::relay_layer::pair_offer::read(&pair.relay, &trust).await;
     let mut config = NodeConfig {
         pair,
         label: stored.then(|| label.clone()),

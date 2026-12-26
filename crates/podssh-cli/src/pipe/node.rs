@@ -127,7 +127,7 @@ pub async fn open_as(label: &str, shown: String, args: &SshArgs, say: &mut dyn F
     let task = tokio::spawn(async move {
         let context = podssh_relay::context::process();
         if let Legs::Pair(part, trust) = &legs {
-            crate::pair_offer::read(&part.relay, trust).await;
+            crate::relay_layer::pair_offer::read(&part.relay, trust).await;
         }
         let (config, expires_ms) = legs.config(&context);
         let (link, leg_end) = tokio::io::duplex(PIPE);

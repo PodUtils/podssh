@@ -5,7 +5,7 @@
 //!
 //! The document is read before the first socket at the relay, never beside
 //! it, at most once a day for each host, as the offer of the layer is
-//! (`relay_layer`). With nothing read, each stream keeps the window that
+//! (`super`). With nothing read, each stream keeps the window that
 //! every relay holds.
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,12 +13,15 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use podssh_relay::pair::OperatorPart;
 use podssh_relay::relay::{reverse_cap, reverse_move_bytes, reverse_queue, reverse_window, Relay};
 use podssh_relay::reverse::{OperatorConfig, Wire};
+use podssh_relay::session::resume::Next;
 use podssh_relay::session::Settings;
 use podssh_ws::Trust;
+use tokio::time::Instant;
 
 /// Read what `relay` offers, unless a read of the last day is kept. A
 /// failure says nothing: the session goes on with the window of every relay.
-pub(crate) async fn read(relay: &Relay, trust: &Trust) {
+/// It gives the time from which the caller's own connection counts.
+pub(crate) async fn read(relay: &Relay, trust: &Trust) -> Instant {
     if !podssh_relay::open::offline() && podssh_relay::forward_layer::kept::kept_now(relay).is_none() {
         // On the heap: the future holds a TLS connection.
         let _ = Box::pin(crate::relay_layer::unasked(relay, trust)).await;
@@ -26,6 +29,16 @@ pub(crate) async fn read(relay: &Relay, trust: &Trust) {
     let ctx = podssh_relay::context::process();
     let window = reverse_window(reverse_queue(&ctx, relay), reverse_cap(&ctx, relay));
     WINDOW.store(u32::try_from(window).unwrap_or(u32::MAX), Ordering::Relaxed);
+    Instant::now()
+}
+
+/// The link after a move: over the pair's one relay again, so it goes on with
+/// the pace of the link before.
+pub(crate) fn same<L>(next: Next<L>, moving: bool) -> Next<L> {
+    match next {
+        Next::Link(link) if moving => Next::SameRelay(link),
+        next => next,
+    }
 }
 
 /// The layer's window at the relay that [`read`] looked at last.

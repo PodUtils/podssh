@@ -197,7 +197,7 @@ pub(crate) async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         let channel_say = podssh_relay::e2e::say(&channel);
         let say_pair = |line: String| channel_say(line);
         let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, channel_say.clone(), &trust);
-        crate::pair_offer::read(&pair.relay, &trust).await;
+        crate::relay_layer::pair_offer::read(&pair.relay, &trust).await;
         let mut config = NodeConfig {
             pair,
             label: stored.then(|| label.clone()),
