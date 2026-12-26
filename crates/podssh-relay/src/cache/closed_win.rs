@@ -14,24 +14,25 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_SUCCESS, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, LocalFree, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
 };
 use windows_sys::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
-    SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo,
+    SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows_sys::Win32::Security::{
-    GetAce, GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
-    DACL_SECURITY_INFORMATION, INHERIT_ONLY_ACE, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    GetAce, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner, GetTokenInformation, TokenUser, ACCESS_ALLOWED_ACE,
+    ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, INHERIT_ONLY_ACE, OWNER_SECURITY_INFORMATION,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    CreateDirectoryW, CreateFileW, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-use super::closed::{judge, Acl, Entry};
-use super::Others;
+use super::closed::{alone, judge, whose, Acl, Entry};
+use super::{Others, Whose};
 
 /// `ACCESS_ALLOWED_ACE_TYPE` and `ACCESS_DENIED_ACE_TYPE`: the entries of a
 /// file's list; another type (an object's, a callback's) is not a file's.
@@ -40,6 +41,11 @@ const DENIED: u8 = 1;
 /// The right to read a descriptor, and the flag that opens a directory.
 const READ_CONTROL: u32 = 0x2_0000;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+/// The link itself is opened, not what it names.
+const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+/// The rights to change the list, and the owner.
+const WRITE_DAC: u32 = 0x4_0000;
+const WRITE_OWNER: u32 = 0x8_0000;
 
 /// Whether `file` is this user's and closed to others beyond `others`.
 pub(crate) fn closed(file: &File, others: Others) -> Result<(), String> {
@@ -227,11 +233,7 @@ pub(crate) fn create_new_public(path: &Path) -> io::Result<File> {
 }
 
 fn create_new(path: &Path, descriptor: &Descriptor) -> io::Result<File> {
-    let attributes = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: descriptor.0,
-        bInheritHandle: 0,
-    };
+    let attributes = attributes(descriptor);
     let name = wide(path);
     // SAFETY: `name` ends with a NUL, and `attributes` and its descriptor
     // live through the call; the handle that comes back is the file's.
@@ -258,31 +260,102 @@ fn create_new(path: &Path, descriptor: &Descriptor) -> io::Result<File> {
 /// inherit.
 pub(crate) fn make_private_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    if std::fs::symlink_metadata(dir)?.file_type().is_symlink() {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the directory is a symbolic link"));
-    }
-    let open =
-        std::fs::OpenOptions::new().access_mode(READ_CONTROL).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(dir)?;
     let user = user_sid().map_err(io::Error::other)?;
-    if judge(&acl_of(&open)?, user, Others::NoAccess).is_ok() {
+    let acl = acl_of(&open_dir(dir, READ_CONTROL)?)?;
+    if judge(&acl, user, Others::NoAccess).is_ok() {
         return Ok(());
     }
-    drop(open);
-    let descriptor = private_descriptor(true)?;
+    // The list is changed on the directory that is judged, whatever its name
+    // leads to by then.
+    let open = open_dir(dir, READ_CONTROL | WRITE_DAC)?;
+    // An administrator could give another user's directory a list of its own,
+    // and lock that user out.
+    if let whose @ (Whose::Theirs(_) | Whose::Unclear(_)) = whose(&acl_of(&open)?, user) {
+        return Err(whose.refusal(dir));
+    }
+    set(&open, &private_descriptor(true)?, false)
+}
+
+/// The directory `dir` itself, never through a link at its end.
+fn open_dir(dir: &Path, rights: u32) -> io::Result<File> {
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+    let open = std::fs::OpenOptions::new().access_mode(rights | FILE_READ_ATTRIBUTES).custom_flags(flags).open(dir)?;
+    let kind = open.metadata()?.file_type();
+    if kind.is_symlink() || !kind.is_dir() {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "it is no directory, or a symbolic link"));
+    }
+    Ok(open)
+}
+
+/// Whose `dir` is; a link at its end is followed, as each use of it does.
+pub(crate) fn dir_owner(dir: &Path) -> io::Result<Whose> {
+    let user = user_sid().map_err(io::Error::other)?;
+    let open = std::fs::OpenOptions::new().access_mode(READ_CONTROL).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(dir);
+    Ok(whose(&acl_of(&open?)?, user))
+}
+
+/// `dir` made, or found and not another's, as a directory that this user
+/// owns and that lets in this user and SYSTEM alone: not the administrators,
+/// who are other users.
+pub(crate) fn make_own_dir(dir: &Path) -> io::Result<()> {
+    if let Some(above) = dir.parent() {
+        std::fs::create_dir_all(above)?;
+    }
+    let user = user_sid().map_err(io::Error::other)?;
+    let own = descriptor(&format!("O:{user}D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;{user})"))?;
+    let (attributes, name) = (attributes(&own), wide(dir));
+    // SAFETY: `name` ends with a NUL, and `attributes` and its descriptor
+    // live through the call.
+    if unsafe { CreateDirectoryW(name.as_ptr(), &attributes) } != 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() != Some(ERROR_ALREADY_EXISTS as i32) {
+        return Err(e);
+    }
+    let found = acl_of(&open_dir(dir, READ_CONTROL)?)?;
+    if alone(&found, user) {
+        return Ok(());
+    }
+    // To change the owner takes a right that its owner may not have.
+    let owns = found.owner == user;
+    let open = open_dir(dir, READ_CONTROL | WRITE_DAC | if owns { 0 } else { WRITE_OWNER })?;
+    match whose(&acl_of(&open)?, user) {
+        Whose::Ours | Whose::Nobody => set(&open, &own, !owns),
+        other => Err(other.refusal(dir)),
+    }
+}
+
+fn attributes(descriptor: &Descriptor) -> SECURITY_ATTRIBUTES {
+    SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.0,
+        bInheritHandle: 0,
+    }
+}
+
+/// Give `dir` the list of `descriptor`, and its owner with `owner_too`.
+fn set(dir: &File, descriptor: &Descriptor, owner_too: bool) -> io::Result<()> {
     let (mut present, mut defaulted, mut dacl) = (0, 0, std::ptr::null_mut::<ACL>());
-    // SAFETY: the descriptor is valid; `dacl` points into it, which lives
-    // through the next call.
-    if unsafe { GetSecurityDescriptorDacl(descriptor.0, &mut present, &mut dacl, &mut defaulted) } == 0 {
+    let mut owner: PSID = std::ptr::null_mut();
+    // SAFETY: the descriptor is valid; `dacl` and `owner` point into it, which
+    // lives through the next call.
+    let read = unsafe {
+        GetSecurityDescriptorDacl(descriptor.0, &mut present, &mut dacl, &mut defaulted) != 0
+            && GetSecurityDescriptorOwner(descriptor.0, &mut owner, &mut defaulted) != 0
+    };
+    if !read {
         return Err(io::Error::last_os_error());
     }
-    let name = wide(dir);
-    // SAFETY: `name` ends with a NUL; `dacl` is the descriptor's list.
+    let owns = if owner_too { OWNER_SECURITY_INFORMATION } else { 0 };
+    // SAFETY: the handle is open while it is borrowed; `dacl` and `owner` are
+    // the descriptor's.
     let rc = unsafe {
-        SetNamedSecurityInfoW(
-            name.as_ptr(),
+        SetSecurityInfo(
+            dir.as_raw_handle() as HANDLE,
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-            std::ptr::null_mut(),
+            owns | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            owner,
             std::ptr::null_mut(),
             dacl,
             std::ptr::null(),
