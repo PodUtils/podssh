@@ -728,11 +728,11 @@ with one rider.
 
 - A request with no signature (the probe, RFC 4252, section 7) calls
   `auth_publickey_offered` and answers `USERAUTH_PK_OK` on `Accept`
-  (`vendor/russh/src/server/encrypted.rs:1387-1405`). The callback sees the
+  (`vendor/russh/src/server/encrypted.rs:1447-1465`). The callback sees the
   user name and the key, and no proof of the key (`src/server/mod.rs:216-232`).
 - A signed request checks the signature over the session identifier and the
   request (`encrypted.rs:1225-1229`), and only then calls `auth_publickey`
-  (`:1338`) or, for a certificate, `auth_openssh_certificate` (`:1337`). The
+  (`:1398`) or, for a certificate, `auth_openssh_certificate` (`:1397`). The
   callback runs after the proof (`src/server/mod.rs:322-335`).
 - The rider: a signed request that no probe preceded calls
   `auth_publickey_offered` first (`encrypted.rs:1207-1216`). That includes
@@ -742,7 +742,7 @@ with one rider.
   has a verified key and the user name.
 - A probe answered with `PK_OK` is not a rejection, and does not count
   toward `max_auth_attempts` (the cap counts `rejection_count`,
-  `encrypted.rs:63-80`; a test of russh pins it, `:247-267`): a client may
+  `encrypted.rs:63-80`; a test of russh pins it, `:272-295`): a client may
   offer any number of keys, and none of them reaches `auth_publickey` unless
   it signs. A signed attempt that is refused counts, so a connection makes
   at most 10 upstream logins by default (`src/server/mod.rs:124`).
@@ -1032,7 +1032,7 @@ functions of bytes only.
 | The latest screen, not each byte | Frames of the difference of screens, at most one each half round trip (20 to 250 ms), after 8 ms of collection, so Ctrl-C stops a flood within a round trip (paper §2.3; `src/network/transportsender.h:49-50`, `src/network/transportsender-impl.h:55-71`) | T-303, on request, to `podssh serve` |
 | No head-of-line blocking | Each datagram is an idempotent difference from a numbered state, so a lost one costs only itself (paper §2.2) | The iroh road carries a stream (T-162); datagrams: T-304 |
 | Congestion | A smoothed round trip and a timeout of 50 ms to 1 s, as TCP computes them; ECN slows the sender (`src/network/network.h:139-140`, `src/network/network.cc:461-500`) | TCP or QUIC under the layer; a rate limit for copies (T-145) |
-| A notice of silence | A line at the top after 6.5 s with no word from the server, or 10 s with no acknowledged state, drawn over its own model of the screen (`src/frontend/terminaloverlay.h:159-161`, `src/frontend/terminaloverlay.cc:204-218`) | A line on stderr at a loss and at a resume (`crates/podssh-cli/src/layered.rs:468`, `crates/podssh-cli/src/layered.rs:479`); with the layer, a notice once a question waited 5 s with no answer, counting up: in the window's title, saved on the terminal's stack of titles and taken back, so the screen is not touched, where the terminal is known to keep that stack; a line with no pty (T-302, `docs/terminal.md`) |
+| A notice of silence | A line at the top after 6.5 s with no word from the server, or 10 s with no acknowledged state, drawn over its own model of the screen (`src/frontend/terminaloverlay.h:159-161`, `src/frontend/terminaloverlay.cc:204-218`) | A line on stderr at a loss and at a resume (`crates/podssh-cli/src/layered.rs:470`, `crates/podssh-cli/src/layered.rs:481`); with the layer, a notice once a question waited 5 s with no answer, counting up: in the window's title, saved on the terminal's stack of titles and taken back, so the screen is not touched, where the terminal is known to keep that stack; a line with no pty (T-302, `docs/terminal.md`) |
 | A new client | Only the client process that holds the key comes back (paper §2.1; GitHub mobile-shell/mosh#394); mosh.org suggests screen or tmux | T-158 and T-159 attach from a new process; T-161 gives the screen |
 | Encryption | AES-128 in OCB mode, with a key that SSH carries (paper §2.2) | SSH, and the Noise channel above the layer (T-088) |
 | The start | SSH runs `mosh-server`, which prints a port and a key, then forks (`src/frontend/mosh-server.cc:450-462`); it listens on a UDP port of 60001 to 60999 (`src/network/network.h:142-143`) | No listener (`AGENTS.md`, section 5, rule 2): a node or a roost reaches out (T-083, T-166); a start from a standard sshd: T-167 |

@@ -354,7 +354,7 @@ the node then exits (docs/reverse.md, line 19 at `fb228e9`).
    `/v1/connect/<name>`. If none does, "each relay host" means each address of
    the control host (pins, resolver, DNS over HTTPS). Write it in
    `docs/relay.md`, with `docs/reverse.md` and the manual's relay section
-   (`crates/podssh-cli/src/man/facts.rs:326-487`).
+   (`crates/podssh-cli/src/man/facts.rs:327-488`).
 6. A node keeps the replay buffer of each session (T-152): with the relay's
    limit of 64 sessions and 4 MiB each, 256 MiB. Bound the node's whole
    replay memory (a session past the bound gets `REFUSE` busy, code 6), and
@@ -839,7 +839,7 @@ Read: a read waits 90 s at most (`crates/podssh-ws/src/client.rs:35-37`, set at
 frame each 25 s. The ping watcher acts only after a first Pong
 (`PodUtils/podssh:crates/podssh-ws/src/session.rs:296-334`); Pongs and the idle cut on reverse
 sockets are not measured (T-061). russh sends a keepalive each 60 s and ends
-the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:369-410`).
+the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:373-414`).
 Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 `-o ServerAliveInterval=0` prints the warning of
 `crates/podssh-cli/src/ssh/resolve.rs:362-380` (the `warnings` of keepalives), and `podssh ssh` exits 255.
@@ -858,9 +858,9 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 4. On the resumable road, do not print the warning of
    `crates/podssh-cli/src/ssh/resolve.rs:362-380` (the `warnings` of keepalives).
 5. In the same commit: "Liveness" and "Idle limit" in the manual
-   (`crates/podssh-cli/src/man/facts.rs:407-422`,
-   `crates/podssh-cli/src/man/facts.rs:443-452`), the note at
-   `crates/podssh-cli/src/man/notes_ssh_more.rs:167`, `docs/relay.md`, `README.md`.
+   (`crates/podssh-cli/src/man/facts.rs:408-423`,
+   `crates/podssh-cli/src/man/facts.rs:444-453`), the note at
+   `crates/podssh-cli/src/man/notes_ssh_more.rs:166`, `docs/relay.md`, `README.md`.
 
 ## Decision
 
@@ -989,7 +989,7 @@ node's side (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:133-13
 6. When the client knows the expiry of the pair (from the node's ticket,
    T-163), it warns 1 h before; at the expiry the session ends with the reason.
 7. `-v` prints one line for each move. Docs: `docs/relay.md` ("Limits that
-   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:326-487`).
+   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:327-488`).
 
 ## Decision
 
@@ -1088,7 +1088,7 @@ measured"): a relay that stalls is declared dead at 50 s, and a relay host
 killed in a session gives exit 255 (`scripts/interop-faults.sh:269-287`).
 These checks stay, for the forward road, which has no resumption. Read: the
 stand-in relay serves the forward path only (`scripts/fake-relay.py:169-193`),
-and its `stall` mode never ends (`scripts/fake-relay.py:339-342`). The
+and its `stall` mode never ends (`scripts/fake-relay.py:340-343`). The
 harness cannot change an address or end a stall yet (T-203). The checks need
 T-151 to T-155, the iroh road (T-162 to T-165), the reverse runners (T-079,
 T-080) and a far end (`podssh serve`, T-107).
@@ -1239,7 +1239,7 @@ together (`docs/relay.md:696`).
    cells; 20 MiB up and 20 MiB down in separate sessions; 300 s at most each.
 4. The targets: a far podssh node that sends and drains bytes. For the
    forward road, two public targets, each checked first with `/trace`, which
-   needs a token (`docs/relay.md:801-802`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
+   needs a token (`docs/relay.md:802-803`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
    target that fails the check, with its reason; never count it as 0.
 5. A control: the same runs through the stand-in relay on loopback
    (`scripts/fake-relay.py`), which shows podssh's own limit.
@@ -1418,7 +1418,7 @@ the shell on a detach fails it.
   `env` requests of podssh's own names and a subsystem, which the handler
   sees (`crates/podssh-ssh/src/keep.rs`).
 - An escape needs a pty and a terminal on stdin
-  (`crates/podssh-ssh/src/session.rs:221`), so a test cannot type `~d`
+  (`crates/podssh-ssh/src/session.rs:214`), so a test cannot type `~d`
   through a pipe: the attach test types it in a pseudo console on Windows
   (`crates/podssh-cli/tests/conpty_harness/mod.rs`) and in a pty on Linux
   (`crates/podssh-cli/tests/pty_harness/mod.rs`, new).
@@ -2324,8 +2324,8 @@ a full-screen program is written into its screen.
 
 ## Premise
 
-- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:416`) and a
-  resume (`crates/podssh-cli/src/layered.rs:427`). The heartbeat each 10 s, and a link dead after
+- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:418`) and a
+  resume (`crates/podssh-cli/src/layered.rs:429`). The heartbeat each 10 s, and a link dead after
   30 s with nothing from the far end (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:62`,
   `PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:65`). The forward road's checks
   (`docs/design.md:763`).
@@ -2434,8 +2434,8 @@ that gives `Line` to a terminal in raw mode; in the model, the control
 ## Correction
 
 The first item of the Premise cites the layer's lines at lines of `next_leg`, which opens a new
-leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layered.rs:468`) and a resume
-(`crates/podssh-cli/src/layered.rs:479`). What the item says of them holds.
+leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layered.rs:470`) and a resume
+(`crates/podssh-cli/src/layered.rs:481`). What the item says of them holds.
 
 ## Done
 
@@ -4707,7 +4707,7 @@ Read while drafting, 2026-11-03:
   channel above the layer, the end of stdin is the channel's `END`, a half-close
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs` at `cbaa806`, lines 127-129), and the layer's `CLOSE` follows only once
   the TARGET ends too. So a signal ends the layer's own input, the channel's ciphertext, in
-  `crates/podssh-cli/src/layered.rs:287`, and the `CLOSE` goes at once, whatever the TARGET does.
+  `crates/podssh-cli/src/layered.rs:289`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
   session has 2 s in all (`crates/podssh-cli/src/hangup.rs:29`), the node's answer and the leg's
@@ -6112,12 +6112,12 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 - Read at `3d268a6`: each resume raced the roads again (`crates/podssh-cli/src/ssh/roads.rs`, its `connect` of the layer), and `Roads::race` adds the
   third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:212`). They start
   `Start::WhenAllFailed` (PodUtils/podcrates:crates/pod-session/src/race.rs, `in_turn`), so they begin when the pair's
-  leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:334`).
+  leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:335`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:113` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:457`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:113` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
-- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:468`).
+- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:470`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
   (`docs/decisions.md`). None says that they carry an established session.
 - Not measured here (the owner's lab): the 284.3 s, the 18.1 s and the forward's 90 s. UNVERIFIED until the lab
@@ -6205,7 +6205,7 @@ failed is tried again at the next resume.
 ## Premise
 
 - Read: the pair's leg connects within `podssh_relay::open::CONNECT_TIMEOUT`, 20 s
-  (`crates/podssh-cli/src/ssh/roads.rs:334`; PodUtils/podcrates:crates/pod-core/src/backoff.rs, `CONNECT_TIMEOUT`).
+  (`crates/podssh-cli/src/ssh/roads.rs:335`; PodUtils/podcrates:crates/pod-core/src/backoff.rs, `CONNECT_TIMEOUT`).
   The race returns only when each road has ended (`in_turn`), and the layer waits its backoff after that
   (PodUtils/podcrates:crates/pod-session/src/resume.rs, `pod_core::backoff::backoff`: 1 s doubling to 30 s, each
   with a random factor of 0.5 to 1.5). So one attempt of 20 s is followed by the next backoff, and an attempt that

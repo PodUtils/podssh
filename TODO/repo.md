@@ -430,7 +430,7 @@ previous release, so a change that the notes forget is invisible to a user.
 Read:
 
 - The job `publish` reads the notes from `docs/releases/`, and fails without
-  them (`.github/workflows/release.yml:743-747`).
+  them (`.github/workflows/release.yml:746-750`).
   No notes file exists yet; T-250 writes the first. The notes drafted for a
   beta that the operator dropped are in git:
   `git show b1b111b:docs/releases/v0.1.0-beta.1.md`.
@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:954-1101`): the
+5. docs/development.md, "Release builds" (`docs/development.md:963-1110`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -670,9 +670,9 @@ Measured: `target/debug/podssh.exe --version` prints `podssh 0.1.0`, exit 0.
 Read:
 
 - The jobs `linux` and `windows` build the binaries, and `publish` adds
-  `SHA256SUMS` and publishes them (`.github/workflows/release.yml:58-762`).
+  `SHA256SUMS` and publishes them (`.github/workflows/release.yml:58-765`).
   The workflow has `contents: read` (`:45-46`); `publish` adds
-  `contents: write` (`:619-620`).
+  `contents: write` (`:622-623`).
 - The KTM tester could not tell from an artifact which commit made it, and
   moved the checkout one commit ahead (the KTM report, section 1a; read in
   the report).
@@ -753,7 +753,7 @@ github.com when the workflow is written). The Approach names `actions/attest-bui
   `actions/attest` v4.2.2 (commit `1e69f48acb82d1966a394da916b4c1698aa569d6`), pinned by that commit,
   as item 1 asks. (The wrapper is at commit `4d101475d8b20a2381f78447822ac1eab6504dd8`.)
 - Permissions for a binary (GitHub documentation): `id-token: write`, `contents: read` and
-  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:620`
+  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:623`
   says "contents: write"), which includes the read. The README of `actions/attest` also lists
   `artifact-metadata: write`, "necessary to create the artifact storage record"; that record needs
   `push-to-registry: true`, which is for images, so a file subject does not need it (Inferred): add
@@ -868,7 +868,7 @@ the release workflow of podssh.
 
 Read:
 
-- `.github/workflows/release.yml:650-655` writes `SHA256SUMS` with
+- `.github/workflows/release.yml:653-658` writes `SHA256SUMS` with
   `sha256sum`, and the job published it with the binaries (lines 370-382 at
   `cdf9308`). No signature was published.
 - The notes drafted for the dropped beta told the user that `SHA256SUMS`
@@ -937,7 +937,7 @@ Approach, and disproves no Premise.
   deprecated, hidden flag in v3.1.4: do not pass it with v3 (it is needed only with v2.6.x). `--yes`
   skips the prompts, and CI needs it. The keyless signing takes the job's own OIDC token, so the job
   needs `id-token: write`; give `publish` that and `attestations: write` for T-210, beside
-  `contents: write` (`.github/workflows/release.yml:570` says "contents: write"). The convention for
+  `contents: write` (`.github/workflows/release.yml:573` says "contents: write"). The convention for
   the bundle's name is `*.sigstore.json` (https://docs.sigstore.dev/cosign/signing/signing_with_blobs/).
 - The identity. The certificate's subject alternative name is `https://github.com/{job_workflow_ref}`
   (https://github.com/sigstore/fulcio/blob/main/docs/oidc.md), so for a tag
@@ -1247,7 +1247,7 @@ passed. The Prove's planted defect is `t245-landlock-dropped`, caught by hand on
 # T-214: CI on Windows
 
 **Source:** the triage of GitHub #27 (2026-10-08). Windows is a released
-platform (`.github/workflows/release.yml:436-534`).
+platform (`.github/workflows/release.yml:436-537`).
 **Category:** chore
 **Milestone:** none
 **Priority:** P2
@@ -1267,7 +1267,7 @@ machine.
 Read:
 
 - `.github/workflows/build.yml` lines 17-19 at `e892b0f`: one job, on `ubuntu-latest`.
-- `.github/workflows/release.yml:436-534`: the Windows job installs NASM
+- `.github/workflows/release.yml:436-537`: the Windows job installs NASM
   (line 76), builds, and checks for C runtime DLLs (lines 86-101); it runs no
   test.
 - `docs/STATUS.md` line 230 at `9966ed4`: the default tests pass on Windows,
@@ -1278,7 +1278,7 @@ Read:
   `stty`, `vi`, `less`, `top`, `seq`, `sed` and `/tmp`.
 - The code for Windows: `crates/podssh-ssh/src/terminal/windows.rs`,
   `crates/podssh-ssh/src/prompt.rs:132`, and the `cfg(not(unix))` branches of
-  `crates/podssh-relay/src/cache.rs:265-400`.
+  `crates/podssh-relay/src/cache.rs:265-462`.
 
 ## Approach
 
@@ -1781,11 +1781,11 @@ with a C toolchain for aws-lc.
 Read:
 
 - `.github/workflows/release.yml:107-111`: x86_64 and aarch64 musl, each on a
-  native runner in `rust:1-alpine`. `.github/workflows/release.yml:436-534`:
+  native runner in `rust:1-alpine`. `.github/workflows/release.yml:436-537`:
   Windows x86_64 with a static C runtime.
 - The check of each platform: `readelf` for `NEEDED` and `INTERP`
   (`.github/workflows/release.yml:133-139`), `dumpbin /dependents` on Windows
-  (`:501-526`).
+  (`:501-529`).
 - The binary needs a C compiler for aws-lc (`docs/development.md:11-14`); the
   library crates need none.
 - Some code reads facts of Linux. The terminal check reads `tty_nr` from
@@ -1925,7 +1925,7 @@ leaves armv7 out of the Decision; the plan below takes Alpine's own toolchain fo
   container. Plan B, which the Decision rejected, for native speed: `ghcr.io/cross-rs/armv7-unknown-
   linux-musleabihf:main`, or `cargo-zigbuild` (its CI covers x86_64, aarch64 and Apple, not armv7).
   The release profile is `opt-level = "z"`, `lto = true`, `codegen-units = 1`
-  (`Cargo.toml:197` says "opt-level"; the profile is at the lines around it): the link on a 32-bit
+  (`Cargo.toml:206` says "opt-level"; the profile is at the lines around it): the link on a 32-bit
   rustc may run out of address space, and under QEMU it is slow. Measure first.
 - `riscv64gc-unknown-linux-musl`: Rust tier 2 with host tools. Plan A: `runs-on: ubuntu-24.04`,
   `docker/setup-qemu-action` with `platforms: riscv64`, `docker run --platform linux/riscv64
@@ -2050,7 +2050,7 @@ Read, in the tree as it is now:
   compiles one C++ file with the `cc` crate. With both variables set, the
   build must fail at `/nonexistent`; the control, with `CC` alone, must not
   stop there.
-- `docs/development.md:339-341` states the rule with `CXX`, and
+- `docs/development.md:348-350` states the rule with `CXX`, and
   `docs/STATUS.md:969` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
@@ -2346,7 +2346,7 @@ Read, wrong facts:
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`).
 - crates/podssh-transport/src/backpressure/mod.rs lines 4-22 at `e8bbd4d` gives the reverse
   path's backpressure (1011, 1 MiB, the frame dropped: line 185 of that copy)
-  as the forward path's. For the forward path, `docs/relay.md:825-837` says
+  as the forward path's. For the forward path, `docs/relay.md:826-838` says
   1013 at 2 MiB, with no frame dropped. The comment on the SSH window said
   the same as `backpressure/mod.rs` (`crates/podssh-ssh/src/run.rs` lines
   25-28 at `80f20bf`); T-024 corrected it.
@@ -4022,20 +4022,20 @@ identities (x25519-dalek, `podssh-ws` and `podssh-relay`), and its AEAD
 
 ## Premise
 
-- Read: `crates/podssh-ssh/Cargo.toml:23` and `crates/podssh-cli/Cargo.toml:213`
-  ask for `sha1` 0.10.7, and the root `Cargo.toml:140` for `hmac` 0.12;
+- Read: `crates/podssh-ssh/Cargo.toml:21` and `crates/podssh-cli/Cargo.toml:216`
+  ask for `sha1` 0.10.7, and the root `Cargo.toml:149` for `hmac` 0.12;
   `Cargo.lock` holds `sha1` 0.10.7 and 0.11.0, `hmac` 0.12.1 and 0.13.0,
   and `digest` 0.10.7 and 0.11.3, as russh 0.64.1 (vendor/russh/Cargo.toml)
   builds on the newer line, so the binary holds both lines today. podssh's `sha1`
   moves with its `hmac`, where the two meet (the hashed names of
   `known_hosts`): Inferred.
-- Read: the root `Cargo.toml:145` asks for `aes-gcm` 0.10 and
-  `Cargo.toml:151` for `x25519-dalek` 2;
+- Read: the root `Cargo.toml:154` asks for `aes-gcm` 0.10 and
+  `Cargo.toml:160` for `x25519-dalek` 2;
   `PodUtils/podssh:crates/podssh-ws/src/crypto/aead.rs` and `PodUtils/podssh:crates/podssh-ws/src/crypto/kx.rs`
   hold the calls, with `PodUtils/podssh:crates/podssh-relay/src/identity/mod.rs` and
   `PodUtils/podssh:crates/podssh-relay/src/session/secret.rs`, and
   `PodUtils/podssh:crates/podssh-ws/tests/crypto_vectors.rs` their vectors.
-- Read: `vt100` 0.15 (`Cargo.toml:115`) is the model of the terminal
+- Read: `vt100` 0.15 (`Cargo.toml:124`) is the model of the terminal
   oracle (T-200) and of `podssh session` (T-186).
 
 ## Approach
@@ -4307,7 +4307,7 @@ two jobs of the release run an image of Docker Hub by the tag `latest`, with no 
 ## Approach
 
 1. Each `uses:` of each workflow names a commit of 40 hexadecimal digits, with its tag in a
-   comment, as `actions/attest` is pinned (`.github/workflows/release.yml:663`): the commits of
+   comment, as `actions/attest` is pinned (`.github/workflows/release.yml:666`): the commits of
    T-210's list, read again at each release's API on the day of the change.
 2. A check in `scripts/check-repo.py`: each `uses:` under `.github/workflows/` names a commit. A
    copy with a planted `@v7` fails it, and its floor fails on an empty tree.
@@ -4422,7 +4422,7 @@ would get no pull request, and maybe no red job.
   checksum, as a path package has none (`vendor/README.md` lines 133-134 at `80e26fc`); Dependabot's file says that
   an update of russh moves the patch by hand (`.github/dependabot.yml` lines 7-9 at `80e26fc`).
 - Read: the copy of russh is the release 0.64.1 (`vendor/README.md` lines 90-92 at `80e26fc`), iroh-relay is 1.4.1
-  (`vendor/README.md:222-226`), and the Tailscale fork is upstream's commit `f4781c4` of
+  (`vendor/README.md:230-234`), and the Tailscale fork is upstream's commit `f4781c4` of
   2026-09-29 with podssh's patch set (`vendor/README.md:12-24`).
 - Read, through fetch.web.pkgforge.dev on 2026-10-31
   (https://github.com/rustsec/advisory-db/blob/main/crates/russh/RUSTSEC-2026-0154.md):
@@ -4542,7 +4542,7 @@ Each can stop a release, or the gate, for a reason outside podssh.
   Inferred: Alpine 3.24's rust is 1.89 or later, as the job built `v1.0.0-beta.2`.
 - Read: `pipx run check-jsonschema` names no version (`.github/workflows/build.yml` lines 175 and
   177 at `1a46970`).
-- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:693-729`).
+- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:696-732`).
   Inferred (the audit): an outage delays a release, and a run again repairs it.
 
 ## Approach
@@ -4975,7 +4975,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 - Read, by `grep -w yet` over `docs/`, `README.md`, `AGENTS.md` and `SECURITY.md` on 2026-10-31,
   after the corrections: 19 lines with no date and no id on them. Most are true today, as of the
   work that the operator holds (Q32); some state nothing of podssh, as "not whole yet"
-  (`docs/cli.md:2449`) and "did not act on yet" (`docs/cli.md:2000`).
+  (`docs/cli.md:2450`) and "did not act on yet" (`docs/cli.md:2001`).
 - Read: the checker reads the ids of these documents and the citations of `TODO/` alone
   (`PodUtils/podssh:crates/podssh-todo/src/refs.rs:22-35`); it reads no sentence of a document.
 - Read: the fifth statement of GitHub #71, the comment of the facts file that the relay's frame
@@ -5315,7 +5315,7 @@ builds with, so that its DNS packets and iroh's are of one type.
   box's CONNECT proxy (`scripts/box/proxy.py`), which `scripts/test_in_box.sh` and
   `scripts/chat-in-boxes.sh` build; `images/build/Dockerfile:6` pins `rust:1-alpine` by the digest
   `0cce0a5...`, the gate's image.
-- Read: the workspace asks for `sha2` 0.11 (`Cargo.toml:142`), and the lock holds 0.11.0; 0.11.1
+- Read: the workspace asks for `sha2` 0.11 (`Cargo.toml:151`), and the lock holds 0.11.0; 0.11.1
   needs Rust 1.88, under the workspace's 1.89 (`Cargo.toml:55`, Q48).
 - Read: `PodUtils/podcrates:crates/pod-iroh/Cargo.toml` takes `simple-dns` 0.12, "the simple-dns that
   iroh-dns builds and reads with, so no crate is added"; iroh-dns 1.4.1, which the lock holds,
@@ -6641,7 +6641,7 @@ test runs each operator command there (`ssh`, `each`, `run`, `job`, `session`, `
 
 ## Premise
 
-- `.github/workflows/build.yml:307` (`windows`, `windows-2025`) and `:413` (`macos`, `macos-15`): tests, the
+- `.github/workflows/build.yml:307` (`windows`, `windows-2025`) and `:419` (`macos`, `macos-15`): tests, the
   system stores, repository checks, the console checks against MSYS2's sshd. No step per command.
 - `scripts/release-short.sh`: the check of a release's binary; it runs on Linux.
 - T-383 (done): `--detach` measured on Windows and macOS. T-678 (open): a node on Windows ends its sessions
@@ -7582,7 +7582,7 @@ the Tailscale fork bring it whatever podssh does. podssh-ssh's own two uses can 
 
 - `crates/podssh-ssh/src/sshsig.rs:16`: a signature's validity dates, read and written in the local time zone.
 - `crates/podssh-ssh/src/sftp/long.rs:10`: the long listing of sftp, a file's time in the local time zone.
-- `crates/podssh-ssh/Cargo.toml:77`: the dependency.
+- `crates/podssh-ssh/Cargo.toml:75`: the dependency.
 
 ## Approach
 
@@ -8772,7 +8772,7 @@ to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zig
 ## Correction
 
 `.github/workflows/release.yml` pins the three tools twice (the armv7 job, `.github/workflows/release.yml:240-242`, and the
-riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:989` names the zig version.
+riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:998` names the zig version.
 
 ## Done
 
@@ -9234,7 +9234,7 @@ upgrade (as `crates/podssh-cli/tests/http_road_layer_cli.rs` sets one up), which
 
 ## Correction
 
-The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:223`, was the whole line at
+The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:222`, was the whole line at
 `d087d298`), and the Approach's dialer does not give the road of a link: `pod-relay` drops it (Decision). podssh names
 the road as far as it sees it, and the rest is the ask to podcrates.
 
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4588` and `docs/cli.md:6273` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4590` and `docs/cli.md:6275` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9454,7 +9454,7 @@ the suite on a `macos-15` runner have grown to the edge of the limit.
 
 ## Premise
 
-`.github/workflows/build.yml:418` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
+`.github/workflows/build.yml:424` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
 that hung: its lines move until the cut, and its longest pauses are the build's warnings (311 s, 154 s, 143 s) and tests
 of a minute (`a_stopped_node_is_restarted_by_its_heartbeat`, the 409 window).
 
@@ -9469,7 +9469,7 @@ The next gate's `macos` job passes within the limit.
 
 ## Done
 
-2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:420`). The next gates' `macos` passed: run 48511170432
+2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:426`). The next gates' `macos` passed: run 48511170432
 (the push of `65f58f7`, under the old limit) and run 48534873301 (`8d1429b`, the first under the new one, 58 minutes,
 each job green). The 58 minutes say the old limit had no room left; a split of the suite is the step after 90.
 
@@ -9612,7 +9612,7 @@ with no timings (item 1).
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9643,6 +9643,11 @@ Each line made true, or the manual moved to the code where the code is right; it
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test each`, `--test job`, `--test cp`, `--test sftp`, `--test run`).
+
+## Correction
+
+2026-12-26: the Prove names targets that do not exist by that name. The tests of copies are in cp_tree and
+cp_progress, those of sftp in sftp_batch and sftp_resume.
 
 ## Done
 
@@ -9693,7 +9698,7 @@ verified tool; the static smoke build has no PT_INTERP and no DT_NEEDED.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 

@@ -6548,7 +6548,7 @@ keep it for the whole run (`crates/podssh-cli/src/cp/link.rs`, line 161 at `6a62
 `ssh::roads::connect` runs SSH itself over the layered stream, its roads borrowing the run's
 locals (`crates/podssh-cli/src/ssh/roads.rs`, lines 238-246 at `6a62cdc`). So the copies need the race in a task of
 its own, which owns what the roads borrow. Measured: `Transport` is `Clone`
-(`crates/podssh-cli/src/ssh/transport_kind.rs:10`), and each road's future is `Send` already (the type
+(`crates/podssh-cli/src/ssh/transport_kind.rs:21`), and each road's future is `Send` already (the type
 `Going` with `+ Send` compiled with no change elsewhere). The Approach's item 1 is then: the body
 of `connect` as a function that hands the layered stream to a closure in the place of
 `podssh_ssh::run`; `connect` passes SSH, and a copy's `reach` spawns it with a clone of the
@@ -13712,7 +13712,7 @@ output that lists what is on.
 - Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:92-133`); it has `offline` and no
   public set.
 - Read: the lists of other parties' hosts moved to `pod-services` (v0.7.0 is taken,
-  `crates/podssh-cli/Cargo.toml:113`); no host is named in this entry or in the new code.
+  `crates/podssh-cli/Cargo.toml:116`); no host is named in this entry or in the new code.
 - Not read: the party field of a service in `pod-services`. Podcrates T-112 adds the party filter and the
   effective set as JSON.
 
@@ -16185,7 +16185,7 @@ podcrates filed it as its T-186 (`services/sandhole.toml`, with `tunnel-zone`), 
 of T-565's live run as its T-185; both go out with podcrates `v0.20.0`.
 
 2026-11-11: podssh took `v0.20.0` (`0c40ed3e`): the service is in the lock, not read yet. What the wiring needs, read
-in the code: (1) the leg's login (`crates/podssh-cli/src/pinggy_leg.rs:244`) tries none, an empty password and
+in the code: (1) the leg's login (`crates/podssh-cli/src/pinggy_leg.rs:245`) tries none, an empty password and
 keyboard-interactive; Sandhole lets any key in but asks for one, so the login ends with a key made for the
 login alone, never the node's; (2) a `Word` `SANDHOLE` in `crates/podssh-relay/src/ssh_http/mod.rs`: its marker
 `starting https` (its line `Starting HTTPS on https://NAME.demo.sandhole.com.br for address localhost`), its
@@ -19234,7 +19234,7 @@ With the net alone, stock `ssh` cannot reach `box2`. Each direction needs a pair
   the DERP road. With a pair, one block `Host box*` served `ssh`, `scp`, `rsync` both ways, `git` and `-L`, and a name of
   63 characters worked.
 - Read: `proxy node://` is the operator's road (`crates/podssh-cli/src/proxy_node.rs:141`,
-  `crates/podssh-cli/src/operator.rs:261`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
+  `crates/podssh-cli/src/operator.rs:262`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
   `podssh ssh` races the roads of a member (`crates/podssh-cli/src/ssh/road_member.rs:65-74`).
 - Read: a name of a member takes 63 characters (`NAME_MOST` of `pod-identity`, used by
   `crates/podssh-cli/src/net/doc.rs:103`), and no dot (`crates/podssh-cli/src/net/lookup.rs:26-33`).
@@ -19274,8 +19274,8 @@ A machine that needs a pair for stock tools needs a new pair and a new code each
   again in an hour. A new pair already stored was not taken by the running node, and the client needed a new code. The
   end itself at 72 h was not seen (the pair was stopped in its place).
 - Read: podssh's relay role renews by the stop token; the default relay has no such request
-  (`crates/podssh-cli/src/relay_renew.rs:2-7`, `docs/relay.md:803`).
-- Read: a pair at a relay member is not taken again at its expiry (`crates/podssh-cli/src/node_members.rs:92-94`).
+  (`crates/podssh-cli/src/relay_renew.rs:2-7`, `docs/relay.md:804`).
+- Read: a pair at a relay member is not taken again at its expiry (`crates/podssh-cli/src/node_members.rs:94-96`).
 
 ## Approach
 
@@ -19602,8 +19602,8 @@ slim binary of one build.
 - Measured by podnet, 2026-12-25: the full b3 binary 20,761,504 bytes; a slim build of main made on the trial's host
   29,583,568 (another target and profile, so the two do not compare). The idle node took 17 MB (2.5 MB private) on one
   machine; 2.2 to 7.7 MB on others, which the trial did not trust.
-- Read: the release profile is `opt-level = "z"` with LTO and strip (`Cargo.toml:196-201`), and the slim binary is
-  `--no-default-features --features slim-serve` (`docs/development.md:1179-1190`).
+- Read: the release profile is `opt-level = "z"` with LTO and strip (`Cargo.toml:205-212`), and the slim binary is
+  `--no-default-features --features slim-serve` (`docs/development.md:1188-1200`).
 
 ## Approach
 

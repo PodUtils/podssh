@@ -101,7 +101,7 @@ Read: the trust store starts with the compiled-in roots and adds the system
 bundles (`PodUtils/podssh:crates/podssh-ws/src/tls.rs:101`, `PodUtils/podssh:crates/podssh-ws/src/tls.rs:210-226`).
 `--ca-file` or `SSL_CERT_FILE` replaces them, and a `podssh-ca.pem` next to the
 binary is read (`crates/podssh-ws/src/bundle.rs:23-38`). The roots come from
-the crate `webpki-roots` (`Cargo.toml:105`). `podssh doctor` prints the number
+the crate `webpki-roots` (`Cargo.toml:114`). `podssh doctor` prints the number
 of compiled-in roots, not their date.
 
 ## Approach
@@ -296,8 +296,8 @@ Done in `eacd94e`:
    `getsid(0)`), and `tty_nr` not 0 in `/proc/self/stat`.
 2. `crates/podssh-ssh/src/prompt.rs:85-129` asks only on that terminal.
 3. With stdin, stdout and stderr all redirected, a prompt on the terminal
-   waits 60 s at most (`crates/podssh-ssh/src/terminal/mod.rs:96-102`), then
-   refuses with the remedy (`crates/podssh-ssh/src/terminal/unix.rs:114-178`).
+   waits 60 s at most (`crates/podssh-ssh/src/terminal/mod.rs:110-116`), then
+   refuses with the remedy (`crates/podssh-ssh/src/terminal/unix.rs:116-180`).
 
 Owed: the measurement in the box, with a `/dev/tty` that opens with no
 controlling terminal (a pty of the host bound to `/dev/tty` in the

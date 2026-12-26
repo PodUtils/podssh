@@ -1,7 +1,7 @@
 This file holds the work on configuration files: OpenSSH's `ssh_config` (`-F`, `Host`,
 `Include`, `Match` and `-G`), host lists from other clients, and a settings file for podssh's
 own options. The rules of OpenSSH that podssh follows were measured with `ssh -G` and are in
-`docs/cli.md:8459-8577`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
+`docs/cli.md:8732-8850`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
 
 # T-043: Read `ssh_config`: `~/.ssh/config`, `-F FILE`, `Host` patterns, and `Match` refused by name (GitHub #14, #22)
 
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:8459-8586`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-427`) and the
+7. Change `docs/cli.md:8732-8859`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-427`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -454,7 +454,7 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
 
 1. Make the `-G` row Supported, with no `instead`; `crates/podssh-cli/tests/flag_table.rs:60-80`
    requires that pair. The reviewed set of short flags does not change.
-2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:115-344`), after `resolve` (lines 36-42 at `e8bbd4d`): with
+2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:118-347`), after `resolve` (lines 36-42 at `e8bbd4d`): with
    `-G`, print the settings and exit 0. Open nothing: no relay, no token, no pool refresh.
 3. Print from `Resolved` and its `Options`, not from `Settings`, so the defaults are shown.
 4. Print only keywords of OpenSSH that podssh applies
@@ -464,7 +464,7 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
    `serveraliveinterval 60` (the relay's idle cut, `docs/relay.md:694`) and `connecttimeout 60`.
 6. It does not wait for T-043: with no file, `-G` shows the effect of `-o`. After T-043 and
    T-044, `-v` names the files that were read, on stderr.
-7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226`) and `docs/cli.md:67-1102`
+7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-225`) and `docs/cli.md:67-1102`
    in the same commit.
 
 ## Decision
@@ -542,7 +542,7 @@ work.
 ## Premise
 
 Read: podssh has no import and no `config` command (`crates/podssh-cli/src/flags.rs:409-488`).
-`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:208`), so a JSON
+`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:211`), so a JSON
 export needs no new crate. XML and YAML need a parser that the binary does not have. The export
 formats of the other clients were not read here. Each step below starts from a real export of
 that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 2).
@@ -626,7 +626,7 @@ output. Planted defect: copy the password field into a comment; the secret test 
 `crates/podssh-cli/src/config_import/mod.rs:266-319`; the verb in the
 tables at `crates/podssh-cli/src/flags.rs:475-476`,
 `crates/podssh-cli/src/positionals.rs:294-299`,
-`crates/podssh-cli/src/tree.rs:371-377` and
+`crates/podssh-cli/src/tree.rs:370-376` and
 `crates/podssh-cli/src/dispatch.rs:210-211`.
 - `cargo test -p podssh-cli --test config_import`: 5 passed. The fixture
   `crates/podssh-cli/tests/fixtures/ansible/inventory.ini`, read by
@@ -677,7 +677,7 @@ go through one function since T-231 (`crates/podssh-cli/src/relay_settings.rs:67
 `crates/podssh-cli/src/proxy.rs:280-283`. Trust (`--ca-file`, then `SSL_CERT_FILE`) in
 `crates/podssh-cli/src/ssh/resolve.rs`, lines 328-331 at `99743e6`, `crates/podssh-cli/src/doctor/mod.rs:238-257` and
 `crates/podssh-cli/src/proxy.rs`, lines 100-104 at `99743e6`. The pins of the flag and of the variable add up
-(`crates/podssh-cli/src/pins.rs:17-74`). The token cache uses the user's
+(`crates/podssh-cli/src/pins.rs:20-77`). The token cache uses the user's
 cache directory first, after the directory of `PODSSH_CACHE_DIR` (T-243;
 `crates/podssh-relay/src/cache/dirs.rs:145-241`). The decision named the
 configuration directory first; the operator corrected it on 2026-10-08 (`docs/decisions.md:126`, T-243).
@@ -760,7 +760,7 @@ its places at `crates/podssh-cli/src/settings.rs:150-173`, its checks at
 failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:79-108` and
 `crates/podssh-cli/src/relay_settings.rs:156-166`, the pins and the refusal
-of a bad file at `crates/podssh-cli/src/pins.rs:15-74`, the CA file at
+of a bad file at `crates/podssh-cli/src/pins.rs:18-77`, the CA file at
 `crates/podssh-cli/src/settings.rs:371-381` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
 `crates/podssh-cli/src/status.rs:83` and
@@ -884,8 +884,8 @@ settings (read in the manual).
 Read: the hops come from `-J` or `ProxyJump` as text
 (`crates/podssh-cli/src/ssh/resolve.rs`, lines 201-205 at `b0177cf`), parsed by `jump_hop` alone
 (`crates/podssh-cli/src/ssh/hop.rs:97-99`). Each hop logs in as its own user or the destination's
-(`crates/podssh-ssh/src/run.rs:351`), with the identities of the destination
-(`crates/podssh-ssh/src/run.rs:431`).
+(`crates/podssh-ssh/src/run.rs:358`), with the identities of the destination
+(`crates/podssh-ssh/src/run.rs:443`).
 
 ## Approach
 
@@ -933,8 +933,8 @@ the check fail.
 login, made as the destination's, in `crates/podssh-cli/src/ssh/login.rs:1-109`. The options of
 each hop are `Options::jump_options` (`crates/podssh-ssh/src/options.rs:220-224`), which
 `connect_hops` gives each hop with the run's memory of its logins
-(`crates/podssh-ssh/src/run.rs:165-193`, `crates/podssh-ssh/src/run.rs:290-301`); `BatchMode` of a
-try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:370-378`).
+(`crates/podssh-ssh/src/run.rs:170-198`, `crates/podssh-ssh/src/run.rs:297-308`); `BatchMode` of a
+try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:374-382`).
 - `cargo test -p podssh-cli --test ssh_config_file -- jump`: 2 passed. `-J bastion` takes the
   bastion's `HostName`, `Port`, `User`, `IdentityFile` and `HostKeyAlias` and the command line's
   `StrictHostKeyChecking`, and neither the destination's key nor its alias; a hop with no user
@@ -946,7 +946,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:370-378`
 - `scripts/interop.sh:323-333`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
-- `docs/cli.md:167-173` and `docs/cli.md:8504-8516`, and the manual's file `~/.ssh/config`, say what
+- `docs/cli.md:167-173` and `docs/cli.md:8777-8789`, and the manual's file `~/.ssh/config`, say what
   a hop takes.
 - `cargo test -p podssh-ssh`: 142 passed; `cargo test -p podssh-cli`: 565 passed, 0 failed,
   31 ignored; clippy; rustfmt.
@@ -1597,7 +1597,7 @@ user asked for is gone with no sign, and an audit finds it.
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
 - Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:297`), "-o NAME has no effect in
   podssh" (`crates/podssh-cli/src/ssh/resolve.rs:371`), said at `-v` alone
-  (`crates/podssh-cli/src/ssh/mod.rs:320-322`): "-o" also for the line of a file, with no file and
+  (`crates/podssh-cli/src/ssh/mod.rs:323-325`): "-o" also for the line of a file, with no file and
   no line.
 - Read, against L-39: the two notes of each run come from Debian 13's `/etc/ssh/ssh_config`, whose
   `Host *` sets `HashKnownHosts` and `GSSAPIAuthentication` (T-044's Correction), and which podssh
@@ -1614,7 +1614,7 @@ user asked for is gone with no sign, and an audit finds it.
   `HostbasedAcceptedAlgorithms` restricts a hostbased login, which podssh does not make, so it is
   inert here.
 - Read (L-09): `-G` prints the keywords that podssh applies (`crates/podssh-cli/src/ssh/dump.rs:1-7`),
-  as its manual says (`crates/podssh-cli/src/man/notes_ssh_more.rs:104-108`), so it has no line for
+  as its manual says (`crates/podssh-cli/src/man/notes_ssh_more.rs:103-107`), so it has no line for
   an algorithm list.
 
 ## Approach

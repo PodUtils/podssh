@@ -29,7 +29,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
   and `podssh ssh 'web1,web2' true` exits 64 (`',' is not allowed`).
 - Read: remote output goes straight to the stdout and stderr of the process
   (`crates/podssh-ssh/src/io/msg.rs:156-173`), and podssh's own messages go to
-  stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:123-155`).
+  stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:139-171`).
   Two hosts cannot be told apart.
 - Read: a host-key prompt waits for the user
   (`crates/podssh-ssh/src/hostkey.rs:209-260`); N prompts at once cannot
@@ -47,11 +47,11 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    flags), and `--parallel N` (default 8, 64 at most), `--fail-fast`,
    `--output-dir DIR`.
 2. One runtime, one task for each host, each on the existing path: the relay
-   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:350-444`,
-   `crates/podssh-ssh/src/run.rs:39-89`). Invariant: no second SSH client.
+   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:353-447`,
+   `crates/podssh-ssh/src/run.rs:44-94`). Invariant: no second SSH client.
 3. Sinks: give `crates/podssh-ssh/src/io.rs:213-468` (and `crates/podssh-ssh/src/io/msg.rs:11-173`) a sink for stdout and
    stderr in place of the streams of the process, and give `Log` a prefix
-   (`crates/podssh-ssh/src/log.rs:32-38`). Each line gets `HOST: `. With
+   (`crates/podssh-ssh/src/log.rs:35-44`). Each line gets `HOST: `. With
    `--output-dir`, the bytes go unchanged to `HOST.out` and `HOST.err`, and
    the status to `HOST.status`.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8075-8078`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8079-8082`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8459-8574`); they cannot define a group.
+  (`docs/cli.md:8732-8847`); they cannot define a group.
 
 ## Approach
 
@@ -921,7 +921,7 @@ short numbered list helps a person; a script must still get the usage error.
 3. Read a number, or a text that filters the list, with `read_line`
    (`crates/podssh-ssh/src/terminal/mod.rs:28`). Empty input or Ctrl-D exits
    64. The prompt has the limit of a terminal that nobody watches
-   (`crates/podssh-ssh/src/terminal/mod.rs:90-101`).
+   (`crates/podssh-ssh/src/terminal/mod.rs:104-115`).
 4. The chosen name takes the normal path, as if the user typed it.
 5. In the same commit: the notes of ssh, `docs/cli.md`, `docs/STATUS.md`.
    This entry depends on T-043.
@@ -1029,7 +1029,7 @@ that can be missing. `podssh doctor` checks only this host.
 ## Premise
 
 - Read: an exec request runs one command through the shell of the server
-  (`crates/podssh-ssh/src/session.rs:166-181`), and its output goes to stdout
+  (`crates/podssh-ssh/src/session.rs:159-174`), and its output goes to stdout
   (`crates/podssh-ssh/src/io/msg.rs:87-161`); podssh cannot read it.
 - Read: on Linux, `/proc/loadavg`, `/proc/meminfo`, `/proc/uptime` and
   `/proc/net/dev` hold the facts, and a POSIX shell reads them with `read`,
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8075-8078`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8079-8082`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1811,10 +1811,10 @@ a ticket, or a tool that asks an AI.
 - Read: podssh's messages leave through two writers: `Streams.err` in the
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
-  (`crates/podssh-ssh/src/log.rs:123-155`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:432-481`.
+  (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
+  `crates/podssh-cli/src/dispatch.rs:432-489`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8075-8078`), which is not a failure of podssh.
+  status (`docs/cli.md:8079-8082`), which is not a failure of podssh.
 
 ## Approach
 
@@ -1921,7 +1921,7 @@ program for each exit that is not 0; the remote `exit 3` check must fail.
 ## Correction
 
 The premise of two writers is not whole. `Log` writes to the file of `-E`
-in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:123-155`),
+in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:139-171`),
 and `podssh node`, `operator`, `chat`, `pipe` and `agent` write their lines
 while they serve with `eprintln!`, which is neither writer
 (`crates/podssh-cli/src/node.rs:355`). The report keeps what goes through
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-225`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-227`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-225`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-227`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -2849,9 +2849,9 @@ relay reaches; nothing reports the far side.
   change split them).
 - Read: what a preflight asks is in podssh already: the SFTP server's extensions
   (`crates/podssh-ssh/src/sftp/mod.rs:241-244`), the request of a remote forward
-  (`crates/podssh-ssh/src/remote.rs:130-144`), a channel `direct-tcpip`
-  (`crates/podssh-ssh/src/local.rs:79`), keepalives each 60 s by default
-  (`crates/podssh-ssh/src/options.rs:409-410`), and the relay's cap on a session
+  (`crates/podssh-ssh/src/remote.rs:157-171`), a channel `direct-tcpip`
+  (`crates/podssh-ssh/src/local.rs:80`), keepalives each 60 s by default
+  (`crates/podssh-ssh/src/options.rs:413-414`), and the relay's cap on a session
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:23-25`).
 - Read in the issue: a Go SSH server's keepalive reply ended each idle session at 60 s (#83); it
   refused `tcpip-forward` (#85) and had no `direct-tcpip` (#86); its SFTP server had no
@@ -3039,7 +3039,7 @@ failure's words, no signal and no time. The other surfaces give one object (`ssh
   bytes and its time are not kept.
 - Read: the record of a run of `ssh`, which `--result-file` writes, is the process's
   (`crates/podssh-ssh/src/outcome.rs`, lines 1-6 at `b02d8c4`), and `run_outcome` gives back a
-  code, a retry and lines only (`crates/podssh-ssh/src/run.rs:54-58`). T-183's Done says that
+  code, a retry and lines only (`crates/podssh-ssh/src/run.rs:59-63`). T-183's Done says that
   each host's session takes
   the process's records, so that a lost session's words may name another host's error, and that
   `each` writes no `--result-file`.
@@ -3205,7 +3205,7 @@ output comes in steps.
   (`crates/podssh-cli/src/job/far.rs:33-35`), so a call that waits longer for a quiet job's next
   byte fails.
 - Read: a call sends the far script on stdin and runs as one exec on the connection
-  (`crates/podssh-cli/src/job/far.rs:85-100`): a call is a channel, not a connection.
+  (`crates/podssh-cli/src/job/far.rs:91-106`): a call is a channel, not a connection.
 
 ## Approach
 
@@ -3522,7 +3522,7 @@ session on 2026-11-03.
   podssh-cli --test flag_table`: 9; `--lib session::`, 17; `--lib man`, 66; `--lib help`, 9.
 - Planted: `scripts/plants/t506-empty-silent.plant` (the line of an empty list never written):
   `sh scripts/plant-each.sh --here t506-empty-silent`: caught, the test of the empty list failed.
-- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:487-491`
+- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:486-490`
   (`TODO/cli.md`) and the citations of `docs/cli.md` were moved by hand; `cargo todo remap` from the
   tree before the draft confirmed them. rustfmt of `podssh-cli` (`exchange` of `session/client.rs`)
   and clippy of `podssh-cli` with `-D warnings`, all targets: clean.
@@ -3620,7 +3620,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
 ## Premise
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
-  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:25`),
+  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:36`),
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
@@ -3708,7 +3708,7 @@ SSH runs on one.
 
 - `crates/podssh-cli/src/ssh/iroh.rs:183` says "pub(super) async fn connect(": the iroh road's runner, which
   gives an exit code, not a stream.
-- `crates/podssh-cli/src/ssh/derp.rs:233` says "pub(super) async fn connect(": the DERP road's, the same.
+- `crates/podssh-cli/src/ssh/derp.rs:262` says "pub(super) async fn connect(": the DERP road's, the same.
 
 ## Approach
 
@@ -4379,7 +4379,7 @@ each other command of the pass ended 0 there.
 
 - Read, at `40a83e5`: `answer` of `crates/podssh-cli/src/run_cmd/dry.rs` (lines 30 to 33) said each failed write of
   the plan and returned 74, a broken pipe too; `run_run` of `crates/podssh-cli/src/run_cmd/mod.rs` did not go through
-  `output::deliver` (`crates/podssh-cli/src/output.rs:141`), the helper of each other command, which passes a broken
+  `output::deliver` (`crates/podssh-cli/src/output.rs:142`), the helper of each other command, which passes a broken
   pipe over.
 
 ## Approach
@@ -5115,9 +5115,9 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:167`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:256`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:95`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:297`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:457`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:97`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
   `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:272`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
@@ -5169,8 +5169,8 @@ a neutral title for the holding child, and a neutral process title and argv by d
 ## Premise
 
 - Read: a detached run starts this binary again by `/proc/self/exe` with the first word `--detach-child`, and sets
-  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:170`,
-  `crates/podssh-cli/src/detach/child.rs:110`). `comm` is the kernel's name for the executable, and nothing in
+  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:201`,
+  `crates/podssh-cli/src/detach/child.rs:114`). `comm` is the kernel's name for the executable, and nothing in
   podssh sets it (`grep -rn PR_SET_NAME crates` finds none), so an `exe` of `agent` with a `comm` of `podssh` is
   not explained by this code. UNVERIFIED: how the owner's harness got that pair; read it first.
 - Read, in PodUtils/podcrates:crates/pod-enter/src/title.rs (at `v0.88.0`): `hide` points the command line at a short
@@ -5439,7 +5439,7 @@ Read at `25d667a`:
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
    the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:94`). The next start waits for it, then
+   (`crates/podssh-cli/src/mux/unix.rs:26`, `crates/podssh-cli/src/mux/unix.rs:96`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -5450,13 +5450,13 @@ Read at `25d667a`:
    cannot be used is 78, as for `podssh ssh`. It still opens no connection and asks no DNS: `resolve` reads files
    only.
 3. Finding 15. Two basic examples of cp (a file up and one down; a tree up) and one of scp come first
-   (`crates/podssh-cli/src/man/examples.rs:48`); the carrier's example and scp's node example are worded to stand alone
-   (`crates/podssh-cli/src/man/examples.rs:288`). Manual text only: cp's code is T-1128's and T-1129's.
+   (`crates/podssh-cli/src/man/examples.rs:52`); the carrier's example and scp's node example are worded to stand alone
+   (`crates/podssh-cli/src/man/examples.rs:292`). Manual text only: cp's code is T-1128's and T-1129's.
 4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
    (`crates/podssh-cli/src/health/mod.rs:119`).
 5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:396`) and
-   by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:70`), reaches
-   `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:364`); the warning then says "Anything between you and
+   by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:71`), reaches
+   `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:371`); the warning then says "Anything between you and
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
@@ -5519,7 +5519,7 @@ cargo test -p podssh-cli --test man_page --test man_flag_parity
   file. The remap read some unchanged lines of `docs/cli.md` as changed; those citations moved by hand, by a line
   diff of the file, and the changed key's warning of `TODO/ssh.md` now cites
   `crates/podssh-ssh/src/hostkey_changed.rs:21-47`.
-- Repaired at the merge: the direct road's test in `crates/podssh-cli/src/ssh/tries.rs:70` took each reach of the relay
+- Repaired at the merge: the direct road's test in `crates/podssh-cli/src/ssh/tries.rs:71` took each reach of the relay
   transport with no relay leg for the direct road. The split HTTP road (through the relay's host) and a forwarder
   after the relays have no relay leg either. It now asks `then_direct` too, so a run that cannot take the direct road
   keeps "The relay, or anything between". Where `then_direct` holds, the HTTP road and a forwarder still read as
@@ -5956,7 +5956,7 @@ takes it on Linux (`draft/w-t1241`, `4dc07064`) waits for the parser on each OS.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5996,7 +5996,7 @@ a mirror both ways at once, and 5 MB written before 5 MB are read, equal in 0.2 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6037,7 +6037,7 @@ quarters of a round trip faster than one with no session ahead.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6083,7 +6083,7 @@ Not covered: with `MaxSessions 3` the eight run beside each other and none waits
 **Milestone:** M10
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6129,7 +6129,7 @@ send a command of the first seconds into the dead connection; `4fc5a83a3` and `4
 **Milestone:** M10
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6138,8 +6138,8 @@ a new login.
 
 ## Premise
 
-- Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:177`).
-- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:190`).
+- Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:179`).
+- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:332`).
 
 ## Approach
 
@@ -6171,7 +6171,7 @@ process and its block. Windows: `scripts/mux-openssh.ps1`; both `ssh` programs p
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6179,7 +6179,7 @@ A mux takes `-L` and `-D` only. Each reverse tunnel needs a process and a connec
 
 ## Premise
 
-- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:65`).
+- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:74`).
 
 ## Approach
 
@@ -6211,7 +6211,7 @@ Not measured on Windows: a port that a dead session holds.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6221,7 +6221,7 @@ version of podssh cannot take over without cutting running commands.
 ## Premise
 
 - `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, win_daemon.rs (removed since)).
-- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:154`).
+- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:185`).
 
 ## Approach
 
@@ -6268,7 +6268,7 @@ Not covered: no test signs in; the entry is read, not run.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6278,7 +6278,7 @@ tunnels, and cannot add, change or remove hosts while it runs.
 ## Premise
 
 - `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:15`); its request kinds are check, stop, exec and forward
-  (`crates/podssh-cli/src/mux/frame.rs:155`).
+  (`crates/podssh-cli/src/mux/frame.rs:227`).
 
 ## Approach
 
@@ -6316,7 +6316,7 @@ A row has `restarts`, how often a fault of the program ended the machine's tasks
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6324,7 +6324,7 @@ A machine can have two ways in. When the first fails again and again, the mux do
 
 ## Premise
 
-- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:184`).
+- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:326`).
 
 ## Approach
 
@@ -6353,7 +6353,7 @@ The return to the first way is tested on the link with a paused clock, not with 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6520,7 +6520,7 @@ also when a mux of the host runs.
 ## Premise
 
 - `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:64`), `cp`
-  through another (`crates/podssh-cli/src/cp/link.rs:133`), `each` through a third (`crates/podssh-cli/src/each/host.rs:199`).
+  through another (`crates/podssh-cli/src/cp/link.rs:133`), `each` through a third (`crates/podssh-cli/src/each/host.rs:200`).
 - MCP forces `ControlMaster=no` and `ControlPath=none` (`crates/podssh-cli/src/mcp/tools.rs:204`).
 
 ## Approach

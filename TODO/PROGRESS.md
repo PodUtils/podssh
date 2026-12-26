@@ -102,7 +102,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1261 entries: 45 open, 18 partial, 26 blocked, 1172 done.
+`TODO/INDEX.md` holds 1266 entries: 32 open, 19 partial, 26 blocked, 1189 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -112,19 +112,18 @@ Finish each entry, close it in place, update this page in the same commit, then 
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
 
-**The warm SSH of dot-bridge goes first** (GitHub #455 to #463, and dot-bridge's needs of 2026-12-25), after a red
-gate and a test that fails at random, in this order: T-1293 (S1), T-1294 (S3), T-1296 (S2), T-1301 (S8), T-1297 (S4),
-T-1298 (S5), T-1300 (S7), T-1305 (S13), T-1302 (S9), T-1295 (S6), T-1304 (S12), T-1303 (S10), T-1299 (S11), T-1306
-(S14), T-1307 (S15), T-1308 (S16), T-1309 (S17), T-1310 (S18). Then T-1311 (each command uses the warm connection) and
-T-1312 (a stopped reader stalls a connection), and T-1332 to T-1335 (what the outside reviews of 2026-12-26 left).
+After a red gate and a test that fails at random:
 
-**N4, after the first beta** (dot-bridge's need: machines of one owner reach each other by name with the PC off, on
+**N4 goes first** (dot-bridge's need: machines of one owner reach each other by name with the PC off, on
 `podssh net`; podnet's trial of 2026-12-25), in this order: T-1319 (a removed member keeps its access), T-1320 (stock
 tools by name), T-1321 (a pair renews; blocked on podcrates), T-1322 (the list reaches idle members; blocked on
 podcrates), T-1323 (host keys and ssh_config from the list), T-1324 (the list as a podcrates crate), T-1325 (only SSH
-limits no port), T-1326, T-1327, T-1328, T-1329 (four smaller faults), T-1330 (size and memory). T-1331 (the plant of a
-moved line) is a red gate when the relay adds a line.
+limits no port), T-1326, T-1327, T-1328, T-1329 (four smaller faults), T-1330 (size and memory).
 
+**The rest of the warm SSH of dot-bridge** (GitHub #455 to #463, and dot-bridge's needs of 2026-12-25), in this order:
+T-1300 (S7, partial: a file of ssh_config names a program), T-1305 (S13), T-1306 (S14), T-1307 (S15), T-1308 (S16),
+T-1309 (S17), T-1310 (S18), T-1299 (S11, after its security review), T-1311 (each command uses the warm connection), and
+T-1332 to T-1335 (what the outside reviews of 2026-12-26 left).
 **The rules of the order**, first to last:
 
 1. A red gate, then a test that fails at random, before any other work.

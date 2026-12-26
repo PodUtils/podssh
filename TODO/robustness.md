@@ -40,7 +40,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
-(`crates/podssh-cli/src/tree.rs:134`). No fuzz target exists. libFuzzer is
+(`crates/podssh-cli/src/tree.rs:133`). No fuzz target exists. libFuzzer is
 C++, and the message of commit `a378863` says that `rust:1-alpine` has no C++
 compiler.
 
@@ -338,7 +338,7 @@ byte test that a person wrote with the same mistake.
 
 Read:
 
-- `crates/podssh-ssh/src/log.rs:169-185` turns LF into CR LF when the terminal
+- `crates/podssh-ssh/src/log.rs:185-201` turns LF into CR LF when the terminal
   is raw. The help of `~?` (`crates/podssh-ssh/src/escape.rs:141-150`) goes
   through it. The raw state is a global (`raw_active`), so a test cannot set
   it from outside.
@@ -423,7 +423,7 @@ sh scripts/dev.sh check                           # the model and tmux agree on 
 ```
 
 Each command exits 0. Planted defect: remove the CR LF conversion
-(`crates/podssh-ssh/src/log.rs:181-183`); the help case must fail. After M5,
+(`crates/podssh-ssh/src/log.rs:197-199`); the help case must fail. After M5,
 `cargo test -p podssh-terminal --test oracle` must fail while T-127 is open.
 
 ## Correction
@@ -552,7 +552,7 @@ Read, the bounds today:
   backpressure`): the row of the reverse path in the relay's document
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). It
   now gives the forward path's rule (`crates/podssh-ssh/src/run.rs:30-33`):
-  `docs/relay.md:825-837` says that backpressure closes with `1013` at
+  `docs/relay.md:826-838` says that backpressure closes with `1013` at
   2 MiB and drops no frame. T-062 measures whether that check operates.
 
 ## Approach
@@ -564,7 +564,7 @@ Read, the bounds today:
    `crates/podssh-ssh/src/run.rs:30-33` does since T-024, and the result of
    T-062 when it exists.
 3. Tests in the process, with a peer over `tokio::io::duplex`, so no network
-   (`docs/development.md:666-669`): a proxy head that never ends stops at
+   (`docs/development.md:675-678`): a proxy head that never ends stops at
    16 KiB, and an upgrade head too; fragments past 16 MiB give the error, not
    more memory; a pool body over 256 KiB is refused; a cache file over 64 KiB
    is ignored.
@@ -591,7 +591,7 @@ sh scripts/dev.sh check                    # interop: the slow reader stays unde
 
 Each command exits 0. Planted defect: set `WINDOW`
 (`crates/podssh-ssh/src/run.rs:34`) to 64 MiB, and russh's queue of a
-channel (`channel_buffer_size`, `crates/podssh-ssh/src/run_config.rs:68-82`) to
+channel (`channel_buffer_size`, `crates/podssh-ssh/src/run_config.rs:68-83`) to
 2^20 messages; the slow-reader check must fail. The window alone is not
 enough: the queue is a second bound (Correction). A second plant: remove the
 check at `PodUtils/podssh:crates/podssh-ws/src/session.rs:476-478`; the fragment test must
@@ -624,7 +624,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
   ignored. The table says so.
 - The window is not the only bound of a reader that takes nothing: russh queues at most 100
   messages of a channel (`channel_buffer_size`, its default, which
-  `crates/podssh-ssh/src/run_config.rs:68-82` leaves), each of 32 KiB at most, and its task then reads
+  `crates/podssh-ssh/src/run_config.rs:68-83` leaves), each of 32 KiB at most, and its task then reads
   no more from the server. Measured in the build image on 2026-10-11, with the Prove's plant: the
   window at 64 MiB gave a peak of 8948 KiB, held by the queue; the queue at 2^20 messages as well
   gave 62708 KiB, and even a reader that took each byte held 62084 KiB, as the server outran the
@@ -859,8 +859,8 @@ Read:
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
   checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:840-860`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
-  (`crates/podssh-ssh/src/options.rs:411`, enforced at
-  `crates/podssh-ssh/src/run.rs:388-391`); a reply, 30 s
+  (`crates/podssh-ssh/src/options.rs:415`, enforced at
+  `crates/podssh-ssh/src/run.rs:398-401`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:46-50`).
 - The gate's container gets no added capability
@@ -885,7 +885,7 @@ Read:
    session back from 127.0.0.2, and a stall of 3 minutes, each with the digest
    of a running transfer intact. T-156 uses these checks as its measurement.
 5. Update docs/development.md (item 8 of the gate, item 9 since T-156,
-   `docs/development.md:385-397`) and the faults table of docs/STATUS.md.
+   `docs/development.md:394-406`) and the faults table of docs/STATUS.md.
 
 Pitfall: each check must show that its fault was injected (see Prove).
 
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:8077-8078` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:8081-8082` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:8077-8078`). A difference that the table does not name fails,
+   `docs/cli.md:8081-8082`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8077-8078` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8081-8082` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6684-6685` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6686-6687` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6684-6685`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6686-6687`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1390,7 +1390,7 @@ that fails at random hides a defect, or teaches the reader to rerun.
 
 ## Premise
 
-- The test (`crates/podssh-cli/tests/pipe.rs:107`) gives the bytes to podssh's stdin from a
+- The test (`crates/podssh-cli/tests/pipe.rs:167`) gives the bytes to podssh's stdin from a
   thread and waits 10 s for podssh to end; its server answers the digest once its input ends
   (`crates/podssh-cli/tests/pipe_seen/mod.rs:170`).
 - The pump shuts the other side's write half down when its input ends
@@ -1558,7 +1558,7 @@ fails with `EMFILE` and nothing says that the limit was the reason.
 
 ## Premise
 
-- `crates/podssh-cli/src/detach/child.rs:216` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
+- `crates/podssh-cli/src/detach/child.rs:247` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
   the limit is read there alone, and no `setrlimit` is called in `crates/`.
 
 ## Approach
@@ -1773,7 +1773,7 @@ shows nothing that podssh said.
 Read at `2042200`:
 
 - podssh writes text with no level past its own process: `crates/podssh-ssh/src/line.rs:22-24` writes a
-  line to stderr, and `crates/podssh-ssh/src/log.rs:32-37` holds a level and stderr or a file; the
+  line to stderr, and `crates/podssh-ssh/src/log.rs:35-40` holds a level and stderr or a file; the
   level stops in the process.
 - `crates/podssh-cli/src/flags.rs:303` says "podssh does not write to syslog", for `-y`.
 - The unit that the install writes restarts the node (node_install/text.rs:155, moved to `pod-unit` in T-820)
@@ -1891,7 +1891,7 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
 (`crates/podssh-ssh/src/hostkey.rs:276` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
-  (`crates/podssh-ssh/src/log.rs:214`, `copy_lines`), as it gives the hint of an error
+  (`crates/podssh-ssh/src/log.rs:230`, `copy_lines`), as it gives the hint of an error
   (`hint_errors`), and only where `journal::install` found the journal
   (`crates/podssh-cli/src/journal.rs:46-48`); each line that a log puts on stderr goes to it with
   its priority, in stderr's words, and T-640's sink keeps only what is above `info`. Lost: a sink in
@@ -1902,11 +1902,11 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
   CLI re-exports it (`crates/podssh-cli/src/journal/entry.rs:7`): one table. Lost: two tables and a
   test that they agree.
 - A warning has its own priority, 4 (`crates/podssh-ssh/src/log.rs:30`): `Log::warning`
-  (`crates/podssh-ssh/src/log.rs:75`) shows a line at INFO, as before, so `-q` and
+  (`crates/podssh-ssh/src/log.rs:88`) shows a line at INFO, as before, so `-q` and
   `-o LogLevel=ERROR` still hide it, and copies it at 4. It takes a remote forward that the server
-  refused (`crates/podssh-ssh/src/remote.rs:103`, and that of `~C` at
+  refused (`crates/podssh-ssh/src/remote.rs:130`, and that of `~C` at
   `crates/podssh-ssh/src/escape_run.rs:185`), a channel of agent or X11 forwarding that the server
-  opened unasked (`crates/podssh-ssh/src/handler.rs:165`), and the warnings of the settings that
+  opened unasked (`crates/podssh-ssh/src/handler.rs:175`), and the warnings of the settings that
   each command says before it connects (`resolved.warnings`: an agent that is not there, a
   `ServerAliveInterval` that the relay's idle cut passes). Lost: a level WARNING of `-o LogLevel` (no
   OpenSSH setting has it, and each match on the levels would move); the warnings at `info`, as
@@ -1917,7 +1917,7 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
   each line wherever it went (the journal would get lines that the stream never had, where the user
   named a file for them).
 - The binary's remedy after an error (the limit of open files, T-564) goes at the error's priority
-  (`crates/podssh-ssh/src/log.rs:250`), as it explains that error in a read by priority too.
+  (`crates/podssh-ssh/src/log.rs:266`), as it explains that error in a read by priority too.
 - The client's other lines of a failure at `info` (a listener of `-L` that closed, a target that
   refused one connection, a key file that could not be used) keep their level: each is the client's
   choice of level, as OpenSSH's is, and this entry moves no level, only a line's copy. Lost: each of
@@ -2309,7 +2309,7 @@ the channel failed: An existing connection was forcibly closed by the remote hos
   podssh took `pod-relay` of PodUtils/podcrates at v0.27.0, that crate's `reverse::operator`) writes a frame's
   bytes to the local side only while not `draining`; `end_of_input` (lines 326 to 336 there) sets `draining`
   once the input ends when `node_ends` is set,
-  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:430`).
+  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:432`).
 
 ## Approach
 
@@ -2451,7 +2451,7 @@ within 600 s (Bootstrapping)"; in the runs that pass it is published in 0 s.
 ## Premise
 
 - The job starts chutney's network, then runs `private_network`, `tor_private` and `onion_service`
-  (`.github/workflows/build.yml:485-493`); the time between the start and the onion test is the build's, shorter
+  (`.github/workflows/build.yml:491-499`); the time between the start and the onion test is the build's, shorter
   with a warm cache.
 - Arti 0.48 calls a service `Running` only once its descriptor went to both rings of HSDirs, the current time
   period's and the second one (`upload_result_state` in `tor-hsservice` 0.48.0, `src/publish/reactor.rs`); until
@@ -2871,7 +2871,7 @@ Facts, read at `35d51884`:
   the signal, `~d`, the elevated command's acts and the close (`io.rs:307`, `313`, `334`, `338`, `367`). The test
   writes 20 MiB and closes the client's stdin, so the pump takes the `None` arm once, near the end of the upload.
 - `writer.eof()` puts its message into the bounded queue from the handle to russh's loop, of 10
-  (`vendor/russh/src/channels/mod.rs:414-432`, `vendor/russh/src/client/mod.rs:1374`). The loop takes that queue only
+  (`vendor/russh/src/channels/mod.rs:471-489`, `vendor/russh/src/client/mod.rs:1468`). The loop takes that queue only
   while no data waits for the far end's window and its unwritten output is under `OUTPUT_ROOM`
   (`client/mod.rs:1571-1574`, `1649`), and it puts each CHANNEL_DATA into the channel's queue of 100
   (`client/mod.rs:2926`) inline, awaiting room (`client/encrypted.rs:638-641`). Only the pump takes that queue.
@@ -3130,7 +3130,7 @@ three on Linux. It passed each macOS gate before this one. It waits for its next
 relay ended with no Close (sending a ping to the relay failed: Broken pipe (os error 32)); connecting again at once".
 The stand-in sends Close 1003 for a frame of an id that it forgot and breaks out of its read at once
 (`scripts/fake_reverse.py:308-309` before this change); its handler then returns and the connection is closed
-(`scripts/fake-relay.py:205-208`) while the node still sends the other session's megabytes. A socket closed with
+(`scripts/fake-relay.py:206-209`) while the node still sends the other session's megabytes. A socket closed with
 bytes unread is reset: the node's next write fails (EPIPE) and the reset can drop the Close before the node reads it,
 so no 1003 is said. A real relay's graceful close reads on until its peer's Close. Fix (the stand-in): after its
 Close of a node's socket (the 1003 of an unknown id, a late close's 1003, a stop, an expiry), `drained` reads and drops
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:476`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:489`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 
@@ -4569,8 +4569,8 @@ server's side). `--test serve_pressure` 3 passed here; clippy clean.
 2026-11-25, step 2, the cause in the test's client (a reading of the code, not yet a run): the client holds 8 messages
 of a channel (`crates/podssh-ssh/tests/serve_pressure.rs:72`, `channel_buffer_size: 8`); after it reads 1 MiB it calls
 `channel.close()` and reads the channel no more. russh's `close()` only queues a message for the client's loop
-(`vendor/russh/src/channels/mod.rs:423-431`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
-the channel's bounded queue (`vendor/russh/src/client/encrypted.rs:663-665`): with `yes` flooding, the 8 slots fill and
+(`vendor/russh/src/channels/mod.rs:480-488`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
+the channel's bounded queue (`vendor/russh/src/client/encrypted.rs:686-688`): with `yes` flooding, the 8 slots fill and
 the loop waits there before it takes the close, so the close is sent late or never, and with it no window, which the
 second failure's `wait_woken` (a `yes` that waits for room in the pty) shows. The server's part, `finish`'s hangup on
 the close, is not in doubt. Fix (the test's client only): after `close()`, a task reads the channel until it ends, as a
@@ -4746,8 +4746,8 @@ was lost: the keys never read by the client, `~d` not taken as an escape, or the
 - `[shell] ready` is the far end's word, sent at its answer to the shell request
   (`crates/podssh-cli/tests/keep_harness/mod.rs:266`); it says nothing of the client's input. The stand-in shell answers
   a line it does not know with "TEXT: not found" (`crates/podssh-cli/tests/keep_harness/mod.rs:187`), and echoes none.
-- The client enters raw mode (`crates/podssh-ssh/src/session.rs:201`) after the shell's answer
-  (`crates/podssh-ssh/src/session.rs:194`) and before the pump draws the early output
+- The client enters raw mode (`crates/podssh-ssh/src/session.rs:194`) after the shell's answer
+  (`crates/podssh-ssh/src/session.rs:187`) and before the pump draws the early output
   (`crates/podssh-ssh/src/io.rs:230`); stdin's reader starts at the pump's first wait
   (`crates/podssh-ssh/src/io.rs:260`, `crates/podssh-ssh/src/io/input.rs:62`). By the code, a key typed after `[shell]
   ready` waits in the console's input buffer, in raw mode, for that reader; nothing found in the client drops it.
@@ -4883,7 +4883,7 @@ at Ctrl-C and at CAN, each with one line and no file left under its final name.
   window's tokio lock. tokio 1.54.1's `Acquire::poll` takes its permit first and then asks the task's budget of work,
   and yields with the permit held when the budget is spent: the pinned write that waited could hold the lock while it
   was not polled, and the body queued behind it for good. russh's loop queued behind both at the server's next
-  window adjust (`vendor/russh/src/client/encrypted.rs:827`, `vendor/russh/src/channels/mod.rs:139`), so nothing more
+  window adjust (`vendor/russh/src/client/encrypted.rs:846`, `vendor/russh/src/channels/mod.rs:151`), so nothing more
   was sent or read: the far `rz` waited for the next byte. `-v` said "held in the pump's turn before its wait" and "the
   SSH session's loop read nothing of its stream for 20 s, held in a reply to CHANNEL_WINDOW_ADJUST"; a build with
   markers said, in 3 stalls of 3, that the pump waited in that check and russh's loop in the lock of `grow`.
@@ -5089,7 +5089,7 @@ end sends while podssh waits.
 
 - Read: `crates/podssh-ssh/src/exec.rs:184` awaits `channel.eof()` with no bound after an upload that read nothing.
 - Read: `crates/podssh-ssh/src/elevate.rs:313` and `:358`; `crates/podssh-cli/src/ping/far.rs:124` and `:186`;
-  `crates/podssh-cli/src/ping/load.rs:86`; `crates/podssh-ssh/src/server/gateway/pump.rs:219`.
+  `crates/podssh-cli/src/ping/load.rs:86`; `crates/podssh-ssh/src/server/gateway/pump.rs:293`.
 - Read: `crates/podssh-ssh/src/io/beside.rs` takes the channel's messages while a write waits, and the test
   `each_wait_of_a_pump_on_the_session_goes_beside_the_channel` holds the pump's waits to it.
 
@@ -5105,7 +5105,7 @@ end sends while podssh waits.
 - `io::beside` is made public (`pub mod beside`, its `Source`, `Backlog`, `next` and `beside`), so that `podssh ping`
   in podssh-cli takes the same one; a second copy in podssh-cli lost (two copies of one rule drift).
 - serve's gateway (`crates/podssh-ssh/src/server/gateway/pump.rs`) has the shape: russh's server loop also puts each
-  CHANNEL_DATA into the channel's bounded queue inline (`vendor/russh/src/server/encrypted.rs:1646`), so the gateway's
+  CHANNEL_DATA into the channel's bounded queue inline (`vendor/russh/src/server/encrypted.rs:1727`), so the gateway's
   two tasks close a cycle of four waits (the client's side on the upstream's loop, that loop on the upstream side's
   queue, that side on the client's loop, that loop on the client side's queue). Each write of each side goes beside
   its own reads, each side's backlog bounded at 2 MiB (`ASIDE`), not the pump's 16 MiB: a gateway carries many
@@ -5792,7 +5792,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:71`); the relay's Failover says that a host said as it fails is not said again
-   (`crates/podssh-cli/src/man/facts.rs:362`).
+   (`crates/podssh-cli/src/man/facts.rs:363`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a
@@ -5902,7 +5902,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:138`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:171`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.
@@ -5931,17 +5931,17 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/each/mod.rs:231`).
 4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:28`); podssh's master keeps
    the first failure of the client's stdout, the flush included, and for a status of 0 sends a FAILURE with the line,
-   then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:62`). The client says the FAILURE as it says a lost
+   then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:59`). The client says the FAILURE as it says a lost
    connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.
 5. `job start` and `submit` write and flush the ID, and on a failure say "podssh job: job ID runs on HOST (or is
    queued on HOST), but stdout could not take its ID: WHY" in place of the plain line
    (`crates/podssh-cli/src/job/mod.rs:276`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
-   stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:98`).
+   stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:93`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
    (`crates/podssh-cli/src/cp/mod.rs:455`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
-   a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
-7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:178`), with cp, mv, scp and sftp
+   a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:48`).
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:180`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
    say (`crates/podssh-cli/src/man/data.rs:108`); 75 names session start's duplicate
    (`crates/podssh-cli/src/man/data.rs:121`); 66 names edit's link by exec and a copy that the editor removed

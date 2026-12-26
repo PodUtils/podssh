@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-225`).
 
 ## Decision
 
@@ -521,7 +521,7 @@ in iroh's source at the pinned version.
    relay.
 7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:326-487`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:327-488`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -681,7 +681,7 @@ not verified here: iroh-ssh checks that a local sshd answers before it accepts
 Recommendation: the client records the host key of sshd under the name that
 the user gives to `podssh ssh` (the roost's name), as OpenSSH does for a host
 with a `ProxyCommand`. `podssh ssh` names a host this way today
-(`crates/podssh-ssh/src/run.rs:351-361`). The alternative, the address of sshd
+(`crates/podssh-ssh/src/run.rs:358-368`). The alternative, the address of sshd
 behind the roost (`127.0.0.1`), lost: each roost would share one name, and one
 key would replace another.
 
@@ -1183,7 +1183,7 @@ the part of podssh:
    server of their own, on port 443.
 2. The forward path: `/connect/<host>/<port>`, the token header, `/v1/mint`,
    an empty frame each 25 s, the limits (180 s idle, 12 h, 64 MiB, frames of
-   262144 bytes), the close codes of `docs/relay.md:803-824`, and `/health`
+   262144 bytes), the close codes of `docs/relay.md:804-825`, and `/health`
    with the service name that `doctor` checks
    (`PodUtils/podssh:crates/podssh-relay/src/health.rs:13-15`).
 3. The reverse path: `/v1/pair`, `/v1/node/<name>`, `/v1/connect/<name>`,
@@ -4162,8 +4162,8 @@ the task (`transport::settle`); five commands do not.
 - Read: `crates/podssh-cli/src/ssh/transport.rs` gives each road's stream
   in `Reached`, with the layer's task in `Reached::layer`, and `settle`
   waits for it up to `CARRIAGE_WAIT`.
-- Read: `crates/podssh-cli/src/job/far.rs:64-82`,
-  `crates/podssh-cli/src/pipe/ssh.rs:68-91`,
+- Read: `crates/podssh-cli/src/job/far.rs:64-88`,
+  `crates/podssh-cli/src/pipe/ssh.rs:68-92`,
   `crates/podssh-cli/src/health/mod.rs:183-191`,
   `crates/podssh-cli/src/containers/mod.rs:196-207` and
   `crates/podssh-cli/src/ssh/upgrade.rs:93-108` take `reached.stream` and
@@ -4423,7 +4423,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:93`).
   through a -J hop yet", and `docs/cli.md:229-230` says so too.
 - Read: the road of a run is chosen for the first hop's host
   (`crates/podssh-cli/src/ssh/resolve.rs:279`), and each later hop runs in a `direct-tcpip`
-  channel of the session before it (`crates/podssh-ssh/src/run.rs:178-190`;
+  channel of the session before it (`crates/podssh-ssh/src/run.rs:183-195`;
   `crates/podssh-ssh/src/forward.rs:14-23`).
 - Read: the `cf://` road opens the WebSocket of `cloudflared access tcp` through `HTTPS_PROXY`,
   and a node behind it greets with the resumable layer first
@@ -4543,7 +4543,7 @@ that says why.
   release of iroh is officially supported".
 - Read: the armv7 job builds with Alpine's rust (`.github/workflows/release.yml:260`); whether it
   is 1.91 or later was not read (T-343 checks it in the job). The notices of the licenses are
-  made for the default features (`.github/workflows/release.yml:556`); `cargo deny` checks the
+  made for the default features (`.github/workflows/release.yml:559`); `cargo deny` checks the
   licenses and the sources with each feature (`.github/workflows/deny.yml:49-51`).
 - Read: `docs/design.md:1546-1547` says "about 190 to 245 crates, and several megabytes" of iroh.
 
@@ -4659,7 +4659,7 @@ adapter under the layer and the tests against derper make it L.
   client's packets when its queue of 32 is full (tailscale/tailscale:cmd/derper/derper.go,
   tailscale/tailscale:derp/derp.go, tailscale/tailscale:derp/derpserver/derpserver.go). Who else
   may use the fleet is not stated, and Tailscale's terms were not read.
-- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4225-4226`).
+- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4250-4251`).
 
 ## Approach
 
@@ -6231,7 +6231,7 @@ relay's path and token.
   nothing of other clients.
 - Read: a relay is a host and a port (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:83-89`), and its forward
   path is `/connect/<host>/<port>` (`:188-201`); a run has one road, of five kinds
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:9-76`).
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
 - Read: `validate` refuses a query other than the relay's knobs, and `connect` always sends a token
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:74-113`, now `crates/podssh-ws/src/client.rs:61-90`); a token goes only to the deployment that
   minted it (`docs/decisions.md:121`).
@@ -6678,7 +6678,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`); a destination can also name a road by its scheme,
-  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-76`).
+  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
 - Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:256-261`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:207-235`), with no ALPN and no client certificate
@@ -7167,7 +7167,7 @@ ask, and nothing does so.
   (`crates/podssh-cli/src/node_iroh.rs:400-401`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:129-131`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:10-76`), in a file of 488 of its 500 lines.
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:21-87`), in a file of 488 of its 500 lines.
 - Read: the race of T-164 orders two roads (`PodUtils/podssh:crates/podssh-relay/src/session/race.rs:59-61`), and
   the race of the command line is in a build with the feature `iroh` only
   (`crates/podssh-cli/src/ssh/iroh.rs:8-11`).
@@ -9958,7 +9958,7 @@ Read at `2042200`:
 - No code of podssh speaks STUN (searched); the TURN road would bring a STUN codec (T-621, its step 2).
 - The measured sandbox refuses UDP: `docs/target-environment.md:23` says "EPERM", so there the line is
   unknown.
-- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:123` for `UdpSocket`),
+- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:145` for `UdpSocket`),
   which `scripts/check-repo.py:289` reads.
 
 ## Approach

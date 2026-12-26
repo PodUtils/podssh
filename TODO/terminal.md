@@ -143,8 +143,8 @@ writes over the rows above it.
   `Session::on_resize` gives the size to `Window` only
   (`PodUtils/podssh:crates/podssh-terminal/src/session.rs` lines 214-219).
 - Read: `podssh-ssh` has a raw mode and a size that work, and the gate checks
-  them (`crates/podssh-ssh/src/terminal/unix.rs:21-86`,
-  `crates/podssh-ssh/src/terminal/windows.rs:48-141`, `docs/STATUS.md:262`).
+  them (`crates/podssh-ssh/src/terminal/unix.rs:21-88`,
+  `crates/podssh-ssh/src/terminal/windows.rs:48-143`, `docs/STATUS.md:262`).
 - Read, at `7e4a518`: the crate has its own `TERM` rule: it replaces `dumb` and
   `unknown`, and reads `PODSSH_TERM`
   (`git show 7e4a518:crates/podssh-terminal/src/term.rs`, lines 47-53). The documented rule
@@ -859,10 +859,10 @@ find a case that the 14 console checks of podssh do not cover.
 
 ## Premise
 
-- Read: the console code: `crates/podssh-ssh/src/terminal/windows.rs:94-141`
+- Read: the console code: `crates/podssh-ssh/src/terminal/windows.rs:94-143`
   (raw mode, restored on drop and on panic),
-  `crates/podssh-ssh/src/terminal/windows.rs:145-168` (pty modes),
-  `crates/podssh-ssh/src/terminal/windows.rs:178-267` (prompts), and the size
+  `crates/podssh-ssh/src/terminal/windows.rs:147-170` (pty modes),
+  `crates/podssh-ssh/src/terminal/windows.rs:180-269` (prompts), and the size
   poll every 500 ms (`crates/podssh-ssh/src/terminal/watch.rs:6-54`). The checks of
   `scripts/interop-conpty.py` pass 14 of 14 (`docs/STATUS.md:272`).
 - Read: podssh sets no console code page, and remote output goes through
@@ -959,7 +959,7 @@ command is the process that the server started. podssh never sends it.
 - Measured (T-131): the table of `docs/terminal.md`, section "Ctrl-C with no
   remote pty", by `crates/podssh-ssh/tests/signal_request.rs`.
 - Read: with no remote pty the local terminal keeps its mode
-  (`crates/podssh-ssh/src/session.rs:200`), so Ctrl-C is SIGINT to podssh,
+  (`crates/podssh-ssh/src/session.rs:193`), so Ctrl-C is SIGINT to podssh,
   or `CTRL_C_EVENT` in a Windows console, and it ends podssh. No code of
   `crates/podssh-ssh/src` sends a `signal` request.
 - Read: OpenSSH's client sends none either; OpenSSH's sshd refuses one for
@@ -1175,7 +1175,7 @@ own mode again; another parent does not.
   `crates/podssh-cli/tests/console.rs`, ignored until this entry; podssh
   ended with `0xC000013A`.
 - Read: podssh restores the console's modes on drop and on panic
-  (`crates/podssh-ssh/src/terminal/windows.rs:94-141`), and `podssh ssh`
+  (`crates/podssh-ssh/src/terminal/windows.rs:94-143`), and `podssh ssh`
   installs no console control handler.
 
 ## Approach

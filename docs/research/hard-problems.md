@@ -144,9 +144,9 @@ each wait of a pump on the session drains the channel into a bounded backlog bes
 (`crates/podssh-ssh/src/io/beside.rs`), in `io.rs` and in the master's `mux/msession.rs`.
 
 **The code where the hold must be** (cited at the worktree's tree):
-- `vendor/russh/src/client/mod.rs:1580-1650`: the client's `select!` loop. It reads the stream only
+- `vendor/russh/src/client/mod.rs:1693-1763`: the client's `select!` loop. It reads the stream only
   `if can_read` with `can_read = packet_writer.unwritten() < OUTPUT_MOST` (16 MiB,
-  `vendor/russh/src/lib_inner.rs:538`), writes `if wants_write`, and handles an inbound packet with
+  `vendor/russh/src/lib_inner.rs:545`), writes `if wants_write`, and handles an inbound packet with
   `reply(self, handler, ..).await` **inline** at line ~1541, so a handler that awaits a full bounded
   channel stops all reading. This is podssh's patch 0011 ("write beside read", T-772,
   `vendor/patches/russh/0011-write-beside-read.patch`). `can_receive_outbound` also gates on
@@ -244,7 +244,7 @@ build image.
 ### A3. T-465 (P1): `podssh pipe` with `unix-connect` loses an end of input on macOS and Windows
 
 `unix_connect_passes_the_end_of_input_and_the_answer_comes_back`
-(`crates/podssh-cli/tests/pipe.rs:107`): `podssh pipe stdio unix-connect:PATH` with 1,000,000 bytes
+(`crates/podssh-cli/tests/pipe.rs:167`): `podssh pipe stdio unix-connect:PATH` with 1,000,000 bytes
 on stdin; the test's server (`crates/podssh-cli/tests/pipe_seen/mod.rs`) answers a digest once its
 input ends. Failed once on macOS (2026-11-02), once on Windows (2026-11-04, gate run 41769967226),
 and again 5+ times: Windows runs 41783492970 (1 in 50), 41793576380 and 41795259467 (2 in 50 each,
@@ -412,7 +412,7 @@ podssh-ssh --test serve_pty --test serve_line`.
 ### C2. The relay's byte cap against the resumable layer's arithmetic (T-826, COORD-122/124/126)
 
 The live relay ends a link at 64 MiB both directions together (`1009 session byte cap`,
-`docs/relay.md:841`); the layer must move to a new link first. With a small cap (`podssh relay serve
+`docs/relay.md:842`); the layer must move to a new link first. With a small cap (`podssh relay serve
 --max-session-mib 1`, `crates/podssh-cli/tests/layer_cap.rs`, 3 MiB each way) the move threshold of
 three quarters plus a quarter of window in flight from each end is 5/4 of the cap, and on Windows
 the move began late by ~130 KiB. The test asserts no link ends with 1009 and no link's end is a

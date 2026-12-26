@@ -63,13 +63,13 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    ENOSYS), two pipes; Windows uses pipes. stderr is shared. When the other
    side ends, the child gets the end of input, and podssh waits for it as a
    shell waits. Add the `process` feature of tokio to podssh-cli
-   (`Cargo.toml:77-79` lacks it; `crates/podssh-ssh/Cargo.toml:19` has it).
+   (`Cargo.toml:86-88` lacks it; `crates/podssh-ssh/Cargo.toml:17` has it).
 6. The exit status: the child's, and 128 + N for a signal; with two children,
    B's. A program that is not found gives 127, one that cannot run 126, as a
    shell gives. With no child, a clean end gives 0.
 7. In the same commit: `docs/cli.md`, the notes
    (`crates/podssh-cli/src/man/notes.rs:41-86`), two examples
-   (`crates/podssh-cli/src/man/examples.rs:8-359`; its test at
+   (`crates/podssh-cli/src/man/examples.rs:8-363`; its test at
    `crates/podssh-cli/src/man/examples_tests.rs:101-130` learns the new variant),
    `docs/design.md:1441-1450`, `docs/STATUS.md`. Each file stays under 500
    lines (`AGENTS.md:474-475`).
@@ -163,7 +163,7 @@ local program to a target, and `podssh proxy` stays a second pump.
   way. Measured live for proxy: the full reply after stdin closed
   (`docs/STATUS.md:444`).
 - Read: `-W` opens its stream with `crates/podssh-ssh/src/forward.rs:14-23`
-  after the hops of `crates/podssh-ssh/src/run.rs:174-191`, but that code is
+  after the hops of `crates/podssh-ssh/src/run.rs:179-196`, but that code is
   private and gives only an exit code.
 - Read: `TODO/issues.md` (#26) says that a binary protocol through `-W` is
   measured. Only exec is measured with digests (`docs/STATUS.md:262`); `-W`
@@ -189,7 +189,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:184-188`,
    `crates/podssh-cli/src/ssh/hop.rs:30-103`). Make
-   `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
+   `crates/podssh-ssh/src/run.rs:179-196` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
    options: `-i`, `-o NAME=VALUE` through
    `crates/podssh-cli/src/ssh/options.rs:118-305` (a keyword of a session,
@@ -198,9 +198,9 @@ local program to a target, and `podssh proxy` stays a second pump.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
    one test each. If T-163 makes a ticket a credential, read it from a file
    (`iroh:@FILE`), never from argv.
-6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8079`): 69; 77 for a
+6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8083`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
-   `crates/podssh-ssh/src/run.rs:320-460` a typed error, so that 77 is not
+   `crates/podssh-ssh/src/run.rs:327-473` a typed error, so that 77 is not
    guessed from a message.
 7. In the same commit: `docs/cli.md`, `docs/design.md:1441-1450`, the notes,
    the examples, `docs/STATUS.md`.
@@ -241,7 +241,7 @@ a reply that comes within 15 s of silence; a target that waits for the end of
 its input sees no end.
 
 2026-10-09 (T-133): the hop chain is a public function now,
-`podssh_ssh::run::connect_hops` (`crates/podssh-ssh/src/run.rs:169-193`): it
+`podssh_ssh::run::connect_hops` (`crates/podssh-ssh/src/run.rs:174-198`): it
 returns each handle, authenticated, for `ssh` and for SFTP. So the Premise's
 "that code is private" no longer holds, and the step that makes it a public
 `connect_chain` is done under that name.
@@ -584,9 +584,9 @@ running on the server (`docs/design.md:918-922`).
   an error at `crates/podssh-ssh/src/session.rs:51`. An exit status, a
   close with no status, and `~.` are other ends
   (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
-  each session (`crates/podssh-ssh/src/session.rs:200-291`).
+  each session (`crates/podssh-ssh/src/session.rs:193-284`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
-  (`docs/relay.md:808-814`). Sandbox A measured the cap at 67,107,943 bytes,
+  (`docs/relay.md:809-815`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:547-548`).
 - Read: tmux is never assumed (`docs/target-environment.md:116-118`).
 
@@ -610,9 +610,9 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8374-8376`). After the attach, send the window size again.
+   (`docs/cli.md:8647-8649`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
-   (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226`), `docs/design.md:918-922`,
+   (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-225`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
    (`scripts/interop.sh:24-25`). T-025 shares the classes of close codes;
    T-153 replaces this loop when both ends run podssh.
@@ -728,7 +728,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
   `connect()` itself needs a listener (`docs/design.md:1487-1490`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
-  (`docs/relay.md:696`), then Close 1009 (`docs/relay.md:812`); public
+  (`docs/relay.md:696`), then Close 1009 (`docs/relay.md:813`); public
   targets only (`docs/relay.md:698`). Through the proxy of sandbox A: 0.5 to
   0.7 MB/s (`docs/STATUS.md:546`).
 - Not measured: no RDP, VNC or Telnet client ran through podssh. Each claim
@@ -754,7 +754,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
    `telnet 127.0.0.1 PORT`.
 4. Write a table "Other TCP protocols" after `README.md:221-226`: the
    protocol, what works now, what needs a listener, the 64 MiB limit. Add
-   form a to `crates/podssh-cli/src/man/examples.rs:8-359`; its ProxyCommand
+   form a to `crates/podssh-cli/src/man/examples.rs:8-363`; its ProxyCommand
    parses (`crates/podssh-cli/src/man/examples_tests.rs:78-85`). Link the table
    from `docs/design.md:1487-1490`.
 5. No code. Record the measurements in `docs/STATUS.md`.
@@ -841,7 +841,7 @@ The calls made where the Approach left a choice:
 - The example puts `-N -L` before the ProxyCommand: the start of the
   manual keeps three first steps, and its filter takes each command that
   starts with "ssh -o ProxyCommand='podssh proxy"
-  (`crates/podssh-cli/src/man/examples.rs:362`). It has no
+  (`crates/podssh-cli/src/man/examples.rs:366`). It has no
   `ServerAliveInterval`, so that its line stays within rustfmt's 120
   columns; the note of proxy asks for it
   (`crates/podssh-cli/src/man/notes.rs:319`).
@@ -899,14 +899,14 @@ and sandhole. Read in the reports, not verified here.
 
 A developer in a sandbox runs a web application and wants a URL for it. The
 relay carries TCP to public targets and reverse sessions to named nodes
-(`docs/relay.md:890-932`). It has no endpoint that takes public HTTPS for a
+(`docs/relay.md:891-933`). It has no endpoint that takes public HTTPS for a
 name, and podssh alone cannot add one.
 
 ## Premise
 
 - Read: the relay is the operator's Cloudflare Worker, another project, and
   its document is the contract (`docs/relay.md:3-16`). It has no publish
-  endpoint (`docs/relay.md:572-609`, `docs/relay.md:890-955`).
+  endpoint (`docs/relay.md:572-609`, `docs/relay.md:891-956`).
 - Read: on the measured sandbox, `connect()` to loopback fails with EACCES
   (`docs/target-environment.md:22`). A node there cannot reach a server on
   127.0.0.1; it can reach a Unix socket (T-176) or a program (`exec:`,
@@ -922,7 +922,7 @@ When the relay's operator adds the endpoint:
 
 1. The relay's operator publishes it in the contract first: a name, a public
    host name, and each incoming connection as a reverse session
-   (`open {id}`, `ready {id}`; `docs/relay.md:898-918`).
+   (`open {id}`, `ready {id}`; `docs/relay.md:899-919`).
 2. podssh uses the node runner (T-079) and `podssh node` (T-083):
    `podssh node NAME TARGET --publish`, TARGET each address of T-174 to
    T-176. podssh parses no HTTP: the bytes pass, WebSocket upgrades too.
@@ -957,7 +957,7 @@ read, moved here as `cargo todo check` refuses a Blocker on an open entry:
 
 Lifted on 2026-11-02 by Q63: see below.
 
-The Premise holds for the default deployment (`docs/relay.md:890-955`), and for the measured
+The Premise holds for the default deployment (`docs/relay.md:891-956`), and for the measured
 sandbox (`docs/target-environment.md:22`). By Q63 (2026-11-02, `docs/decisions.md`;
 docs/mesh.md, section 5) this entry is podssh's work, and becomes `podssh funnel TARGET`,
 Tailscale's funnel in podssh: a local HTTP service at a public `https://` name, through the quick
@@ -1094,7 +1094,7 @@ on a serial line.
 
 - Read: the binary already sets termios through `libc` for the local
   terminal: save, `cfmakeraw`, restore on drop and in a panic hook
-  (`crates/podssh-ssh/src/terminal/unix.rs:40-86`).
+  (`crates/podssh-ssh/src/terminal/unix.rs:40-88`).
 - Read: the operator ruled on 2026-10-08 that devices and workloads are
   streams (`docs/decisions.md`): a serial line is one more address of
   `pipe`, not a new kind of road.
@@ -1109,7 +1109,7 @@ on a serial line.
    64. Another failure: 69 with the errno. Never assume a `dialout` group.
 3. Save the termios; set raw mode, the speed, `CLOCAL` and `CREAD`, VMIN 1
    and VTIME 0. Restore on each exit path and in the panic hook, as
-   `crates/podssh-ssh/src/terminal/unix.rs:73-86` does.
+   `crates/podssh-ssh/src/terminal/unix.rs:73-88` does.
 4. Windows (`serial:COM3[,BAUD]` with `SetCommState`) is a second step;
    until then it exits 64 with the reason.
 5. In the same commit: `docs/cli.md`, the notes, one example
@@ -1384,7 +1384,7 @@ runs of the test binary, six at once, all pass.
 
 ## Done
 
-2026-10-11. `crates/podssh-ssh/src/terminal/mod.rs:62-65`:
+2026-10-11. `crates/podssh-ssh/src/terminal/mod.rs:76-79`:
 `stdin_is_terminal` asks once and keeps the answer;
 `crates/podssh-ssh/src/io/input.rs:105`: the input's task asks before it reads.
 `crates/podssh-cli/tests/persist.rs:224`: after the loss, the test waits for
@@ -1777,7 +1777,7 @@ alone, so the form of `ssh:`, with its comma before the target, is found by tria
 - Read: the other side of a proxy goes to the template alone
   (`crates/podssh-cli/src/pipe/address.rs:112-116`).
 - Read: the manual's example of the proxy is `podssh pipe http-listen:3128 relay:%h:%p`
-  (`crates/podssh-cli/src/man/examples.rs:248`), and its notes give the forms in words
+  (`crates/podssh-cli/src/man/examples.rs:252`), and its notes give the forms in words
   (`crates/podssh-cli/src/man/notes_pipe.rs:33-36`); a test parses each example with the real
   parser (`crates/podssh-cli/src/man/examples_tests.rs:85`).
 - Read: `--help` of a verb gives its options, then its notes, and the notes have nothing for `pipe`
@@ -1924,7 +1924,7 @@ Read at `2042200`:
 - The check reads no path (`PodUtils/podssh:crates/podssh-ws/src/server.rs:52-107`), so a page is for a request that is
   no upgrade, whatever its path, as the issue corrects itself.
 - The flag's neighbours: `crates/podssh-cli/src/flags/pipe.rs:40` (`keep-listening`), refused with no
-  listening side in `crates/podssh-cli/src/pipe/mod.rs:85`; `crates/podssh-cli/src/pipe/serve.rs:34`.
+  listening side in `crates/podssh-cli/src/pipe/mod.rs:86`; `crates/podssh-cli/src/pipe/serve.rs:34`.
 
 ## Approach
 
@@ -2192,7 +2192,7 @@ signals only for a listening side, `node:` and `serial:`.
   either way.
 - Read (at `b981f5f`): `run` of `crates/podssh-cli/src/pipe/mod.rs` took signals for a `serial:` side alone
   (`serve::Interrupt`, SIGINT and SIGTERM), and dropped the ends at once; `local::exec` starts the program with
-  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:154`).
+  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:168`).
 - Read: a program beside `udp:node:` already gets `CHILD_WAIT` (10 s) after the other side's end, then SIGTERM
   (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:119`).
 
@@ -2203,7 +2203,7 @@ signals only for a listening side, `node:` and `serial:`.
 2. The pids of the pipe's programs are kept from their start until podssh waits for them
    (`crates/podssh-cli/src/pipe/children.rs`); a pid is forgotten before its wait, so that no signal reaches a pid
    that the system gave again.
-3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:218`): each program gets the same signal; the pipe goes on
+3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:219`): each program gets the same signal; the pipe goes on
    until its ends close, `CHILD_WAIT` at most; then SIGKILL, and 2 s more for the waits. One line says which;
    the exit is 128 + N (130, 143, 129), as `serial:` gives.
 4. The manual's paragraph of `exec:` and `docs/cli.md` say it.
@@ -2276,9 +2276,9 @@ The line was `podssh pipe: the server could not open a connection to 127.0.0.1:1
 - Read: russh's `Display` of `Error::ChannelOpenFailure` is `Failed to open channel ({0:?})`
   (`vendor/russh/src/lib_inner.rs:149`), the Debug name of the reason.
 - Read (at `b981f5f`): `forward::open` and `refusal_words` put that `Display` after the target
-  (`crates/podssh-ssh/src/forward.rs:49`); `describe` had no case for it (`crates/podssh-ssh/src/run_words.rs:38`
+  (`crates/podssh-ssh/src/forward.rs:49`); `describe` had no case for it (`crates/podssh-ssh/src/run_words.rs:45`
   is the new one); `open_failure` gave `{other:?}` for a reason of the server's own
-  (`crates/podssh-ssh/src/local.rs:319`).
+  (`crates/podssh-ssh/src/local.rs:361`).
 - Read: OpenSSH's words of each reason exist once already, `unopened::reason_text`
   (`crates/podssh-ssh/src/unopened.rs:77`), with a reason of the server's own made one safe line.
 - Searched: the other lines that put a russh error of a channel's open into words with `{e}` or `{other:?}`:
@@ -2799,7 +2799,7 @@ exits 69; one table of the close codes and both commands' codes; `--help` and th
   (`crates/podssh-relay/src/serve/forward.rs:336`), where it now carries none
   (PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs:243). A client already reads a `CLOSE` with a reason as
   the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:36`,
-  `crates/podssh-cli/src/relay_layer.rs:310`); the role passes its target to the keeper as it is
+  `crates/podssh-cli/src/relay_layer.rs:311`); the role passes its target to the keeper as it is
   (`crates/podssh-relay/src/serve/layer.rs:278`), so the take needs no change of podssh's.
   - Lost: a wrapper of the role's target that tells the failure. The `CLOSE`'s words are pod-session's alone, with no
     hook, and the relay role changes for fixes only (COORD-169).
@@ -2828,7 +2828,7 @@ The Premise holds of the testers' run, not of its cause. On the contract's road 
 one ending gives each code but 1000 its line and 69 (`crates/podssh-cli/src/pipe/relay.rs:253`, the match on
 the session's end). But `proxy` first takes the resumable layer where the first relay host offers it:
 with `PODSSH_RELAY_LAYER` unset, a host that the user named has its offer read once
-(`crates/podssh-cli/src/relay_layer.rs:138`), and `podssh relay serve` offers it. `pipe` never takes the layer. In the
+(`crates/podssh-cli/src/relay_layer.rs:139`), and `podssh relay serve` offers it. `pipe` never takes the layer. In the
 layer the role's far end (pod-session) ends a session whose target's read failed with the same `CLOSE` with no reason
 as a target's clean end, so the client reads a clean end and exits 0
 (`crates/podssh-cli/src/layer_told.rs:32-50`). `PODSSH_H2` does not touch that road, as the testers found.

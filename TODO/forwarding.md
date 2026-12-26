@@ -209,7 +209,7 @@ remote host that must use the key, such as `git` on a build host.
    (`crates/podssh-cli/src/ssh/keywords.rs:25-136`). Change the help of `-a`
    (`crates/podssh-cli/src/flags.rs:245-246`, the row `no-agent-forwarding`).
 2. On the destination's session channel, send `auth-agent-req@openssh.com`
-   before the shell or exec request (`crates/podssh-ssh/src/session.rs:161-187`).
+   before the shell or exec request (`crates/podssh-ssh/src/session.rs:154-180`).
    Never to a jump hop.
 3. In the handler, accept `auth-agent@openssh.com` only when `-A` was given
    for this connection. For each such channel, connect to the agent with the
@@ -427,9 +427,9 @@ it (`SECURITY.md`, "Design rules").
 
 2026-10-11. The display, the authority file, the probe, the request and the
 swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
-(`crates/podssh-ssh/src/session.rs:132-134`) and the handler joins an `x11`
+(`crates/podssh-ssh/src/session.rs:125-127`) and the handler joins an `x11`
 channel when the destination's run asked
-(`crates/podssh-ssh/src/handler.rs:336-349`). The plan and the probe of the
+(`crates/podssh-ssh/src/handler.rs:365-378`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
 `crates/podssh-cli/src/flags.rs:298-301`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
@@ -458,7 +458,7 @@ command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
   this Xvfb takes an untrusted cookie of `xauth` at all
   (`scripts/interop-x11.sh:37-51`): env when it does not, a failure when it
   does and podssh's `-X` fails.
-- `docs/cli.md:1245-1268`, a note of the manual and the variable `XAUTHORITY`
+- `docs/cli.md:1246-1269`, a note of the manual and the variable `XAUTHORITY`
   say what the flags do, and the risk of `-Y`.
 - `cargo test -p podssh-ssh`: 155 passed; `cargo test -p podssh-cli`:
   577 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -900,7 +900,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 (`crates/podssh-ssh/src/options.rs:164-181`), opened by `open_target`
 (`crates/podssh-ssh/src/forward.rs:25-51`); through a control master
 (`crates/podssh-ssh/src/mux/client.rs:200-215`,
-`crates/podssh-ssh/src/mux/msession.rs:432-439`). The command line reads a
+`crates/podssh-ssh/src/mux/msession.rs:244-251`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
 - `cargo test -p podssh-cli --test ssh_stdio_socket`: 2 passed. The test of
@@ -993,14 +993,14 @@ count each chunk twice, and the unit test fails.
 
 2026-10-11. The counts, the table and the listing in
 `crates/podssh-ssh/src/tally.rs:1-291`; `-L` and `-D` count at
-`crates/podssh-ssh/src/local.rs:157-163`, `crates/podssh-ssh/src/local.rs:255` and
-`crates/podssh-ssh/src/local.rs:295`, `-R` at
+`crates/podssh-ssh/src/local.rs:190-196`, `crates/podssh-ssh/src/local.rs:288` and
+`crates/podssh-ssh/src/local.rs:336`, `-R` at
 `crates/podssh-ssh/src/remote.rs:186`, `crates/podssh-ssh/src/remote_join.rs:27`
 and `crates/podssh-ssh/src/remote_join.rs:48`, `-W` at
 `crates/podssh-ssh/src/forward.rs:41` and
 `crates/podssh-ssh/src/forward.rs:100`; `~#` at
 `crates/podssh-ssh/src/escape.rs:98` and `crates/podssh-ssh/src/io.rs:330`,
-and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
+and the lines of `-v` at `crates/podssh-ssh/src/run.rs:251`.
 - `cargo test -p podssh-ssh -- forward_counts`: 3 passed: 262144 bytes up and
   1000 down through a forward's copy, counted once, with one connection; one
   name, one forward, across connections and a failure; the listing in the
@@ -1054,8 +1054,8 @@ sessions (GitHub #17).
 
 ## Premise
 
-Read: a drop ends the run with 255 (`crates/podssh-ssh/src/run.rs:66-87`,
-`crates/podssh-ssh/src/run.rs:230-235`). `podssh_relay::open` fails over and
+Read: a drop ends the run with 255 (`crates/podssh-ssh/src/run.rs:71-92`,
+`crates/podssh-ssh/src/run.rs:237-242`). `podssh_relay::open` fails over and
 backs off with jitter, but only before a session exists
 (`PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`,
 `PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). With `-N`, no command runs, so a
@@ -1141,8 +1141,8 @@ link: the mode at `crates/podssh-cli/src/ssh/persist.rs:38-45` and
 `crates/podssh-ssh/src/persist.rs:103-158`, which asks for the forwards,
 serves `-L` and `-D`, and tells a loss from an end
 (`crates/podssh-ssh/src/persist.rs:62-67`); a refused `-R` asked again in
-`crates/podssh-ssh/src/remote.rs:51-229`, as `Options::forwards_again` says
-(`crates/podssh-ssh/src/options.rs:351-363`), which the loop sets after the
+`crates/podssh-ssh/src/remote.rs:78-269`, as `Options::forwards_again` says
+(`crates/podssh-ssh/src/options.rs:349-367`), which the loop sets after the
 first loss (`crates/podssh-cli/src/ssh/persist.rs:225-235`); the rule of
 `STEADY` at `crates/podssh-cli/src/ssh/persist.rs:197-203`.
 - `cargo test -p podssh-cli --test persist`: 5 passed. The new test runs
@@ -1459,8 +1459,8 @@ counts, and cannot change them.
 
 Read: the escapes are `~.`, `~R`, `~#`, `~?` and `~~`
 (`crates/podssh-ssh/src/escape.rs:13-25`). The listeners of `-L` and `-D` are
-served from the start of the session (`crates/podssh-ssh/src/local.rs:152-182`),
-and `-R` is asked for after the login (`crates/podssh-ssh/src/remote.rs:51-194`).
+served from the start of the session (`crates/podssh-ssh/src/local.rs:180-215`),
+and `-R` is asked for after the login (`crates/podssh-ssh/src/remote.rs:78-208`).
 ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
 `-D`, `-KL`, `-KR` and `-KD` (read in the manual, not measured here).
 
@@ -1507,7 +1507,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
   session's keys wait as they wait for the line. Lost: an answer read on a
   task that outlives the line, which needs a second place to print from.
 - `-KL` and `-KD` find the listeners in a table of the forwards that serve
-  now (`crates/podssh-ssh/src/local.rs:188`), for the whole process, as the
+  now (`crates/podssh-ssh/src/local.rs:221`), for the whole process, as the
   counts of `~#` are: the forwards of the command line serve beside the
   session, outside its pump. A port with no address names each listener of
   that port, `localhost` those on loopback, `*` and an empty address each
@@ -1516,11 +1516,11 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
   OpenSSH. `~#` says closed when no listener of the forward is left.
   `-KR` finds the forward by the port that the server listens on (the one
   it chose for a port of 0) and, when one is given, the address sent
-  (`crates/podssh-ssh/src/remote.rs:269`).
+  (`crates/podssh-ssh/src/remote.rs:309`).
 - The forwards that `~C` adds belong to the connection, and those that it
   stops stay stopped: a new connection of `--persist` asks only for the
   forwards of the command line that `~C` did not stop
-  (`crates/podssh-ssh/src/remote.rs:58`, `crates/podssh-ssh/src/tally.rs:180`),
+  (`crates/podssh-ssh/src/remote.rs:85`, `crates/podssh-ssh/src/tally.rs:180`),
   and a listener that `~C` closed stays closed. Lost: asking again for each
   forward of the command line, which would bring back a forward that the
   user stopped; keeping the forwards of `~C` for later connections, which
@@ -1573,7 +1573,7 @@ a session with a pty:
   and `-D` serve beside the session in its pump (`Added`), `-R` and `-KR`
   ask the server (`crates/podssh-ssh/src/escape_run.rs:171` and
   `crates/podssh-ssh/src/escape_run.rs:199`), `-KL` and `-KD` close
-  listeners (`crates/podssh-ssh/src/local.rs:218`).
+  listeners (`crates/podssh-ssh/src/local.rs:251`).
 - `crates/podssh-ssh/src/local.rs`: `Listen` says where it listens, and
   can be closed; the table of the forwards that serve. `remote.rs`:
   `cancel`, and a forward that `~C` stopped is not asked for again.
@@ -1584,7 +1584,7 @@ a session with a pty:
 - `crates/podssh-cli/src/ssh/local_bind.rs`: the TCP listener and the
   socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:167`
   and `crates/podssh-cli/src/ssh/local_bind.rs:214`), and the `Forwarder`
-  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:398` gives to
+  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:401` gives to
   each session.
 - The manual: the note of the terminal names `~C`, and a note of its own
   (`crates/podssh-cli/src/man/notes_ssh_more.rs:13`); `docs/cli.md` ("`~C`
@@ -1645,18 +1645,18 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   "until a later step" of both, in T-035.
 - Read: `RemoteForward` holds a port and a `host:host_port` only
   (`crates/podssh-ssh/src/options.rs` lines 328-339 at `6f6eda2`). podssh asks for it with `tcpip_forward`
-  (`crates/podssh-ssh/src/remote.rs:159-194`), and so does a control master for `-O forward -R`
+  (`crates/podssh-ssh/src/remote.rs:186-208`), and so does a control master for `-O forward -R`
   (`crates/podssh-ssh/src/mux/fwd.rs` line 52 at `6f6eda2`); `-G` prints it from those fields
   (`crates/podssh-cli/src/ssh/dump.rs:181-193`), and `~C -R` reads it with the same parser
-  (`crates/podssh-cli/src/ssh/local_bind.rs:296-298`).
+  (`crates/podssh-cli/src/ssh/local_bind.rs:305-307`).
 - Read: the handler joins a `forwarded-tcpip` channel that podssh asked for
-  (`crates/podssh-ssh/src/handler.rs:246-266`), and refuses each
+  (`crates/podssh-ssh/src/handler.rs:259-279`), and refuses each
   `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:268-285`,
-  through `unasked`, `:145-160`). The target of a `-R` is dialed from this host, through
+  through `unasked`, `:154-169`). The target of a `-R` is dialed from this host, through
   `HTTPS_PROXY` when it is set (`crates/podssh-ssh/src/remote.rs` lines 170-190 at `6f6eda2`).
 - Read: `-L` and `-D` read a socket path on either side with OpenSSH's field reader
   (`crates/podssh-cli/src/ssh/local_spec.rs:135-173`); `-L` opens `direct-streamlocal@openssh.com`
-  to a socket on the server (`crates/podssh-ssh/src/local.rs:310`); the SOCKS side of `-D` reads a
+  to a socket on the server (`crates/podssh-ssh/src/local.rs:352`); the SOCKS side of `-D` reads a
   client's request and answers once the server's channel opened
   (`crates/podssh-ssh/src/socks.rs:1-5`); `podssh pipe unix-connect:` reaches a local socket, and
   the attempt is the probe (`crates/podssh-cli/src/pipe/unix.rs:1-9`).
@@ -1931,7 +1931,7 @@ integration can make when it sees `localhost:PORT` in the output.
 
 ## Premise
 
-- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:167`),
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:297`),
   and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
 - Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
   the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of

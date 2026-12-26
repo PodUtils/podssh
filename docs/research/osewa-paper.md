@@ -471,7 +471,7 @@ The sizes follow `TODO/INDEX.md`: S is under a day, M a few days, L a week.
 - **Gap.** osewa holds bulk at about BDP + 40 ms while the user types. podssh lets 512 KiB of each
   channel sit ahead of a key. The default relay buffers without bound (47 MiB measured,
   `docs/architecture.md:387`), so podssh's window is the only bound. russh grants window space on
-  receipt, against one fixed target (`vendor/russh/src/session.rs:335-380`).
+  receipt, against one fixed target (`vendor/russh/src/session.rs:369-405`).
 - **Parity:**
   1. **A per-channel receive window** (a patch under `vendor/patches/russh/`, as T-460's
      patch is):

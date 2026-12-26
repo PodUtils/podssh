@@ -319,7 +319,7 @@ the configuration on each call (`crates/podssh-ws/src/client.rs` lines 187-207 a
 (`PodUtils/podssh:crates/podssh-relay/src/token.rs:95-100`), the pool refresh
 (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:178-186`), and the `https_*` functions (`client.rs` lines
 261-287). podssh's configuration offers no ALPN (`tls.rs` lines 174-177 at `723d90b`), because the upgrade is
-HTTP/1.1 only (`docs/relay.md:882`). The `tls12` feature of `rustls` is on in the workspace
+HTTP/1.1 only (`docs/relay.md:883`). The `tls12` feature of `rustls` is on in the workspace
 (`[workspace.dependencies]` of `Cargo.toml`).
 
 ## Approach
@@ -1988,7 +1988,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:304-305`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:6956-6957`).
+  (`Cargo.lock:7015-7016`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2333,7 +2333,7 @@ and each other command print rustls's words alone. An error should tell what to 
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6906-6907`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6965-6966`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -3126,7 +3126,7 @@ Read at `2042200`:
   this runs for the target", and DNS over HTTPS is the fifth step, after the system's resolver
   (`crates/podssh-ws/src/resolve.rs:11`). So the issue's "ride the query that the name already causes"
   holds for few runs: in the target host, behind its proxy, no query is made at all.
-- TLS has podssh's own provider and no other: `Cargo.toml:81` says "default-features = false and NO
+- TLS has podssh's own provider and no other: `Cargo.toml:90` says "default-features = false and NO
   crypto provider feature."; its parts (`PodUtils/podssh:crates/podssh-ws/src/crypto/`) hold no HPKE, which rustls's ECH
   needs, and aws-lc's is C, which `podssh-ws` may not hold (rule 4 of `AGENTS.md`).
 - The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:93`), and are asked through the proxy
@@ -4740,7 +4740,7 @@ road; podssh's other readers of "the relay's policy" (the forwarders' fallback, 
 code of a 400) took the proxy's page as an answer about the target. Neither crate is podssh's to change (Rule Q3), so
 podssh says the lines in its own words, where it already maps `pod-relay`'s (`crates/podssh-relay/src/open.rs:77`).
 
-1. One rule of the sources, `podssh_relay::open::way` (`crates/podssh-relay/src/open_way.rs:32`): the relay's own
+1. One rule of the sources, `podssh_relay::open::way` (`crates/podssh-relay/src/open_way.rs:33`): the relay's own
    words (`upgrade_refused` false: its path's word, a token, its allow list), no page, or a 426 keep `pod-relay`'s
    line; a page that names Cloudflare Access is Access's (`podssh_ws::access::names_access`, the rule that
    `access::body_names_access` had, moved so that both crates take one copy); a line of plain text that
@@ -4754,7 +4754,7 @@ podssh says the lines in its own words, where it already maps `pod-relay`'s (`cr
    403) before the relay saw it". The same words for a request of the HTTP road ("the HTTP road's request"), and for
    a note of `pod-relay` as it comes, so that a shown note and the end agree (T-1126). Lost: an excerpt of a page of
    HTML (its title), which would still be the proxy's words in a line of podssh's.
-3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:49`): the forwarders' fallback
+3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:50`): the forwarders' fallback
    (`crates/podssh-cli/src/forwarder/fallback.rs:90`), `pipe`'s gateway status
    (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:490`).
    The layer's lines of a link take podssh's words too (`crates/podssh-relay/src/forward_layer.rs:10`).
@@ -4910,12 +4910,12 @@ nothing dials; one table of the variables of the roads and each command.
 
 ## Decision
 
-- **Where:** `pins::apply` (`crates/podssh-cli/src/pins.rs:17`), beside the choice of `PODSSH_ECH` (`ech_choice`,
-  `crates/podssh-cli/src/pins.rs:77`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
+- **Where:** `pins::apply` (`crates/podssh-cli/src/pins.rs:20`), beside the choice of `PODSSH_ECH` (`ech_choice`,
+  `crates/podssh-cli/src/pins.rs:80`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
   where a bad `PODSSH_ECH` is already 78. A new `road_words()` reads `PODSSH_HTTP_ROAD` with `http_road::asked`
   (`crates/podssh-cli/src/http_road.rs:46`) and `PODSSH_RELAY_LAYER` with `relay_layer::asked_here`
-  (`crates/podssh-cli/src/relay_layer.rs:95`), whose manual lines also give 78. Lost: a check at each reading
-  site (`http_road.rs:156` and `:187`, `relay_layer/links.rs:21`): that is the cause, three late reads, and a fourth
+  (`crates/podssh-cli/src/relay_layer.rs:96`), whose manual lines also give 78. Lost: a check at each reading
+  site (`http_road.rs:156` and `:188`, `relay_layer/links.rs:21`): that is the cause, three late reads, and a fourth
   command would repeat it.
 - **Cause:** `after_relay` (`http_road.rs:179`) reads the variable only after every relay host failed and a way
   refused the upgrade; `relay_layer/links.rs:25` turns the same error into "no road" with no line. `proxy` said
@@ -5538,7 +5538,7 @@ outside the sealed opener, with a list of the ones that must stay and why) pins 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5576,7 +5576,7 @@ the same two functions for the line.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 

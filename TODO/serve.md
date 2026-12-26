@@ -28,7 +28,7 @@ core: the handshake, a host key that does not change, and key authentication.
   server module on each target except wasm, with no feature
   (`Eugeny/russh:russh/src/lib_inner.rs`, lines 69-70 at `22c3b88`), so
   `crates/podssh-ssh/Cargo.toml:15` has it. `run_stream` serves one
-  connection over any stream, as `crates/podssh-ssh/src/run.rs:36-41` does.
+  connection over any stream, as `crates/podssh-ssh/src/run.rs:41-46` does.
   To reuse: `crates/podssh-ssh/src/keygen.rs:78-174` (a key, mode 0600, never
   over a file), `crates/podssh-ssh/src/known_hosts.rs:280-285` (a key line),
   `crates/podssh-relay/src/cache/dirs.rs:136-241` (the directories).
@@ -41,7 +41,7 @@ core: the handshake, a host key that does not change, and key authentication.
    waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-26`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
-   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:811`).
+   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:812`).
 3. Host key: `--host-key FILE`, else a file in the first usable directory of
    the cache chain, made with `keygen::generate` and `keygen::write_pair`.
    Invariant: never overwritten; the loser of a `create_new` race reads the
@@ -112,9 +112,9 @@ on T-698.
   through `[patch.crates-io]` of the workspace (`Cargo.toml:239`). Its server module is still built
   on each target but wasm (`vendor/russh/src/lib_inner.rs:67-68`). `auth_publickey` now takes a
   `VerifiedPublicKey` (the key and the algorithm of its signature), and `auth_publickey_offered` a
-  `PublicKeyOffer` (`vendor/russh/src/server/mod.rs:237-284`); a request handler that does not answer
-  still sends no reply (`vendor/russh/src/server/mod.rs:773-778`), and a channel request that russh does
-  not know is refused by russh itself (`vendor/russh/src/server/encrypted.rs:1979-1983`).
+  `PublicKeyOffer` (`vendor/russh/src/server/mod.rs:246-293`); a request handler that does not answer
+  still sends no reply (`vendor/russh/src/server/mod.rs:833-838`), and a channel request that russh does
+  not know is refused by russh itself (`vendor/russh/src/server/encrypted.rs:2080-2084`).
 - "No source in `crates/` uses `russh::server`" holds for the code of the binary; the stand-ins of
   the tests do (`crates/podssh-cli/tests/pinggy_stand_in/mod.rs:26`,
   `crates/podssh-relay/tests/devtunnel.rs:19`).
@@ -237,7 +237,7 @@ and stderr apart, and an environment that a cage can give.
   lines 1350-1356): an unread channel stops the whole connection.
 - Read: the client side to match is `crates/podssh-ssh/src/io/msg.rs:11-98`;
   `crates/podssh-ssh/src/signals.rs:70-79` maps names to numbers only;
-  `tokio` with `process` is a dependency (`crates/podssh-ssh/Cargo.toml:19`).
+  `tokio` with `process` is a dependency (`crates/podssh-ssh/Cargo.toml:17`).
 
 ## Approach
 
@@ -304,11 +304,11 @@ the entry joins the work order by its priority.
 2026-11-13. The Premise, read again at `4c98f8b`:
 
 - russh is 0.65.0, built from `vendor/russh` (T-107's Correction). `env_request`, `shell_request` and
-  `exec_request` are at `vendor/russh/src/server/mod.rs:745-817`, and still answer nothing by
-  default. Each data message goes to the kept `Channel` at `vendor/russh/src/server/encrypted.rs:1632-1650`,
-  into a queue of `channel_buffer_size` (`vendor/russh/src/server/mod.rs:145`, 100). Each channel
+  `exec_request` are at `vendor/russh/src/server/mod.rs:805-877`, and still answer nothing by
+  default. Each data message goes to the kept `Channel` at `vendor/russh/src/server/encrypted.rs:1713-1731`,
+  into a queue of `channel_buffer_size` (`vendor/russh/src/server/mod.rs:152`, 100). Each channel
   request goes to that queue too before the handler sees it, `env` among them
-  (`vendor/russh/src/server/encrypted.rs:1860-1871`): so a channel that nothing reads stalls the
+  (`vendor/russh/src/server/encrypted.rs:1947-1958`): so a channel that nothing reads stalls the
   connection with no data at all, after 100 `env` requests, and the task that reads a channel
   starts at its open, not at its `exec` (Approach item 1).
 - russh's server adjusts a channel's window when the data arrives, not when it is read
@@ -317,7 +317,7 @@ the entry joins the work order by its priority.
   written by a task of their own, which drains the rest after a broken pipe; past that queue the
   connection waits. The window of each channel apart is T-118's.
 - `exit-signal` is not a method of russh's `ChannelWriteHalf`; the connection's `Handle` sends it
-  (`vendor/russh/src/server/session.rs:440-461`) through the same queue as the channel's writers,
+  (`vendor/russh/src/server/session.rs:452-473`) through the same queue as the channel's writers,
   so the order of Approach item 6 holds. `Sig` has no `PartialEq`, and its own `name` and
   `from_name` are private (`vendor/russh/src/lib_inner.rs:351-387`): `crates/podssh-ssh/src/signals.rs:26-64`
   becomes one table read both ways (`number` and `from_number`); a number with no name is sent as
@@ -485,9 +485,9 @@ the entry joins the work order by its priority.
 2026-11-13. The Premise, read again at `1b5008e`:
 
 - russh is 0.65.0 from `vendor/russh` (T-107's Correction). A `ChannelOpenHandle` that is dropped
-  still refuses with `AdministrativelyProhibited` (`vendor/russh/src/lib_inner.rs:607-616`), and
+  still refuses with `AdministrativelyProhibited` (`vendor/russh/src/lib_inner.rs:614-623`), and
   `ChannelOpenFailure::Other { code, reason }` sends its own code and words
-  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1127-1158`):
+  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1153-1185`):
   so a refusal of code 2 with the dial's words is `Other { code: 2, .. }`, as `ConnectFailed` carries
   the fixed words "Connect failed". russh's client maps code 2 back to `ConnectFailed` and gives the
   words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-636`),
@@ -578,7 +578,7 @@ it there.
   read in reverse on the server; a second table would drift.
 - Read: doctor already opens a pty to test the host
   (`crates/podssh-cli/src/doctor/unix.rs` lines 95-154 at `32bf8af`). The client continues
-  without a pty when the server refuses (`crates/podssh-ssh/src/session.rs:104-119`).
+  without a pty when the server refuses (`crates/podssh-ssh/src/session.rs:97-112`).
 - Read: the measured sandbox has no `/dev/ptmx` and no `/dev/pts`
   (`docs/target-environment.md:26`); there, T-111 applies.
 
@@ -596,7 +596,7 @@ it there.
 4. The child: `setsid`, `ioctl(TIOCSCTTY)`, the slave on descriptors 0 to 2,
    then exec, in `pre_exec`. The parent closes its copy of the slave, or the
    master never sees the end. `TERM` from the request (empty:
-   `xterm-256color`, as `crates/podssh-ssh/src/terminal/mod.rs:121-126`);
+   `xterm-256color`, as `crates/podssh-ssh/src/terminal/mod.rs:135-140`);
    `SSH_TTY` names the slave.
 5. I/O: the master is read without blocking through tokio's `AsyncFd`; output
    goes through the channel's writer (T-118). `EIO` after the child is gone
@@ -662,8 +662,8 @@ the entry joins the work order by its priority.
 2026-11-13. The Premise, read again at `32bf8af`:
 
 - russh is 0.65.0 from `vendor/russh` (T-107's Correction): `pty_request` and
-  `window_change_request` are at `vendor/russh/src/server/mod.rs:675-687` and
-  `vendor/russh/src/server/mod.rs:861-871`, and both still answer nothing by default. A
+  `window_change_request` are at `vendor/russh/src/server/mod.rs:735-747` and
+  `vendor/russh/src/server/mod.rs:921-931`, and both still answer nothing by default. A
   `window-change` asks for no reply, so the handler sends none.
 - The client's table of modes was at `crates/podssh-ssh/src/terminal/unix.rs` lines 86-163 at
   `32bf8af`; it is now `crates/podssh-ssh/src/terminal/modes.rs` (Approach item 2), one table that the
@@ -673,8 +673,8 @@ the entry joins the work order by its priority.
   and the doctor's line `pty` calls it with the same words. The probe opens each master by path
   (`/dev/ptmx`, then `/dev/pts/ptmx`) where doctor called `posix_openpt`, which opens `/dev/ptmx` alone.
 - The client's answer to a refused pty moved: since T-664 it may read the answer after the session's
-  request (`crates/podssh-ssh/src/session.rs:110-119`); it still runs without a pty after a refusal.
-- `TERM`'s default is `crates/podssh-ssh/src/terminal/mod.rs:121-126` now.
+  request (`crates/podssh-ssh/src/session.rs:103-112`); it still runs without a pty after a refusal.
+- `TERM`'s default is `crates/podssh-ssh/src/terminal/mod.rs:135-140` now.
 - Approach item 1's "Failure: T-111, or failure until T-111 exists": until T-111 the refusal stays, as
   T-108 made it; this entry does not do T-111.
 - The Prove's crates/podssh-ssh/tests/serve_pty.rs drives a real pty through the server with russh's
@@ -1034,13 +1034,13 @@ the entry joins the work order by its priority.
 
 2026-11-13. The Premise, read again at `32bf8af`:
 
-- `Cargo.lock` has russh-sftp 3.0.1 since T-133 (`crates/podssh-ssh/Cargo.toml:42`), and podssh has
+- `Cargo.lock` has russh-sftp 3.0.1 since T-133 (`crates/podssh-ssh/Cargo.toml:40`), and podssh has
   an SFTP client (`crates/podssh-ssh/src/sftp/mod.rs`). So Approach item 1 adds no crate: the server
   takes the client's russh-sftp for its packets, and `bytes` (at the version that the tree builds for
   russh-sftp and russh) becomes a direct dependency for the codec's buffer type; the size cost is
   measured on the release binary.
 - russh is 0.65.0 from `vendor/russh` (T-107's Correction): `subsystem_request` is at
-  `vendor/russh/src/server/mod.rs:830-837`, and its default sends no reply, so the handler answers
+  `vendor/russh/src/server/mod.rs:890-897`, and its default sends no reply, so the handler answers
   each name (success for `sftp`, failure for each other).
 - russh-sftp's `Channel::into_stream` (Approach item 2) does not fit serve: each session channel is
   split at its open, and a task reads it from then on (T-108, `crates/podssh-ssh/src/server/channel.rs`).
@@ -1131,7 +1131,7 @@ out with matching digests.
   `docs/STATUS.md:540`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:123`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:812`; measured: `docs/STATUS.md:548`). 200 MiB each way
+  (`docs/relay.md:813`; measured: `docs/STATUS.md:548`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -1242,7 +1242,7 @@ so a key with limits cannot be used at all.
 - Read: the patterns of `from=` are those of `known_hosts`, which
   `crates/podssh-ssh/src/known_hosts.rs:288-311` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
-  stream comes from the relay (`docs/relay.md:890-914`).
+  stream comes from the relay (`docs/relay.md:891-915`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
   checks regex lists before exec; sandhole limits local forwarding.
 
@@ -1295,7 +1295,7 @@ first sets variables that T-108 filters, and the second needs a listener.
   never reaches a child. A wrapper decides by that variable; a client that sets it would choose the
   wrapper's branch.
 - **The flags of a security key.** serve does not read the flags of a security key's signature
-  (russh verifies through ssh-key, whose `make_sk_signed_data` in `vendor/ssh-key/src/signature.rs`
+  (russh verifies through ssh-key, whose `make_sk_signed_data` in src/signature.rs of ssh-key
   signs over them and checks none). So `touch-required` and `verify-required` ask for a check that
   serve does not make, and refuse the line; `no-touch-required` asks for less, and changes nothing.
 - **Where a refusal is said.** A request that a rule refuses: on the channel (its stderr line, or
@@ -1439,7 +1439,7 @@ one-time code (TOTP) needs only a shared secret and a clock.
   `crates/podssh-ssh/src/auth.rs:292-382`), through the terminal or
   `SSH_ASKPASS`.
 - Read: HMAC and SHA-1 are dependencies already
-  (`crates/podssh-ssh/Cargo.toml:22-23`).
+  (`crates/podssh-ssh/Cargo.toml:20-21`).
 - Read in the report of GitHub #18, not verified here: quic-ssh has TOTP in
   `VLOD-ZDOV/quic-ssh:src/totp.rs`.
 
@@ -1529,13 +1529,13 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 
 - T-107 to T-112 are partial (merged, each waiting for the build image), not done; the server exists
   (`crates/podssh-ssh/src/server/`), so the draft starts on it, as T-114's did.
-- Premise item 1 holds in russh 0.65.4 (`vendor/russh/src/server/mod.rs:202-226`, `Auth::Reject` with
+- Premise item 1 holds in russh 0.65.4 (`vendor/russh/src/server/mod.rs:211-235`, `Auth::Reject` with
   `partial_success` and `Auth::Partial`; `auth_keyboard_interactive` at
-  `vendor/russh/src/server/mod.rs:434-441`), with one fact the entry did not say: russh does not check that a method is in the set it sent
-  (`vendor/russh/src/server/encrypted.rs:1124-1153`), so the handler keeps which key passed (Decision).
+  `vendor/russh/src/server/mod.rs:480-487`), with one fact the entry did not say: russh does not check that a method is in the set it sent
+  (`vendor/russh/src/server/encrypted.rs:1178-1207`), so the handler keeps which key passed (Decision).
 - Premise item 2 moved: podssh's client answers keyboard-interactive after a partial success at
   `crates/podssh-ssh/src/auth.rs:152-166` and `crates/podssh-ssh/src/auth.rs:292-382`, as cited; it holds.
-- Premise item 3 holds at `crates/podssh-ssh/Cargo.toml:22-25` (`hmac` and `sha1`).
+- Premise item 3 holds at `crates/podssh-ssh/Cargo.toml:20-23` (`hmac` and `sha1`).
 - Approach item 2's "prints only the path" holds; the file is the secret's one line in base32, which an
   app takes, and `--totp-new` runs alone (64 with `--stdio`, NAME or `--totp`).
 - Approach item 4 is the state file of the Decision: the replay guard and the waits must hold across
@@ -1583,8 +1583,8 @@ syslog and no `/var`. A record must not leak secrets or session data.
 ## Premise
 
 - Read: podssh's log goes to stderr or to a file
-  (`crates/podssh-ssh/src/log.rs:46-62`), as lines with no structure.
-- Read: `serde_json` is a workspace dependency (`Cargo.toml:123`), but not a
+  (`crates/podssh-ssh/src/log.rs:52-75`), as lines with no structure.
+- Read: `serde_json` is a workspace dependency (`Cargo.toml:132`), but not a
   dependency of `podssh-ssh` yet.
 - Read in the report of GitHub #25, not verified here: USBoverSSH writes an
   audit log of connection events.
@@ -1685,7 +1685,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 
 - T-107 to T-112 are partial (merged, each waiting for the build image), not done; the server that this
   entry needs exists (`crates/podssh-ssh/src/server/`), as T-114 found, so the draft starts on it.
-- Premise item 1 holds: `crates/podssh-ssh/src/log.rs:46-62` writes lines with no structure, to stderr
+- Premise item 1 holds: `crates/podssh-ssh/src/log.rs:52-75` writes lines with no structure, to stderr
   or to a file. serve's own lines go through `Settings::say` to its stderr.
 - Premise item 2 no longer holds: `serde_json` is a dependency of `podssh-ssh` since T-838
   (`crates/podssh-ssh/Cargo.toml`, the policy's JSON). Nothing is added.
@@ -1937,7 +1937,7 @@ must slow the child down, and a client that is gone must end the session.
   buffer of 100 messages (T-108).
 - Read: the comment on the SSH window said that the relay drops a frame
   past 1 MiB with 1011 (`crates/podssh-ssh/src/run.rs` lines 25-29 at
-  `80f20bf`); `docs/relay.md:825-837` says that it closes with 1013 at
+  `80f20bf`); `docs/relay.md:826-838` says that it closes with 1013 at
   2 MiB. T-024 corrected the comment; T-062 measures whether the relay's
   check operates.
 
@@ -2026,8 +2026,8 @@ for each channel that a key's rules let open; a forward that the rules refuse ne
 Correction):
 
 - Data past a peer's window still waits in each channel's `pending_data`
-  (`vendor/russh/src/lib_inner.rs:510`), and the server's loop takes no message from a `Handle` while
-  any channel holds some (`vendor/russh/src/server/session.rs:704` and `vendor/russh/src/server/session.rs:814`).
+  (`vendor/russh/src/lib_inner.rs:517`), and the server's loop takes no message from a `Handle` while
+  any channel holds some (`vendor/russh/src/server/session.rs:716` and `vendor/russh/src/server/session.rs:840`).
   But serve's output never puts data there: each output goes through a channel's writer, which waits
   for that channel's window (`vendor/russh/src/channels/io/tx.rs:82`, `poll_writable`), and T-108
   already wrote it so: `pump` (`crates/podssh-ssh/src/server/child.rs:297`) reads 32 KiB, and reads
@@ -2036,9 +2036,9 @@ Correction):
   loop stops taking from the `Handle` while data waits, so the Prove's planted `Session::data` loop
   would grow no memory and pass. The plant of the memory bound is a read-ahead instead: a buffer of
   1 GiB between the child's stdout and its channel (`t118-read-ahead`).
-- The server opens a window on arrival (`vendor/russh/src/session.rs:335`, `adjust_window_size`, which
+- The server opens a window on arrival (`vendor/russh/src/session.rs:369`, `adjust_window_size`, which
   its data path calls), and gives each data message to the kept `Channel` with a send that waits
-  (`vendor/russh/src/server/encrypted.rs:1646`). So Approach item 4 is measured by reading: a child
+  (`vendor/russh/src/server/encrypted.rs:1727`). So Approach item 4 is measured by reading: a child
   that reads nothing fills the pipe (64 KiB), serve's queue of its stdin (128 messages, T-108), and
   russh's queue of the channel (100), then russh's loop waits in that send, inside its handling of a
   packet, and serves no other channel of the connection. The Decision repairs it in russh rather than
@@ -2124,7 +2124,7 @@ example, a notice that the host is a sandbox that expires.
 - Read: a cage may have no `/etc/motd` and no `/var`
   (`docs/target-environment.md:16-29`); serve reads only what exists.
 - Read: podssh already makes server text safe for a terminal:
-  `crates/podssh-ssh/src/handler.rs:211-214` uses `podssh_ws::text::multi_line`.
+  `crates/podssh-ssh/src/handler.rs:221-224` uses `podssh_ws::text::multi_line`.
 - Read in the report of GitHub #19, not verified here: ssh-obi prints the
   MOTD before the login shell and honours `~/.hushlogin`.
 
@@ -2187,8 +2187,8 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 `docs/decisions.md`) released the holds, and T-107 to T-112 go by their priority
 (`TODO/PROGRESS.md`, "The holds are released"). The Start condition is the list of entries alone.
 
-2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:211-214` has moved:
-`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:223` (`auth_banner`). The
+2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:221-224` has moved:
+`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:233` (`auth_banner`). The
 Approach's "the line discipline of T-111" is one of three ttys of serve now: the tty that serve
 answers (T-776, T-777) takes the text too (Decision). The flag's row is in
 `crates/podssh-cli/src/flags/serve.rs`, which `flags.rs` includes.
@@ -2629,7 +2629,7 @@ default of russh refuses each `tcpip-forward` with no reason.
   allows a listener only when the user asks and a probe allows the bind.
 - Read: `docs/design.md:1484-1486` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
-  sessions (`docs/relay.md:890-914`).
+  sessions (`docs/relay.md:891-915`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
   services through a stock `ssh -R`.
 
@@ -2672,7 +2672,7 @@ default of russh refuses each `tcpip-forward` with no reason.
   and would bind the server to one road; a listener on the node, which step 4 keeps for later.
 - No publisher, which is serve's default today, refuses each request with a line of serve's log, as
   russh's default refused it with none.
-- A publish runs inside russh's session loop (`vendor/russh/src/server/encrypted.rs:1990-1998`
+- A publish runs inside russh's session loop (`vendor/russh/src/server/encrypted.rs:2091-2099`
   awaits `tcpip_forward` before the next message), so the CLI's publisher must bound its time; the
   relay's pair request has the bounds of the relay client.
 - Kept out: `permitlisten=` stays a line unused (`crates/podssh-ssh/src/server/options.rs:66`), as
@@ -2756,10 +2756,10 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 (`TODO/PROGRESS.md`, "The holds are released"). The Start condition is the list of entries alone.
 
 2026-11-24 (a drafting agent), read at `e9db680f`: russh's default `tcpip_forward` answers false in
-the vendored copy at `vendor/russh/src/server/mod.rs:915-923` (the Premise's lines 771-779 are of
+the vendored copy at `vendor/russh/src/server/mod.rs:989-997` (the Premise's lines 771-779 are of
 the release on GitHub). The report's open question holds: russh gives the request's address to
 `tcpip_forward` unchanged, and sends the port that the handler sets for a request of port 0
-(`vendor/russh/src/server/encrypted.rs:1990-2009`). `docs/target-environment.md:25` and
+(`vendor/russh/src/server/encrypted.rs:2091-2110`). `docs/target-environment.md:25` and
 `scripts/box/probe.sh:109-117` were not read again.
 
 2026-11-24 (a drafting agent, the CLI's publisher). The Prove's second command cannot run in
@@ -3525,14 +3525,14 @@ Read at `2042200`:
 - The head of this file said "No server code exists yet." (T-107 changes it), and T-107's step 2 asks russh for
   `TODO/serve.md:43-44`, which says "no inactivity cut (russh: 600 s)".
 - russh bounds the client's version line alone with its `inactivity_timeout`:
-  `vendor/russh/src/server/mod.rs:1247` says "tokio::time::timeout(t, read.read_client_ssh_id()).await??",
+  `vendor/russh/src/server/mod.rs:1393` says "tokio::time::timeout(t, read.read_client_ssh_id()).await??",
   and the key exchange and the login run in the session that
   `vendor/russh/src/server/mod.rs:1237` spawns.
 - In the session, the inactivity timer starts again at each event
-  (`vendor/russh/src/server/session.rs:860-864`): a cut for silence, not a deadline.
+  (`vendor/russh/src/server/session.rs:886-890`): a cut for silence, not a deadline.
 - T-124's step 4 asks for a cap with no time: its Approach, step 4, says "a cap on connections at
   once and on connections that have not authenticated".
-- What a deadline needs is there: `vendor/russh/src/server/session.rs:475` (`Handle::disconnect`) and
+- What a deadline needs is there: `vendor/russh/src/server/session.rs:487` (`Handle::disconnect`) and
   `vendor/russh/src/lib_inner.rs:315` says "TooManyConnections = 12,".
 
 ## Approach
@@ -3586,8 +3586,8 @@ follows and the test of the listener that this Prove extends. T-124 waits for T-
 ## Correction
 
 2026-11-24 (a drafting agent), read at `e9db680f`: each line of the Premise holds there
-(`vendor/russh/src/server/mod.rs:1247` and `:1237`, `vendor/russh/src/server/session.rs:858-864`,
-`vendor/russh/src/server/session.rs:475`, `vendor/russh/src/lib_inner.rs:315`), and the server of
+(`vendor/russh/src/server/mod.rs:1393` and `:1237`, `vendor/russh/src/server/session.rs:884-890`,
+`vendor/russh/src/server/session.rs:487`, `vendor/russh/src/lib_inner.rs:315`), and the server of
 T-107 is `crates/podssh-ssh/src/server/`. Drafted with T-124 in one worktree, as its Start condition
 asks for T-124's listener and test: this entry's commit comes after T-124's. Two refinements of the
 Approach:
@@ -3651,7 +3651,7 @@ connection.
   (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:168` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
-- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:50` hold the hand-off
+- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:58` hold the hand-off
   of the first thread. A drop on the calling thread alone is not enough (T-629's Correction); a
   drop of `serve` inherits this.
 - T-107's Approach (`TODO/serve.md:36`, steps 1 to 5) does not mention capabilities. No entry
@@ -3946,7 +3946,7 @@ touch (malware on the client host with the key plugged in) logs in where sshd wo
 ## Premise
 
 - russh verifies a security key's signature through ssh-key, whose `make_sk_signed_data`
-  (`vendor/ssh-key/src/signature.rs`) signs over the flags and checks none.
+  (src/signature.rs of ssh-key) signs over the flags and checks none.
 - T-114's options: `no-touch-required` is taken with no change; `touch-required` and `verify-required` refuse
   their line (`crates/podssh-ssh/src/server/options.rs`).
 
@@ -4592,7 +4592,7 @@ What each path does, from the code read:
 | --- | --- | --- | --- |
 | What the client needs | `ssh -A` and its key in an agent | a stock `ssh`, its key admitted by the route | the same as (b) |
 | What the upstream needs | its own `authorized_keys`, nothing else | `TrustedUserCAKeys` and a principal list on a stock sshd; `cert-authority` in `podssh serve`, which refuses it today (`crates/podssh-ssh/src/server/options.rs:115-116`) | the route's key in its `authorized_keys` |
-| When the gateway dials | after the client is let in and asked for agent forwarding (`vendor/russh/src/server/encrypted.rs:1890-1904`, after authentication), so the gateway's own admission decides first | in `auth_publickey`, after the signature (`encrypted.rs:1239`) | as (b) |
+| When the gateway dials | after the client is let in and asked for agent forwarding (`vendor/russh/src/server/encrypted.rs:1977-1991`, after authentication), so the gateway's own admission decides first | in `auth_publickey`, after the signature (`encrypted.rs:1239`) | as (b) |
 | What upstream logs | the user's own key, from the gateway's address | the certificate: the gateway's CA key, the key id and the serial; the gateway sets the key id to the route, the user name and the user key's fingerprint, so one line ties the login to the user | the route's key: the user is in the gateway's log alone |
 | A compromised gateway | has no key of any user; signs only while a user's connection is open, and only for the servers that the agent's `ssh-add -h` constraints allow (`crates/podssh-ssh/src/agent_bind.rs:1-7`); holds nothing at rest | holds the CA key: it mints a certificate for any principal that an upstream's list allows, at any time, until the upstream drops the CA. It holds no key of a user. A certificate lasts 30 s, with `source-address`, and a route's own CA key limits the loss to that route | holds one credential for each route at rest: a copy of the file logs in from anywhere until the route's key is replaced |
 
@@ -4600,7 +4600,7 @@ Why (b) first. It is the only path that a stock `ssh user-a@gateway` can use wit
 client, which is the Prove of this entry. It works against a stock sshd, as `TrustedUserCAKeys` is
 OpenSSH's own feature (not read here). The parts exist: the certificate is `pod-relay`'s `Mint` with
 principals, a window and critical options (PodUtils/podcrates v0.82.0, `src/grant/cert.rs:149-210`), and
-russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:616-624`),
+russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:675-683`),
 the key a fresh one for each login. The gateway proves the first hop itself: the user's signature is
 verified before any callback that can dial (`encrypted.rs:1225-1239`), and the route table lists the
 keys that may take a route.
@@ -4654,7 +4654,7 @@ gateway that dials on the key query fails the last check.
 
 - The Premise's last item, "a podssh gateway can relay the client's signature over the upstream session id,
   so the private key never leaves the client", does not hold as written. A signature covers the session
-  identifier of the connection that it was made on (`vendor/russh/src/server/encrypted.rs:1324-1328`,
+  identifier of the connection that it was made on (`vendor/russh/src/server/encrypted.rs:1384-1388`,
   `src/client/encrypted.rs:1635-1645`): what the user signed for the gateway is worth nothing upstream.
   The client must sign a second time, over the upstream's blob: through its agent, by a channel that the
   gateway opens after login (`src/server/session.rs:254`), or in a patched client.
@@ -4662,7 +4662,7 @@ gateway that dials on the key query fails the last check.
   enough. Step 1's question about the callbacks is answered: they are separate, with the rider that a
   signed request with no probe before it calls `auth_publickey_offered` too (`encrypted.rs:1207-1216`).
 - The Prove's "a client that offers 20 keys and signs none causes no upstream connection" is true, but
-  russh does not cap the offers: a probe answered `PK_OK` is not a rejection (`encrypted.rs:63-80`, `:247-267`).
+  russh does not cap the offers: a probe answered `PK_OK` is not a rejection (`encrypted.rs:63-80`, `:249-269`).
   A cap on the offers, if wanted, is the gateway's.
 
 2026-11-25, from the draft of steps 3 and 4:
@@ -4789,7 +4789,7 @@ which of two writers' bytes reach the pty.
 
 - Read: `podssh serve` gives each session channel its own pty and child, and the login name selects
   nothing (`crates/podssh-ssh/src/server/handler/auth.rs:149-158`,
-  `crates/podssh-ssh/src/server/handler.rs:340-363`); `--listen` is T-124, still open.
+  `crates/podssh-ssh/src/server/handler.rs:345-368`); `--listen` is T-124, still open.
 - Read: the attach of T-158 refuses "a second client unless take" (`TODO/resume.md` T-158's Done); there
   is no viewer with a different right.
 - Read: per-key rules exist (`crates/podssh-ssh/src/server/rules.rs:115`, `pty_refusal`), so a right per
@@ -4955,8 +4955,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:125-148`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:115`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:126-149`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:116`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -5175,12 +5175,12 @@ cargo test --manifest-path vendor/russh/Cargo.toml --target-dir .work/russh-targ
 
 Read on 2026-11-23 in the pinned russh: the drop is not in `src/server/mod.rs` but in
 `vendor/russh/src/server/encrypted.rs`, at two places: `process_packet`'s last arm (`_ => Ok(())`,
-`vendor/russh/src/server/encrypted.rs:170` with the patch), which passes over each message that the state before the
+`vendor/russh/src/server/encrypted.rs:172` with the patch), which passes over each message that the state before the
 login takes no message of, and `server_read_authenticated`'s last arm (`unknown message received`,
-`vendor/russh/src/server/encrypted.rs:2159` with the patch), after the login. `vendor/russh/src/server/mod.rs:1276`
+`vendor/russh/src/server/encrypted.rs:2260` with the patch), after the login. `vendor/russh/src/server/mod.rs:1422`
 passes over IGNORE, UNIMPLEMENTED and DEBUG, as RFC 4253 asks. The client passes over an unknown message after its
-login in silence too (`vendor/russh/src/client/encrypted.rs:1139`); before its login it ends the connection
-(`Inconsistent`, `vendor/russh/src/client/encrypted.rs:139` and `:463`), which is no silence, and stays. The sequence
+login in silence too (`vendor/russh/src/client/encrypted.rs:1186`); before its login it ends the connection
+(`Inconsistent`, `vendor/russh/src/client/encrypted.rs:140` and `:483`), which is no silence, and stays. The sequence
 number of the packet is the loop's count less one (`pkt.seqn`, incremented after read(), as the server's strict-kex
 check reads it); no function below `reply` saw it, so the patch keeps it in `CommonSession`. Item 3's test is at
 russh's session layer (the Decision). Approach items 1 and 2 hold.
@@ -5303,7 +5303,7 @@ RSA key signs each key exchange through that crate, where a network peer can tim
 ## Decision
 
 Read on 2026-11-23: russh's server signs the exchange hash at one place
-(`vendor/russh/src/server/kex.rs:362`, `sign_with_hash_alg`, with the patch), whose RSA arm (`vendor/russh/src/helpers.rs:205`) is
+(`vendor/russh/src/server/kex.rs:378`, `sign_with_hash_alg`, with the patch), whose RSA arm (`vendor/russh/src/helpers.rs:205`) is
 ssh-key's signer over the `rsa` crate; `server::Config::keys` holds `ssh_key::PrivateKey`s and nothing else signs,
 so the Premise holds. **Taken: sign through aws-lc-rs, by a patch of russh and a signer of podssh's.** The patch
 (`vendor/patches/russh/0015-host-key-signer.patch`, the fifteenth) adds `server::HostKeySigner` and
@@ -7219,7 +7219,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:170`).
+  (`crates/podssh-ssh/src/server/mod.rs:176`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -7502,7 +7502,7 @@ machines only through this gateway, and `-R` is how a machine calls a service on
 - `crates/podssh-ssh/src/server/gateway/handler.rs`: the gateway's `russh::server::Handler` carries session
   channels and `channel_open_direct_tcpip` to the upstream, and has no `tcpip_forward` or `cancel_tcpip_forward`, so
   russh's default refuses each.
-- `crates/podssh-ssh/src/server/gateway/upstream.rs:205`: the upstream's `client::Handler` (`Pinned`) has no
+- `crates/podssh-ssh/src/server/gateway/upstream.rs:207`: the upstream's `client::Handler` (`Pinned`) has no
   `server_channel_open_forwarded_tcpip`, so a channel that the upstream opens back is refused.
 
 ## Approach
@@ -7556,9 +7556,9 @@ cancel frees it, and a refusal by the upstream is passed back.
 ## Correction
 
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
-defaults answer each with a failure (`vendor/russh/src/server/mod.rs:915-933`), as it says. `Pinned` has no
+defaults answer each with a failure (`vendor/russh/src/server/mod.rs:989-1007`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:3165-3179`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:4012-4023`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own
@@ -8541,14 +8541,14 @@ flag_table`, clippy: passed.
 ## Problem
 
 `podssh up worker-1 --service` serves the DERP road alone, and the client finds a member's DERP road only from a ticket
-in the net's document (`crates/podssh-cli/src/net/lookup.rs:127-131`). Neither `up` nor `net join --token-file` puts
+in the net's document (`crates/podssh-cli/src/net/lookup.rs:132-136`). Neither `up` nor `net join --token-file` puts
 one there, so `podssh ssh worker-1` from another host tried the relay pair's roads and the last-resort carriers, and
 ended in 43 s with 255. It reached the node in 1.3 s once the owner ran `podssh net add worker-1 KEY --derp-ticket
 derp:...` with the ticket from the node's log. The issue's bar is one command on the node.
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/ssh/derp.rs:171-179` (`Race::road`): with no ticket on the command line, the ticket is the
+- Read: `crates/podssh-cli/src/ssh/derp.rs:176-190` (`Race::road`): with no ticket on the command line, the ticket is the
   member's from the document or a kept one; with neither, no DERP road.
 - A DERP ticket is the node's key and a server; the client already has the fallback servers (`servers::for_client_in`).
 
@@ -8744,7 +8744,7 @@ whose peer never answers never fails, so the next road is never tried, and the u
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/derp.rs:233-332`: `connect` joins the SSH client with `derp::client::carry_heard` of
+- `crates/podssh-cli/src/ssh/derp.rs:262-361`: `connect` joins the SSH client with `derp::client::carry_heard` of
   `pod-derp` (a taken crate) and has no bound of its own on the first word from the node.
 
 ## Approach
@@ -9168,7 +9168,7 @@ The Premise is half right. At `origin/main` `9bc5e7fc`, the deadline's arm of `d
 says the disconnect on a task of its own and then waits for the session up to `GRACE`, 5 s
 (`crates/podssh-ssh/src/server/stop.rs:34`); a session held in the key exchange never ends, so the arm returned after
 5 s and only then were serve's line said and the place of `--max-connections` given back (`drop(all)`,
-`crates/podssh-ssh/src/server/mod.rs:411`). The socket did not close even then: `run_stream` runs the session on a task
+`crates/podssh-ssh/src/server/mod.rs:418`). The socket did not close even then: `run_stream` runs the session on a task
 of its own (`vendor/russh/src/server/mod.rs:1237`), and dropping `RunningSession` drops its `JoinHandle`, which does
 not end that task; the task kept the socket until russh's keepalive gave up on it. The place is freed when
 `serve_admitted` returns, as the Problem supposed; the fault was that it returned late and left the socket behind.
