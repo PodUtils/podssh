@@ -9,7 +9,7 @@ use super::{live, Open, Place, Sessions, Shared, AHEAD_MOST};
 impl<O: Open> Shared<O> {
     fn above(&self, most: usize) -> Option<O::Channel> {
         let mut state = self.lock();
-        (state.spares.len() > most).then(|| state.spares.pop_back()).flatten()
+        (state.spares.len() > most).then(|| state.spares.pop_back()).flatten().map(|(_, channel)| channel)
     }
 }
 
@@ -27,7 +27,7 @@ impl<O: Open> Sessions<O> {
     /// A session that is open now, with no wait and no place in the line.
     pub fn spare(&self) -> Option<(O::Channel, Place<O>)> {
         let mut state = self.shared.lock();
-        let channel = live(&mut state.spares, O::poll_closed)?;
+        let (_, channel) = live(&mut state.spares, O::poll_closed)?;
         state.held += 1;
         drop(state);
         self.shared.look.notify_one();

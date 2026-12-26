@@ -273,10 +273,11 @@ impl Run {
         }
         // russh takes a room over the target as the target.
         if self.remaining < low.min(target) {
-            self.up.push_back((now + self.shape.up, Up::Credit(target - self.remaining)));
+            let more = target - self.remaining;
+            self.up.push_back((now + self.shape.up, Up::Credit(more)));
             self.remaining = target;
             if let Some(pace) = self.pace.as_mut() {
-                pace.adjusted(BULK, at);
+                pace.granted(BULK, more as u32, at);
             }
         }
         if let Some(pace) = self.pace.as_mut() {

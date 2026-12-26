@@ -104,6 +104,32 @@ fn sharing_is_one_channel_at_least() {
     assert_eq!(path.sharing(), 3);
 }
 
+/// russh's adjust to the target at a message of `n` bytes that comes at `at`.
+fn adjust(chan: &mut Chan, n: u64, at: Instant) {
+    chan.grants(u64::from(chan.target).saturating_sub(chan.outstanding() - n), at);
+}
+
+/// An adjust between two messages, as a slow reader makes it, is counted by
+/// what it granted: the target of the next message, which may be another, says
+/// nothing about it. A byte that the adjust allowed would else be read as one
+/// of the next adjust, and a path of 400 ms as one of a few.
+#[test]
+fn an_adjust_between_two_messages_counts_what_it_granted() {
+    let t0 = Instant::now();
+    const K: u64 = 1024;
+    let mut chan = Chan::new(64 * 1024);
+    chan.target = 256 * 1024;
+    assert_eq!(chan.received(48 * K, t0), None);
+    chan.grants(240 * K, t0 + ms(10));
+    chan.target = 32 * 1024;
+    assert_eq!(chan.received(8 * K, t0 + ms(20)), None);
+    assert_eq!(chan.outstanding(), 248 * K);
+    assert_eq!(rtt(chan.received(16 * K, t0 + ms(410))), Some((ms(400), 8 * K)));
+    // The next adjust's byte is the first past 304 KiB, not past 88.
+    chan.grants(16 * K, t0 + ms(420));
+    assert_eq!(chan.received(32 * K, t0 + ms(425)), None);
+}
+
 /// A server that used its whole window waits for the adjust: the first byte
 /// past the old window comes a round trip after it.
 #[test]
@@ -114,7 +140,7 @@ fn a_round_trip_is_an_adjust_to_the_first_byte_that_only_it_allowed() {
     // 40 KiB, then 24 KiB: the window is spent, and russh adjusts it to the
     // smaller target of a key that waits.
     assert_eq!(chan.received(40 * 1024, t0), None);
-    chan.adjusted = Some(t0 + ms(5));
+    adjust(&mut chan, 24 * 1024, t0 + ms(5));
     assert_eq!(chan.received(24 * 1024, t0 + ms(5)), None);
     // The next bytes were sent once the adjust arrived.
     assert_eq!(rtt(chan.received(8 * 1024, t0 + ms(85))), Some((ms(80), 8 * 1024)));
@@ -131,7 +157,7 @@ fn bytes_that_the_old_window_allowed_are_no_sample() {
     let t0 = Instant::now();
     let mut chan = Chan::new(64 * 1024);
     chan.target = 128 * 1024;
-    chan.adjusted = Some(t0);
+    adjust(&mut chan, 32 * 1024, t0);
     // After 32 KiB, russh adjusts to a larger target: 32 KiB of the old
     // window are left.
     assert_eq!(chan.received(32 * 1024, t0), None);
@@ -150,18 +176,18 @@ fn each_adjust_is_timed_in_the_order_of_its_bytes() {
     let mut chan = Chan::new(64 * 1024);
     chan.target = 64 * 1024;
     // 16 KiB left of 64: an adjust to 64 KiB past 48, its probe at 64 KiB.
-    chan.adjusted = Some(t0);
+    adjust(&mut chan, 48 * K, t0);
     assert_eq!(chan.received(48 * K, t0), None);
     // The target grows to 256 KiB: an adjust, its probe at 112 KiB.
     chan.target = 256 * 1024;
-    chan.adjusted = Some(t0 + ms(10));
+    adjust(&mut chan, 8 * K, t0 + ms(10));
     assert_eq!(chan.received(8 * K, t0 + ms(10)), None);
     assert_eq!(chan.received(8 * K, t0 + ms(60)), None);
     assert_eq!(rtt(chan.received(8 * K, t0 + ms(80))), Some((ms(80), 8 * K)));
     assert_eq!(chan.outstanding(), 240 * K);
     // 120 KiB more: they carry the byte at 112 KiB, and leave less than half
     // of 256, so russh adjusts again, its probe at 312 KiB.
-    chan.adjusted = Some(t0 + ms(90));
+    adjust(&mut chan, 120 * K, t0 + ms(90));
     assert_eq!(rtt(chan.received(120 * K, t0 + ms(90))), Some((ms(80), 192 * K - 112 * K)));
     assert_eq!(chan.received(120 * K, t0 + ms(120)), None);
     assert_eq!(rtt(chan.received(8 * K, t0 + ms(160))), Some((ms(70), 8 * K)));

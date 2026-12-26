@@ -33,7 +33,7 @@ fn two_downloads(mut pace: Pace, t0: Instant) -> Pace {
 fn round_trip(pace: &mut Pace, channel: u32, at: Instant, then: Instant) {
     assert_eq!(pace.target(channel, at), FLOOR, "a drain holds each window");
     let left = pace.chan(channel).outstanding();
-    pace.adjusted(channel, at);
+    pace.granted(channel, FLOOR.saturating_sub(left as u32 - 1024), at);
     pace.received(channel, 1024, at);
     pace.received(channel, usize::try_from(left).expect("a few KiB"), then);
 }

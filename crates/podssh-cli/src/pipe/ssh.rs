@@ -72,7 +72,8 @@ pub async fn open(
         not.code
     })?;
     // The cap of the road's SSH windows (T-662).
-    let opts = crate::ssh::window::on(&resolved.options, crate::ssh::window::road(&resolved.transport, &reached));
+    let mut opts = crate::ssh::window::on(&resolved.options, crate::ssh::window::road(&resolved.transport, &reached));
+    opts.load = podssh_ssh::pace::Load::Bulk;
     crate::ssh::transport::keep(reached.layer);
     let handles = podssh_ssh::run::connect_hops(reached.stream, &opts, &log).await.map_err(|e| {
         say(&podssh_ws::text::said(&e));

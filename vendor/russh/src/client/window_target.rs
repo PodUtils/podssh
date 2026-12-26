@@ -26,6 +26,7 @@ struct Targets {
     of: HashMap<ChannelId, u32>,
     low: HashMap<ChannelId, u32>,
     heard: u32,
+    granted: Vec<(ChannelId, u32)>,
 }
 
 impl Handler for Targets {
@@ -41,6 +42,10 @@ impl Handler for Targets {
 
     fn window_low(&mut self, channel: ChannelId, target: u32) -> u32 {
         self.low.get(&channel).copied().unwrap_or(target / 2)
+    }
+
+    fn window_granted(&mut self, channel: ChannelId, more: u32) {
+        self.granted.push((channel, more));
     }
 
     fn adjust_window(&mut self, _channel: ChannelId, window: u32) -> u32 {
@@ -315,4 +320,27 @@ async fn a_reader_that_keeps_up_has_the_window_of_one_that_is_not_marked() {
     }
     assert_eq!(seen[0], seen[1]);
     assert!(seen[0].iter().filter(|a| !a.is_empty()).count() >= 7, "{seen:?}");
+}
+
+/// The handler hears what each adjust granted, also of one that a reader set
+/// free between two messages.
+#[tokio::test]
+async fn the_handler_hears_what_each_adjust_granted() {
+    let (mut session, _, _ends) = with_channel(64 * KIB);
+    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
+    let mut handler = Targets::default();
+    handler.of.insert(id, 64 * KIB);
+    let mut sent = Vec::new();
+    for _ in 0..4 {
+        session.process_packet(&mut handler, &data(id, 16 * KIB)).await.unwrap();
+        sent.extend(adjusts(&mut session));
+    }
+    // Another target than the one of the last message.
+    handler.of.insert(id, 96 * KIB);
+    reader.took(64 * KIB as usize);
+    assert_eq!(woken(&mut session, &mut handler), [id]);
+    sent.extend(adjusts(&mut session));
+    assert!(!sent.is_empty());
+    let heard: Vec<_> = handler.granted.iter().map(|(id, more)| (40 + id.0, *more)).collect();
+    assert_eq!(heard, sent);
 }
