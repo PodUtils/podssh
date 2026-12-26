@@ -6,17 +6,18 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 
-/// A connection is asked after 10 s, one with work or a far listener after
-/// 3 s, and the machine is silent 2 s later, counted from the question. A
+/// A connection is asked after 10 s, one that somebody used, with work or with
+/// a far listener after 3 s, and the machine is silent 2 s later, counted from the question. A
 /// listener is no work: the silent connection with nothing else ends once
 /// another one serves.
 #[tokio::test(start_paused = true)]
 async fn silence_begins_with_the_first_late_answer() {
-    for (work, listens, asked) in [(0, false, 10), (1, false, 3), (0, true, 3)] {
+    for (used, work, listens, asked) in [(false, 0, false, 10), (true, 0, false, 3), (true, 1, false, 3), (false, 0, true, 3)] {
         let rig = Rig::new(Machine::new(vec![Plan::Hangs]));
         rig.machine.then([UP]);
         let started = Instant::now();
-        let wire = rig.current().await;
+        rig.until("up", State::connected).await;
+        let wire = if used { rig.current().await } else { rig.machine.wire(0) };
         (0..work).for_each(|_| wire.begin());
         wire.listens.store(listens, std::sync::atomic::Ordering::SeqCst);
         wire.answer(false);
@@ -34,6 +35,51 @@ async fn silence_begins_with_the_first_late_answer() {
     }
 }
 
+/// The way stands still at a hundred moments after a command, and the next
+/// command comes 4 s later: nearly each waits for the connection that works,
+/// where most of them went into the dead one. In the same time nobody waits
+/// where the machine answers.
+#[tokio::test(start_paused = true)]
+async fn a_command_shortly_after_the_way_stood_still_is_not_sent_into_it() {
+    let mut lost = 0;
+    for moment in 0..100 {
+        let rig = Rig::new(Machine::new(vec![UP]));
+        let old = rig.current().await;
+        for _ in 0..moment {
+            tokio::time::sleep(millis(103)).await;
+            let asked = Instant::now();
+            assert!(Arc::ptr_eq(&rig.current().await, &old) && asked.elapsed().is_zero(), "a wait for nothing");
+        }
+        old.answer(false);
+        tokio::time::sleep(secs(4)).await;
+        lost += usize::from(Arc::ptr_eq(&rig.current().await, &old));
+    }
+    assert!(lost <= 5, "{lost} of 100 went into the dead connection");
+}
+
+/// An answer that is only late lets the held command go on the connection
+/// that it came on, and no new one is dialed.
+#[tokio::test(start_paused = true)]
+async fn a_late_answer_lets_the_held_command_go() {
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let wire = rig.current().await;
+    // The second question goes out 3 s after the answer to the first.
+    let probes = || wire.probes.load(std::sync::atomic::Ordering::SeqCst);
+    let first = probes();
+    while probes() < first + 2 {
+        tokio::time::sleep(millis(10)).await;
+    }
+    wire.answer(false);
+    tokio::time::sleep(millis(1200)).await;
+    let came = Instant::now();
+    let (again, ()) = tokio::join!(rig.current(), async {
+        tokio::time::sleep(millis(500)).await;
+        wire.answer(true);
+    });
+    let waited = came.elapsed();
+    assert!(Arc::ptr_eq(&again, &wire) && (millis(500)..millis(560)).contains(&waited), "{waited:?}");
+    assert_eq!((rig.machine.dials(), rig.state().phase), (1, Phase::Up));
+}
 #[tokio::test(start_paused = true)]
 async fn a_silent_connection_with_only_a_far_listener_ends_once_another_serves() {
     let rig = Rig::new(Machine::new(vec![UP]));

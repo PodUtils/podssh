@@ -43,7 +43,7 @@ pub const MUX: &[&str] = &[
      command that comes is a try at once, where the last one is over 5 s ago. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
-     takes the new ones. The silent connection ends after 10 min with no \
+     takes the new ones. A command that comes while an answer is late is held back, not sent. The silent connection ends after 10 min with no \
      answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. Where \
      start gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit in place of the 10 min; an \
      interval of 0 is no limit. -R, -L and -D serve on through all \
