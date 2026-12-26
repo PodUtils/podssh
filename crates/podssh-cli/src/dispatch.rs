@@ -450,6 +450,7 @@ where
     crate::update::remove_aside();
     // A program that the user names gets the report of a failure (T-195).
     let hook = crate::error_program::Hook::from_env(argv.first().map(|a| a.as_os_str()));
+    let before = crate::mux::Before::of(&argv);
     let parsed = crate::tree::parse(argv);
     // A PODSSH_ name that a release stopped reading stops the run (T-634).
     let vars = crate::retired::environment();
@@ -471,6 +472,13 @@ where
         rc
     } else {
         run(&mut Streams { out: &mut *out, err: &mut err })
+    };
+    let rc = match before {
+        Some(before) => {
+            let why = if let Parsed::Usage(why) = &parsed { Some(why.as_str()) } else { None };
+            before.ended(rc, why, &mut err)
+        }
+        None => rc,
     };
     let _ = out.flush();
     let _ = err.flush();

@@ -11,7 +11,7 @@ use podssh_ssh::EXIT_FAILURE;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, Notify};
 
-use super::client::{code_of, find, no_protocol, no_reply, reach, request, said_no, Failed, REPLY_WAIT};
+use super::client::{code_of, find, no_protocol, reach, request, said_no, Failed, Patience};
 use super::frame::{self, Ended, Exec, Frames, Kind, Op, Why};
 use super::{outcome, runtime, MuxArgs, NO_RUNTIME};
 
@@ -42,10 +42,7 @@ struct End {
 /// `exec`: COMMAND through the engine; its exit status, or 255.
 pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut end = match find(args) {
-        Ok(at) => match through(args, at, command, out, err) {
-            Ok(end) => end,
-            Err(code) => return code,
-        },
+        Ok(at) => through(args, at, command, out, err),
         Err(failed) => End::failed(failed, false),
     };
     if let Some(line) = &end.line {
@@ -67,20 +64,21 @@ impl End {
     }
 }
 
-/// `command` through the engine at `at`, with this process's streams; the
-/// exit code where this process could start no thread.
-fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> Result<End, i32> {
-    let Some(runtime) = runtime(err) else { return Err(NO_RUNTIME) };
+/// `command` through the engine at `at`, with this process's streams.
+fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> End {
+    let none = |why: &str| End::failed(Failed::of(why.to_string(), NO_RUNTIME), false);
+    let Some(runtime) = runtime(err) else { return none("no async runtime") };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
     let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
     let ask = request(args, &Op::Exec(ask));
+    let within = args.within.map(Duration::from_secs);
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();
     let carrying = move || {
         let end = runtime.block_on(async {
             tokio::select! {
-                end = carry(&at, &host, ask, stdin, &tell) => end,
+                end = carry(&at, Patience::new(&host, within), &host, ask, stdin, &tell) => end,
                 end = unread_for(&nobody_reads, UNREAD_WAIT) => end,
             }
         });
@@ -89,8 +87,7 @@ fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: 
         runtime.shutdown_background();
     };
     if let Err(e) = std::thread::Builder::new().name("mux-stream".into()).spawn(carrying) {
-        let _ = writeln!(err, "podssh mux: no thread for the stream: {}", podssh_ws::text::said(&e));
-        return Err(NO_RUNTIME);
+        return none(&format!("no thread for the stream: {}", podssh_ws::text::said(&e)));
     }
     let mut unwritten = None;
     loop {
@@ -110,9 +107,10 @@ fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: 
             }
             Some(Event::Done(mut end)) => {
                 outcome::unwritten(&mut end.ended, &mut end.line, unwritten);
-                return Ok(end);
+                return end;
             }
-            None => return Err(NO_RUNTIME),
+            // The thread ended with no word: nobody knows what it sent.
+            None => return End::failed(Failed::of("the thread of the stream ended".into(), NO_RUNTIME), true),
         }
     }
 }
@@ -123,14 +121,22 @@ async fn unread_for(gone: &Notify, wait: Duration) -> End {
     gone.notified().await;
     tokio::time::sleep(wait).await;
     let line = format!("stdout was closed, and no exit status came within {} s", wait.as_secs());
-    let why = Why::new(line.clone(), "output_closed", "retry");
+    let why = Why::new(line.clone(), "output_closed", outcome::UNKNOWN);
     End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
 /// The stream's side of `exec`: the request and stdin one way, the frames
 /// the other, side by side: neither waits for the other.
-async fn carry(at: &str, host: &str, ask: Vec<u8>, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
-    let stream = match reach(at, host).await {
+async fn carry(
+    at: &str,
+    mut patience: Patience,
+    host: &str,
+    ask: Vec<u8>,
+    stdin: bool,
+    tell: &mpsc::Sender<Event>,
+) -> End {
+    let mut say = |line: String| drop(tell.try_send(Event::Said(line)));
+    let stream = match reach(at, host, &mut patience, &mut say).await {
         Ok(stream) => stream,
         Err(failed) => return End::failed(failed, false),
     };
@@ -158,14 +164,21 @@ async fn carry(at: &str, host: &str, ask: Vec<u8>, stdin: bool, tell: &mpsc::Sen
     let mut frames = Frames::default();
     let (mut sent, mut replied) = (false, false);
     loop {
-        // Until the reply the engine says every few seconds why it waits.
-        let limit = if replied { Duration::MAX / 4 } else { REPLY_WAIT };
+        // Until the command is sent the engine says every few seconds why it
+        // waits.
+        let owes = !replied && !sent;
         let got = tokio::select! {
             () = &mut up => continue,
-            got = tokio::time::timeout(limit, frames.next(&mut rd)) => got,
+            got = frames.next(&mut rd) => Ok(got),
+            () = tokio::time::sleep_until(patience.next()), if owes => Err(()),
         };
+        patience.heard_if(got.is_ok());
         let event = match got {
-            Err(_) => return End::failed(Failed::of(no_reply(host), EXIT_FAILURE), sent),
+            Err(()) => match patience.due() {
+                Ok(Some(line)) => Event::Said(line),
+                Ok(None) => continue,
+                Err(failed) => return End::failed(failed, false),
+            },
             Ok(Ok(Some((Kind::Stdout, data)))) => Event::Stdout(data),
             Ok(Ok(Some((Kind::Stderr, data)))) => Event::Stderr(data),
             Ok(Ok(Some((Kind::Message, data)))) => {
@@ -196,7 +209,7 @@ async fn carry(at: &str, host: &str, ask: Vec<u8>, stdin: bool, tell: &mpsc::Sen
             Ok(_) if !replied && !sent => return End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false),
             Ok(_) => {
                 let line = format!("the mux of {host} ended before the command's status");
-                let why = Why::new(line.clone(), "connection_lost", "retry");
+                let why = Why::new(line.clone(), "connection_lost", outcome::UNKNOWN);
                 let mut end = End::failed(Failed { code: EXIT_FAILURE, line, why }, true);
                 end.ended.lost = true;
                 return end;

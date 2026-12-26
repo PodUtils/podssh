@@ -12135,25 +12135,35 @@ podssh mux
 
   A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again
   by itself. It tries at once, then after pauses that grow from half a second
-  to 15 s. A command that was not sent yet waits, and says why each 5 s. A
-  command that was sent ends with 255 and a line that it may still run there.
-  It is never sent again. A host that gives no answer for 2 s has not lost its
-  connection: its commands stay, and a second connection takes the new ones.
-  The silent connection ends after 10 min with no answer, or once the second
-  one answers for 30 s and it does not. After a long break that time is longer.
-  -R, -L and -D serve on through all this. With no --home, a login that is
-  refused later ends the mux, as it may need a person. A mux of a home stays,
-  tries each 5 min, and gives 77 to each command. Its start waits for a host
-  that is away. It gives 77 for a login or a host key that is refused, and 78
-  for a bad setting. start --no-reconnect ends the mux with its first
-  connection (255).
+  to a minute. A pause is a tenth of the time that the host is away. A start or
+  a command that comes is a try at once, where the last one is over 5 s ago. A
+  command that was not sent yet waits, and says why each 5 s. A command that
+  was sent ends with 255 and a line that it may still run there. It is never
+  sent again. A host that gives no answer for 2 s has not lost its connection:
+  its commands stay, and a second connection takes the new ones. The silent
+  connection ends after 10 min with no answer, or once the second one answers
+  for 30 s and it does not. After a long break that time is longer. Where start
+  gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the
+  limit in place of the 10 min; an interval of 0 is no limit. -R, -L and -D
+  serve on through all this. With no --home, a login that is refused later ends
+  the mux, as it may need a person. A mux of a home stays, tries each minute,
+  and gives 77 to each command, or 78 for a bad setting. A command or a start
+  that comes over 5 s after the last try is a try of its own. So a new sign-in
+  is enough, and no stop is needed. The first start waits for a host that is
+  away, for --wait SECONDS where that is given: then it gives 75 and the
+  reason. It gives 77 for a login or a host key that is refused, and 78 for a
+  bad setting. A start that fails, or that is killed before the connection is
+  up, leaves no mux and no program. start --no-reconnect ends the mux with its
+  first connection (255).
 
-  A MUX THAT RUNS ALREADY: for an unkeyed mux, start says so in one line on
-  stderr and returns 0 at once. That mux keeps the forwards and the flags of
-  its own start. So the line names each -R, -L, -D, --control-persist and
-  connection flag that this start gave and the mux did not take, -p among them.
-  With -p, it says the port that the mux runs for, where its KEY.flags keeps
-  it. podssh mux forward add adds a forward to it.
+  A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
+  once, where that mux is connected. Else it asks that mux to connect and waits
+  for it: 0 once it is, 77 or 78 when the host refuses, 75 at the end of
+  --wait. That mux keeps the forwards and the flags of its own start. So the
+  line names each -R, -L, -D, --control-persist and connection flag that this
+  start gave and the mux did not take, -p among them. With -p, it says the port
+  that the mux runs for, where its KEY.flags keeps it. podssh mux forward add
+  adds a forward to it.
 
   A NODE: start takes the flags of a node, --pair-file, --client-key,
   --node-key, --no-e2e and --no-resume, with the words of podssh ssh. So podssh
@@ -12164,10 +12174,10 @@ podssh mux
 
   STARTS AT ONCE: two starts of one host take turns by the lock KEY.lock, in
   the mux directory of the cache. The second waits while the first connects,
-  then finds its mux and says so as above, with 0. When the first failed, the
-  second connects itself. A start that waits 120 s for another, which may wait
-  at a prompt, gives 75 and names its pid. A program that is no mux and listens
-  on the socket's place keeps start out, with its line and 255.
+  then finds its mux and says so as above, with 0. When the first failed or was
+  killed, the second connects itself. A start that waits 120 s for another,
+  which may wait at a prompt, gives 75 and names its pid. A program that is no
+  mux and listens on the socket's place keeps start out, with its line and 255.
 
   podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux:
   no new connection and no new login. stdin, stdout and stderr are this
@@ -12176,9 +12186,9 @@ podssh mux
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
   line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home
-  and on Windows, -o ConnectTimeout=SECONDS says how long the command may wait
-  to be sent. Past it exec gives 75, and nothing ran. With no such option it
-  waits as long as it takes.
+  and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how long the
+  command may wait to be sent. Past it exec gives 75, and nothing ran. With no
+  such option it waits as long as it takes.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
@@ -12222,11 +12232,20 @@ podssh mux
   on 127.0.0.1 only, and ends with its connection.
 
   CHECK AND LIST: podssh mux check HOST writes three fields on stdout, with a
-  tab between them: running, the pid of the mux and its place. podssh mux list
-  writes a line of four fields for each mux of this user: its host as start
-  named it, running and the pid, and its place. A mux that does not answer has
-  no-answer and - in the middle. With no mux, stdout stays empty and one line
-  on stderr says so.
+  tab between them: running, the pid of the mux and its place. It gives 0 only
+  where a command goes out now. A mux of a home, and each on Windows, that is
+  not connected has its state in place of running: connecting, silent or down
+  (75), or refused (77, or 78 for a bad setting), and the reason is on stderr.
+  podssh mux list writes a line of four fields for each mux of this user: its
+  host as start named it, running and the pid, and its place. A mux that does
+  not answer has no-answer and - in the middle. With no mux, stdout stays empty
+  and one line on stderr says so.
+
+  A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on
+  Windows, can stand still: it is stopped, or this host is very busy. start,
+  exec, check and stop wait for it for 60 s, or for --wait SECONDS, and say so
+  each 5 s. Then they give 75, and exec's reason_code is no_answer: nothing
+  ran. They never say that no mux runs, and start makes no second one.
 
   THE HOST: each subcommand names the host as start named it: the mux of
   example.org and the mux of user@example.org are two. A host of at most 64
@@ -12260,9 +12279,12 @@ podssh mux
   so two homes never meet. On Unix the mux is then no control master: it runs
   as on Windows, carries the bytes of exec itself, and listens on
   DIR/run/KEY.sock, mode 0600 in a directory of mode 0700. Where that path is
-  too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. OpenSSH's
-  ssh -S does not work with it, and -t of exec is refused. With no mux of HOST
-  there, the exit code is 69 in place of 255.
+  too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. DIR/log
+  has the logs of its muxes, mux-PID.log; a start removes those of a mux that
+  ended which are older than 7 days. DIR/cache has accepted-keys.txt and
+  kex-first.txt of its logins (see FILES). OpenSSH's ssh -S does not work with
+  it, and -t of exec is refused. With no mux of HOST there, the exit code is 69
+  in place of 255.
 
   STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of
   ssh_config on stdout. It is for a mux of a home, and for each mux on Windows.
@@ -12298,13 +12320,17 @@ podssh mux
   After a busy time up to 8 sessions stay open on each. All of this ends after
   2 quiet minutes.
 
-  THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end,
-  under another name first. sent says whether the command was sent: false is
-  that surely nothing ran. exit_code or signal are the command's. lost is true
-  when the connection was lost after it was sent: it may still run. error,
-  reason_code and kind (retry, refused or usage) say why podssh failed. A field
-  with no value is null. With no FILE at the end, exec itself was killed. A
-  directory that is missing gives 73 before anything runs.
+  THE RESULT OF EXEC: --result FILE removes an old FILE before anything is
+  sent, and writes one JSON object to it at the end, under another name first.
+  Each end writes it, a usage error (64) too. A FILE that cannot be written
+  gives 73, and nothing was sent. sent says whether the command was sent: false
+  is that surely nothing ran. exit_code or signal are the command's. lost is
+  true when the connection was lost after it was sent: it may still run. error,
+  reason_code and kind say why podssh failed. kind is retry (nothing ran, try
+  again), refused (nothing ran, and it will not until something changes),
+  unknown (it was sent and may have run: do not send it again by yourself) or
+  usage. A field with no value is null. With no FILE at the end, exec itself
+  was killed, and the command may have run.
 
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
@@ -12356,6 +12382,11 @@ podssh mux
         start: how many sessions the mux keeps open for the next commands, from
         0 to 8 (default 3): a command that finds one open takes one round trip
         in place of two.
+    --wait SECONDS
+        start: give up with 75 when the machine is not connected by then, and
+        leave nothing; exec: how long the command may wait to be sent, as -o
+        ConnectTimeout; check and stop: how long a mux that does not answer is
+        waited for (default 60).
     --result FILE
         exec: write one JSON object to FILE at the end: whether the command was
         sent, its status or its signal, and why podssh failed.
@@ -15431,6 +15462,9 @@ ENVIRONMENT
       Set by podssh for the program that is the way of a mux (-o
       ProxyCommand=exec:PROGRAM): the name of that mux. podssh does not read
       it.
+  PODSSH_MUX_WAIT
+      Set by podssh mux start for its own run in the background: what is left
+      of --wait, in milliseconds. Do not set it.
   PODSSH_SERVE_REAPER
       podssh's own, for the run of serve that its reaper starts (--reap, or PID
       1): the reaper's pid, so that the run does not reap again. A run whose
