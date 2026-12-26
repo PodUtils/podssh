@@ -31,6 +31,9 @@ use crate::mux::frame::Kind;
 
 /// How long the tunnels have to free their ports.
 const PORTS: Duration = Duration::from_secs(5);
+/// How long the new process looks for the one that has the name, while the
+/// one before that leaves.
+const LEAVES: Duration = Duration::from_secs(5);
 /// How long the old process waits for `taken` with a new one that lives.
 const TAKEN: Duration = Duration::from_secs(15);
 const STEP: Duration = Duration::from_millis(50);
@@ -87,7 +90,7 @@ impl New<'_> {
             None => self.ask_old(address).await?,
         };
         crash_at("new:locked");
-        door.publish(address).map_err(|e| Fail::config(format!("no local stream: {}", place::said(&e))))?;
+        door.publish(address).map_err(|e| Fail::no_stream(&e))?;
         crash_at("new:published");
         let taken = place::now_ms();
         let _ = self.home.write_record(self.who, taken);
@@ -154,27 +157,37 @@ impl New<'_> {
     async fn ask_old(&self, address: &Path) -> Done<(FileLock, Option<Talk>)> {
         let mut request = wire::request("retire", json!({"version": super::version()}));
         request["takeover"] = json!(version());
-        let asked = async {
-            let mut talk = Talk::connect(address).await?;
-            talk.send(Kind::Request, &request).await?;
-            crash_at("new:asked");
-            let gone = || std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
-            let answer = talk.next(Kind::Reply).await?.ok_or_else(gone)?;
-            Ok::<_, std::io::Error>((talk, answer))
-        };
-        let (talk, answer) = match timeout(PORTS + PORTS, asked).await {
-            Err(_) => {
-                return Err(Fail::busy("the old process does not answer; podssh mux stop, then start, replaces it"));
+        let until = Instant::now() + LEAVES;
+        let (talk, answer) = loop {
+            let asked = async {
+                let mut talk = Talk::connect(address).await?;
+                talk.send(Kind::Request, &request).await?;
+                crash_at("new:asked");
+                let gone = || std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+                let answer = talk.next(Kind::Reply).await?.ok_or_else(gone)?;
+                Ok::<_, std::io::Error>((talk, answer))
+            };
+            match timeout(PORTS + PORTS, asked).await {
+                Err(_) => {
+                    let line = "the old process does not answer; podssh mux stop, then start, replaces it";
+                    return Err(Fail::busy(line));
+                }
+                // It died, or it is gone already: its lock is free. Or it was
+                // the one before the old one, which closed its last stream.
+                Ok(Err(e)) => {
+                    if let Some(lock) = self.wait_lock(Duration::from_millis(500)).await {
+                        self.log.say("the old process ended in the change; the new one takes the name");
+                        return Ok((lock, None));
+                    }
+                    if Instant::now() > until {
+                        return Err(Fail::busy(format!("the old process: {}", place::said(&e))));
+                    }
+                }
+                Ok(Ok((_, answer))) if wire::is_left(&answer) && Instant::now() < until => {
+                    tokio::time::sleep(STEP).await;
+                }
+                Ok(Ok(got)) => break got,
             }
-            // It died, or it is gone already: its lock is free.
-            Ok(Err(e)) => {
-                let Some(lock) = self.wait_lock(Duration::from_secs(3)).await else {
-                    return Err(Fail::busy(format!("the old process: {}", place::said(&e))));
-                };
-                self.log.say("the old process ended in the change; the new one takes the name");
-                return Ok((lock, None));
-            }
-            Ok(Ok(got)) => got,
         };
         crash_at("new:released");
         if wire::unknown(&answer) {
@@ -222,7 +235,11 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
         talk.reply(&wire::no("unknown_version", &text)).await;
         return;
     }
-    if !host.has_name() || host.retiring.swap(true, Ordering::SeqCst) {
+    if !host.has_name() {
+        talk.reply(&wire::left()).await;
+        return;
+    }
+    if host.retiring.swap(true, Ordering::SeqCst) {
         talk.reply(&wire::no("busy_elsewhere", "it retires already")).await;
         return;
     }

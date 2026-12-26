@@ -61,6 +61,9 @@ pub(super) type Stream = Box<dyn super::home::wire::Duplex>;
 /// where there is no such place.
 pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     let host = args.host();
+    if let Some(dir) = args.home() {
+        super::home::place::Home::check_owner(&dir).map_err(Failed::of_home)?;
+    }
     // A machine of the home by its name.
     if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
         return Ok(Found::Machine(home, name));
@@ -75,6 +78,7 @@ pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
 /// The home of `args` that is there, or this user's muxes with none.
 pub(super) fn site(args: &MuxArgs) -> Result<Site, Failed> {
     let Some(dir) = args.home() else { return Ok(Site::Own) };
+    super::home::place::Home::check_owner(&dir).map_err(Failed::of_home)?;
     Home::find(&dir).map(Site::Home).map_err(|e| {
         let why = format!("the home {}: {}", dir.display(), podssh_ws::text::said(&e));
         Failed::none(args.host(), &why)

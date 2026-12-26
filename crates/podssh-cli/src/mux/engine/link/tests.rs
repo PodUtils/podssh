@@ -229,9 +229,11 @@ async fn a_dial_that_runs_is_kept_whatever_is_wished_and_ends_at_its_limit() {
 /// fresh.
 #[tokio::test(start_paused = true)]
 async fn bytes_that_come_unasked_put_no_question_off() {
-    for (work, every) in [(0, 10), (1, 3)] {
+    // One that nobody uses, one that somebody used just now, one with work.
+    for (used, work, every) in [(false, 0, 10), (true, 0, 3), (true, 1, 3)] {
         let rig = Rig::new(Machine::new(vec![UP]));
-        let wire = rig.current().await;
+        rig.until("up", State::connected).await;
+        let wire = if used { rig.current().await } else { rig.machine.wire(0) };
         (0..work).for_each(|_| wire.begin());
         for _ in 0..24 {
             tokio::time::sleep(secs(5)).await;

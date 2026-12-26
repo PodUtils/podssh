@@ -107,6 +107,9 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     let mut sink = std::io::sink();
     let err: &mut dyn Write = if args.ssh.quiet > 0 { &mut sink } else { err };
     let mut said = Said { json: flags.json, out, err };
+    if let Some(Err(fail)) = dir.as_deref().map(Home::check_owner) {
+        return Some(said.failed(&fail, Value::Null));
+    }
     let asked = match &dir {
         None => Err(Fail::usage(format!("give the home of {sub}: --home DIR, or {}", place::HOME_ENV))),
         Some(_) if !own && !shared => {

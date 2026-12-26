@@ -12,6 +12,8 @@
 //!   replacement beside it takes the new work. Where the replacement answers
 //!   for [`Settings::gone_after`] and it does not, the machine lives and the
 //!   connection is gone.
+//! - New work is held back, and not sent, while an answer of the connection is
+//!   late: it goes on once the answer comes, else on the next connection.
 //! - One dial at a time, and two connections at most.
 //! - A dial that runs is thrown away only by [`Link::change`] and
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.
@@ -177,6 +179,8 @@ impl Settings {
 /// [`SAY_EVERY`].
 const SAY_FIRST: Duration = Duration::from_millis(1500);
 const SAY_EVERY: Duration = Duration::from_secs(5);
+/// How often new work that is held back looks for the answer.
+const HELD: Duration = Duration::from_millis(20);
 
 /// What the task that owns the connections is asked.
 enum Ask<D> {
@@ -257,10 +261,12 @@ impl<D: Dialer> Link<D> {
         let mut next_line = started + SAY_FIRST;
         let mut offer = self.offer.clone();
         loop {
+            let mut held = false;
             {
                 let now = offer.borrow_and_update();
                 match &now.offer {
                     _ if now.changes < self.changes.load(Ordering::SeqCst) => {}
+                    Offer::Ready(door) if door.holds(Instant::now()) => held = true,
                     Offer::Ready(door) => {
                         if let Some(conn) = door.enter() {
                             return Ok(conn);
@@ -278,6 +284,8 @@ impl<D: Dialer> Link<D> {
                 self.ask(Ask::Want { sure });
             }
             let until = deadline.map_or(next_line, |at| at.min(next_line));
+            // An answer lets it go, and nothing else tells of one.
+            let until = if held { until.min(Instant::now() + HELD) } else { until };
             tokio::select! {
                 changed = offer.changed() => if changed.is_err() {
                     let text = format!("the mux of {} ended", self.name);

@@ -14,10 +14,17 @@ use super::{Conn, Took};
 /// since: a far side that asks by itself sends some each time, and the round
 /// trip would never be measured.
 const ASK_EVERY: Duration = Duration::from_secs(10);
-/// The same while somebody waits for it: work that runs, or a far listener.
+/// The same while somebody waits for it, for work that runs or at a far
+/// listener, and for [`USED`] after somebody came: the next command must not
+/// be the first to find that nothing answers.
 const ASK_EVERY_BUSY: Duration = Duration::from_secs(3);
+const USED: Duration = Duration::from_secs(300);
 /// An answer that takes longer is late: the connection is silent.
 pub(super) const LATE: Duration = Duration::from_secs(2);
+/// A command that comes while an answer takes longer than two round trips and
+/// this is held back, not sent: the answer lets it go, or the silence that
+/// begins at [`LATE`] sends it to the next connection.
+const SLOW: Duration = Duration::from_secs(1);
 /// TCP's longest pause between two tries, and a little more.
 const RETRY_MOST: Duration = Duration::from_secs(130);
 /// A connection handed out is not ended as idle for this long, so that the
@@ -40,13 +47,34 @@ pub(super) struct Door<C> {
     came: UnboundedSender<Event>,
     /// When it was handed out last; `None` once shut.
     open: Mutex<Option<Instant>>,
+    /// When somebody came in last.
+    used: Mutex<Option<Instant>>,
+    /// The question that waits for its answer: since when, and the time that
+    /// the answer takes at most.
+    asked: Mutex<Option<(Instant, Duration)>>,
 }
 
-impl<C> Door<C> {
+impl<C: Conn> Door<C> {
+    /// Whether a command must not go in now: the answer that is under way is
+    /// later than it ever was. Each byte counts as one.
+    pub(super) fn holds(&self, now: Instant) -> bool {
+        let asked = *self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.is_some_and(|(since, most)| now >= since.max(self.conn.last_heard()) + most)
+    }
+
+    fn asks(&self, asked: Option<(Instant, Duration)>) {
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner) = asked;
+    }
+
+    fn used(&self, now: Instant) -> bool {
+        self.used.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|at| now < at + USED)
+    }
+
     pub(super) fn enter(&self) -> Option<Arc<C>> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.as_mut().map(|last| {
             *last = Instant::now();
+            *self.used.lock().unwrap_or_else(PoisonError::into_inner) = Some(*last);
             let _ = self.came.send(Event::Entered);
             self.conn.clone()
         })
@@ -135,7 +163,13 @@ impl<C: Conn> Held<C> {
         });
         let now = Instant::now();
         Held {
-            door: Arc::new(Door { conn: conn.clone(), came: events.clone(), open: Mutex::new(Some(now)) }),
+            door: Arc::new(Door {
+                conn: conn.clone(),
+                came: events.clone(),
+                open: Mutex::new(Some(now)),
+                used: Mutex::default(),
+                asked: Mutex::default(),
+            }),
             conn,
             generation,
             way,
@@ -167,12 +201,20 @@ impl<C: Conn> Held<C> {
 
     pub(super) fn probed(&mut self, answer: Result<Duration, ()>, now: Instant) {
         self.probing = None;
+        self.door.asks(None);
         self.asked = now;
         if let Ok(round_trip) = answer {
             self.round_trip = Some(round_trip);
             self.silence = None;
             self.doubt = None;
         }
+    }
+
+    /// How long an answer takes at most where nothing is wrong. Before the
+    /// first one the login tells it, which took more than two round trips.
+    fn longest(&self) -> Option<Duration> {
+        let trips = self.round_trip.map(|trip| trip * 2).or(self.took.login).or(self.took.dial);
+        trips.map(|trips| trips + SLOW)
     }
 
     /// The PC slept, or its network changed: ask now, and count nothing that
@@ -182,6 +224,7 @@ impl<C: Conn> Held<C> {
         self.ask_now = true;
         if let Some((started, _)) = &mut self.probing {
             *started = now;
+            self.door.asks(self.longest().map(|most| (now, most)));
         }
         if let Some(silence) = &mut self.silence {
             silence.counted = now;
@@ -214,7 +257,8 @@ impl<C: Conn> Held<C> {
     }
 
     fn ask_at(&self) -> Instant {
-        self.asked + if self.conn.awaited() { ASK_EVERY_BUSY } else { ASK_EVERY }
+        let soon = self.conn.awaited() || self.door.used(self.asked);
+        self.asked + if soon { ASK_EVERY_BUSY } else { ASK_EVERY }
     }
 
     /// Since when an answer is missing. Each byte counts as one: the reply
@@ -230,6 +274,7 @@ impl<C: Conn> Held<C> {
             let _ = out.send(Event::Probed { generation, answer });
         });
         self.probing = Some((now, Task(task)));
+        self.door.asks(self.longest().map(|most| (now, most)));
     }
 
     /// When [`Held::look`] has something to do next, apart from the ticks.

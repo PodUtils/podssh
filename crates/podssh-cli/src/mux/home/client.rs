@@ -23,20 +23,31 @@ const STEP: Duration = Duration::from_millis(25);
 /// See that a guard runs; whether this call started it. Two calls at once
 /// start one.
 pub async fn ensure_guard(home: &Home) -> Done<bool> {
-    if home.held(Who::Guard) {
+    if home.guard_serves() {
         return Ok(false);
     }
     crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
     let until = Instant::now() + GUARD_STARTS;
     loop {
+        // One that has the lock is starting; its start is not over yet.
+        if home.held(Who::Guard) && Instant::now() < until {
+            if home.guard_serves() {
+                return Ok(false);
+            }
+            tokio::time::sleep(STEP).await;
+            continue;
+        }
         let own = home.clone();
         let started = tokio::task::spawn_blocking(move || super::spawn::guard_once(&own)).await;
         let started = started.map_err(|e| Fail::internal(format!("the start of the guard: {e}")))?;
         let started = started.map_err(|e| Fail::internal(format!("the guard did not start: {}", place::said(&e))))?;
-        if home.held(Who::Guard) {
+        if home.guard_serves() {
             return Ok(started.is_some());
         }
         if started.is_some() || Instant::now() > until {
+            if let Some(fail) = home.failure(Who::Guard) {
+                return Err(Fail { text: format!("the guard did not start: {}", fail.text), ..fail });
+            }
             let log = Log::of(home, "");
             return Err(Fail::internal(format!("the guard did not start; {} says why", log.path().display())));
         }
@@ -57,10 +68,17 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     loop {
         let off = home.off(&name).exists();
         if !off {
-            if let Ok(Ok(mut talk)) = tokio::time::timeout_at(until, Talk::connect(&address)).await {
-                if talk.send(Kind::Request, &machine(&name)).await.is_ok() {
-                    return Ok(talk);
+            match tokio::time::timeout_at(until, Talk::connect(&address)).await {
+                Ok(Ok(mut talk)) => {
+                    if talk.send(Kind::Request, &machine(&name)).await.is_ok() {
+                        return Ok(talk);
+                    }
                 }
+                // Another user has the name: no wait helps.
+                Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    return Err(Fail::foreign(place::said(&e)));
+                }
+                _ => {}
             }
         }
         if off || home.stopped().exists() {

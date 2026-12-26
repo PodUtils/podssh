@@ -68,8 +68,20 @@ impl Fail {
         Fail { kind: Kind::Retry, code: "busy_elsewhere", text: text.into(), exit: EX_TEMPFAIL }
     }
 
-    pub fn denied(text: impl Into<String>) -> Fail {
-        Fail { kind: Kind::Refused, code: "config_bad", text: text.into(), exit: EX_NOPERM }
+    /// The home or a name of it is another user's: no try helps until that
+    /// one leaves it.
+    pub fn foreign(text: impl Into<String>) -> Fail {
+        Fail { kind: Kind::Refused, code: "busy_elsewhere", text: text.into(), exit: EX_NOPERM }
+    }
+
+    /// Why a local stream could not be made.
+    pub fn no_stream(e: &std::io::Error) -> Fail {
+        let text = format!("no local stream: {}", podssh_ws::text::said(e));
+        match e.kind() {
+            std::io::ErrorKind::PermissionDenied => Fail::foreign(text),
+            std::io::ErrorKind::WouldBlock => Fail::busy(text),
+            _ => Fail::config(text),
+        }
     }
 
     pub fn internal(text: impl Into<String>) -> Fail {

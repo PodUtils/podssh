@@ -60,6 +60,10 @@ mod unix {
             self.published && id(&self.path).is_ok_and(|now| now == self.id)
         }
 
+        /// Another process has the name: only the clients that came before
+        /// are still taken. A rename moved the name, so none comes after.
+        pub fn last_clients(&mut self) {}
+
         /// The next client of this user; another user's is closed.
         pub async fn accept(&mut self) -> io::Result<Box<dyn Duplex>> {
             loop {
@@ -143,6 +147,15 @@ mod win {
             self.listener.is_some()
         }
 
+        /// Another process has the name: no instance is made any more. Both
+        /// have instances of one name until then, and Windows gives a client
+        /// to either.
+        pub fn last_clients(&mut self) {
+            if let Some(listener) = &mut self.listener {
+                listener.last_clients();
+            }
+        }
+
         pub async fn accept(&mut self) -> io::Result<Box<dyn Duplex>> {
             match &mut self.listener {
                 Some(listener) => Ok(Box::new(listener.accept(&mut |_| {}).await?)),
@@ -176,6 +189,7 @@ mod none {
         pub fn intact(&self) -> bool {
             false
         }
+        pub fn last_clients(&mut self) {}
         pub async fn accept(&mut self) -> io::Result<Box<dyn Duplex>> {
             no()
         }

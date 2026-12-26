@@ -156,8 +156,14 @@ fn rows<T: serde::de::DeserializeOwned>(answer: &Value, field: &str) -> Vec<T> {
 
 fn machine(home: &Home, registry: &Registry, machine: &Machine, answer: Option<&Value>) -> MachineStatus {
     let who = registry.who(&machine.name);
-    let Some(answer) = answer.filter(|_| !home.off(&machine.name).exists()) else {
-        return MachineStatus::without(machine, "down", "not_running", "it was not started");
+    let off = home.off(&machine.name).exists();
+    let Some(answer) = answer.filter(|_| !off) else {
+        // The guard tries, and the process cannot start.
+        let failure = (!off && !home.stopped().exists()).then(|| home.failure(who)).flatten();
+        return match failure {
+            Some(fail) => MachineStatus::without(machine, "refused", fail.code, &fail.text),
+            None => MachineStatus::without(machine, "down", "not_running", "it was not started"),
+        };
     };
     let known = rows::<MachineStatus>(answer, "rows").into_iter().find(|row| row.name == machine.name);
     if let Some(mut status) = known {

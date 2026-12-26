@@ -319,6 +319,68 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     make_private_dir(dir)
 }
 
+/// Whose a directory is that gives orders to processes of a user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Whose {
+    Ours,
+    /// Windows: the host owns it, and its list names no account that may
+    /// change it.
+    Nobody,
+    /// Windows: the host owns it, and its list names this account.
+    Unclear(String),
+    /// Another user owns it: its SID, or its uid.
+    Theirs(String),
+}
+
+impl Whose {
+    /// Why `dir` is not used, where it is not this user's.
+    pub fn refusal(&self, dir: &Path) -> std::io::Error {
+        let take = format!("if it is yours, take it: icacls \"{}\" /setowner \"%USERNAME%\"", dir.display());
+        let why = match self {
+            Whose::Theirs(who) => format!("the directory belongs to another user ({who})"),
+            Whose::Unclear(who) => {
+                format!("the directory belongs to the administrators, and its access list names {who}; {take}")
+            }
+            _ => format!("the directory belongs to the administrators, and its access list names no user; {take}"),
+        };
+        std::io::Error::new(std::io::ErrorKind::PermissionDenied, why)
+    }
+}
+
+/// `dir` made, or found, as a directory of this user alone, for what gives
+/// orders to processes of this user (a home of `podssh mux`). It differs from
+/// [`private_dir`] on Windows, where that one takes the group Administrators
+/// for the user: here two administrators are two users. Ask [`dir_owner`]
+/// first whether one that names nobody may be taken.
+pub fn own_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        closed_win::make_own_dir(dir)
+    }
+    #[cfg(not(windows))]
+    {
+        make_private_dir(dir)
+    }
+}
+
+/// Whose the directory `dir` is; nothing is changed.
+pub fn dir_owner(dir: &Path) -> std::io::Result<Whose> {
+    #[cfg(windows)]
+    {
+        closed_win::dir_owner(dir)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let uid = std::fs::metadata(dir)?.uid();
+        Ok(if uid == euid() { Whose::Ours } else { Whose::Theirs(format!("uid {uid}")) })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        std::fs::metadata(dir).map(|_| Whose::Ours)
+    }
+}
+
 /// Make `dir` and each missing directory above it, as the cache makes its
 /// own (on Unix, one above it only in a directory of this user's or root's,
 /// T-593): the directories made, the highest first, for `doctor`, which

@@ -59,7 +59,8 @@ async fn try_exec(home: &Home, name: &str, command: &str, sent: &mut bool) -> Re
     let said = |e: std::io::Error| e.to_string();
     let request = wire::request("exec", serde_json::json!({"command": command, "told": true}));
     talk.send(Kind::Request, &request).await.map_err(said)?;
-    frame::write(&mut talk.stream, Kind::StdinEof, &[]).await.map_err(said)?;
+    // The command can be over by now: what was said of it is read below.
+    let _ = frame::write(&mut talk.stream, Kind::StdinEof, &[]).await;
     let mut out = Vec::new();
     loop {
         match talk.frames.next(&mut talk.stream).await.map_err(said)?.ok_or("the stream was cut")? {

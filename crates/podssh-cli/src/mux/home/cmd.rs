@@ -193,6 +193,7 @@ pub async fn remove(home: &Home, name: &str, said: &mut Said<'_>) -> Done<i32> {
     for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
         place::remove(&file);
     }
+    home.forget_failure(Who::Machine(&name));
     Ok(said.done(json!({"applied": ran}), &format!("{name} is removed")))
 }
 

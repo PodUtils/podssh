@@ -114,12 +114,13 @@ pub fn guard_once(home: &Home) -> io::Result<Option<Kid>> {
     if turn.is_none() || home.held(Who::Guard) {
         return Ok(None);
     }
+    home.forget_failure(Who::Guard);
     #[cfg_attr(windows, allow(unused_mut))]
     let mut started = start(home, &guard_words(home), false)?;
     // The next one looks for the guard's lock, so this turn lasts until it
-    // is held, or the start failed.
-    for _ in 0..200 {
-        if home.held(Who::Guard) || !matches!(started.try_wait(), Ok(None)) {
+    // serves, or the start failed.
+    for _ in 0..1500 {
+        if home.guard_serves() || !matches!(started.try_wait(), Ok(None)) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));

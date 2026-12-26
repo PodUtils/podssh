@@ -8,8 +8,8 @@ use super::super::binding;
 use super::super::frame::Op;
 use super::super::local::{self, Home, Site};
 use super::super::{runtime, MuxArgs, ASK_WAIT, NO_RUNTIME};
-use super::no_place;
 use super::reach::ask;
+use super::{no_place, Failed};
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 
 /// The pid of who serves `at`, and the host that its `start` named, when it
@@ -34,10 +34,11 @@ pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Wr
     };
     let site = match args.home() {
         None => Site::Own,
-        Some(dir) => match Home::find(&dir) {
-            Ok(home) => Site::Home(home),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none(err),
-            Err(e) => return no_place(&e, err),
+        Some(dir) => match super::super::home::place::Home::check_owner(&dir).map(|()| Home::find(&dir)) {
+            Err(fail) => return Failed::of_home(fail).say(args, err),
+            Ok(Ok(home)) => Site::Home(home),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => return none(err),
+            Ok(Err(e)) => return no_place(&e, err),
         },
     };
     let found = match local::all(&site) {

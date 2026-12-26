@@ -16,6 +16,12 @@ use serde_json::Value;
 const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ";
 const SOON: Duration = Duration::from_secs(60);
 
+/// The program of this build, or the file that stands for it on the Windows
+/// where a build of another host is tested (`PODSSH_TEST_BINARY`).
+fn program() -> String {
+    std::env::var("PODSSH_TEST_BINARY").unwrap_or_else(|_| env!("CARGO_BIN_EXE_podssh").to_string())
+}
+
 struct Lab(PathBuf);
 
 impl Lab {
@@ -29,7 +35,7 @@ impl Lab {
     }
 
     fn command(&self, words: &[&str]) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        let mut cmd = Command::new(program());
         cmd.args(["mux", "--json", "--home"]).arg(&self.0).args(words).env_remove("PODSSH_LISTEN");
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         cmd
@@ -110,6 +116,165 @@ fn a_home_lives_and_is_taken_over() {
     assert_eq!(lab.ask(&["status"]).0, 69);
 }
 
+/// While others ask without a pause, each `restart` gives the name to a new
+/// process, and the old one ends within 2 s; two at once are one change.
+/// Before, the old one had an instance of the pipe, and took clients as long
+/// as they came.
+#[test]
+fn a_process_that_is_replaced_leaves_under_load() {
+    let lab = Lab::new("load");
+    lab.good(&["add", "one", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
+    lab.good(&["start", "--all"]);
+    lab.all_served();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let going = || !stop.load(std::sync::atomic::Ordering::SeqCst);
+    let ends = |old: u64| {
+        let until = Instant::now() + Duration::from_secs(2);
+        while !lab.log().contains(&format!("[{old}] ends, as")) {
+            assert!(Instant::now() < until, "{old} still takes clients\n{}", lab.log());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while going() {
+                    lab.good(&["status"]);
+                }
+            });
+        }
+        let run = std::panic::AssertUnwindSafe(|| {
+            for round in 0..5 {
+                let old = lab.pid();
+                lab.good(&["restart"]);
+                assert_ne!(lab.pid(), old, "round {round}");
+                ends(old);
+            }
+            let old = lab.pid();
+            let calls: Vec<_> = (0..2).map(|_| lab.command(&["restart"]).spawn().unwrap()).collect();
+            for call in calls {
+                let out = call.wait_with_output().unwrap();
+                assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), lab.log());
+            }
+            ends(old);
+        });
+        let done = std::panic::catch_unwind(run);
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        done.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    });
+}
+
+/// A pipe that lets nobody in, as one of another user is to this one.
+struct Closed(windows_sys::Win32::Foundation::HANDLE);
+
+impl Closed {
+    fn at(name: &std::path::Path) -> Closed {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security as sec;
+        let wide: Vec<u16> = name.as_os_str().encode_wide().chain(Some(0)).collect();
+        let (mut list, mut descriptor) = ([0u64; 4], sec::SECURITY_DESCRIPTOR::default());
+        // SAFETY: an empty list and a descriptor of this frame, which the call
+        // that makes the pipe copies.
+        let handle = unsafe {
+            let at = (&raw mut descriptor).cast();
+            assert_ne!(sec::InitializeAcl(list.as_mut_ptr().cast(), 32, sec::ACL_REVISION), 0);
+            assert_ne!(sec::InitializeSecurityDescriptor(at, 1), 0);
+            assert_ne!(sec::SetSecurityDescriptorDacl(at, 1, list.as_ptr().cast(), 0), 0);
+            let attributes = sec::SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<sec::SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: at,
+                bInheritHandle: 0,
+            };
+            // PIPE_ACCESS_DUPLEX, and 4 instances at most.
+            windows_sys::Win32::System::Pipes::CreateNamedPipeW(wide.as_ptr(), 3, 0, 4, 512, 512, 0, &attributes)
+        };
+        assert_ne!(handle, windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE, "{}", std::io::Error::last_os_error());
+        Closed(handle)
+    }
+}
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        // SAFETY: made by `at`, and closed once.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// Each name of a home that another user has: 77 and why, not a fault of the
+/// program; and the home works once the name is free.
+#[test]
+fn a_name_that_another_user_has_is_refused_with_its_reason() {
+    let lab = Lab::new("taken");
+    lab.good(&["add", "one", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
+    {
+        let _taken = Closed::at(&lab.home().address(Who::Guard));
+        let (code, value) = lab.ask(&["start", "--all"]);
+        assert_eq!((code, &value["kind"]), (77, &"refused".into()), "{value}\n{}", lab.log());
+        assert!(value["error"].as_str().unwrap().contains("another user has the name"), "{value}");
+    }
+    {
+        let _taken = Closed::at(&lab.home().address(Who::All));
+        let (code, value) = lab.ask(&["start", "--all", "--wait", "20"]);
+        assert_eq!((code, &value["kind"]), (77, &"refused".into()), "{value}\n{}", lab.log());
+        let exec = lab.command(&["check", "one"]).args(["--wait", "5"]).output().unwrap();
+        assert_ne!(exec.status.code(), Some(0));
+    }
+    lab.all_served();
+}
+
+fn icacls(dir: &std::path::Path, words: &[&str]) -> (bool, String) {
+    let out = Command::new("icacls").arg(dir).args(words).output().unwrap();
+    (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Two administrators are two users: a home lets in no group of them, and one
+/// that belongs to another user is not commanded, read or changed.
+#[test]
+fn a_home_is_its_users_alone() {
+    let lab = Lab::new("owner");
+    // As an administrator makes a directory: their group owns it.
+    std::fs::create_dir(&lab.0).unwrap();
+    lab.good(&["add", "one", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
+    lab.good(&["start", "--all"]);
+    lab.all_served();
+    for part in ["", "m", "run"] {
+        let (read, list) = icacls(&lab.0.join(part), &[]);
+        // S-1-5-32-544 by its name of an English system, and any list with it.
+        assert!(read && !list.contains("Administrators"), "{part}: {list}");
+        assert!(list.contains("(OI)(CI)(F)"), "{part}: {list}");
+    }
+    let (pid, registry) = (lab.pid(), std::fs::read(lab.0.join("registry.json")).unwrap());
+    // To give a directory away takes the rights of an administrator.
+    if !icacls(&lab.0, &["/setowner", "*S-1-5-19"]).0 {
+        eprintln!("did not run: this user cannot give a directory to another one");
+        return;
+    }
+    let refused: Vec<_> = [
+        &["status"][..],
+        &["add", "two", "--host-key", KEY, "u@other"],
+        &["remove", "one"],
+        &["change", "one", "--dial-limit", "9"],
+        &["tunnel", "add", "one", "-R", "8022:localhost:22"],
+        &["restart"],
+        &["start", "--all"],
+        &["stop", "--all"],
+        &["autostart", "on"],
+    ]
+    .into_iter()
+    .map(|words| (words, lab.ask(words)))
+    .collect();
+    let user = std::env::var("USERNAME").unwrap();
+    assert!(icacls(&lab.0, &["/setowner", &user]).0);
+    for (words, (code, value)) in refused {
+        assert_eq!((code, &value["kind"]), (77, &"refused".into()), "{words:?}: {value}");
+    }
+    assert_eq!(std::fs::read(lab.0.join("registry.json")).unwrap(), registry);
+    lab.all_served();
+    assert_eq!(lab.pid(), pid, "{}", lab.log());
+    lab.good(&["remove", "one"]);
+    assert!(!lab.log().contains("a fault of"), "{}", lab.log());
+}
+
 /// The guard and the machines go on when the job of the caller ends as a
 /// whole, where the job lets a process leave and where it does not.
 #[test]
@@ -120,7 +285,7 @@ fn a_home_outlives_the_job_of_its_starter() {
         let job = win_job::Job::new(breakaway);
         // In a file of its own: each `cmd` reads its quotes.
         let script = std::env::temp_dir().join(format!("pmh-{:08x}.cmd", rand::random::<u32>()));
-        let start = [env!("CARGO_BIN_EXE_podssh"), &lab.0.display().to_string()];
+        let start = [&*program(), &lab.0.display().to_string()];
         std::fs::write(&script, format!("@\"{}\" mux start --all --home \"{}\"\r\n", start[0], start[1])).unwrap();
         let line = format!("call {}", script.display());
         let mut shell = Command::new("cmd");
