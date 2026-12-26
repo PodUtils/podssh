@@ -185,6 +185,10 @@ pub(in crate::mux) fn asked(
 ) -> Result<(Found, Map<String, Value>), Failed> {
     let Some(runtime) = runtime(err) else { return Err(Failed::of("no runtime".into(), NO_RUNTIME)) };
     let at = find(args)?;
+    // A question starts nothing.
+    if let (Found::Machine(home, _), Op::Check) = (&at, op) {
+        super::super::home::client::must_run(home).map_err(Failed::of_home)?;
+    }
     let within = args.wait.map(Duration::from_secs);
     let mut say = |line: String| drop(writeln!(err, "podssh mux: {line}"));
     let reply = runtime.block_on(ask(&at, args.host(), &request(args, op), within, &mut say))?;

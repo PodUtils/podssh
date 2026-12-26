@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 #[path = "../live_harness/sshd.rs"]
-mod sshd;
+pub mod sshd;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -121,16 +121,55 @@ impl Lab {
 
     /// Keep the machine `name` on the test's sshd.
     pub fn add(&self, name: &str, flags: &[&str]) {
-        let key = std::fs::read_to_string(self.dir.join("sshd_host_key.pub")).unwrap();
-        let key = key.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
-        let port = self.sshd.as_ref().unwrap().port.to_string();
+        let words = self.words(self.sshd.as_ref().unwrap().port);
+        self.put(&[&["add", name, "--host-key", &self.key(&self.dir)][..], flags].concat(), &words);
+    }
+
+    /// The line of the host key of the sshd in `dir`.
+    pub fn key(&self, dir: &Path) -> String {
+        let key = std::fs::read_to_string(dir.join("sshd_host_key.pub")).unwrap();
+        key.split_whitespace().take(2).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The words of `podssh ssh` for the sshd on `port`.
+    pub fn words(&self, port: u16) -> Vec<String> {
         let id = self.dir.join("id").display().to_string();
         let user = Command::new("id").arg("-un").output().unwrap();
         let host = format!("{}@127.0.0.1", String::from_utf8_lossy(&user.stdout).trim());
-        let mut words = vec!["add", name, "--host-key", &key];
-        words.extend(flags);
-        words.extend(["--", "--direct", "-F", "none", "-i", &id, "-p", &port, &host]);
-        self.good(&words);
+        ["--direct", "-F", "none", "-i", &id, "-p", &port.to_string(), &host].map(String::from).to_vec()
+    }
+
+    /// `add` or `change`, then the words of a way.
+    pub fn put(&self, command: &[&str], words: &[String]) -> Value {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        self.good(&[command, &["--"], &words].concat())
+    }
+
+    /// The words of a way whose program is the script `text`.
+    pub fn program_way(&self, name: &str, text: &str) -> Vec<String> {
+        let path = self.dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        let user = self.words(1).pop().unwrap().split('@').next().unwrap().to_string();
+        let id = self.dir.join("id").display().to_string();
+        let way = format!("ProxyCommand=exec:sh {}", path.display());
+        ["-F", "none", "-i", &id, "-o", &way, &format!("{user}@machine.example")].map(String::from).to_vec()
+    }
+
+    pub fn port(&self) -> u16 {
+        self.sshd.as_ref().unwrap().port
+    }
+
+    /// `mux WORDS` as a user types it, with `input`.
+    pub fn typed(&self, words: &[&str], input: &[u8]) -> Output {
+        use std::io::Write;
+        let json = self.command(words);
+        let mut cmd = Command::new(program());
+        cmd.args(json.get_args().filter(|word| *word != "--json"));
+        cmd.envs(json.get_envs().filter_map(|(k, v)| Some((k, v?))));
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        let _ = child.stdin.take().unwrap().write_all(input);
+        child.wait_with_output().unwrap()
     }
 
     /// The sessions of the test's sshd that serve a login.

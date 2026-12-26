@@ -8513,14 +8513,24 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   (255), none is run twice, and the machines connect again.
 - `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--fallback
   WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
-  `mux change NAME` takes the same flags and changes what is given; `mux remove NAME` ends its connection and
+  `mux change NAME` takes the same flags and changes what is given: another key or other words end the old
+  connection at once, and a command that waits uses the new one. `mux remove NAME` ends its connection and
   drops the tunnels. No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
   changed under a lock and replaced whole. A damaged file is named and never written over; fields that a newer
   podssh wrote stay.
 - `mux tunnel add|remove NAME -R|-L|-D SPEC` and `mux tunnel list [NAME]`: the standing tunnels. `remove` takes the
   port alone too, and returns once the port is free. Two that would listen at one place are refused (78,
   `port_held`).
-- `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start.
+  `mux forward add|rm|list` on a machine is the same.
+- `mux exec`, `connect`, `ssh-config` and `check` take a machine by its name or alias. A client names the machine
+  in its first message (`machine`), then goes on as with the mux of one host; `connect` waits for a word that the
+  process took it, so that a stock `ssh` misses no change of the process.
+- **Ways and dials.** After three failures of a way the next `--fallback` is tried; the first way is tried again
+  after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. Four file locks in DIR
+  (`dial-1.lock` to `dial-4.lock`) keep it to four dials at once in a home.
+- `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
+  machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
+  connections: 75, 77 or 78 with the reason of the first machine that has none.
 - `mux status [NAME]` starts nothing, asks each process at once with a limit of 0.6 s, and says `no_answer` for
   one that hangs. When nothing runs, `status` and `tunnel list` give their whole document and 69.
 - `mux autostart on|off|status`: the only command that changes the user's system, one entry for each home. On
@@ -8540,8 +8550,9 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   connections at a time in a home. Two calls at once are one change. A process with another version of these
   messages is stopped and started, and the answer says that its commands ended.
 - **Life beyond the starter.** On Unix each process has its own session, no terminal and no descriptor of the
-  starter. On Windows it has no console, and it leaves the starter's job; where a job lets nothing leave, WMI
-  starts it, which is in no job. Where that fails too, `mux.log` says that the guard ends with that job.
+  starter. On Windows it is started as a run of `--detach` is (`detach/outside.rs`), with no console: it holds no
+  handle of the starter and leaves its job; where a job lets nothing leave, WMI starts it, which is in no job.
+  Where that fails too, `mux.log` says that the guard ends with that job.
 - `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no
   option of a machine is written.
 - `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,

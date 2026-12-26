@@ -118,7 +118,7 @@ fn way(words: &[String], machine: &Machine) -> Result<Resolved, String> {
     let crate::parsed::Parsed::Command { ssh: Some(mut ssh), .. } = parsed else {
         return Err("podssh ssh does not take the words of the machine".into());
     };
-    ssh.no_command = true;
+    (ssh.no_command, ssh.pinned) = (true, true);
     let mut resolved = resolve::resolve_or_refuse(&ssh, &Env::from_process()).map_err(|refusal| refusal.message)?;
     if let Transport::Exec(program) = &mut resolved.transport {
         program.machine = Some(machine.name.clone());
@@ -226,6 +226,9 @@ impl Machines {
                     (Some(served), Some(ways)) => (served, ways),
                     (None, ways) => {
                         let ways = ways.unwrap_or_else(|| Err("its words were not read".into()));
+                        if let Err(why) = &ways {
+                            self.log.say(&format!("{}: refused: {why}", machine.name));
+                        }
                         all.insert(machine.name.clone(), self.start(machine, tunnels, ways));
                         continue;
                     }
@@ -235,7 +238,15 @@ impl Machines {
                         change(warm, &served.machine, &machine, ways);
                         (served.machine, served.tunnels) = (machine, tunnels);
                     }
-                    (_, ways) => ended.push(std::mem::replace(served, self.start(machine, tunnels, ways))),
+                    (before, ways) => {
+                        // The same words with the same fault are no event.
+                        if let Err(why) = ways.as_ref().map_err(|why| why.clone()).map(drop) {
+                            if before.as_ref().err() != Some(&why) {
+                                self.log.say(&format!("{}: refused: {why}", machine.name));
+                            }
+                        }
+                        ended.push(std::mem::replace(served, self.start(machine, tunnels, ways)));
+                    }
                 }
             }
         }
@@ -264,9 +275,6 @@ impl Machines {
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
         let warm = ways.map(|ways| self.warm(&machine, ways));
-        if let Err(why) = &warm {
-            self.log.say(&format!("{}: refused: {why}", machine.name));
-        }
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
         Served { machine, tunnels, warm, watch }
     }

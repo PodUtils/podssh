@@ -26,13 +26,22 @@ const HOME: &[&str] = &[
      are those of podssh ssh. NAME is free text of at most 64 characters; on Windows its case does not count. KEY \
      is the line of the machine's public host key, or a file that holds it. Without it add gives 78: no key is \
      taken that nobody checked. A relative path in the words is read from DIR. podssh mux change NAME takes the \
-     same flags and changes what is given; podssh mux remove NAME ends its connection and drops its \
-     tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
+     same flags and changes what is given. Another key or another host ends the old connection at once, \
+     with what runs on it, and a command that waits then runs on the new machine. podssh mux remove NAME ends its \
+     connection and drops its tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
      whole; a file that is damaged is named and left as it is (78).",
+    "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or by an \
+     alias, as they take the mux of a host. exec and connect start a home that was not stopped and does not run. \
+     --fallback WORDS is a further way: after three failures of a way the next one is tried, and while a further \
+     way serves, the first is tried again after 2 minutes, then ever less often, 30 minutes at most. status says \
+     first or fallback. A home dials four machines at a time.",
     "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
      again after each break and each start. podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and \
-     returns once the port is free. podssh mux tunnel list [NAME] shows each of them.",
-    "podssh mux start --all and stop --all start and stop the home; with NAME in place of --all, one machine. A \
+     returns once the port is free. podssh mux tunnel list [NAME] shows each of them. podssh mux \
+     forward add, rm and list on a machine are the same three.",
+    "podssh mux start --all and stop --all start and stop the home; with NAME in place of --all, one machine. \
+     start returns once the home runs; with --wait SECONDS once each machine is connected, else with the reason of \
+     the first that is not (75, 77 or 78). It dials at once to a machine that refused before. A \
      home that was stopped stays so until the next start. podssh mux status shows each machine and starts \
      nothing. It answers within a second, also when a process hangs, whose state is then no_answer. podssh mux \
      autostart on lets the home start at the sign-in, off ends that, and status says which. It is one entry for \
@@ -42,7 +51,8 @@ const HOME: &[&str] = &[
      Windows a program that runs can be renamed, not replaced: rename podssh.exe to another name, put the new one \
      in its place, run restart, and delete the old one later. A new process connects each machine \
      first and then takes the name and the tunnels. The old one ends its running commands and streams and then \
-     itself. No moment is without a process that answers. When the new process fails first, the old one goes on, \
+     itself. A stock ssh keeps the process that it \
+     came to, its -R too. No moment is without a process that answers. When the new process fails first, the old one goes on, \
      and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \

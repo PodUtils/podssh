@@ -154,6 +154,15 @@ pub fn stream_now(home: &Home, name: &str, bound: Duration) -> Done<Option<std::
     }
 }
 
+/// An error where nothing of the home runs, for who starts nothing.
+pub fn must_run(home: &Home) -> Done<()> {
+    let registry = Registry::load(home)?;
+    match home.runs(registry.names().iter().map(String::as_str)) {
+        true => Ok(()),
+        false => Err(Fail::not_running("nothing runs in this home; podssh mux start --all starts it")),
+    }
+}
+
 /// The machine that `name` names in the home at `dir`, where there is one.
 pub fn machine_of(dir: &std::path::Path, name: &str) -> Option<(Home, String)> {
     let home = Home::open(dir, false).ok()?;

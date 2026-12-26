@@ -25,7 +25,7 @@ pub mod home;
 mod place;
 mod took;
 
-mod frame;
+pub mod frame;
 mod outcome;
 mod turn;
 
@@ -64,7 +64,8 @@ use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
 use crate::ssh::control::Persist;
 
-const SUBCOMMANDS: &str = "start, exec, forward, connect, ssh-config, check, stop or list";
+const SUBCOMMANDS: &str = "start, exec, forward, connect, ssh-config, check, stop or list; with --home also add, \
+                           change, remove, status, tunnel, restart or autostart";
 /// How long a client waits for a mux's answer to a short request.
 pub const ASK_WAIT: Duration = Duration::from_secs(5);
 

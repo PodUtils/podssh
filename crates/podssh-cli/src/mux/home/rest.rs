@@ -27,7 +27,9 @@ pub(super) async fn keep_small(host: Arc<Host>) {
 }
 
 /// Unmap the pages of the program's code. A mapping that was written to, as
-/// the relocated data, is no copy of the file and is never touched.
+/// the relocated data, is no copy of the file and is never touched: its
+/// pages would come back without what was written, and the process would
+/// crash.
 #[cfg(target_os = "linux")]
 fn give_back() {
     let Ok(text) = std::fs::read_to_string("/proc/self/smaps") else { return };
@@ -41,11 +43,14 @@ fn give_back() {
 }
 
 /// The mappings of `program` in `smaps` that cannot be written and that have
-/// no page of their own.
+/// no page of their own. A kernel may count nothing here and say 0 for each,
+/// so what can run is taken alone, which nothing writes to, unless a page of
+/// its own is counted for the program's data, which each start writes to.
 #[cfg(target_os = "linux")]
 fn clean(smaps: &str, program: &str) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
-    let mut now: Option<(usize, usize)> = None;
+    let mut counts = false;
+    let mut now: Option<(usize, usize, bool)> = None;
     for line in smaps.lines() {
         let mut words = line.split_whitespace();
         let (Some(first), second) = (words.next(), words.next()) else { continue };
@@ -54,13 +59,18 @@ fn clean(smaps: &str, program: &str) -> Vec<(usize, usize)> {
                 let (from, to) = (usize::from_str_radix(from, 16).ok()?, usize::from_str_radix(to, 16).ok()?);
                 Some((from, to.checked_sub(from)?))
             });
-            let whole = second.is_some_and(|rights| !rights.contains('w')) && line.ends_with(program);
-            now = range.filter(|_| whole);
-        } else if first == "Anonymous:" && second == Some("0") {
-            found.extend(now.take());
+            let rights = second.unwrap_or("w");
+            let whole = !rights.contains('w') && line.ends_with(program);
+            now = range.filter(|_| whole).map(|(at, len)| (at, len, rights.contains('x')));
+        } else if first == "Anonymous:" {
+            if second == Some("0") {
+                found.extend(now.take());
+            } else {
+                counts |= second.is_some();
+            }
         }
     }
-    found
+    found.into_iter().filter(|(_, _, runs)| *runs || counts).map(|(at, len, _)| (at, len)).collect()
 }
 
 /// On Windows the working set, which the system fills again as pages are
@@ -99,6 +109,9 @@ mod tests {
         ]
         .concat();
         assert_eq!(clean(&smaps, "/opt/podssh"), [(0x1000, 0x2000), (0x3000, 0x4000)]);
+        // A kernel that says 0 for the relocated data too.
+        let silent = smaps.replace("Anonymous: 4", "Anonymous: 0");
+        assert_eq!(clean(&silent, "/opt/podssh"), [(0x3000, 0x4000)]);
         // On this very test, which goes on.
         give_back();
     }
