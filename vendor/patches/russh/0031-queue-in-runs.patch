@@ -1,0 +1,156 @@
+diff --git a/src/channels/queue.rs b/src/channels/queue.rs
+index db025c8a1..3dbc99c47 100644
+--- a/src/channels/queue.rs
++++ b/src/channels/queue.rs
+@@ -6,6 +6,11 @@
+ //! is spent and stall the session for every channel. Data that arrives behind
+ //! other data of any kind is appended to it and takes no new slot. Empty data
+ //! packets cost the peer no window and are not queued
++//!
++//! A run of data ends at [`RUN`] bytes and the next one begins behind it, also
++//! with no slot (podssh's patch, vendor/patches/russh/). In one buffer the
++//! data of a whole window waited while a reader was slow, the buffer doubled
++//! as it grew, and a reader took all of it at once: three windows of memory
+ 
+ use std::collections::VecDeque;
+ use std::sync::{Arc, Mutex, MutexGuard};
+@@ -15,6 +20,9 @@ use bytes::{Buf, Bytes, BytesMut};
+ 
+ use super::ChannelMsg;
+ 
++/// The most data that one buffer holds, but for a larger packet
++const RUN: usize = 256 << 10;
++
+ enum Entry {
+     Msg(ChannelMsg),
+     /// Consecutive data packets in one buffer. Each stretch is the kind and
+@@ -36,6 +44,8 @@ fn data_parts(msg: &ChannelMsg) -> Option<(Option<u32>, &Bytes)> {
+ 
+ struct State {
+     entries: VecDeque<Entry>,
++    /// The entries that go on with the data in front of them: they take no slot
++    more: usize,
+     capacity: usize,
+     sender_gone: bool,
+     receiver_closed: bool,
+@@ -54,6 +64,13 @@ impl State {
+         if data.is_empty() {
+             return Ok(());
+         }
++        // A full tail: the data goes on in a buffer of its own
++        if self.tail().is_some_and(|len| len + data.len() > RUN) {
++            let run = Entry::Data(BytesMut::from(&data[..]), VecDeque::from([(ext, data.len())]));
++            self.entries.push_back(run);
++            self.more += 1;
++            return Ok(());
++        }
+         // The tail is a single data message. Convert it to a run that can grow
+         if let Some(Entry::Msg(tail)) = self.entries.back()
+             && let Some((tail_ext, tail_data)) = data_parts(tail)
+@@ -75,16 +92,37 @@ impl State {
+         Ok(())
+     }
+ 
++    /// The bytes of the last entry, where it is data
++    fn tail(&self) -> Option<usize> {
++        match self.entries.back()? {
++            Entry::Msg(msg) => data_parts(msg).map(|(_, data)| data.len()),
++            Entry::Data(buf, _) => Some(buf.len()),
++        }
++    }
++
++    /// Data that begins a queue takes a slot, whatever was in front of it
++    fn pop_entry(&mut self) -> Option<Entry> {
++        let entry = self.entries.pop_front()?;
++        let was_data = match &entry {
++            Entry::Msg(msg) => data_parts(msg).is_some(),
++            Entry::Data(..) => true,
++        };
++        if was_data && matches!(self.entries.front(), Some(Entry::Data(..))) {
++            self.more = self.more.saturating_sub(1);
++        }
++        Some(entry)
++    }
++
+     fn pop(&mut self) -> Option<ChannelMsg> {
+         let Some(Entry::Data(buf, stretches)) = self.entries.front_mut() else {
+-            return match self.entries.pop_front()? {
++            return match self.pop_entry()? {
+                 Entry::Msg(msg) => Some(msg),
+                 Entry::Data(..) => None,
+             };
+         };
+         let (ext, len) = stretches.pop_front()?;
+         let data = if stretches.is_empty() {
+-            let Some(Entry::Data(buf, _)) = self.entries.pop_front() else {
++            let Some(Entry::Data(buf, _)) = self.pop_entry() else {
+                 return None;
+             };
+             buf.freeze()
+@@ -102,7 +140,7 @@ impl State {
+     }
+ 
+     fn push_entry(&mut self, msg: ChannelMsg) -> Result<(), ChannelMsg> {
+-        if self.entries.len() >= self.capacity {
++        if self.entries.len() - self.more >= self.capacity {
+             return Err(msg);
+         }
+         self.entries.push_back(Entry::Msg(msg));
+@@ -137,6 +175,7 @@ pub struct QueueReceiver(Arc<Shared>);
+ pub fn queue(capacity: usize) -> (QueueSender, QueueReceiver) {
+     let shared = Arc::new(Shared(Mutex::new(State {
+         entries: VecDeque::new(),
++        more: 0,
+         capacity: capacity.max(1),
+         sender_gone: false,
+         receiver_closed: false,
+@@ -302,6 +341,49 @@ mod tests {
+         assert!(receiver.is_empty());
+     }
+ 
++    #[tokio::test]
++    async fn a_run_ends_and_the_next_takes_no_slot() {
++        const PACKET: usize = 32 << 10;
++        let packet = |n: usize| ChannelMsg::Data {
++            data: Bytes::from(vec![n as u8; PACKET]),
++        };
++        let (sender, mut receiver) = queue(2);
++        for n in 0..100 {
++            sender.try_send(packet(n)).expect("data behind data");
++        }
++        sender.try_send(ChannelMsg::Eof).expect("second slot");
++        assert!(sender.try_send(ChannelMsg::Close).is_err());
++        let mut got = Vec::new();
++        while got.len() < 100 * PACKET {
++            match receiver.recv().await {
++                Some(ChannelMsg::Data { data }) => {
++                    assert!(data.len() <= RUN, "{}", data.len());
++                    got.extend_from_slice(&data);
++                }
++                other => panic!("unexpected {other:?}"),
++            }
++            if got.len() < 100 * PACKET {
++                assert!(sender.try_send(ChannelMsg::Close).is_err(), "the data that is left has its slot");
++            }
++        }
++        assert!(got.chunks(PACKET).enumerate().all(|(n, part)| part.iter().all(|b| *b == n as u8)));
++        sender.try_send(ChannelMsg::Close).expect("the slot of the data");
++        assert!(sender.try_send(ChannelMsg::Success).is_err());
++        assert!(matches!(receiver.recv().await, Some(ChannelMsg::Eof)));
++        assert!(matches!(receiver.recv().await, Some(ChannelMsg::Close)));
++        // A packet over the bound goes whole, and small ones behind it join
++        for len in [RUN + 1, 1, 1] {
++            sender.try_send(ChannelMsg::Data { data: Bytes::from(vec![7; len]) }).expect("data");
++        }
++        for want in [RUN + 1, 2] {
++            match receiver.recv().await {
++                Some(ChannelMsg::Data { data }) => assert_eq!(data.len(), want),
++                other => panic!("unexpected {other:?}"),
++            }
++        }
++        assert!(receiver.is_empty());
++    }
++
+     #[tokio::test]
+     async fn data_joins_a_partly_read_run() {
+         let (sender, mut receiver) = queue(1);

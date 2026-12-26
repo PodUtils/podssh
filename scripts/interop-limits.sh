@@ -1,10 +1,12 @@
 # The memory of a session whose output nobody reads (T-201): the server
-# writes 50 MB, and the reader takes nothing for 30 s. podssh's peak, VmHWM
-# of /proc/PID/status, must stay under a ceiling of half of what the server
-# writes, so a podssh that held the output would pass it. Two bounds keep it
-# down: the SSH window (WINDOW in crates/podssh-ssh/src/run.rs) and russh's
-# queue of a channel, 100 messages; measured on 2026-10-11, without either
-# of them the peak was 62708 KiB, and with the window alone at 64 MiB 8948 KiB.
+# writes 400 MB, and the reader takes nothing for 30 s. The largest memory of
+# podssh's own (RssAnon of /proc/PID/status, looked at each 0.05 s) must stay
+# under a ceiling of the SSH window, 16 MiB at most (DIRECT_CAP in
+# crates/podssh-ssh/src/pace/road.rs), and 8 MiB for all else: what waits in
+# russh's queue of a channel counts against the window. A podssh that held the
+# output, or a window more than once, passes the ceiling: one that did had
+# 54 MB, where 20 MB is due (2026-12-26, T-1341). The pages of the
+# program's file are not counted: the kernel drops them when it needs room.
 # Sourced by scripts/interop.sh once its servers run; uses ok, bad, $W,
 # $BIN, $KH, $K and $T.
 
@@ -13,19 +15,19 @@ echo "== the memory of a session whose output nobody reads"
 
 LM="$W/limits"
 mkdir -p "$LM"
-LM_BYTES=50000000
-# In KiB: half of LM_BYTES. podssh's own peak was about 7 MiB (2026-10-11).
-LM_CEILING=24414
+LM_BYTES=400000000
+# In KiB.
+LM_CEILING=24576
 
-# lm_peak PID: the largest VmHWM, in KiB, that /proc showed while PID ran.
+# lm_peak PID: the largest RssAnon, in KiB, that /proc showed while PID ran.
 # It runs in a subshell, which cannot reap PID: an ended PID stays a zombie,
 # which `kill -0` still finds, so the end is its state Z.
 lm_peak() {
     _peak=0
     while [ -r "/proc/$1/status" ] && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null; do
-        _now=$(sed -n 's/^VmHWM:[[:space:]]*\([0-9]*\) kB$/\1/p' "/proc/$1/status" 2>/dev/null)
+        _now=$(sed -n 's/^RssAnon:[[:space:]]*\([0-9]*\) kB$/\1/p' "/proc/$1/status" 2>/dev/null)
         [ -n "$_now" ] && [ "$_now" -gt "$_peak" ] && _peak=$_now
-        sleep 0.2
+        sleep 0.05
     done
     echo "$_peak"
 }
