@@ -138,8 +138,13 @@ async fn url_request(url: &str, how: &Shared, handle: &Handle<Client>, log: &Arc
         return how.opener.open(Opened::Url(url.to_string()));
     }
     // The same port here: a port that something here holds is refused, as the page would be that
-    // program's and not the host's.
-    match commands.0.local(&format!("{port}:127.0.0.1:{port}"), false).await {
+    // program's and not the host's. Held on one of the two loopback addresses is held: a browser
+    // takes either for `localhost`.
+    let made = match commands.0.held(port) {
+        Some(why) => Err(why),
+        None => commands.0.local(&format!("{port}:127.0.0.1:{port}"), false).await,
+    };
+    match made {
         Ok(forward) => {
             log.info(&format!("podssh open: forwarding port {port} to the host's 127.0.0.1:{port}, and opening {url}"));
             how.opener.open(Opened::Url(url.to_string()));
