@@ -90,3 +90,42 @@ fn a_named_relay_s_offer_is_read_once_and_a_failed_read_is_not_kept() {
     assert_eq!(code, Some(0), "the run ended in {took:?}: {err}");
     assert!(took < Duration::from_secs(15), "{took:?}: {err}");
 }
+
+/// Rule 2 of `AGENTS.md`: no session of the forward road opens a second
+/// connection for `/relays.json` beside its own, not after the mint of its
+/// token at a named host and not with the token of the cache, though the
+/// host is the default relay's. Each session stays open for longer than such
+/// a read would need.
+#[test]
+fn a_session_reads_no_document_beside_its_own_connection() {
+    let s = Session::start("offer-beside");
+    let (port, events) = match Cell::fake_relay_default(&s, "normal") {
+        Ok(relay) => relay,
+        Err((_, why)) => {
+            eprintln!("did not run: {why}");
+            return;
+        }
+    };
+    let host = podssh_relay::relay::default_relay_host();
+    let ca = s.home.join("fake-relay").join("ca.pem").display().to_string();
+    let (relay, addr, target) = (format!("{host}:{port}"), format!("{host}=127.0.0.1"), s.port.to_string());
+    let args = ["proxy", "--relay-host", &relay, "--relay-addr", &addr, "127.0.0.1", &target].map(String::from);
+    for run in ["the token minted", "the token of the cache"] {
+        let mut child = s
+            .stand_in(&args, &ca)
+            .env("PODSSH_RELAY_LAYER", "no")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(child.try_wait().unwrap().is_none(), "{run}: the session is open");
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let events = std::fs::read_to_string(events).unwrap();
+    let count = |what: &str| events.lines().filter(|line| line.starts_with(what)).count();
+    assert_eq!((count("connect "), count("mint")), (2, 1), "two sessions, one token: {events}");
+    assert_eq!(count("relays.json"), 0, "a read beside a session: {events}");
+}
