@@ -183,11 +183,16 @@ async fn attempt(
         Err(failed) => return Ok(End::failed(failed, false)),
     };
     let (mut rd, mut wr) = tokio::io::split(stream);
-    if let Err(e) = wr.write_all(kept.as_deref().unwrap_or_default()).await {
-        return Err(Box::new(End::failed(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))), false)));
-    }
+    let first = kept.clone().unwrap_or_default();
     let kept = std::cell::RefCell::new(kept);
+    // A command can end before its input is written, and the stream with it:
+    // what the engine said before decides whether it ran, never a write.
+    let unwritten = std::cell::RefCell::new(None);
     let up = async {
+        if let Err(e) = wr.write_all(&first).await {
+            *unwritten.borrow_mut() = Some(e);
+            return std::future::pending::<()>().await;
+        }
         while let Some(pieces) = input.as_mut() {
             let data = pieces.recv().await;
             let frame = match &data {
@@ -254,7 +259,11 @@ async fn attempt(
                 None => return Ok(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent)),
             },
             Ok(_) if !replied && !sent => {
-                return Err(Box::new(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false)));
+                let failed = match unwritten.borrow_mut().take() {
+                    Some(e) => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))),
+                    None => Failed::of(no_protocol(host, at), EXIT_FAILURE),
+                };
+                return Err(Box::new(End::failed(failed, false)));
             }
             Ok(_) => {
                 let line = format!("the mux of {host} ended before the command's status");
@@ -295,4 +304,42 @@ fn stdin_reader() -> Option<mpsc::Receiver<Vec<u8>>> {
         }
     };
     std::thread::Builder::new().name("mux-stdin".into()).spawn(reader).ok().map(|_| rx)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    /// A command that ends with its input unread ran once: the broken write of
+    /// that input is no reason to send it again.
+    #[tokio::test]
+    async fn a_command_that_ends_before_its_input_is_not_sent_again() {
+        let dir = std::env::temp_dir().join(format!("podssh-mux-once-{:016x}", rand::random::<u64>()));
+        podssh_relay::cache::private_dir(&dir).unwrap();
+        let path = dir.join("s").to_str().unwrap().to_string();
+        let engine = tokio::net::UnixListener::bind(&path).unwrap();
+        let ran = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = ran.clone();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = engine.accept().await {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = stream.read(&mut [0; 64]).await;
+                let end = Ended { code: 7, signal: None, lost: false, why: None };
+                let reply = frame::ok(serde_json::Map::new());
+                for (kind, body) in [(Kind::Sent, vec![]), (Kind::Reply, reply), (Kind::Exit, end.encode(true))] {
+                    frame::write(&mut stream, kind, &body).await.unwrap();
+                }
+            }
+        });
+        // More than a socket holds: the write breaks in its middle.
+        let mut kept = Some([frame::encode(Kind::Request, b"{}"), vec![0; 3 << 20]].concat());
+        let (tell, _events) = mpsc::channel(16);
+        let mut patience = Patience::new("box1", None);
+        let end = attempt(&Found::At(path), &mut patience, "box1", &mut None, &mut kept, &tell).await;
+        let end = end.map_err(|end| end.line).expect("it was sent, and is over");
+        assert_eq!((end.ended.code, end.sent, kept.is_none()), (7, true, true), "{:?}", end.line);
+        assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
