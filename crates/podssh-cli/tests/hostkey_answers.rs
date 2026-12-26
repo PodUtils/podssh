@@ -2,6 +2,8 @@
 //! (T-1214): a program that answers at once and says neither yes nor no was
 //! asked again for ever, some 700 times a second. Each answer gives one end.
 
+#![cfg(unix)]
+
 mod cleanup;
 mod ssh_harness;
 
@@ -35,7 +37,6 @@ fn ran(mut cmd: Command) -> Output {
 }
 
 /// An askpass that answers `answer` and counts its calls in `calls`.
-#[cfg(unix)]
 fn askpass(dir: &Path, answer: &str) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let (script, calls) = (dir.join(format!("ask-{answer}")), dir.join(format!("calls-{answer}")));
@@ -45,7 +46,6 @@ fn askpass(dir: &Path, answer: &str) -> (PathBuf, PathBuf) {
     (script, calls)
 }
 
-#[cfg(unix)]
 #[test]
 fn each_answer_to_the_question_of_a_host_key_ends_the_run() {
     let home = scratch("answers");

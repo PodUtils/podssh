@@ -202,6 +202,11 @@ opt-level = 2
 [profile.dev.package.vte]
 opt-level = 2
 
+# The post-quantum half of OpenSSH's sntrup761x25519 (T-1318): unoptimised, each
+# login of a test took hundreds of milliseconds of processor for it.
+[profile.dev.package.sntrup-kem]
+opt-level = 3
+
 [profile.release]
 opt-level = "z"
 lto = true
@@ -252,6 +257,9 @@ opt-level = 3
 [profile.release.package.crypto-common]
 opt-level = 3
 [profile.release.package.hybrid-array]
+opt-level = 3
+# A login's key exchange with an OpenSSH before 9.9 (T-1318).
+[profile.release.package.sntrup-kem]
 opt-level = 3
 
 # russh 0.67.1 as published, with twenty-eight patches of podssh's

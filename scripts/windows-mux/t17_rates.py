@@ -65,12 +65,19 @@ def body(lab, report):
                      "a command beside a %s, 20 times" % name,
                      "%s; the copy %s MB/s" % (times(beside), ", ".join("%.0f" % (size / 1e6 / r.secs) for r in got)))
     lab.ask("stop")
-    # Fresh connections, each with a copy at once, on two busy processors.
+    # Fresh connections, each with a copy at once, on two busy processors. How long that takes is mostly
+    # the dial program's, a Python script that starves too: so Git's ssh carries the same over the same
+    # program, in turns, and podssh may not be much slower. Without Git's ssh the numbers are a note.
+    git = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Git", "usr", "bin", "ssh.exe")
+    dial = 'ProxyCommand="%s" -I -S "%s/dial.py" 127.0.0.1 %d "%s" "%s"' % (
+        sys.executable.replace("\\", "/"), d, lab.port, lab.dials, lab.mode_file)
+    other = [git, "-F", "none", "-i", d + "/key", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlias=lab",
+             "-o", "UserKnownHostsFile=%s/pins" % d, "-o", dial, "%s@127.0.0.1" % lab.user, "cat %s/ten" % d]
     win32.only_on(2)
-    secs, wrong = [], []
-    for _ in range(4):
+    secs, control, wrong = [], [], []
+    for _ in range(5):
         with load(lab):
-            for _ in range(5):
+            for _ in range(2):
                 lab.start(limit=60)
                 with open(d + "/down", "wb") as out:
                     run = lab.exec("cat %s/ten" % d, stdout=out, limit=60)
@@ -78,11 +85,14 @@ def body(lab, report):
                     wrong.append(repr(run))
                 secs.append(run.secs)
                 lab.ask("stop")
-    middle = statistics.median(secs)
-    report.check(not wrong and max(secs) < 4 * middle, "20 fresh connections with 10 MiB each, on two busy processors",
-                 "p50 %.1f s, slowest %.1f s, %.1f to %.1f MB/s%s" % (
-                     middle, max(secs), 10.5 / max(secs), 10.5 / min(secs), ", wrong %s" % wrong[:1] if wrong else ""))
-
+                if os.path.exists(git):
+                    with open(d + "/down2", "wb") as out:
+                        control.append(lab.run(other, stdout=out, limit=120).secs)
+    said = lambda s: "p50 %.1f s, slowest %.1f s" % (statistics.median(s), max(s))
+    slow = control and statistics.median(secs) > 1.5 * statistics.median(control)
+    report.check(not wrong and not slow, "10 fresh connections with 10 MiB each, on two busy processors",
+                 "%s; Git's ssh over the same dial program %s%s" % (
+                     said(secs), said(control) if control else "is not here", ", wrong %s" % wrong[:1] if wrong else ""))
 
 if __name__ == "__main__":
     main("t17_rates", body, 420)
