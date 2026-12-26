@@ -123,8 +123,8 @@ fn every_client_finds_a_machine_by_its_name() {
 
 fn row(lab: &Lab, port: u16) -> Value {
     let list = lab.ask(&["tunnel", "list"]).1;
-    let rows = list["tunnels"].as_array().unwrap().iter();
-    rows.filter(|t| t["remote_port"] == port || t["local_port"] == port).next().cloned().unwrap_or_default()
+    let mut rows = list["tunnels"].as_array().unwrap().iter();
+    rows.find(|t| t["remote_port"] == port || t["local_port"] == port).cloned().unwrap_or_default()
 }
 
 /// The saved tunnels carry bytes, are back after a kill, and go over to a new
