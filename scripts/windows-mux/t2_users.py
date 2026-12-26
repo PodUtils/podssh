@@ -22,7 +22,7 @@ import sys
 import threading
 
 import win32
-from lab import Lab, Report
+from lab import Lab, Report, until
 
 k32, adv = win32.k32, ctypes.WinDLL("advapi32", use_last_error=True)
 k32.CreateFileW.restype = k32.CreateNamedPipeW.restype = w.HANDLE
@@ -181,6 +181,7 @@ def owner(exe):
     try:
         name = pipe_name(lab.start())
         lab.ask("stop")
+        until(lambda: not lab.daemons(), 10)  # the name is free once its process ended
         heard = server(name, "O:LSD:(A;;GA;;;WD)")
         if not isinstance(heard, list):
             report.check(False, "the pipe of another owner could not be made", "error %d" % heard)
