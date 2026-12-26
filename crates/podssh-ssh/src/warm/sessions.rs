@@ -445,34 +445,6 @@ fn one_closed<O: Open>(shared: &Shared<O>) -> impl Future<Output = ()> + '_ {
     })
 }
 
-/// A new channel, for the first client that still waits, else kept.
-fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: Kinded<O::Channel>) {
-    let mut state = shared.lock();
-    state.again = None;
-    state.spares.push_back(channel);
-    drop(state);
-    hand_out(shared);
-}
-
-/// Each open channel to a client that waits, in their order.
-fn hand_out<O: Open>(shared: &Arc<Shared<O>>) {
-    loop {
-        let (waiter, channel) = {
-            let mut state = shared.lock();
-            state.waiters.retain(|w| !w.give.is_closed());
-            if state.waiters.is_empty() {
-                return;
-            }
-            let Some(channel) = live(&mut state.spares, O::poll_closed) else { return };
-            let Some(waiter) = state.waiters.pop_front() else { return };
-            state.held += 1;
-            (waiter, channel)
-        };
-        // A client that went at this moment: `Given` puts the channel back.
-        let _ = waiter.give.send(Ok(Given { channel: Some(channel), shared: shared.clone() }));
-    }
-}
-
 /// The server refused an open; `opening` more are under way.
 fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
     let waiter = {
@@ -505,6 +477,10 @@ fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
 
 #[path = "sessions_burst.rs"]
 mod burst;
+
+#[path = "sessions_given.rs"]
+mod given;
+use given::{deliver, hand_out};
 
 #[path = "replaced.rs"]
 mod kinds;
