@@ -8310,7 +8310,7 @@ build box over loopback the role spent 2.7 s on 32 MiB at 19 MiB/s, stock 0.53 s
 - `perf` of the role (a build of `f97f1eb3` with `strip = false`) during a 64 MiB pair: 46 % of its CPU in the AES-CTR
   keystream of `aes-gcm` 0.11.1 (`apply_keystream_partial`), sealing and opening TLS records; 28 % in musl's `memcpy`,
   under it; `hybrid_array`'s helpers as calls of their own, not inlined.
-- The release profile is `opt-level = "z"` with fat LTO (`Cargo.toml:206`). A bench of 1200-byte records in the
+- The release profile is `opt-level = "z"` with fat LTO (`Cargo.toml:211`). A bench of 1200-byte records in the
   same static musl build: `aes-gcm` 0.11.1 seals 2525 MiB/s at `opt-level` 3 and 30 to 38 MiB/s at "z";
   `chacha20poly1305` 0.11.0 519 and 60 to 63; ring 3700 to 4300 at either.
 

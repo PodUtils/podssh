@@ -1558,7 +1558,7 @@ fails with `EMFILE` and nothing says that the limit was the reason.
 
 ## Premise
 
-- `crates/podssh-cli/src/detach/child.rs:247` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
+- `crates/podssh-cli/src/detach/child.rs:280` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
   the limit is read there alone, and no `setrlimit` is called in `crates/`.
 
 ## Approach

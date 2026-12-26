@@ -110,6 +110,8 @@ LISTENERS = {
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/pipe/cover_tests.rs",
         "crates/podssh-cli/src/pipe/listen.rs",
+        # Its tests alone: a stand-in of the engine in a private directory.
+        "crates/podssh-cli/src/mux/client_exec.rs",
         "crates/podssh-cli/src/mux/home/listen.rs",
         "crates/podssh-relay/src/serve/control.rs",
         "crates/podssh-cli/src/ssh/local_bind.rs",
@@ -210,6 +212,7 @@ LISTENERS = {
     # start, and its test, in the system's temporary directory.
     # And the link's tests, as above.
     "bind(": [
+        "crates/podssh-cli/src/mux/client_exec.rs",
         "crates/podssh-ssh/src/warm/helper/far.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         # The -L and -D that a mux keeps (#460), through ssh/local_bind.rs.

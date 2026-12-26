@@ -6221,7 +6221,7 @@ version of podssh cannot take over without cutting running commands.
 ## Premise
 
 - `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, win_daemon.rs (removed since)).
-- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:185`).
+- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:218`).
 
 ## Approach
 

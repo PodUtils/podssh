@@ -3086,7 +3086,7 @@ node at its next line, often "online again" after a reconnect. A server then has
   `crates/podssh-cli/src/node_derp.rs:342`, `crates/podssh-cli/src/node_iroh.rs:357`), as are 40
   more sites in `crates/podssh-cli/src` and 4 in `crates/podssh-ssh/src` (2026-11-01, a search for
   `eprintln!`, `println!`, `eprint!` and `print!`).
-- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:282`).
+- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:315`).
 - Read in Rust's documentation: `eprintln!` "panics if writing to io::stderr fails"; only EBADF is
   ignored.
 - Read: `crates/podssh-ssh/src/log.rs:161` already writes its lines and ignores a failure.
@@ -3474,7 +3474,7 @@ working directory, which an unmount then refuses.
 ## Premise
 
 - Read: `leave` returns false when `/dev/null` does not open, and the child then ends with 75
-  (`crates/podssh-cli/src/detach/child.rs:310`).
+  (`crates/podssh-cli/src/detach/child.rs:343`).
 - Read: the rotation is `fs::copy` and then `set_len(0)` (`crates/podssh-cli/src/detach/child.rs:134`).
 - Read: no code removes a file of `detached/` (2026-11-01, a search of `crates/podssh-cli/src/detach`).
 
@@ -4401,7 +4401,7 @@ podssh (70). Lost: 73, which `node --print-unit` keeps for now (that file is of 
 to `deliver` later). A stdout closed at the start (`>&-`) is not told apart. The draft read it by its mode (descriptor 1 is /dev/null
 opened for reading and writing, as Rust's runtime opens it there) and failed each write of every command; the merge
 dropped that, because a daemon, systemd's `StandardOutput=null` and `--detach`'s own child
-(`crates/podssh-cli/src/detach/child.rs:268`) each open /dev/null so for a stdout meant to be thrown away, so that each
+(`crates/podssh-cli/src/detach/child.rs:301`) each open /dev/null so for a stdout meant to be thrown away, so that each
 write of a detached run would fail. Lost: that check; `keygen -l >&-` stays exit 0 with
 its output lost, as in OpenSSH's `ssh-keygen`.
 Asked of podcrates (a COORD issue for the lead): a class of pod-core for an output that could not be written.

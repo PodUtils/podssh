@@ -3708,7 +3708,7 @@ A new test: a session through a node goes on across the node's upgrade, its byte
   the end-to-end channel above the layer by default, and its keys live in snow's transport
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs:39` says "state: StatelessTransportState,").
 - A detached child closes each descriptor from 3 up at its start
-  (`crates/podssh-cli/src/detach/child.rs:208`), which would close the sessions' sockets in the new
+  (`crates/podssh-cli/src/detach/child.rs:241`), which would close the sessions' sockets in the new
   binary: it no longer does when the variable of the handover names a descriptor.
 
 2026-11-11, the take of `pod-e2e` (PodUtils/podcrates `v0.22.0`): the test target
