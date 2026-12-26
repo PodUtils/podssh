@@ -111,6 +111,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
     let shown = label.clone();
     let say = move |line: String| podssh_ssh::err_line!("podssh chat: {shown}: {line}");
     let proxy = ProxyChoice::FromEnvironment;
+    crate::relay_layer::pair_offer::read(&pair.relay, &trust).await;
     let mut config = NodeConfig {
         pair,
         label: stored.then(|| label.clone()),
@@ -119,7 +120,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
         timeout: crate::pairs::REQUEST_LIMIT,
         // A lost socket is taken again for as long as the layer keeps a
         // session (T-261).
-        settings: reverse::Settings { rejoin, ..reverse::settings() },
+        settings: reverse::Settings { rejoin, renew: true, ..reverse::settings() },
         repair: None,
         wire: Wire::Tls,
         say: Some(&say),

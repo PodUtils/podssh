@@ -41,13 +41,18 @@ pub fn is_derp(destination: &str) -> bool {
 
 /// A ticket as the node's line prints it, `derp:...`, or pasted after
 /// `derp:` again (T-1278): the repeated scheme is taken as the one. A user
-/// copies the whole word, and its meaning is clear, so no refusal.
+/// copies the whole word, and its meaning is clear, so no refusal. A ticket
+/// of another form is refused with the step on the node, whose podssh prints
+/// the form that it knows.
 pub(crate) fn parse_ticket(word: &str) -> Result<Ticket, String> {
     let once = match word.strip_prefix(SCHEME) {
         Some(rest) if rest.starts_with(SCHEME) => rest,
         _ => word,
     };
-    Ticket::parse(once)
+    Ticket::parse(once).map_err(|why| match why.ends_with("print the ticket again on the node") {
+        true => format!("{why}, once its podssh is as new as this one"),
+        false => why,
+    })
 }
 
 /// A DERP destination: the user, the ticket, the name of the node in the
@@ -171,7 +176,13 @@ impl Race {
     pub(crate) fn road(&self, label: &str) -> Option<Road> {
         let (ticket, asked) = match &self.ticket {
             Some(ticket) => (ticket.clone(), true),
-            None if self.fallback => (crate::net::lookup::derp_ticket(label).or_else(|| kept(label))?, false),
+            None if self.fallback => match crate::net::lookup::derp_ticket(label).or_else(|| kept(label)) {
+                Some(ticket) => (ticket, false),
+                None => {
+                    say_old(label);
+                    return None;
+                }
+            },
             None => return None,
         };
         let servers = servers::for_client_in(&ticket.server, &self.servers);
@@ -207,6 +218,24 @@ pub(crate) fn keep(label: &str, ticket: &Ticket) -> Result<PathBuf, String> {
 pub(crate) fn kept(label: &str) -> Option<Ticket> {
     let text = podssh_relay::cache::load_file(&ticket_file(label))?;
     Ticket::parse(text.trim()).ok()
+}
+
+/// One line, once in a run, for a ticket of the net or of the cache that this
+/// podssh does not take: the DERP road is then not tried.
+fn say_old(label: &str) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let text = crate::net::lookup::derp_text(label)
+        .or_else(|| podssh_relay::cache::load_file(&ticket_file(label)))
+        .unwrap_or_default();
+    if let Some(line) = old_line(label, text.trim()) {
+        SAID.call_once(|| podssh_ssh::err_line!("podssh: {line}"));
+    }
+}
+
+/// The line of [`say_old`] for `text`; none for no ticket, or one that reads.
+fn old_line(label: &str, text: &str) -> Option<String> {
+    let why = parse_ticket(text).err().filter(|_| !text.is_empty())?;
+    Some(format!("node://{label}: the DERP road is not tried: {why}"))
 }
 
 /// A dialer of the node of `ticket` over `servers`, through the proxy of the
@@ -412,10 +441,11 @@ pub(crate) mod wait;
 mod tests {
     use super::*;
     use podssh_relay::derp::Key;
-    use podssh_relay::identity::PublicKey;
+    use podssh_relay::identity::Identity;
 
     fn ticket() -> Ticket {
-        Ticket { node: PublicKey([7; 32]), derp: Key([8; 32]), server: Server::parse("tc302a.ipn.dev").unwrap() }
+        let node = Identity::from_seed(&[7; 32]).public();
+        Ticket { node, derp: Key::of_member(&node).unwrap(), server: Server::parse("tc302a.ipn.dev").unwrap() }
     }
 
     #[test]
@@ -425,7 +455,7 @@ mod tests {
         assert_eq!(dest.user.as_deref(), Some("tester"));
         assert_eq!(dest.route.as_deref(), Some("web"));
         assert_eq!(dest.ticket, ticket());
-        assert_eq!(dest.shown, format!("derp:{}/web", PublicKey([7; 32]).hex()));
+        assert_eq!(dest.shown, format!("derp:{}/web", ticket().node.hex()));
         assert_eq!(destination("derp:22").unwrap(), None, "the host derp and a port");
         assert_eq!(destination("example.org").unwrap(), None);
         assert!(destination("derp:notaticket").is_err());
@@ -441,6 +471,13 @@ mod tests {
         assert_eq!(parse_ticket(&text).unwrap(), ticket());
         assert_eq!(parse_ticket(&format!("derp:{text}")).unwrap(), ticket());
         assert!(parse_ticket(&format!("derp:derp:{text}")).is_err(), "only one repeat is taken");
+        // A ticket whose DERP key is not its node's: the reason, the step and
+        // where; the same in the line of a ticket that nobody gave now.
+        let old = Ticket { derp: Key([8; 32]), ..ticket() }.to_string();
+        let why = parse_ticket(&old).unwrap_err();
+        assert!(why.contains("not the key of its node") && why.contains("again on the node, once its podssh"), "{why}");
+        assert!(old_line("lab", &old).is_some_and(|line| line.contains("DERP road is not tried") && line.ends_with(&why)));
+        assert_eq!((old_line("lab", ""), old_line("lab", &text)), (None, None));
         let once = destination(&format!("tester@{text}")).unwrap().unwrap();
         let twice = destination(&format!("tester@derp:{text}/web")).unwrap().unwrap();
         assert_eq!(twice.ticket, once.ticket);

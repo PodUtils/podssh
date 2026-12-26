@@ -62,7 +62,7 @@ async fn role(ipv6: Ipv6Out, egress: Egress) -> (Role, String) {
 /// The answer of a refused upgrade: its status and body.
 fn refusal(r: Result<podssh_ws::session::RelaySession<tokio::net::TcpStream>, ConnectError>) -> (u16, String) {
     match r {
-        Err(ConnectError::Refused { status, body }) => (status, body),
+        Err(ConnectError::Refused { status, body, .. }) => (status, body),
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("the upgrade was taken"),
     }

@@ -97,7 +97,7 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
                 Some(words) => session.with_road(words),
                 None => session,
             };
-            Ok(Opened { session, relay, cleartext: false })
+            Ok(Opened { session, relay, cleartext: false, egress: None })
         }
         // The shape did not open the session, and a second attempt without
         // it would send no shape while the user asked for one: the failure

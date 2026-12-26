@@ -172,7 +172,7 @@ async fn the_role_offers_the_road_and_refuses_a_link_before_the_upgrade_as_conne
     assert!(offered.layer, "/relays.json offers the road");
     assert_eq!(offered.at, None, "a role with no name of its own names none: {offered:?}");
     let refused = |r: Result<_, ConnectError>| match r {
-        Err(ConnectError::Refused { status, body }) => (status, body),
+        Err(ConnectError::Refused { status, body, .. }) => (status, body),
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("the upgrade was taken"),
     };

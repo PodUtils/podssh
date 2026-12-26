@@ -165,7 +165,9 @@ pub fn masked(text: String, access: &Access) -> String {
 /// [`masked`] on each line that an error of the road holds.
 pub fn masked_error(e: ConnectError, access: &Access) -> ConnectError {
     match e {
-        ConnectError::Refused { status, body } => ConnectError::Refused { status, body: masked(body, access) },
+        ConnectError::Refused { status, body, relay } => {
+            ConnectError::Refused { status, body: masked(body, access), relay }
+        }
         ConnectError::Upgrade(why) => ConnectError::Upgrade(masked(why, access)),
         ConnectError::Http(why) => ConnectError::Http(masked(why, access)),
         ConnectError::Config(why) => ConnectError::Config(masked(why, access)),
@@ -277,7 +279,7 @@ mod tests {
     #[test]
     fn a_refusal_that_quotes_a_credential_has_it_masked() {
         let access = service("id.access", "the-secret");
-        let e = ConnectError::Refused { status: 403, body: "sent the-secret for id.access".into() };
+        let e = ConnectError::Refused { status: 403, body: "sent the-secret for id.access".into(), relay: false };
         let ConnectError::Refused { body, .. } = masked_error(e, &access) else { panic!("not a refusal") };
         assert!(!body.contains("the-secret") && !body.contains("id.access") && body.contains(MASK), "{body}");
         let e = masked_error(ConnectError::Upgrade("a the-secret".into()), &access).to_string();

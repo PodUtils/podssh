@@ -159,7 +159,7 @@ fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, 
 pub(super) fn ticket(kind: &str, text: &str, key: &KeyName) -> Result<String, Refusal> {
     let (kept, node) = match kind {
         "derp" => {
-            let ticket = podssh_relay::derp::Ticket::parse(text)
+            let ticket = crate::ssh::derp::parse_ticket(text)
                 .map_err(|why| Refusal::usage(format!("--derp-ticket: {why}")))?;
             (ticket.to_string(), ticket.node)
         }

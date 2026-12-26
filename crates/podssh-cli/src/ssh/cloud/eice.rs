@@ -106,7 +106,7 @@ pub async fn open(
 /// gives this host's.
 pub fn refusal(shown: &str, endpoint: &Endpoint, e: &ConnectError) -> (String, i32) {
     match e {
-        ConnectError::Refused { status: status @ (401 | 403), body } => {
+        ConnectError::Refused { status: status @ (401 | 403), body, .. } => {
             let said = if body.is_empty() { String::new() } else { format!(": {body}") };
             let clock = podssh_ws::clock::http_date(now());
             let line = format!(
@@ -117,7 +117,7 @@ pub fn refusal(shown: &str, endpoint: &Endpoint, e: &ConnectError) -> (String, i
             );
             (line, EX_NOPERM)
         }
-        ConnectError::Refused { status, body } => {
+        ConnectError::Refused { status, body, .. } => {
             let said = if body.is_empty() { String::new() } else { format!(": {body}") };
             (format!("{shown}: the endpoint refused the tunnel: HTTP {status}{said}"), EX_UNAVAILABLE)
         }

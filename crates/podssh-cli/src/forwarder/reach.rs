@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn each_failure_has_the_code_of_proxy() {
         assert_eq!(exit_code(&ForwarderError::Target("x".into())), EX_USAGE);
-        let refused = ForwarderError::Connect(ConnectError::Refused { status: 403, body: String::new() });
+        let refused = ForwarderError::Connect(ConnectError::Refused { status: 403, body: String::new(), relay: false });
         assert_eq!(exit_code(&refused), EX_NOPERM);
         assert_eq!(exit_code(&ForwarderError::Closed { code: Some(1011), reason: String::new() }), EX_UNAVAILABLE);
         assert_eq!(exit_code(&ForwarderError::Connect(ConnectError::Config("bad".into()))), EX_CONFIG);

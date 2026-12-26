@@ -121,7 +121,7 @@ pub fn not_open(shown: &str, target: &Target, not: &NotOpen<Fault>) -> (String, 
             let (why, code) = token_words(fault);
             (format!("{shown}: the token: {why}"), code)
         }
-        NotOpen::Dial(Fault::Upgrade(ConnectError::Refused { status: status @ (401 | 403), body })) => {
+        NotOpen::Dial(Fault::Upgrade(ConnectError::Refused { status: status @ (401 | 403), body, .. })) => {
             let said = if body.is_empty() { String::new() } else { format!(": {body}") };
             let line = format!(
                 "{shown}: IAP refused the upgrade (HTTP {status}{said}): the token may have expired, or the \

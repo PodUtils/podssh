@@ -195,7 +195,7 @@ pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
             }
         };
         let relay = reached.relay.clone();
-        opts.window_cap = crate::ssh::window::road(&plan.resolved.transport, &reached).cap();
+        opts.window_cap = crate::ssh::window::cap(crate::ssh::window::road(&plan.resolved.transport, &reached));
         opts.load = podssh_ssh::session::load(&opts);
         let mut outcome = podssh_ssh::run::run_outcome(reached.stream, &opts, reached.relay, log.clone()).await;
         let layered = reached.layer.is_some();

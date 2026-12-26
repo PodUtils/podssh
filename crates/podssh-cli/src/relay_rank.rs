@@ -18,7 +18,7 @@ use podssh_relay::rank::{self, Entry, Figures, Order, Probe, Rank};
 use podssh_relay::relay::Relay;
 use serde_json::json;
 
-use crate::exitmap::sysexits::EX_UNAVAILABLE;
+use crate::exitmap::sysexits::{EX_CANTCREAT, EX_UNAVAILABLE};
 use crate::relay_cmd::RelayArgs;
 use crate::relay_rank_legs as legs;
 use crate::relay_settings::Refusal;
@@ -63,7 +63,10 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         // What was there, said before it goes (T-1017): a second --forget
         // has nothing to forget.
         let had = kept(rank::load()).is_some();
-        rank::forget();
+        if let Err(why) = rank::forget() {
+            let message = format!("rank: the rank is not forgotten: {why}");
+            return Refusal { message, code: EX_CANTCREAT }.report("relay", err);
+        }
         let said = match had {
             true => "the rank kept of each target is forgotten",
             false => "no rank is kept; nothing is forgotten",
@@ -279,7 +282,10 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     // A run in which no host opened says nothing of the hosts that the rank
     // kept: it stays (T-1217), where this run took its place.
     let kept = match opened {
-        true => rank::save(&with_entry(rank::load(), &egress, &shown_target, made.clone(), now)).map(|_| true),
+        true => rank::update(|kept| {
+            *kept = with_entry(Some(std::mem::take(kept)), &egress, &shown_target, made.clone(), now);
+        })
+        .map(|()| true),
         false => Ok(false),
     };
     if json {
@@ -323,8 +329,8 @@ fn with_entry(old: Option<Rank>, egress: &str, target: &str, entry: Entry, now: 
     let mut made = match old {
         Some(old) if old.is_for(egress) => old,
         old => {
-            let (samples, background_ms) = old.map(|o| (o.samples, o.background_ms)).unwrap_or_default();
-            Rank { schema: rank::SCHEMA, egress: egress.to_string(), samples, background_ms, ..Rank::default() }
+            let Rank { samples, paths, background_ms, .. } = old.unwrap_or_default();
+            Rank { schema: rank::SCHEMA, egress: egress.to_string(), samples, paths, background_ms, ..Rank::default() }
         }
     };
     made.put(target, entry, now);

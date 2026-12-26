@@ -193,7 +193,9 @@ mod unix {
         HOOK.call_once(|| {
             let previous = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
-                restore_all();
+                if !crate::fault::caught() {
+                    restore_all();
+                }
                 previous(info);
             }));
         });

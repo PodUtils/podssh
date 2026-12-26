@@ -78,6 +78,7 @@ where
         async move {
             let at = relay_name(&pair.relay);
             let line = |line: String| say(line);
+            crate::relay_layer::pair_offer::read(&pair.relay, trust).await;
             let mut config = NodeConfig {
                 pair,
                 // Not stored: a member's pair lives with this run.
@@ -87,6 +88,7 @@ where
                 timeout: crate::pairs::REQUEST_LIMIT,
                 settings: reverse::Settings {
                     rejoin: crate::layered::settings().resume_deadline,
+                    renew: true,
                     ..reverse::settings()
                 },
                 // A member's pair is not taken again at its expiry: the node

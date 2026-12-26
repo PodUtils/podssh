@@ -90,11 +90,13 @@ async fn run(trust: podssh_ws::Trust, egress: String) {
         let Some(plan) = due(kept.as_ref(), &egress, crate::pairs::now_ms()) else { return };
         let Some(host) = plan.first() else {
             // Each host of the day's plan is measured: the rank is whole.
-            if let Some(mut whole) = kept {
-                if let Some(entry) = whole.by_target.get_mut(&target) {
-                    entry.partial = false;
-                }
-                let _ = rank::save(&whole);
+            if kept.is_some() {
+                let whole = move |kept: &mut Rank| {
+                    if let Some(entry) = kept.by_target.get_mut(&target) {
+                        entry.partial = false;
+                    }
+                };
+                let _ = tokio::task::spawn_blocking(move || rank::update(whole)).await;
             }
             return;
         };
@@ -107,11 +109,14 @@ async fn run(trust: podssh_ws::Trust, egress: String) {
         last = Some(tokio::time::Instant::now());
         let Some(leg) = done else { continue };
         let probe = crate::relay_rank::probe_of(&leg);
-        let at = rank_auto::Run { egress: &egress, target: &target, now_ms: crate::pairs::now_ms() };
-        let made = rank_auto::with_probe(rank::load(), &at, host, probe, plan.len() > 1);
+        let (egress, target, host, more) = (egress.clone(), target.clone(), host.clone(), plan.len() > 1);
+        let with_probe = move |kept: &mut Rank| {
+            let at = rank_auto::Run { egress: &egress, target: &target, now_ms: crate::pairs::now_ms() };
+            *kept = rank_auto::with_probe(Some(std::mem::take(kept)), &at, &host, probe, more);
+        };
         // A rank that is not kept stops the run: the next probe would
         // measure the same host again.
-        if rank::save(&made).is_err() {
+        if !matches!(tokio::task::spawn_blocking(move || rank::update(with_probe)).await, Ok(Ok(()))) {
             return;
         }
     }

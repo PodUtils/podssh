@@ -487,7 +487,7 @@ pub fn sysexit(e: &OpenError) -> i32 {
             ConnectError::Config(_) | ConnectError::Dial(DialError::BadProxy(_)) => EX_CONFIG,
             ConnectError::Refused { status: 401 | 403, .. } => EX_NOPERM,
             // The relay answers 400 for a target in a blocked address range.
-            ConnectError::Refused { status: 400, body } if podssh_relay::open::way::policy(400, body) => EX_NOPERM,
+            ConnectError::Refused { status: 400, body, .. } if podssh_relay::open::way::policy(400, body) => EX_NOPERM,
             ConnectError::Dial(DialError::ProxyRefused { status: 403 | 407, .. }) => EX_NOPERM,
             _ => EX_UNAVAILABLE,
         },

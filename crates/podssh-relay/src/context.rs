@@ -110,7 +110,11 @@ pub fn settings() -> Settings {
         // Strict ECH takes no cleartext road (T-1275).
         cleartext: crate::cleartext::setting(var(crate::cleartext::CLEARTEXT_ENV), podssh_ws::ech::choice()),
         session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
+        // A session opens no connection for a document that nobody asked for
+        // (rule 2 of `AGENTS.md`), but the one of the pool after a mint.
+        reads: pod_relay::settings::Reads::AfterMint,
         names: Names::podssh(),
+        ..Settings::default()
     }
 }
 

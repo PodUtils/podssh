@@ -24,7 +24,7 @@ fn each_end_of_a_connection_is_what_it_met() {
     let refused =
         DialError::Connect { target: "r:443".into(), detail: "refused".into(), cut: Some(Cut::Refused), kind: None };
     assert_eq!(met(&ConnectError::Dial(refused)), Met::Other, "a port that says no is no reset of TLS");
-    assert_eq!(met(&ConnectError::Refused { status: 403, body: String::new() }), Met::Other);
+    assert_eq!(met(&ConnectError::Refused { status: 403, body: String::new(), relay: false }), Met::Other);
 }
 
 fn road(of: Of, name: &str, met: Met) -> Handshake {
@@ -175,6 +175,6 @@ fn a_failed_handshake_names_its_host() {
         assert!(said.starts_with("TLS with github.com failed: "), "{said}");
         assert!(!said.contains("relay"), "{said}");
     }
-    let refused = ConnectError::Refused { status: 403, body: String::new() };
+    let refused = ConnectError::Refused { status: 403, body: String::new(), relay: false };
     assert_eq!(tls_failed("github.com", &refused), podssh_ws::text::said(&refused));
 }

@@ -36,6 +36,7 @@
 mod half;
 pub(crate) mod links;
 mod one_thread;
+pub(crate) mod pair_offer;
 pub(crate) mod ssh;
 
 use std::io::Write;
@@ -167,7 +168,7 @@ pub(crate) async fn chosen(
 /// closed before the session's opens, never beside it. What it found is
 /// kept for a day, and so is a read that passed the wait, as no offer, so
 /// that a silent first host costs the wait once a day, not at each run.
-async fn unasked(relay: &Relay, trust: &Trust) -> Result<offer::Offer, String> {
+pub(crate) async fn unasked(relay: &Relay, trust: &Trust) -> Result<offer::Offer, String> {
     let asking = offer::ask(relay, trust, &ProxyChoice::FromEnvironment, UNASKED_WAIT);
     let (read, waited) = match tokio::time::timeout(UNASKED_WAIT, asking).await {
         Ok(read) => (read, false),

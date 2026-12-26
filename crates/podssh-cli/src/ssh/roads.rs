@@ -324,6 +324,7 @@ where
         last::croc::CrocRoads::new(part.as_ref(), ask.off || refused.load(Ordering::SeqCst), trust, &log, &shown);
     // ZeroTier's road (T-733), then the Tox road (T-734), raced after croc's: never with --no-e2e.
     let last = last.with_pair(label, part.as_ref(), ask.off, trust, &log, &shown);
+    crate::relay_layer::pair_offer::read_of(part.as_ref(), trust).await;
     let context = podssh_relay::context::process();
     let config = part.as_ref().map(|part| OperatorConfig {
         relay: &part.relay,
@@ -384,7 +385,8 @@ where
     // keeps no shell. Each resume races the roads again, so a session that
     // the pair's road may carry keeps that road's window on each (T-443).
     let layer = if rider.shell.is_some() { layered::ssh_settings() } else { layered::settings() };
-    let settings = super::road_link::spares(&kinds, if roads.pair.is_some() { layer } else { layer.off_the_pair() });
+    let layer = crate::relay_layer::pair_offer::of_roads(layer, roads.pair, roads.member.is_some());
+    let settings = super::road_link::spares(&kinds, layer);
     let client = match Box::pin(client::start(first, Ask::New, settings, &mut OsEntropy)).await {
         Ok(client) => client,
         Err(e) => {

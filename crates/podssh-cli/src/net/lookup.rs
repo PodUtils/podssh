@@ -122,6 +122,11 @@ pub fn tunnel_name(text: &str) -> Result<String, String> {
     crate::ssh::cloudflare::dns_name(text)
 }
 
+/// The text of the DERP ticket that the net has for the member.
+pub fn derp_text(name: &str) -> Option<String> {
+    member(name)?.tickets.get("derp").cloned()
+}
+
 /// The member's DERP ticket, when it reads as one and names the member's
 /// own key: a ticket of another node is never dialled for this name.
 pub fn derp_ticket(name: &str) -> Option<Ticket> {
@@ -131,9 +136,9 @@ pub fn derp_ticket(name: &str) -> Option<Ticket> {
 }
 
 /// The line that gives the owner the command that puts a node's DERP ticket
-/// in the net (T-1188). The ticket cannot be made from the key: the node's
-/// key on the server comes from its secret seed, so a client has nothing to
-/// dial until the document holds the ticket.
+/// in the net (T-1188). A client could make the node's key on a server from
+/// the member's key, but not the server that the node is at: the ticket has
+/// it.
 pub fn add_line(name: &str, key: &podssh_relay::identity::PublicKey, ticket: &Ticket) -> String {
     format!("for the net's owner: podssh net add {name} {key} --derp-ticket {ticket}")
 }
@@ -168,9 +173,12 @@ mod tests {
     #[test]
     fn the_owner_s_line_is_one_line_that_net_add_reads_back() {
         use podssh_relay::derp::{Key, Server};
-        use podssh_relay::identity::PublicKey;
-        let key = PublicKey([7; 32]);
-        let ticket = Ticket { node: key, derp: Key([8; 32]), server: Server::parse("derp.example.com").unwrap() };
+        let key = podssh_relay::identity::Identity::from_seed(&[7; 32]).public();
+        let ticket = Ticket {
+            node: key,
+            derp: Key::of_member(&key).unwrap(),
+            server: Server::parse("derp.example.com").unwrap(),
+        };
         let line = add_line("worker-1", &key, &ticket);
         assert!(!line.contains('\n'));
         let words: Vec<&str> = line.split(' ').collect();

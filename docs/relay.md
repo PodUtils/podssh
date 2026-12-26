@@ -745,7 +745,7 @@ What podssh does about it (T-253):
 | --- | --- |
 | Idle cut | 180 000 ms with no **payload**; the relay's keepalives do not reset it |
 | Session length | 720 min (12 h) |
-| Session volume | None since `2026-12-25-r1` on either road (64 MiB, both directions together, before; podssh keeps its budget of 60 MiB) |
+| Session volume | None by default since its version 2026-12-25 (`max_session_bytes` of `/relays.json` is 9007199254740991); 64 MiB, both directions together, before it and where a relay publishes nothing |
 | Attempts with no token | 120 per minute per address (mint, pair, upgrades with no token) |
 | Targets | Public TCP only. The relay refuses RFC 1918, CGNAT, link-local, unique-local, multicast and documentation ranges, internal suffixes, and names that resolve to private addresses. podssh's relay role refuses the clouds' metadata addresses too (Azure's `168.63.129.16` beside the link-local `169.254.169.254`, T-721), and a node's exit applies the same check. It refuses Cloudflare ranges on the direct road, and port 25 (the contract says "on the direct road"; `/relays.json` says "on every road", 2026-10-08). podssh's relay role dials the private ranges of its `--routes` too, or each address with `--allow-private` (T-635). |
 
@@ -760,7 +760,8 @@ role's `/relays.json`, as it keeps it with the offer of the resumable layer
 (read once a day, before a session): its budget is that cap less 4 MiB, so
 `podssh cp` opens a new session less often, and `-v` says it. `--max-session-mib unlimited` publishes the
 largest whole number, 18446744073709551615, and the client then opens no new
-session for the bytes. The default relay's hosts keep 64 MiB (T-1084).
+session for the bytes. At the default relay's hosts the client takes the
+published cap too, and keeps 64 MiB where it has read none (T-1084).
 
 The role also bounds the connections that its listener holds open (T-748):
 `--max-connections-per-address N` (an IPv4 address, or the /64 of an IPv6

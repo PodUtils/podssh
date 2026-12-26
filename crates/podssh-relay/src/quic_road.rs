@@ -95,7 +95,7 @@ pub mod dial {
     /// that calls it asks for QUIC itself.
     pub async fn session(config: &WsClientConfig, token: &str, port: u16) -> Result<RelaySession, ConnectError> {
         let ctx = crate::context::of(&config.proxy);
-        pod_relay::quic_road::dial::session(&ctx, &config.pod(), token, port).await
+        pod_relay::quic_road::dial::session(&ctx, &config.pod(), token, Offer { port, sealed: None }).await
     }
 }
 

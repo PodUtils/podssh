@@ -2,8 +2,8 @@
 //! #373): `podssh relay serve --max-session-mib 256`, named with
 //! `--relay-host`, carries a copy of 72 MiB on one session, where a client
 //! opened a second at its own 60 MiB before; the same role under the default
-//! relay's name keeps the default relay's 64 MiB, so the same copy takes a
-//! second session. The role offers no resumable layer here
+//! relay's name carries it on one session too, with no line of a relay that
+//! is not the default one. The role offers no resumable layer here
 //! (`--resume-budget 0`), so the contract's road carries each session, and
 //! the client reads the role's `/relays.json` once before it, as it reads a
 //! named host's offer of the layer. It says that it did not run where this
@@ -126,7 +126,7 @@ fn a_copy_past_64_mib_takes_one_session_at_the_user_s_own_role() {
 }
 
 #[test]
-fn the_default_relay_s_name_keeps_64_mib_a_session() {
+fn the_default_relay_s_published_cap_is_taken_with_no_line() {
     if !sftp_here() {
         return;
     }
@@ -142,6 +142,6 @@ fn the_default_relay_s_name_keeps_64_mib_a_session() {
     let (code, said, connections) = copy_up(&s, &cell, "budget.bin", "budget-far.bin");
     assert_eq!(code, Some(0), "{said}");
     assert!(whole(&s, "budget.bin", "budget-far.bin"), "the copy came whole: {said}");
-    assert!(!said.contains("is not the default relay's"), "no cap of the role was taken: {said}");
-    assert!(connections >= 2, "a second session past the default budget of 60 MiB: {connections}: {said}");
+    assert!(!said.contains("is not the default relay's"), "the default relay is not the user's own: {said}");
+    assert_eq!(connections, 1, "one session under the published 256 MiB: {said}");
 }

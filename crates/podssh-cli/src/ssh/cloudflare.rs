@@ -147,7 +147,7 @@ pub fn access_from(read: &dyn Fn(&str) -> Option<String>) -> Result<Access, Stri
 /// command that says so: 77 for a refusal of Cloudflare Access, 69 else.
 pub fn refusal(host: &str, e: &ConnectError) -> (String, i32) {
     match e {
-        ConnectError::Refused { status, body } if cloudflare::refused_by_access(*status, body) => {
+        ConnectError::Refused { status, body, .. } if cloudflare::refused_by_access(*status, body) => {
             let said = if body.is_empty() { String::new() } else { format!(", {body}") };
             (
                 format!(
@@ -160,7 +160,7 @@ pub fn refusal(host: &str, e: &ConnectError) -> (String, i32) {
                 sysexits::EX_NOPERM,
             )
         }
-        ConnectError::Refused { status, body } => {
+        ConnectError::Refused { status, body, .. } => {
             let said = if body.is_empty() { String::new() } else { format!(": {body}") };
             (
                 format!("{SCHEME}{host}: the tunnel did not take the session: HTTP {status}{said}"),

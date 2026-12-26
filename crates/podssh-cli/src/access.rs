@@ -194,7 +194,7 @@ pub fn is_access_refusal(status: u16, body: &str, named: bool) -> bool {
     // This host is named for Access: a 401/403 that is not the relay's own
     // refusal (such as `reverse: forbidden`) came from Access before the relay
     // saw the pair.
-    let probe = podssh_ws::ConnectError::Refused { status: 403, body: body.to_string() };
+    let probe = podssh_ws::ConnectError::Refused { status: 403, body: body.to_string(), relay: false };
     podssh_relay::piping::probe::upgrade_refused(&probe)
 }
 
@@ -268,7 +268,7 @@ pub async fn node_forbidden_line(
     };
     let named = podssh_ws::access::process_names(&relay.host);
     match err {
-        podssh_ws::ConnectError::Refused { status, body } if is_access_refusal(status, &body, named) => {
+        podssh_ws::ConnectError::Refused { status, body, .. } if is_access_refusal(status, &body, named) => {
             Some(refusal_line(&relay.host, status, &body, named))
         }
         _ => None,

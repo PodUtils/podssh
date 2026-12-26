@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use pod_ws::client::{
-    is_policy_refusal, next_event, next_event_capped, read_frame_over, relay_knobs_only, upgrade, upgrade_with,
-    ConnectError, Endpoint, Event, DEFAULT_IDLE_TIMEOUT, DEFAULT_TIMEOUT, LIVENESS_ALLOWED, LIVENESS_EVERY,
-    UPGRADE_HEAD, WRITE_TIMEOUT,
+    is_policy_refusal, next_event, next_event_capped, plain_words, read_frame_over, relay_knobs_only, upgrade,
+    upgrade_with, ConnectError, Endpoint, Event, DEFAULT_IDLE_TIMEOUT, DEFAULT_TIMEOUT, LIVENESS_ALLOWED,
+    LIVENESS_EVERY, UPGRADE_HEAD, WRITE_TIMEOUT,
 };
 pub use pod_ws::Limits;
 

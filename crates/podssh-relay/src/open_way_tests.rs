@@ -10,7 +10,7 @@ const HTML: &str = "<html><body>Blocked by corporate proxy</body></html>";
 /// A refused upgrade at `host`, with a token that the user gave, so that
 /// `pod-relay` adds its hint of a rejected token to a bare 403.
 fn refused(host: &str, status: u16, body: &str) -> Tried {
-    let error = ConnectError::Refused { status, body: body.into() };
+    let error = ConnectError::Refused { status, body: body.into(), relay: false };
     Tried::unnoted(host, OpenError::Connect { error, origin: Origin::Environment })
 }
 
@@ -69,7 +69,7 @@ fn each_refusal_is_said_by_its_source_and_no_html_is_echoed() {
             Some(words) => assert!(ours.ends_with(&format!(": {words}")), "{row}: {ours}"),
             None => assert!(!ours.contains(body), "{row}: {ours}"),
         }
-        let on_the_road = super::refused(&ConnectError::Refused { status, body: body.into() });
+        let on_the_road = super::refused(&ConnectError::Refused { status, body: body.into(), relay: false });
         let alike = ours.replace("the WebSocket upgrade", "the HTTP road's request");
         assert_eq!(on_the_road.as_deref(), Some(alike.as_str()), "{row}: the HTTP road says it alike");
     }

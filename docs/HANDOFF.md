@@ -109,7 +109,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.93.0"` (taken 2026-12-10, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.98.0"` (taken 2026-12-26, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
@@ -122,6 +122,13 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 (`TODO/PROGRESS.md`, State item 7). Next, as podcrates names them: `pod-cloudflare` and `pod-ts`, then
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
+
+`v0.98.0` (PodUtils/podcrates#354 lists the steps of `v0.94.0` to `v0.96.0`) had no adoption patch. Of its steps, these are left,
+each with the podssh copy that still works: `pod_identity::net` in the place of `net/doc.rs`, `net/policy.rs` and
+`net/sign.rs` (T-1249); `Key::of_member` for a member with no DERP ticket (T-1188); `net::listen::parse` for the
+far host's listeners (T-1241); `Settings::adaptive_order` stays off. New crates that the releases name and that
+podssh does not take yet: `pod-rdcleanpath` (#443), `pod-relay-serve` (`--nets`, `--state`), `pod-portal`. Keep `rustls` at 0.23.48
+(PodUtils/podcrates@T-4516).
 
 `v0.93.0` was tagged on 2026-12-10 and taken the same day (PodUtils/podcrates#335, COORD-185 of podcrates); its steps that the
 take left are T-1263 to T-1267. The next tag holds podcrates' `main` after it (the same issue): the daemon `podrelay` in

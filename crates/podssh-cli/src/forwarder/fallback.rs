@@ -86,7 +86,7 @@ pub fn about_the_target(e: &OpenError) -> bool {
         // target's, as the record of failures takes it.
         OpenError::Connect { error: ConnectError::Refused { status: 502, .. }, .. } => true,
         // A proxy's page that says "blocked" is no word of the relay's (T-1258).
-        OpenError::Connect { error: ConnectError::Refused { status, body }, .. } => {
+        OpenError::Connect { error: ConnectError::Refused { status, body, .. }, .. } => {
             podssh_relay::open::way::policy(*status, body)
         }
         _ => false,
@@ -402,7 +402,7 @@ mod tests {
     }
 
     fn refused(status: u16, body: &str) -> OpenError {
-        let error = ConnectError::Refused { status, body: body.into() };
+        let error = ConnectError::Refused { status, body: body.into(), relay: false };
         OpenError::Connect { error, origin: podssh_relay::token::Origin::Minted }
     }
 

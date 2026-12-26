@@ -208,7 +208,7 @@ pub(crate) fn token_form(token: &str, expires: i64, now_ms: i64) -> Result<(), S
 async fn refused(id: &'static str, plan: &Plan, path: &str, token: Option<&str>) -> Check {
     let started = Instant::now();
     match upgrade(plan, path, token).await {
-        Err(ConnectError::Refused { status: 403, body }) => {
+        Err(ConnectError::Refused { status: 403, body, .. }) => {
             Check::pass(id, clause::TOKENS, format!("403: {body}"), started)
         }
         Err(e) => Check::fail(id, clause::TOKENS, format!("not 403: {}", podssh_ws::text::said(&e)), started),
@@ -338,10 +338,10 @@ async fn private_target(plan: &Plan, token: &str) -> Check {
         Err(why) => return Check::fail(ID, clause::LIMITS, why, started),
     };
     match upgrade(plan, &path, Some(token)).await {
-        Err(ConnectError::Refused { status: status @ (400 | 403), body }) => {
+        Err(ConnectError::Refused { status: status @ (400 | 403), body, .. }) => {
             Check::pass(ID, clause::LIMITS, format!("{status}: {body}"), started)
         }
-        Err(ConnectError::Refused { status, body }) => {
+        Err(ConnectError::Refused { status, body, .. }) => {
             Check::fail(ID, clause::LIMITS, format!("{status}, not a refusal before any dial: {body}"), started)
         }
         Err(e) => Check::fail(ID, clause::LIMITS, podssh_ws::text::said(&e), started),

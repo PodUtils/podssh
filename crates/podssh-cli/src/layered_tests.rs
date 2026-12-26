@@ -58,7 +58,7 @@ fn a_session_cut_after_a_signal_is_a_clean_end() {
 /// stop's `503` is not.
 #[test]
 fn a_halt_is_final_for_a_new_leg_and_a_restart_is_not() {
-    let refused = |status, body: &str| ConnectError::Refused { status, body: body.into() };
+    let refused = |status, body: &str| ConnectError::Refused { status, body: body.into(), relay: false };
     assert!(is_final(&refused(503, "reverse: the pair's owner halted it: a new disk\n")));
     assert!(!is_final(&refused(503, "reverse: relay restarting\n")));
     assert!(!is_final(&refused(503, "reverse: node unavailable\n")));
@@ -72,7 +72,7 @@ fn a_halt_is_final_for_a_new_leg_and_a_restart_is_not() {
 fn a_dialect_that_the_relay_does_not_read_is_final_for_a_new_leg() {
     let why = "reverse: the operator speaks the reverse road's dialect 2, and the relay reads dialect 1 alone: \
                update the relay";
-    assert!(is_final(&ConnectError::Refused { status: 426, body: why.into() }));
+    assert!(is_final(&ConnectError::Refused { status: 426, body: why.into(), relay: false }));
 }
 
 /// T-905: a carrier's stream that ended for good is final for a new leg,

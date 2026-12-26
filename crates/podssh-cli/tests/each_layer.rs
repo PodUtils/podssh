@@ -106,15 +106,14 @@ fn ssh_v_names_the_road_of_the_layer_s_link_once() {
     let mut args = cell.args.clone();
     args.insert(1, "-v".to_string());
     args.push("true".to_string());
-    for h2 in ["auto", "no"] {
+    for (h2, road) in [("yes", ", over HTTP/2"), ("no", ", over the upgrade of HTTP/1.1")] {
         let mut cmd = s.stand_in(&args, &ca);
         cmd.env("PODSSH_RELAY_LAYER", "yes").env("PODSSH_H2", h2);
         let (code, err) = ran(cmd, h2);
         assert_eq!(code, Some(0), "PODSSH_H2={h2}: {err}");
         let line = err.lines().find(|l| l.contains("the relay opened resumable session"));
         let line = line.unwrap_or_else(|| panic!("PODSSH_H2={h2}: the layer carried the session: {err}"));
-        // pod-relay keeps no word of which HTTP carried a link's WebSocket.
-        assert!(line.trim_end().ends_with(", over a WebSocket"), "PODSSH_H2={h2}: the road was named: {line}");
-        assert_eq!(err.matches(", over a WebSocket").count(), 1, "PODSSH_H2={h2}: once, with no link lost: {err}");
+        assert!(line.contains(road), "PODSSH_H2={h2}: the road was named: {line}");
+        assert_eq!(err.matches(road).count(), 1, "PODSSH_H2={h2}: once, with no link lost: {err}");
     }
 }

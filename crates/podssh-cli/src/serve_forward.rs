@@ -193,13 +193,14 @@ impl Forward {
             }
             podssh_ssh::err_line!("podssh serve: {label}: {line}");
         };
+        crate::relay_layer::pair_offer::read(&made.relay, &trust).await;
         let mut config = NodeConfig {
             pair: made,
             label: Some(label.clone()),
             trust: &trust,
             ctx: &context,
             timeout: crate::pairs::REQUEST_LIMIT,
-            settings: reverse::Settings { rejoin: settings.resume_deadline, ..reverse::settings() },
+            settings: reverse::Settings { rejoin: settings.resume_deadline, renew: true, ..reverse::settings() },
             repair: None,
             wire: Wire::Tls,
             say: Some(&say),

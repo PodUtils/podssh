@@ -194,6 +194,7 @@ async fn through(offer: Offer, node: Channel<Msg>, me: Arc<Identity>, road: Road
         limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     };
+    crate::relay_layer::pair_offer::read(&offer.relay, trust).await;
     let (link_end, leg_end) = tokio::io::duplex(PIPE);
     let leg = match operator::start(&config, leg_end).await {
         Ok(leg) => leg,
@@ -222,7 +223,8 @@ async fn through(offer: Offer, node: Channel<Msg>, me: Arc<Identity>, road: Road
             .await
         }
     };
-    let started = match greeted.start(LayerAsk::New, crate::layered::settings(), &mut OsEntropy).await {
+    let settings = crate::relay_layer::pair_offer::fitted(crate::layered::settings(), &offer.relay);
+    let started = match greeted.start(LayerAsk::New, settings, &mut OsEntropy).await {
         Ok(started) => started,
         Err(e) => {
             let why = format!("the layer's handshake with its temporary node failed: {}", podssh_ws::text::said(&e));

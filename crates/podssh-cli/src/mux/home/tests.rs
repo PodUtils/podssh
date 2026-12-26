@@ -4,7 +4,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::place::{key, Home, Who};
+#[cfg(unix)]
+use super::place::Who;
+use super::place::{key, Home};
 use super::slots::{Slots, MOST};
 
 /// An empty directory of this test.

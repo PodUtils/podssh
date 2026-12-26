@@ -9,7 +9,7 @@
 use podssh_relay::forward_layer::{self, Dialer, Link, Missed};
 use podssh_relay::session::client::{Client, Outcome};
 use podssh_relay::session::resume::{self, Next, Note};
-use podssh_relay::session::{Ended, OsEntropy};
+use podssh_relay::session::{ws_link, Ended, OsEntropy};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::http_road as road;
@@ -35,7 +35,12 @@ pub(crate) async fn link(dialer: &Dialer, by_road: bool, notes: &mut (dyn FnMut(
     if by_road {
         return dialer.link_or_road(notes).await;
     }
-    dialer.link(notes).await.map(Link::Ws)
+    dialer.link(notes).await.map(|link| upgraded(dialer, link))
+}
+
+/// `link`, the upgrade that `dialer` opened last, with the words of its road.
+fn upgraded(dialer: &Dialer, link: ws_link::Link) -> Link {
+    Link::Ws { link, road: dialer.last_road().unwrap_or_default() }
 }
 
 /// Carry `app` in `client`'s session, on a new link of `dialer` after each
@@ -51,7 +56,7 @@ where
     let connect = |_: &Ended| async move {
         let mut quiet = |_: &str| {};
         match dialer.link(&mut quiet).await {
-            Ok(link) => Next::Link(Link::Ws(link)),
+            Ok(link) => Next::Link(upgraded(dialer, link)),
             Err(missed) => {
                 let why = forward_layer::missed_lines(&missed, dialer.target()).join("; ");
                 if missed.is_final() {

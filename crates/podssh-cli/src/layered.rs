@@ -224,7 +224,7 @@ where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let legs = Mutex::new(Some(first));
-    let layer = if shell.is_some() { ssh_settings() } else { settings() };
+    let layer = crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
     // A signal that the command took (T-586) ends the session: at once
     // before the node took it, else as the end of the application's bytes.
     let hangup = crate::hangup::taken();
@@ -274,8 +274,9 @@ where
     let connect = |ended: &Ended| {
         // A move opens a new leg while the old one still carries the
         // session: there is no end of it to wait for.
-        let previous = if matches!(ended.end, End::Moving) { None } else { lock(legs_ref).take() };
-        async move { next_leg(config, legs_ref, previous).await }
+        let moving = matches!(ended.end, End::Moving);
+        let previous = if moving { None } else { lock(legs_ref).take() };
+        async move { crate::relay_layer::pair_offer::same(next_leg(config, legs_ref, previous).await, moving) }
     };
     let silence = shell.map(|shell| shell.silence);
     let note = |note: Note| {
@@ -457,7 +458,7 @@ pub(crate) fn stops(outcome: &LegOutcome) -> Option<String> {
 pub(crate) fn is_final(e: &ConnectError) -> bool {
     match e {
         ConnectError::Refused { status: 401 | 403 | 404 | 410 | 426, .. } | ConnectError::Ended(_) => true,
-        ConnectError::Refused { status: 503, body } => podssh_relay::pair::halt::is_halt(body),
+        ConnectError::Refused { status: 503, body, .. } => podssh_relay::pair::halt::is_halt(body),
         _ => false,
     }
 }

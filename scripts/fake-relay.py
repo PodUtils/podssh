@@ -191,6 +191,7 @@ async def handle(reader, writer):
                                "relay": {"edge_colo": "TEST"}}).encode()
             writer.write(response(200, "OK", body, [("Content-Type", "application/json")]))
         elif method == "GET" and path.split("?")[0] == "/relays.json":
+            event("relays.json")
             body = fake_diag.relays_json(path, headers)
             writer.write(response(200, "OK", body, [("Content-Type", "application/json")]))
         elif method == "GET" and path.split("?")[0] == "/trace":

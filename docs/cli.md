@@ -1232,7 +1232,8 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   road holds for a slow reader (T-662): 16 MiB on `--direct` (and on the direct
   road after the relay hosts), on the iroh road and at podssh's relay role (its
   resumable layer); 1.5 MiB through the default relay, under the 2 MiB of its
-  `1013`; 768 KiB on a node's pair road, the layer's window there (T-443);
+  `1013`; on a node's pair road the layer's window there, 768 KiB (T-443) or
+  three quarters of the queue that the relay publishes;
   512 KiB on each other road. The channels that carry bulk share the cap, each
   512 KiB at least, and a `-J` hop's channel has the whole of it. russh asks
   the handler for each target (`vendor/patches/russh/0002-window-target.patch`)
@@ -4565,7 +4566,8 @@ commands. The rules behind them:
   [--reason TEXT]` keeps its operators out while its node keeps its
   socket, and `relay resume NAME` lets them in again (T-647).
 - **A pair expires, and its node goes on (T-395).** A pair lives 72 h at
-  most and the relay renews none. The node says the expiry 24 h, 6 h and
+  most. Where the relay renews one, the node renews its own in its last day
+  (T-592). Where the relay renews none, the node says the expiry 24 h, 6 h and
   1 h before it, with the command that makes the next pair. `relay pair
   NAME` refuses a pair with more than 24 h left, and in the last 24 h makes
   the next one, which takes the label's place in the store; the node takes
@@ -7799,9 +7801,11 @@ gives up each capability of the process (T-698), before it reads a file.
   next message after it. A `cancel-tcpip-forward`, the connection's end
   and serve's stop each stop the node, then the pair (`POST /v1/stop`,
   10 s), and forget the stored copy; a relay that did not answer leaves
-  the copy, and serve's line names `podssh relay revoke LABEL`. A node that
-  ends on its own (the pair expired, 72 h at most; stopped; `409`) says so
-  in serve's log; the client's next `-R` makes a new pair.
+  the copy, and serve's line names `podssh relay revoke LABEL`. The node
+  renews its pair at half of the pair's life, where the relay renews one, so
+  a forward that stays open has no end at 72 h. A node that ends on its own
+  (the pair expired at a relay that renews none; stopped; `409`) says so in
+  serve's log; the client's next `-R` makes a new pair.
 - **A client's `-R` on a listener (T-123, step 4).** With `--remote-listen`,
   serve's user asks for a listener for each `-R` (exception 1 of rule 2):
   serve binds `127.0.0.1` at the port asked, or one that the system picks
@@ -8437,7 +8441,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   After a break each `-R` is asked for again at once, all in one flight. A
   refused one is asked again each second, after ten tries slower, up to
   15 s, until `rm`. `forward add -R` waits up to 8 s and gives 75 where the
-  tunnel is not up yet; it is kept. The same one again is no error, and the
+  tunnel is not up by then; it is kept. The same one again is no error, and the
   same place with another target moves it: open streams stay. `rm` returns
   once the server said that the port is free. With no bind address the
   server is asked for `127.0.0.1`, not for `localhost` as `podssh ssh -R`
@@ -9079,7 +9083,8 @@ nothing did), and why.
   status there, but the bytes after the cut are lost, and a script reads
   the code. The copy by exec and the probes take the same rule, and so does
   a session through a control master, which then tells no status. Through
-  the relay, once a session has carried 60 MiB (the relay's budget, or
+  the relay, once a session has carried 60 MiB (or the budget under the cap that
+  the relay publishes: none, at a relay with no cap; or
   `PODSSH_SESSION_BUDGET`), podssh says once that the relay ends it at
   64 MiB and that `podssh cp` copies more on new sessions (not with `-q`). `podssh sftp` says
   the same at 80 % and at 95 % of that budget, once each, before its meter stops a transfer

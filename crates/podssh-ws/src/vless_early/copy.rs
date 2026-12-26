@@ -82,7 +82,7 @@ pub(super) fn upgrade_failed(e: ConnectError, path: &str) -> VlessError {
     let path = path.split('?').next().unwrap_or("/");
     match e {
         ConnectError::Dial(e) => VlessError::Dial(e),
-        ConnectError::Refused { status, body } => {
+        ConnectError::Refused { status, body, .. } => {
             let said = if body.is_empty() { String::new() } else { format!(" ({body})") };
             let why = format!(
                 "the WebSocket upgrade at {path}{said}; a path that it does not serve, or a proxy or a front end \

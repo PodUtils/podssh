@@ -77,12 +77,12 @@ async fn relay(host: &str, port: u16, settings: &Settings, say: &mut dyn FnMut(&
 /// a limit that passed is 504.
 pub(crate) fn relay_status(last: &OpenError, first: &str) -> (u16, String) {
     match last {
-        OpenError::Connect { error: ConnectError::Refused { status, body }, .. }
+        OpenError::Connect { error: ConnectError::Refused { status, body, .. }, .. }
             if podssh_relay::open::way::policy(*status, body) =>
         {
             (403, body.clone())
         }
-        OpenError::Connect { error: ConnectError::Refused { status: 502, body }, .. } => (502, body.clone()),
+        OpenError::Connect { error: ConnectError::Refused { status: 502, body, .. }, .. } => (502, body.clone()),
         last if timed_out(last) => (504, first.to_string()),
         _ => (502, first.to_string()),
     }
@@ -156,7 +156,7 @@ mod tests {
     use super::*;
 
     fn refused(status: u16, body: &str) -> OpenError {
-        let error = ConnectError::Refused { status, body: body.into() };
+        let error = ConnectError::Refused { status, body: body.into(), relay: false };
         OpenError::Connect { error, origin: podssh_relay::token::Origin::Minted }
     }
 

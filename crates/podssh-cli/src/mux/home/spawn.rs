@@ -114,6 +114,7 @@ pub fn guard_once(home: &Home) -> io::Result<Option<Kid>> {
     if turn.is_none() || home.held(Who::Guard) {
         return Ok(None);
     }
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut started = start(home, &guard_words(home), false)?;
     // The next one looks for the guard's lock, so this turn lasts until it
     // is held, or the start failed.
