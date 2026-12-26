@@ -5,6 +5,9 @@
 //! connecting somewhere else. Each command that reaches the relay starts
 //! here, so a settings file that cannot be read is refused here (78).
 
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
 use podssh_ws::ech::{Choice, Source};
 
 use crate::relay_settings::Refusal;
@@ -97,18 +100,47 @@ fn road_words() -> Vec<Refusal> {
     [road.err(), crate::relay_layer::asked_here().err()].into_iter().flatten().collect()
 }
 
+/// Where this process keeps the two records of a login, in the place of the
+/// cache: the installation of its muxes.
+static LOGINS: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keep the records of each login in `dir`: which key the host took, and the
+/// first names of its key exchange.
+pub(crate) fn keep_logins_in(dir: PathBuf) {
+    let _ = LOGINS.set(dir);
+}
+
+/// The directory of the records, unless `PODSSH_CACHE_DIR=none` keeps none.
+fn logins() -> Option<&'static PathBuf> {
+    LOGINS.get().filter(|_| !podssh_relay::cache::candidate_dirs().is_empty())
+}
+
+fn load_login(name: &str) -> Option<String> {
+    match logins() {
+        Some(dir) => podssh_relay::cache::load_file_from(std::slice::from_ref(dir), name),
+        None => podssh_relay::cache::load_file(name),
+    }
+}
+
+/// A record that cannot be kept costs the next login its round trips.
+fn store_login(name: &str, text: &[u8]) {
+    let _ = match logins() {
+        Some(dir) => podssh_relay::cache::store_file_in_first(std::slice::from_ref(dir), name, text),
+        None => podssh_relay::cache::store_file(name, text),
+    };
+}
+
 /// The record of the keys that hosts took, a private file of the cache as
 /// each of podssh's is: mode 0600, and one that others can read is not read.
 struct AcceptedInCache;
 
 impl podssh_ssh::accepted::KeptFile for AcceptedInCache {
     fn load(&self) -> Option<String> {
-        podssh_relay::cache::load_file(podssh_ssh::accepted::FILE)
+        load_login(podssh_ssh::accepted::FILE)
     }
 
     fn store(&self, text: &[u8]) {
-        // A record that cannot be kept costs the next login its round trips.
-        let _ = podssh_relay::cache::store_file(podssh_ssh::accepted::FILE, text);
+        store_login(podssh_ssh::accepted::FILE, text);
     }
 }
 
@@ -117,12 +149,11 @@ struct KexFirstInCache;
 
 impl podssh_ssh::accepted::KeptFile for KexFirstInCache {
     fn load(&self) -> Option<String> {
-        podssh_relay::cache::load_file(podssh_ssh::kex_first::FILE)
+        load_login(podssh_ssh::kex_first::FILE)
     }
 
     fn store(&self, text: &[u8]) {
-        // A record that cannot be kept costs the next login a round trip.
-        let _ = podssh_relay::cache::store_file(podssh_ssh::kex_first::FILE, text);
+        store_login(podssh_ssh::kex_first::FILE, text);
     }
 }
 

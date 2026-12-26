@@ -5,125 +5,22 @@
 //! `exec` is in [`super::client_exec`].
 
 mod list;
+mod reach;
+mod start;
 
 use std::io::Write;
-use std::sync::Arc;
-use std::time::Duration;
 
-use podssh_ssh::{Log, EXIT_FAILURE};
-use serde_json::{Map, Value};
+use podssh_ssh::EXIT_FAILURE;
+use serde_json::Value;
 
 pub(super) use self::list::list;
-use self::list::who;
-use super::binding::{self, Binding};
-use super::frame::{self, Frames, Kind, Op, Why};
+use self::reach::asked;
+pub(super) use self::reach::{reach, Patience};
+pub(super) use self::start::start;
+use super::frame::{self, Op, Why};
 use super::local::{self, Home, Site};
-use super::local_key;
-use super::took::runs_already;
-use super::{no_mux, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
-use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_UNAVAILABLE};
-use crate::pager::Tty;
-use crate::relay_settings::Refusal;
-use crate::ssh::control::Persist;
-use crate::ssh::resolve::{self, Env, Transport};
-
-/// How long a client waits for a reply, or for the next line that says why
-/// it waits.
-pub(super) const REPLY_WAIT: Duration = Duration::from_secs(60);
-
-/// `start`: 0 at once when the host's mux answers; else the engine, in the
-/// background once its connection is up, and its place on stdout.
-pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    if let Err(refusal) = crate::pipe::listen::allowed() {
-        return refusal.report("mux", err);
-    }
-    let host = args.host().to_string();
-    let idle = match args.persist() {
-        Ok(Persist::Seconds(n)) => Some(Duration::from_secs(n)),
-        Ok(_) => None,
-        Err(why) => return Refusal::usage(why).report("mux", err),
-    };
-    if let Err(refusal) = crate::pins::apply(args.ssh.relay_addr.as_deref()) {
-        return refusal.report("mux", err);
-    }
-    let mut ssh = args.ssh.clone();
-    ssh.no_command = true;
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
-        Ok(resolved) => resolved,
-        Err(refusal) => return refusal.report("mux", err),
-    };
-    let binding = match args.mux_key.as_deref().map(|key| Binding::new(key, &mut resolved)).transpose() {
-        Ok(binding) => binding,
-        Err(refusal) => return refusal.report("mux", err),
-    };
-    if let Transport::Exec(program) = &mut resolved.transport {
-        program.machine = Some(host.clone());
-    }
-    let site = match args.home() {
-        None => Site::Own,
-        Some(dir) => match Home::make(&dir) {
-            Ok(home) => Site::Home(home),
-            Err(e) => {
-                let why = format!("the home {}: {}", dir.display(), podssh_ws::text::said(&e));
-                return Refusal::config(why).report("mux", err);
-            }
-        },
-    };
-    let key = local::key(&host);
-    let at = match local::place(&site, &key) {
-        Ok(at) => at,
-        Err(e) => return no_place(&e, err),
-    };
-    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
-    if !crate::detach::is_child() {
-        // Two starts at once take turns (T-1182): the first holds this until
-        // its engine says ready, so the second's `Check` finds that engine.
-        let _turn = match local::turn_place(&site, &key) {
-            Ok(place) => match turn::wait(&host, &place, args.ssh.verbose > 0, err) {
-                Ok(held) => held,
-                Err(code) => return code,
-            },
-            Err(why) => {
-                if args.ssh.verbose > 0 {
-                    let _ = writeln!(err, "podssh mux: {why}; this start waits for no other");
-                }
-                None
-            }
-        };
-        if let Some(live) = runtime.block_on(who(&at, Some(&host))) {
-            if live.binding != Some(binding) {
-                return Failed::mismatch().say(args, err);
-            }
-            let pid = live.pid;
-            let _ = writeln!(err, "{}", runs_already(args, pid, None));
-            let _ = writeln!(out, "{at}");
-            return 0;
-        }
-        drop(runtime);
-        let code = crate::detach::start("mux", false, None, err);
-        if code == 0 {
-            let _ = writeln!(out, "{at}");
-        }
-        return code;
-    }
-    for note in &resolved.notes {
-        let _ = writeln!(err, "podssh mux: {note}");
-    }
-    let log = Arc::new(Log::new(resolved.options.log_level));
-    let ahead = args.ahead.unwrap_or(podssh_ssh::warm::sessions::AHEAD);
-    let (once, home) = (args.no_reconnect, args.home().is_some());
-    // With no key the mux serves its own clients all the same.
-    let ssh_key = local_key::directory(&site, &host).and_then(|dir| local_key::keep(&dir));
-    if let Err(why) = &ssh_key {
-        log.error(&format!("mux: stock ssh cannot use this mux: {why}"));
-    }
-    let ssh_key = ssh_key.ok();
-    let plan = super::engine::Plan { resolved, log, place: at, host, binding, idle, ahead, once, home, ssh_key };
-    // On the heap: the future of a road is large.
-    let code = runtime.block_on(Box::pin(super::engine::serve(plan, err)));
-    runtime.shutdown_background();
-    code
-}
+use super::{binding, no_mux, MuxArgs, Spec};
+use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL, EX_UNAVAILABLE};
 
 /// The line of a place that has no name, as this process's user cannot be
 /// read, and its code.
@@ -164,7 +61,7 @@ impl Failed {
     /// Nothing serves the mux of `host`.
     pub(super) fn none(host: &str, why: &str) -> Failed {
         let line = no_mux(host, why);
-        Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "retry"), line }
+        Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "refused"), line }
     }
 
     pub(super) fn of(line: String, code: i32) -> Failed {
@@ -199,19 +96,15 @@ pub(super) fn code_of(args: &MuxArgs, why: &Why, code: i32) -> i32 {
     }
 }
 
-/// The local stream at `at`, whose server must run as this user.
-pub(super) async fn reach(at: &str, host: &str) -> Result<local::ClientStream, Failed> {
-    match tokio::time::timeout(ASK_WAIT, local::connect(at)).await {
-        Ok(Ok(stream)) => Ok(stream),
-        Ok(Err(e)) => Err(unreached(at, host, &e)),
-        Err(_) => Err(Failed::none(host, &format!("{at} gave no answer within {} s", ASK_WAIT.as_secs()))),
-    }
+/// The place is another user's: no try helps until that one leaves it.
+fn foreign(line: String) -> Failed {
+    Failed { code: EX_NOPERM, why: Why::new(line.clone(), "busy_elsewhere", "refused"), line }
 }
 
 /// Why the stream at `at` did not open.
 pub(super) fn unreached(at: &str, host: &str, e: &std::io::Error) -> Failed {
     match e.kind() {
-        std::io::ErrorKind::PermissionDenied => Failed::of(podssh_ws::text::said(e), EX_NOPERM),
+        std::io::ErrorKind::PermissionDenied => foreign(podssh_ws::text::said(e)),
         _ => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(e))),
     }
 }
@@ -223,27 +116,8 @@ pub(super) fn said_no(body: &[u8], host: &str, code: i32, text: &str) -> Failed 
     Failed { code, line, why }
 }
 
-/// A short request and its reply.
-async fn ask(at: &str, host: &str, request: &[u8]) -> Result<Map<String, Value>, Failed> {
-    let mut stream = reach(at, host).await?;
-    if let Err(e) = frame::write(&mut stream, Kind::Request, request).await {
-        return Err(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))));
-    }
-    match tokio::time::timeout(REPLY_WAIT, Frames::default().next(&mut stream)).await {
-        Ok(Ok(Some((Kind::Reply, body)))) => {
-            frame::parse_reply(&body).map_err(|(code, why)| said_no(&body, host, code, &why))
-        }
-        Ok(_) => Err(Failed::of(no_protocol(host, at), EXIT_FAILURE)),
-        Err(_) => Err(Failed::of(no_reply(host), EXIT_FAILURE)),
-    }
-}
-
 pub(super) fn no_protocol(host: &str, at: &str) -> String {
     format!("the mux of {host} on {at} gave no reply of this protocol")
-}
-
-pub(super) fn no_reply(host: &str) -> String {
-    format!("the mux of {host} gave no reply within {} s", REPLY_WAIT.as_secs())
 }
 
 /// `op` for the mux of `args`: its handle, and the login where one is named
@@ -252,59 +126,122 @@ pub(super) fn request(args: &MuxArgs, op: &Op) -> Vec<u8> {
     binding::request(Some(args.host()), args.mux_key.as_ref().and(args.ssh.destination.as_deref()), op)
 }
 
-/// `op` of the mux of `args`, and what `yes` makes of the reply.
-fn asked(args: &MuxArgs, op: &Op, err: &mut dyn Write, yes: impl FnOnce(&str, &Map<String, Value>) -> i32) -> i32 {
-    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
-    let done =
-        find(args).and_then(|at| runtime.block_on(ask(&at, args.host(), &request(args, op))).map(|reply| (at, reply)));
-    match done {
-        Ok((at, reply)) => yes(&at, &reply),
+/// Whether the mux of `args` is the login that is named beside `--mux-key`.
+/// A client that speaks SSH cannot say it in its own stream, so it asks first.
+pub(super) fn admitted(args: &MuxArgs) -> Result<(), Failed> {
+    if args.mux_key.is_none() {
+        return Ok(());
+    }
+    asked(args, &Op::Check, &mut std::io::stderr()).map(drop)
+}
+
+/// `op` of the mux of `args` that gives nothing back; the exit code.
+fn done(args: &MuxArgs, op: &Op, err: &mut dyn Write) -> i32 {
+    match asked(args, op, err) {
+        Ok(_) => 0,
         Err(failed) => failed.say(args, err),
     }
 }
 
-/// Whether the mux of `args` is the login that is named beside `--mux-key`.
-/// A client that speaks SSH cannot say it in its own stream, so it asks first.
-pub(super) fn admitted(args: &MuxArgs, at: &str) -> Result<(), Failed> {
-    if args.mux_key.is_none() {
-        return Ok(());
-    }
-    let Some(runtime) = runtime(&mut std::io::stderr()) else {
-        return Err(Failed::of("no runtime".into(), NO_RUNTIME));
-    };
-    runtime.block_on(ask(at, args.host(), &request(args, &Op::Check))).map(drop)
-}
-
 /// `forward add` and `rm`.
 pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, err: &mut dyn Write) -> i32 {
-    asked(args, &Op::Forward { add, spec: spec.clone() }, err, |_, _| 0)
+    done(args, &Op::Forward { add, spec: spec.clone() }, err)
 }
 
 /// `forward list`: a line for each: `-R SPEC`, where it stands, its open and
 /// all its connections, and what went wrong last; a tab between.
 pub(super) fn forwards(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    asked(args, &Op::Tunnels, err, |_, reply| {
-        for row in reply.get("tunnels").and_then(Value::as_array).into_iter().flatten() {
-            let text = |name: &str| podssh_ws::text::one_line(row[name].as_str().unwrap_or("-"));
-            let count = |name: &str| row[name].as_u64().unwrap_or_default();
-            let (open, total) = (count("connections_open"), count("connections_total"));
-            let (kind, spec, state, error) = (text("kind"), text("spec"), text("state"), text("last_error"));
-            let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{error}");
-        }
-        0
-    })
+    let reply = match asked(args, &Op::Tunnels, err) {
+        Ok((_, reply)) => reply,
+        Err(failed) => return failed.say(args, err),
+    };
+    for row in reply.get("tunnels").and_then(Value::as_array).into_iter().flatten() {
+        let text = |name: &str| podssh_ws::text::one_line(row[name].as_str().unwrap_or("-"));
+        let count = |name: &str| row[name].as_u64().unwrap_or_default();
+        let (open, total) = (count("connections_open"), count("connections_total"));
+        let (kind, spec, state, error) = (text("kind"), text("spec"), text("state"), text("last_error"));
+        let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{error}");
+    }
+    0
 }
 
-/// `check`: `running`, the engine's pid and its place on stdout.
-pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    asked(args, &Op::Check, err, |at, reply| {
+/// What the mux says of its connection in the reply to `check`.
+struct Reported {
+    /// `running` where a command goes out now, else the state's word.
+    word: String,
+    pid: u64,
+    /// Why no command goes out now, and what `check` gives for it.
+    trouble: Option<(String, i32)>,
+}
+
+impl Reported {
+    fn of(host: &str, reply: &serde_json::Map<String, Value>) -> Reported {
+        let text = |name: &str| reply.get(name).and_then(Value::as_str);
         let pid = reply.get("pid").and_then(Value::as_u64).unwrap_or_default();
-        let _ = writeln!(out, "running\t{pid}\t{at}");
-        0
+        let state = text("state").filter(|state| *state != "up");
+        let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None } };
+        let code = match (state, text("reason_code")) {
+            ("refused", Some("config_bad")) => EX_CONFIG,
+            ("refused", _) => EX_NOPERM,
+            _ => EX_TEMPFAIL,
+        };
+        let why = text("waiting_reason").map_or_else(String::new, |why| format!(": {why}"));
+        Reported { word: state.into(), pid, trouble: Some((format!("the mux of {host} is {state}{why}"), code)) }
+    }
+}
+
+/// `check`: `running` or the state of a mux that is not connected, the
+/// engine's pid and its place on stdout; 0 only where a command goes out now.
+pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (at, reply) = match asked(args, &Op::Check, err) {
+        Ok(got) => got,
+        Err(failed) => return failed.say(args, err),
+    };
+    let Reported { word, pid, trouble } = Reported::of(args.host(), &reply);
+    let _ = writeln!(out, "{word}\t{pid}\t{at}");
+    trouble.map_or(0, |(line, code)| {
+        let _ = writeln!(err, "podssh mux: {line}");
+        code
     })
 }
 
 /// `stop`: the engine ends, and its connection.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
-    asked(args, &Op::Stop, err, |_, _| 0)
+    done(args, &Op::Stop, err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A place of another user is refused in each word that a program reads:
+    /// the code, the kind and the reason.
+    #[test]
+    fn a_place_of_another_user_is_refused_and_not_tried_again() {
+        let failed = unreached("/run/x", "box1", &std::io::ErrorKind::PermissionDenied.into());
+        assert_eq!((failed.code, &*failed.why.kind, &*failed.why.code), (77, "refused", "busy_elsewhere"));
+    }
+
+    #[test]
+    fn check_is_0_only_where_a_command_goes_out_now() {
+        for (reply, word, code) in [
+            (r#"{"pid": 7}"#, "running", None),
+            (r#"{"pid": 7, "state": "up"}"#, "running", None),
+            (
+                r#"{"pid": 7, "state": "refused", "reason_code": "dial_refused", "waiting_reason": "w"}"#,
+                "refused",
+                Some(77),
+            ),
+            (r#"{"pid": 7, "state": "refused", "reason_code": "host_key_changed"}"#, "refused", Some(77)),
+            (r#"{"pid": 7, "state": "refused", "reason_code": "config_bad"}"#, "refused", Some(78)),
+            (r#"{"pid": 7, "state": "down", "reason_code": "dial_failed", "waiting_reason": "w"}"#, "down", Some(75)),
+            (r#"{"pid": 7, "state": "connecting", "waiting_reason": null}"#, "connecting", Some(75)),
+            (r#"{"pid": 7, "state": "silent", "reason_code": "machine_silent"}"#, "silent", Some(75)),
+        ] {
+            let got = Reported::of("box1", serde_json::from_str::<Value>(reply).unwrap().as_object().unwrap());
+            assert_eq!((&*got.word, got.pid, got.trouble.as_ref().map(|t| t.1)), (word, 7, code), "{reply}");
+            let line = got.trouble.map(|t| t.0).unwrap_or_default();
+            assert_eq!(line.ends_with(": w"), reply.contains(r#""w""#), "{line}");
+        }
+    }
 }

@@ -22,6 +22,9 @@ use super::place::digest;
 pub(super) const HOME_ENV: &str = "PODSSH_MUX_HOME";
 /// The directory of a home that holds what runs: sockets and locks.
 const RUN: &str = "run";
+/// Those of what its logins keep, and of the logs of its muxes.
+const CACHE: &str = "cache";
+const LOG: &str = "log";
 
 /// Which muxes a command speaks of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +71,14 @@ impl Home {
         self.dir.join(RUN)
     }
 
+    pub(super) fn cache(&self) -> PathBuf {
+        self.dir.join(CACHE)
+    }
+
+    pub(super) fn log(&self) -> PathBuf {
+        self.dir.join(LOG)
+    }
+
     /// 16 hex digits that stand for this home in a name.
     pub(super) fn tag(&self) -> String {
         format!("{:016x}", self.tag)
@@ -94,7 +105,9 @@ mod tests {
         assert_eq!(Home::find(&one).unwrap_err().kind(), io::ErrorKind::NotFound);
         let made = Home::make(&one).unwrap();
         assert!(made.run().is_dir());
-        assert_eq!(Home::find(&base.join("two/../one")).ok(), None, "a name through a directory that is missing");
+        // Windows takes `two/..` away before it looks; Unix looks for `two`.
+        let through_a_missing_one = Home::find(&base.join("two/../one")).ok();
+        assert_eq!(through_a_missing_one, cfg!(windows).then(|| made.clone()));
         let other = Home::make(&two).unwrap();
         assert_eq!(Home::find(&two.join("..").join("one")).unwrap(), made);
         let site = |home: &Home| place(&Site::Home(home.clone()), "example.org").unwrap();

@@ -9,6 +9,11 @@
 //! `ProxyCommand` is the rest of its line, with `%` tokens, and goes to the
 //! user's shell (on Windows, to `CreateProcess`); each other value is split
 //! into words with double quotes. So a path is quoted by two rules.
+//!
+//! Windows has two of them that read one block: its own `ssh.exe`, and that of
+//! Git, which `git` takes and which gives the line to a `sh`. A path stands
+//! there with `/`, in double quotes where it needs any, and without the prefix
+//! `\\?\` of a resolved path: both take that.
 
 use russh::keys::PublicKey;
 
@@ -95,6 +100,10 @@ fn one_line(word: &str) -> Result<(), String> {
 /// A word of `ProxyCommand`.
 fn command_word(word: &str, system: System) -> Result<String, String> {
     one_line(word)?;
+    let word = &match system {
+        System::Unix => word.to_string(),
+        System::Windows => windows_path(word),
+    };
     // ssh puts its own words in the place of `%` tokens.
     let word = word.replace('%', "%%");
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-=:,+@%".contains(c);
@@ -104,12 +113,25 @@ fn command_word(word: &str, system: System) -> Result<String, String> {
         System::Windows if word.contains('"') => {
             Err(format!("{word:?} holds a double quote, which no path of Windows can"))
         }
-        System::Windows if !word.is_empty() && word.chars().all(|c| plain(c) || c == '\\') => Ok(word),
+        System::Windows if !word.is_empty() && word.chars().all(plain) => Ok(word),
         System::Windows => {
             // A backslash before the closing quote would escape it.
             let ending = word.len() - word.trim_end_matches('\\').len();
             Ok(format!("\"{word}{}\"", "\\".repeat(ending)))
         }
+    }
+}
+
+/// `word`, where it is an absolute path of Windows, with `/` and with no prefix
+/// of a resolved path; another word stays (`DOMAIN\user@host`).
+fn windows_path(word: &str) -> String {
+    let long = |rest: &str| rest.strip_prefix(r"UNC\").map_or_else(|| rest.to_string(), |share| format!(r"\\{share}"));
+    let path = word.strip_prefix(r"\\?\").map_or_else(|| word.to_string(), long);
+    let drive = matches!(path.as_bytes(), [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic());
+    if drive || path.starts_with(r"\\") {
+        path.replace('\\', "/")
+    } else {
+        path
     }
 }
 
@@ -122,7 +144,7 @@ fn value(path: &str, system: System) -> Result<String, String> {
     // Windows takes either slash, and ssh reads some backslashes as escapes.
     let path = match system {
         System::Unix => path.replace('\\', r"\\"),
-        System::Windows => path.replace('\\', "/"),
+        System::Windows => windows_path(path),
     };
     Ok(format!("\"{}\"", path.replace('"', "\\\"").replace('%', "%%")))
 }
@@ -146,10 +168,12 @@ mod tests {
                 System::Windows,
                 r"C:\Program Files\podssh.exe",
                 r"C:\Users\A B\mux\known_hosts",
-                r#""C:\Program Files\podssh.exe""#,
+                r#""C:/Program Files/podssh.exe""#,
                 r#""C:/Users/A B/mux/known_hosts""#,
             ),
-            (System::Windows, r"C:\p\podssh.exe", r"C:\k", r"C:\p\podssh.exe", r#""C:/k""#),
+            (System::Windows, r"C:\p\podssh.exe", r"C:\k", "C:/p/podssh.exe", r#""C:/k""#),
+            (System::Windows, r"\\?\C:\p\podssh.exe", r"\\?\C:\k", "C:/p/podssh.exe", r#""C:/k""#),
+            (System::Windows, r"\\?\UNC\pc\s\podssh.exe", r"\\pc\s\k", "//pc/s/podssh.exe", r#""//pc/s/k""#),
         ];
         for (system, program, known_hosts, command, file) in cases {
             let connect = [program, "mux", "connect", "box1"];
@@ -181,7 +205,15 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_of_windows_that_ends_with_a_backslash_keeps_its_quote() {
-        assert_eq!(command_word(r"C:\a b\", System::Windows).unwrap(), r#""C:\a b\\""#);
+    fn a_word_of_windows_is_read_alike_by_createprocess_and_by_sh() {
+        for (word, written) in [
+            (r"C:\a b\", r#""C:/a b/""#),
+            // No path: its backslash stays, in quotes, or a sh would take it away.
+            (r"DOM\ann@box", r#""DOM\ann@box""#),
+            (r"a b\", r#""a b\\""#),
+            ("ann@box", "ann@box"),
+        ] {
+            assert_eq!(command_word(word, System::Windows).unwrap(), written, "{word}");
+        }
     }
 }

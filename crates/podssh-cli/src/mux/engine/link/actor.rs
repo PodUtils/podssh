@@ -11,10 +11,12 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use super::held::{Event, Held};
-use super::pace::Pace;
+use super::pace::{End, Pace};
 use super::state::State;
 use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offered, Settings, Slots, Ticket, Took};
 
+/// The code of a login that the SSH server did not take.
+pub(super) const LOGIN_REFUSED: &str = "login_refused";
 /// Two connections at most: the one for new work, and one that finishes.
 const MOST: usize = 2;
 /// How often the work of a connection is looked at that leaves, or that
@@ -69,9 +71,13 @@ pub(super) struct Actor<D: Dialer> {
     offered: Option<u64>,
     /// The changes done so far.
     changes: u64,
+    /// The wishes heard so far.
+    wants: u64,
     held: Vec<Held<D::Conn>>,
     dial: Option<Dial<D::Conn>>,
     pace: Pace,
+    /// The key files of the last login that was refused.
+    keys: u64,
     /// The connection for new work.
     chosen: Option<u64>,
     generation: u64,
@@ -104,9 +110,11 @@ impl<D: Dialer> Actor<D> {
             offer_out,
             offered: None,
             changes: 0,
+            wants: 0,
             held: Vec::new(),
             dial: None,
             pace,
+            keys: 0,
             chosen: None,
             generation: 0,
             replaced: None,
@@ -187,6 +195,11 @@ impl<D: Dialer> Actor<D> {
             }
             Ask::Set(settings) => self.settings = settings,
             Ask::Kick => self.pace.now(now),
+            Ask::Want { sure } => {
+                self.wants += 1;
+                let sure = sure || self.has_other_keys();
+                self.pace.wanted(sure, now);
+            }
             Ask::Woke => self.woke(),
             Ask::Retire => {
                 self.retiring = true;
@@ -195,6 +208,11 @@ impl<D: Dialer> Actor<D> {
             // The loop takes it.
             Ask::End => {}
         }
+    }
+
+    /// Whether a key file changed since the server refused the login.
+    fn has_other_keys(&self) -> bool {
+        self.pace.login_refused() && self.dialer.keys() != self.keys
     }
 
     fn woke(&mut self) {
@@ -247,7 +265,15 @@ impl<D: Dialer> Actor<D> {
             Stepped::Done { result: Err(_), .. } if wish == Wish::Back => self.pace.back_failed(now),
             Stepped::Done { result: Err(failed), .. } => {
                 self.failed_tries += 1;
-                self.pace.dial_failed(failed.kind == Kind::Refused, now);
+                let end = match (failed.kind, failed.code) {
+                    (Kind::Refused, LOGIN_REFUSED) => End::Login,
+                    (Kind::Refused, _) => End::Refused,
+                    _ => End::Failed,
+                };
+                self.pace.dial_failed(end, now);
+                if end == End::Login {
+                    self.keys = self.dialer.keys();
+                }
                 self.failure = Some(failed);
             }
         }
@@ -302,6 +328,9 @@ impl<D: Dialer> Actor<D> {
                 let way = chosen.way;
                 self.pace.steady(way);
             }
+        }
+        if self.dial.is_none() && self.has_other_keys() {
+            self.pace.wanted(true, now);
         }
         // A wait for a place that nothing needs any more; a dial that runs
         // stays.
@@ -418,7 +447,13 @@ impl<D: Dialer> Actor<D> {
         // A connection that is not the one for new work leaves once idle.
         let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
         let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now));
-        let tick = now + if looks { TICK } else { LONGEST };
+        let tick = match (looks, self.pace.login_refused()) {
+            (true, _) => TICK,
+            // A key file may change.
+            (_, true) => super::pace::LONGEST,
+            _ => LONGEST,
+        };
+        let tick = now + tick;
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
         let times = looks.chain([self.pace.next()]).chain(self.pace.back());
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))

@@ -5,6 +5,7 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 /// The size past which the log is cut back, its last part kept beside it.
@@ -14,6 +15,18 @@ const LOOK: Duration = Duration::from_secs(60);
 /// A file of `detached/` older than this, of no run that runs, goes at the
 /// next start.
 pub const OLD: Duration = Duration::from_secs(30 * 86_400);
+
+/// The logs of an installation go after this time: it is started and stopped
+/// more often than a run that a person names.
+const OLD_THERE: Duration = Duration::from_secs(7 * 86_400);
+
+/// Where this process keeps its log, in the place of the cache.
+static THERE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keep the log of this process's background run in `dir`.
+pub(crate) fn log_in(dir: PathBuf) {
+    let _ = THERE.set(dir);
+}
 
 /// The log of a supervisor's child: the supervisor's own (T-390), when it
 /// opens; else `detached/VERB-PID.log` in the first of the cache's
@@ -26,8 +39,10 @@ pub(super) fn log_file(verb: &str) -> Option<(PathBuf, File)> {
             return Some((path, file));
         }
     }
-    for dir in candidate_dirs() {
-        let dir = dir.join(super::lock::DIR);
+    let dirs = candidate_dirs();
+    // `PODSSH_CACHE_DIR=none` keeps no file, there either.
+    let there = THERE.get().filter(|_| !dirs.is_empty()).cloned();
+    for dir in there.into_iter().chain(dirs.into_iter().map(|dir| dir.join(super::lock::DIR))) {
         if private_dir(&dir).is_err() {
             continue;
         }
@@ -167,18 +182,25 @@ fn redirect(file: &File) {
 /// name holds lives (a pid that the system gave again keeps it longer, which
 /// does no harm); a file of no form that podssh writes stays.
 pub(super) fn sweep() {
-    let Some(dir) = super::lock::dir() else { return };
-    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    for (dir, old) in [(super::lock::dir(), OLD), (THERE.get().cloned(), OLD_THERE)] {
+        if let Some(dir) = dir {
+            sweep_dir(&dir, old);
+        }
+    }
+}
+
+fn sweep_dir(dir: &Path, old: Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
     let now = SystemTime::now();
     for entry in entries.flatten() {
         let path = entry.path();
         let Ok(file) = entry.file_name().into_string() else { continue };
         let age = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok());
-        if !age.is_some_and(|age| age > OLD) {
+        if !age.is_some_and(|age| age > old) {
             continue;
         }
         let gone = match (run_of(&file), log_pid(&file)) {
-            (Some(name), _) => !runs(&dir, name),
+            (Some(name), _) => !runs(dir, name),
             (None, Some(pid)) => !lives(pid),
             _ => false,
         };
@@ -296,6 +318,26 @@ mod tests {
         assert_eq!(log_pid("node-17.log.1"), Some(17));
         assert_eq!(log_pid("web.json"), None);
         assert_eq!(log_pid("x.log"), None);
+    }
+
+    /// Of the logs that are old, those of a process that lives stay.
+    #[test]
+    fn old_logs_of_no_process_go() {
+        let dir = std::env::temp_dir().join(format!("podssh-detach-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // No process of Linux, macOS or Windows has this pid.
+        let (live, dead) = (format!("mux-{}.log", std::process::id()), "mux-1999999999.log".to_string());
+        let aside = format!("{dead}.1");
+        let make = || [&live, &dead, &aside].map(|name| std::fs::write(dir.join(name), "x").unwrap());
+        make();
+        sweep_dir(&dir, Duration::from_secs(3600));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3, "none is old");
+        std::thread::sleep(Duration::from_millis(30));
+        sweep_dir(&dir, Duration::from_millis(1));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, [live.as_str()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A cut renames the log aside and makes a new one: what the old file

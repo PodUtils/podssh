@@ -406,11 +406,11 @@ fn daemon_pid(home: &Path, name: &str) -> i32 {
 
 /// T-383: on Windows, `start` in a job of Win32-OpenSSH's kind (it kills its
 /// processes when it closes): where the job allows breakaway, the session's
-/// podssh leaves it and serves after the job closed; where it does not,
-/// `start` says so, and the session ends with the job.
+/// podssh leaves it and serves after the job closed; where it does not, WMI
+/// starts it outside of the job, `start` says so, and it serves on too.
 #[cfg(windows)]
 #[test]
-fn on_windows_the_session_leaves_a_job_that_allows_it() {
+fn on_windows_the_session_leaves_each_job() {
     for breakaway in [true, false] {
         let home = scratch(if breakaway { "job-out" } else { "job-in" });
         let (_runtime, port, _) = server(&home);
@@ -437,15 +437,12 @@ fn on_windows_the_session_leaves_a_job_that_allows_it() {
         let out = child.wait_with_output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(out.status.code(), Some(0), "{err}");
-        assert_eq!(err.contains("allows no process to leave it"), !breakaway, "{err}");
+        // This test can be in a job of its own, which lets no process leave either.
+        assert!(breakaway || err.contains("WMI started this run, outside of that job"), "{err}");
         drop(job);
         std::thread::sleep(Duration::from_millis(500));
         let (code, _, said) = session(&home, &["capture", "j"]);
-        if breakaway {
-            assert_eq!(code, 0, "the session ended with the job: {said}");
-        } else {
-            assert_ne!(code, 0, "the session outlived a job that allows no breakaway");
-        }
+        assert_eq!(code, 0, "the session ended with the job (breakaway {breakaway}): {said}");
     }
 }
 

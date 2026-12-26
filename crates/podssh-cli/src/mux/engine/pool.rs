@@ -141,6 +141,10 @@ impl Dialer for Warmer {
     fn ways(&self) -> usize {
         self.ssh.ways()
     }
+
+    fn keys(&self) -> u64 {
+        self.ssh.keys()
+    }
 }
 
 pub(super) struct Pool {
@@ -207,15 +211,15 @@ impl Pool {
         known.iter().filter_map(Weak::upgrade).collect()
     }
 
+    /// Wait until there is a connection; a refusal is one of a dial after
+    /// this call.
+    pub(super) async fn fresh(&self, deadline: Option<Instant>, say: Say) -> Result<(), Refused> {
+        self.link.fresh(deadline, say).await.map(drop).map_err(refusal)
+    }
+
     /// The connection for new work.
     pub(super) async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
-        let conn = self.link.current(deadline, say).await.map_err(|r| {
-            let kind = match r.kind {
-                link::Kind::Retry => Kind::Retry,
-                link::Kind::Refused => Kind::Refused,
-            };
-            Refused::new(r.code, kind, r.text)
-        })?;
+        let conn = self.link.current(deadline, say).await.map_err(refusal)?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if !known.iter().any(|k| k.as_ptr() == Arc::as_ptr(&conn)) {
             known.retain(|k| k.strong_count() > 0);
@@ -295,6 +299,15 @@ impl Pool {
             None => "the server has not opened the session yet".into(),
         }
     }
+}
+
+/// A refusal of the link in the words of an [`Upstream`].
+fn refusal(why: link::Refused) -> Refused {
+    let kind = match why.kind {
+        link::Kind::Retry => Kind::Retry,
+        link::Kind::Refused => Kind::Refused,
+    };
+    Refused::new(why.code, kind, why.text)
 }
 
 async fn until(at: Option<Instant>) {
