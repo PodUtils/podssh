@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 /// `podssh ARGS` with `name=value` set, offline: its exit code and stderr.
 fn podssh(args: &[&str], name: &str, value: &str) -> (i32, String) {
-    let home = std::env::temp_dir().join(format!("podssh-roadvars-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("podssh-roadvars-{:016x}", rand::random::<u64>()));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
     cmd.args(args).env("HOME", &home).env("XDG_CACHE_HOME", home.join("cache")).env("PODSSH_OFFLINE", "1");
     for gone in ["PODSSH_RELAY", "PODSSH_SETTINGS", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
@@ -15,6 +15,7 @@ fn podssh(args: &[&str], name: &str, value: &str) -> (i32, String) {
     }
     cmd.env(name, value);
     let out = cmd.stdin(Stdio::null()).output().expect("podssh runs");
+    let _ = std::fs::remove_dir_all(&home);
     (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 

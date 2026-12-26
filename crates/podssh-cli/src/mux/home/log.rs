@@ -101,5 +101,6 @@ mod tests {
             assert!(text.len() < 4000 + 4 * LINE, "{}", text.len());
             assert!(text.lines().all(|l| l.contains(" box1 [") && l.contains("line ")), "{text}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -21,11 +21,26 @@ pub struct Kit {
     /// A port in front of sshd's, where a test has one.
     pub port: u16,
     pub host: String,
+    /// What goes with it beside its own directory.
+    pub also: Vec<PathBuf>,
 }
 
 impl Drop for Kit {
+    /// The directories go here, once nothing writes in them: a kit of a
+    /// thread that the test started can outlive that thread's own cleanup.
     fn drop(&mut self) {
         let _ = self.mux(&["stop", &self.host]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        self.sshd = None;
+        self.also.push(self.dir.clone());
+        for dir in &self.also {
+            for _ in 0..100 {
+                let _ = std::fs::remove_dir_all(dir);
+                if !dir.exists() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
     }
 }
 
@@ -51,7 +66,7 @@ pub fn kit(name: &str, more: &str) -> Option<Kit> {
         }
     };
     let port = sshd.port;
-    Some(Kit { dir, sshd: Some(sshd), port, host: "box".into() })
+    Some(Kit { dir, sshd: Some(sshd), port, host: "box".into(), also: Vec::new() })
 }
 
 impl Kit {

@@ -195,7 +195,9 @@ fn forbidding(name: &str, rule: &str, programs: &[(&str, &str)]) -> Option<Kit> 
     for (word, path) in programs {
         std::os::unix::fs::symlink(path, bin.join(word)).unwrap();
     }
-    kit(name, &format!("{rule}\nMaxStartups 100\nTCPKeepAlive no\nSetEnv PATH={}\n", bin.display()))
+    let mut kit = kit(name, &format!("{rule}\nMaxStartups 100\nTCPKeepAlive no\nSetEnv PATH={}\n", bin.display()))?;
+    kit.also.push(bin);
+    Some(kit)
 }
 
 const SYSTEM: [(&str, &str); 6] = [

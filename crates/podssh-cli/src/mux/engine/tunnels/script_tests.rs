@@ -218,6 +218,8 @@ fn a_helper_is_ended_with_its_session() {
         let dir = std::env::temp_dir().join(format!("podssh-helper-{}-{ends}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // Also where this host has no python3, and the test ends here.
+        let _goes = Goes(dir.clone());
         std::os::unix::fs::symlink("/usr/bin/python3", dir.join("podssh")).unwrap();
         // The words of the title are those of the command line; the program
         // comes on stdin.
@@ -248,7 +250,15 @@ fn a_helper_is_ended_with_its_session() {
             // SAFETY: a child of this test's own process, which still runs.
             unsafe { libc::kill(helper as i32, libc::SIGKILL) };
         }
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// A directory of a test, removed however the test ends.
+struct Goes(std::path::PathBuf);
+
+impl Drop for Goes {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
