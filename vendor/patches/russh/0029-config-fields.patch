@@ -1,8 +1,8 @@
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 2b1f8ab..9effdda 100644
+index e4ad5ed..ded8098 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -3646,7 +3646,8 @@ impl Default for GexParams {
+@@ -3647,7 +3647,8 @@ impl Default for GexParams {
  
  /// The configuration of clients.
  #[derive(Debug)]

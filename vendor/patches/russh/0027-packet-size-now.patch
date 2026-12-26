@@ -31,7 +31,7 @@ index be4c4e2..8cdb235 100644
                      channel_params,
                  };
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 4365b1f..2b1f8ab 100644
+index 4365b1f..e4ad5ed 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
 @@ -416,6 +416,7 @@ pub struct Handle<H: Handler> {
@@ -71,7 +71,15 @@ index 4365b1f..2b1f8ab 100644
      })
  }
  
-@@ -3647,6 +3656,10 @@ pub struct Config {
+@@ -2757,6 +2766,7 @@ mod tests {
+             channel_buffer_size: 8,
+             reads: session.reads_sender.clone(),
+             agent_session_binding: None,
++            config: session.common.config.clone(),
+             step: session.step.clone(),
+         };
+ 
+@@ -3647,6 +3657,10 @@ pub struct Config {
      pub window_size: u32,
      /// The maximal size of a single packet.
      pub maximum_packet_size: u32,
@@ -82,7 +90,7 @@ index 4365b1f..2b1f8ab 100644
      /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream).
      /// Consecutive data counts as a single message. It is bounded by `window_size`
      pub channel_buffer_size: usize,
-@@ -3676,6 +3689,21 @@ pub struct Config {
+@@ -3676,6 +3690,21 @@ pub struct Config {
      pub first_kex_follows: bool,
  }
  
@@ -104,7 +112,7 @@ index 4365b1f..2b1f8ab 100644
  impl Default for Config {
      fn default() -> Config {
          Config {
-@@ -3688,6 +3716,7 @@ impl Default for Config {
+@@ -3688,6 +3717,7 @@ impl Default for Config {
              limits: Limits::default(),
              window_size: 2097152,
              maximum_packet_size: 32768,

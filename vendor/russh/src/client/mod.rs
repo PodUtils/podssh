@@ -2821,6 +2821,7 @@ mod tests {
             channel_buffer_size: 8,
             reads: session.reads_sender.clone(),
             agent_session_binding: None,
+            config: session.common.config.clone(),
             step: session.step.clone(),
             with_login: None,
         };

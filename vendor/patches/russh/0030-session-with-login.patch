@@ -155,7 +155,7 @@ index 8cdb235..bb57d74 100644
                              let no_more_methods = auth_request.methods.is_empty();
                              self.common.auth_method = None;
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 9effdda..89e76af 100644
+index ded8098..14d1631 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
 @@ -80,6 +80,7 @@ mod kex;
@@ -294,15 +294,15 @@ index 9effdda..89e76af 100644
              Msg::Signed { .. } | Msg::SignFailed => {}
              Msg::AuthInfoResponse { .. } => {}
              Msg::AuthGssapiFailed => {
-@@ -2767,6 +2822,7 @@ mod tests {
-             reads: session.reads_sender.clone(),
+@@ -2768,6 +2823,7 @@ mod tests {
              agent_session_binding: None,
+             config: session.common.config.clone(),
              step: session.step.clone(),
 +            with_login: None,
          };
  
          gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)
-@@ -3688,6 +3744,12 @@ pub struct Config {
+@@ -3689,6 +3745,12 @@ pub struct Config {
      /// and host key algorithm are the client's first. podssh's patch
      /// (vendor/patches/russh/).
      pub first_kex_follows: bool,
@@ -315,7 +315,7 @@ index 9effdda..89e76af 100644
  }
  
  impl Config {
-@@ -3728,6 +3790,7 @@ impl Default for Config {
+@@ -3729,6 +3791,7 @@ impl Default for Config {
              gex: Default::default(),
              nodelay: false,
              first_kex_follows: false,

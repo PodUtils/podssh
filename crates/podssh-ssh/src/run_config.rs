@@ -92,10 +92,17 @@ pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
 /// server that names it so first (OpenSSH 9.9) has ML-KEM too, which goes
 /// before it. The older name is of servers that have no ML-KEM.
 fn guess(preferred: &mut Preferred, opts: &Options, name: &str) -> bool {
-    let Some((kex, key)) = crate::kex_first::last(&crate::kex_first::host_id(name)) else { return false };
-    let Ok(kex) = russh::kex::Name::try_from(kex.as_str()) else { return false };
+    let last = crate::kex_first::last(&crate::kex_first::host_id(name));
+    last.is_some_and(|(kex, key)| follow(preferred, opts.algorithms.kex.is_some(), &kex, &key))
+}
+
+/// [`guess`] for a host that named `kex` and `key` first; `given` where
+/// KexAlgorithms gave the order. What was remembered moves a name of the
+/// list to its front at most: it never adds one or takes one away.
+pub(super) fn follow(preferred: &mut Preferred, given: bool, kex: &str, key: &str) -> bool {
+    let Ok(kex) = russh::kex::Name::try_from(kex) else { return false };
     let first = kex != russh::kex::SNTRUP761X25519_SHA512;
-    if first && opts.algorithms.kex.is_none() && preferred.kex.contains(&kex) {
+    if first && !given && preferred.kex.contains(&kex) {
         let mut order = vec![kex];
         order.extend(preferred.kex.iter().filter(|k| **k != kex).cloned());
         preferred.kex = Cow::Owned(order);

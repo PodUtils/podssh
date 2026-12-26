@@ -102,7 +102,10 @@ async fn a_second_login_guesses_the_key_exchange_and_an_answer_comes_sooner_and_
     let memory = record();
     let host = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).expect("a host key");
     let first = login(config(&host, None), "guess.test").await;
-    assert!(memory.load().is_some_and(|text| text.contains(&kex_first::host_id("guess.test"))), "the host's names were kept");
+    assert!(
+        memory.load().is_some_and(|text| text.contains(&kex_first::host_id("guess.test"))),
+        "the host's names were kept"
+    );
     let guessed = login(config(&host, None), "guess.test").await;
     // The banner and the key exchange's offer, then its reply, then the
     // auth: three waits; with the guess the reply comes with the offer.
@@ -129,4 +132,8 @@ async fn sntrup761_is_guessed_where_a_host_has_no_ml_kem() {
     assert_eq!((login(old.clone(), "old.test").await, login(old, "old.test").await), (3, 2));
     let both = names(&[SNTRUP761X25519_SHA512, SNTRUP761X25519_SHA512_OPENSSH, MLKEM768X25519_SHA256]);
     assert_eq!((login(both.clone(), "both.test").await, login(both, "both.test").await), (3, 3));
+    // The host of 9.6 is of 10.0 now: one guess is wrong, which costs the
+    // waits of a first login and no failure, and the next one is right.
+    let new = names(&[MLKEM768X25519_SHA256, SNTRUP761X25519_SHA512, SNTRUP761X25519_SHA512_OPENSSH, CURVE25519]);
+    assert_eq!((login(new.clone(), "old.test").await, login(new, "old.test").await), (3, 2));
 }
