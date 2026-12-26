@@ -197,6 +197,7 @@ mod tests {
         let good = make("good", &format!("{secret}\nsecond line\n"), 0o600);
         let empty = make("empty", "\n", 0o600);
         let bad = make("bad", "ftp://hooks.example.org/T0/secret\n", 0o600);
+        #[cfg(unix)]
         let open = make("open", &format!("{secret}\n"), 0o644);
         let missing = dir.join("missing").display().to_string();
         let env = |v: &str| Some(v.to_string());
