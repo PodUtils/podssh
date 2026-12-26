@@ -168,7 +168,9 @@ fn cases(stand_in: &Path, text: &Path) -> Vec<Case> {
     if found("vi") {
         cases.push(Case {
             name: "vi, joined with no count",
-            command: format!("TERM=xterm vi {}\r", text.display()),
+            // By its short name: with a long path vi's first message is two
+            // lines, and it waits for a key.
+            command: format!("cd {} && TERM=xterm vi text\r", text.parent().unwrap().display()),
             ready: "the second line of the file",
             asks: &[],
             stand_in: false,

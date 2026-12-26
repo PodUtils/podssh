@@ -91,8 +91,11 @@ fn a_command_runs_with_no_new_privs_off_while_serve_keeps_it_on() {
     assert_eq!(code, Some(5), "the session ran, and its status came: {out}\n{err}");
     assert!(out.lines().any(|l| l == "HELPER-ALIVE"), "the helper outlived HUP, INT and TERM: {out}");
     assert!(err.contains("podssh serve: privsep_mode exec-helper: "), "serve says its mode: {err}");
-    let ignored = tagged(&out, "IGNORED").unwrap_or_default();
-    assert_eq!(value(ignored, "SigIgn").as_deref(), Some("0000000000000000"), "no signal ignored: {out}");
+    // Not 32 to 34: those are the C library's own, whose calls refuse to change them. One that the
+    // starter of this test ignored stays so.
+    let ignored = tagged(&out, "IGNORED").and_then(|line| value(line, "SigIgn")).expect("its signals");
+    let ignored = u64::from_str_radix(&ignored, 16).expect("a mask");
+    assert_eq!(ignored & !(0b111 << 31), 0, "no signal ignored: {out}");
     // (pgrp, session) of serve and of the helper, after the command's name.
     let ids = |tag: &str| {
         let stat = tagged(&out, tag).unwrap_or_default();
