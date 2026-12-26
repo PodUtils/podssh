@@ -5809,7 +5809,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-cli"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -5865,7 +5865,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-core"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "hex",
  "proptest",
@@ -5874,7 +5874,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-gsr"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "pod-core",
  "pod-gsr",
@@ -5887,7 +5887,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-probe"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "regex",
  "serde",
@@ -5898,7 +5898,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-relay"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes-gcm 0.11.1",
  "base64 0.23.1",
@@ -5959,7 +5959,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-ssh"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes 0.9.4",
  "aws-lc-rs",
@@ -6000,14 +6000,14 @@ dependencies = [
 
 [[package]]
 name = "podssh-todo"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "pod-todo",
 ]
 
 [[package]]
 name = "podssh-ts"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "pod-services",
  "podssh-ws",
@@ -6024,7 +6024,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-warp"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "pod-core",
  "pod-warp",
@@ -6034,7 +6034,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-ws"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes 0.9.4",
  "base64 0.23.1",
@@ -6071,7 +6071,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-zerotier"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "cc",
  "libc",

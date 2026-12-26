@@ -9221,3 +9221,131 @@ tests: `a_session_opens_with_the_login_a_wait_sooner`, `sshd_takes_the_open_with
 `the_constant_is_the_table`, `an_rsa_host_key_is_never_signed_by_russh`, `a_reader_that_stops_holds_no_other_channel`,
 and the interop.
 Not covered: russh's own tests of the patches run only where somebody runs them in `vendor/russh`.
+
+# T-1332: A client that asks a warm mux for a forward gives up, and the request goes on at the server
+
+**Source:** an outside review of the warm engine, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A stock ssh client on a warm mux has a limit for each forward. When the limit passes, the client gets its refusal, but
+nothing says that the open at the server is given back when its late answer comes. Many such requests to a silent host
+could fill the connection.
+
+## Premise
+
+- Read: the limit drops the wait for the open (`crates/podssh-ssh/src/warm/endpoint.rs:187`), and the same for a
+  connection that comes from the far side (`crates/podssh-ssh/src/warm/endpoint.rs:220`).
+- Not measured: what russh does with a channel whose opener went before the answer came.
+
+## Approach
+
+Measure it first: a server that answers opens late, and the count of its channels after. If channels stay, close each
+late one on a task that outlives its asker, as `crates/podssh-ssh/src/warm/listeners.rs` does for a listener.
+
+## Prove
+
+A test with a server that answers 50 opens after the limit: each late channel is closed, and the count of channels at
+the server returns to zero. Run with `cargo test -p podssh-ssh`.
+
+# T-1333: The gateway's grace after the end of a client does not start while its backlog is full
+
+**Source:** an outside review of the warm engine, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The pump of the gateway gives a write a short grace once the client has ended. The end is read only while the backlog
+has room, so with a full backlog and a write that never ends the grace never starts, and the session stays.
+
+## Premise
+
+- Read: the source is read only with room (`crates/podssh-ssh/src/io/beside.rs:139`), and the grace starts after the
+  source ended (`crates/podssh-ssh/src/io/beside.rs:148`).
+- Read: its one user is the gateway (`crates/podssh-ssh/src/server/gateway/pump.rs:298`). Not reproduced.
+
+## Approach
+
+Start the grace also when the connection itself is gone, which the pump can learn beside the backlog, or bound a write
+that makes no progress while the backlog is full.
+
+## Prove
+
+A test beside those of `crates/podssh-ssh/src/io/beside_tests.rs`: a full backlog, a write that is never ready, and a
+source that has ended: the wait returns within the grace. It fails without the change.
+
+# T-1334: With many copies at once, the least window of each is more than the path should hold
+
+**Source:** an outside review of the warm engine, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A mux keeps in flight what its path holds, shared by its copies. Each copy has at least 16 KiB. On a slow path with many
+copies the sum of these is more than the share, so a queue builds and a command beside the copies waits behind it.
+
+## Premise
+
+- Read: the share of a channel is raised to the least (`crates/podssh-ssh/src/pace/mod.rs:196`), which is 16 KiB
+  (`crates/podssh-ssh/src/pace/target.rs:9`). Example by calculation: 32 copies hold 512 KiB, which is 4 s at 1 Mbit/s.
+- Not measured.
+
+## Approach
+
+Measure it with 8, 16 and 32 copies at 1 and 10 Mbit/s. If a command waits, let the copies that are over the budget take
+turns: a window of zero for some, for a bounded time each.
+
+## Prove
+
+The model test of `crates/podssh-ssh/src/pace/even_tests.rs` with 32 copies at 1 Mbit/s: a command beside them waits no
+more than the bound that the entry's measurement sets, and each copy moves.
+
+# T-1335: The outside review of the russh patches: what is left
+
+**Source:** an outside review of `vendor/patches/russh`, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+An outside review of the patches of russh 0.67.1 named points that no test of podssh covers. None was seen in a run.
+
+## Premise
+
+Read in the code, 2026-12-26, none reproduced:
+
+1. Data beyond the window of a channel that nobody reads is still passed on
+   (`vendor/russh/src/client/window.rs:52`); a server that ignores the window is not held to it there.
+2. A message that russh does not expect is written whole to the debug log
+   (`vendor/russh/src/client/encrypted.rs:140`), not its number and length.
+3. A target of one byte with no own mark never tops up the window (`vendor/russh/src/session.rs`, `data_read`). podssh
+   asks for no such target.
+4. A handler that changes its answer to `window_on_read` while a channel is open would lose the count of what was read.
+   podssh's handlers give one answer for each channel.
+5. Not settled by the review: channels that are closing and never get the server's close; the login that is cancelled
+   with a session opened beside it; a `break` that meets a full queue.
+
+## Approach
+
+A test for each point first. Then the least change in the patch that brings it, with the patch files made again.
+
+## Prove
+
+One table of tests in `crates/podssh-ssh` with a server that misbehaves in each of the ways of the Premise. Each row ends
+with a bounded number of channels and bytes, and no payload in the log.

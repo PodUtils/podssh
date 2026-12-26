@@ -2428,7 +2428,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-cli"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -2469,7 +2469,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-core"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "hex",
  "sha2 0.11.0",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-probe"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "regex",
  "serde",
@@ -2499,7 +2499,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-relay"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-ssh"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes",
  "aws-lc-rs",
@@ -2582,7 +2582,7 @@ dependencies = [
 
 [[package]]
 name = "podssh-ws"
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 dependencies = [
  "aes",
  "base64",

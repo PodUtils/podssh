@@ -124,7 +124,7 @@ operator interrupts it.
 gate and a test that fails at random, in this order: T-1293 (S1), T-1294 (S3), T-1296 (S2), T-1301 (S8), T-1297 (S4),
 T-1298 (S5), T-1300 (S7), T-1305 (S13), T-1302 (S9), T-1295 (S6), T-1304 (S12), T-1303 (S10), T-1299 (S11), T-1306
 (S14), T-1307 (S15), T-1308 (S16), T-1309 (S17), T-1310 (S18). Then T-1311 (each command uses the warm connection) and
-T-1312 (a stopped reader stalls a connection).
+T-1312 (a stopped reader stalls a connection), and T-1332 to T-1335 (what the outside reviews of 2026-12-26 left).
 
 **N4, after the first beta** (dot-bridge's need: machines of one owner reach each other by name with the PC off, on
 `podssh net`; podnet's trial of 2026-12-25), in this order: T-1319 (a removed member keeps its access), T-1320 (stock

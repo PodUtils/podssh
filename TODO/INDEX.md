@@ -1338,3 +1338,7 @@ repository and CI).
 | [T-1329](mesh.md) | P2 | S | M10 | defect | open | A name that the net does not hold goes to the public relay and to DNS |
 | [T-1330](mesh.md) | P2 | S | M10 | measurement | open | Size and memory of the binary for about 30 guests, full and slim |
 | [T-1331](repo.md) | P2 | S | M10 | defect | open | The plant `--plant-moved-line` fails when the relay adds a line |
+| [T-1332](ssh.md) | P2 | S | M10 | defect | open | A client that asks a warm mux for a forward gives up, and the request goes on at the server |
+| [T-1333](ssh.md) | P2 | S | M10 | defect | open | The gateway's grace after the end of a client does not start while its backlog is full |
+| [T-1334](ssh.md) | P3 | M | M10 | defect | open | With many copies at once, the least window of each is more than the path should hold |
+| [T-1335](ssh.md) | P2 | M | M10 | defect | open | The outside review of the russh patches: what is left |
