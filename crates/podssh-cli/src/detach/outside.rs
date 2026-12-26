@@ -35,7 +35,7 @@ use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::System::JobObjects::IsProcessInJob;
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, GetCurrentProcess, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, INFINITE, PROCESS_INFORMATION, STARTUPINFOW,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_SUSPENDED, INFINITE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
 };
 
 pub use gift::take;
@@ -172,7 +172,14 @@ fn made(line: &str, flags: u32, note: &mut dyn FnMut(&str)) -> io::Result<Away> 
 /// before its first step; one that is not good never runs.
 fn create(line: &str, flags: u32, good: impl FnOnce(HANDLE) -> bool) -> io::Result<(Away, bool)> {
     let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
-    let how = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    // It has no stream yet. Without this flag Windows gives a program that shares
+    // the console a copy of each stream of its starter, also where it inherits
+    // nothing: such a copy would hold the reader of the starter's output.
+    let how = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        dwFlags: STARTF_USESTDHANDLES,
+        ..Default::default()
+    };
     let mut made = PROCESS_INFORMATION::default();
     // SAFETY: a line with its NUL that the call may change, and two structures
     // that live through it; no handle is inherited.
