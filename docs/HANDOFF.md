@@ -37,7 +37,6 @@ Held back from the beta, each on a local branch of the lead's machine:
   build.
 - `w-keep` (`216fbb69d`, T-1305 and T-1306): a command that survives a broken connection, not finished.
 - `w-batch-b` (`02cb4d6b6`): the relay's cap (T-1084) and the older drafts below.
-- `w-bench` (`40b9085d0`): the scoreboard of the warm SSH beside other clients.
 ## Older drafts that wait
 
 Backed up on GitHub on 2026-12-10; Batch A (`T-1286`, `T-1287`, `T-1291`, `T-1331`) is merged on `main` (`e62af39f3`).

@@ -8454,6 +8454,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   has is refused to a client, and the other way round, with who has it.
   `forward list HOST` writes the forward, `up`, `waiting` or `refused`, the
   open and all its connections, and the last failure, with a tab between.
+  A `-L` or `-D` has at most 1024 connections at once; one more is closed at
+  once, and the log says so.
   The requests on the local stream are `tunnel-add`, `tunnel-remove` and
   `tunnels`, with the rows of the JSON contract.
 - **A port that a dead session holds**: an sshd that does not see the break
@@ -8463,9 +8465,11 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   It is noted only for an `sshd` or `sshd-session` of this user that is no
   listener. When a port is refused, a script (`tunnels/held.sh`: plain sh,
   no root) reads who listens from `/proc/net/tcp` and `tcp6`. Where that is
-  this user, it ends (TERM, after 2 s KILL) each noted process whose
-  connection has ended here and that may have had the port, after it read
-  the three values again. No other process is ever signalled: for a program,
+  this user, it ends (TERM, after 2 s KILL) the noted process whose
+  connection has ended here and that has the listening socket, after it read
+  the three values again. Under an sshd of root the kernel hides the sockets
+  of a session: there it is the noted session that asked for the port, where
+  no process that can be seen has the socket. No other process is ever signalled: for a program,
   another mux or another user the row says `held_by` `foreign` and the name
   where it can be read. With no `/proc`, a forced command, or a server that
   is no sshd nothing is noted, and the port waits for its server.
