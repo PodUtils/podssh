@@ -175,11 +175,8 @@ fn create(line: &str, flags: u32, good: impl FnOnce(HANDLE) -> bool) -> io::Resu
     // It has no stream yet. Without this flag Windows gives a program that shares
     // the console a copy of each stream of its starter, also where it inherits
     // nothing: such a copy would hold the reader of the starter's output.
-    let how = STARTUPINFOW {
-        cb: size_of::<STARTUPINFOW>() as u32,
-        dwFlags: STARTF_USESTDHANDLES,
-        ..Default::default()
-    };
+    let how =
+        STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, dwFlags: STARTF_USESTDHANDLES, ..Default::default() };
     let mut made = PROCESS_INFORMATION::default();
     // SAFETY: a line with its NUL that the call may change, and two structures
     // that live through it; no handle is inherited.
