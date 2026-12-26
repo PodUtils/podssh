@@ -25,8 +25,13 @@ pub(super) const KEX_EXTENSIONS: [kex::Name; 4] = [
 /// CPU that a peer can make a server spend; a server that takes one of them
 /// alone (a hardened sshd with `diffie-hellman-group16-sha512`) must stay in
 /// reach, and a client makes one exchange with the server that its user named.
+/// sntrup761, always with X25519 beside it, is what OpenSSH 9.0 to 9.8 names
+/// first: with it such a server gets an exchange that a quantum computer does
+/// not break, and the next login's guess is right (`run_config`).
 const KEX: &[kex::Name] = &[
     kex::MLKEM768X25519_SHA256,
+    kex::SNTRUP761X25519_SHA512,
+    kex::SNTRUP761X25519_SHA512_OPENSSH,
     kex::CURVE25519,
     kex::CURVE25519_PRE_RFC_8731,
     kex::DH_GEX_SHA256,

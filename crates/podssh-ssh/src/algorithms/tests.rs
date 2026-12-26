@@ -25,6 +25,8 @@ fn a_list_replaces_adds_takes_away_and_goes_first_as_in_openssh() {
     // - takes away, with patterns.
     let taken = names(Kind::Ciphers, "-aes*-ctr");
     assert!(taken.iter().all(|n| !n.ends_with("-ctr")) && !taken.is_empty(), "{taken:?}");
+    let taken = names(Kind::Kex, "-sntrup761*");
+    assert_eq!(taken[..2], ["mlkem768x25519-sha256", "curve25519-sha256"], "both names of sntrup761 go");
     // ^ puts first, and the rest follows in podssh's order.
     let first = names(Kind::Ciphers, "^aes128-ctr");
     let rest: Vec<&String> = own.iter().filter(|n| *n != "aes128-ctr").collect();
@@ -46,8 +48,8 @@ fn each_name_that_podssh_offered_or_spoke_is_still_there() {
             &["hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512", "hmac-sha2-256"],
             &["hmac-sha1", "hmac-sha1-etm@openssh.com"]),
         (Kind::Kex,
-            &["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org",
-              "diffie-hellman-group-exchange-sha256", "diffie-hellman-group18-sha512",
+            &["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com",
+              "curve25519-sha256", "curve25519-sha256@libssh.org", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group18-sha512",
               "diffie-hellman-group17-sha512", "diffie-hellman-group16-sha512", "diffie-hellman-group15-sha512",
               "diffie-hellman-group14-sha256"],
             &["diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1",
@@ -78,7 +80,7 @@ fn a_name_that_podssh_does_not_speak_is_left_out_and_a_list_of_none_is_refused()
         (Kind::Ciphers, "-*"),
         (Kind::Ciphers, "none"),
         (Kind::Macs, "umac-128@openssh.com"),
-        (Kind::Kex, "sntrup761x25519-sha512@openssh.com"),
+        (Kind::Kex, "mlkem1024nistp384-sha384"),
         (Kind::Kex, "ext-info-c"),
         (Kind::Pubkey, "ssh-dss-cert-v01@openssh.com"),
         (Kind::Ciphers, ""),

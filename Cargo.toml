@@ -74,12 +74,12 @@ crates-io = false
 [workspace.dependencies]
 # `vendor/russh`, on aws-lc-rs. Since 0.66 each group of algorithms is a feature:
 # the list is what 0.65 built with no feature, so that no server or key that
-# podssh reached is lost, with RSA and zlib. Not `key-mldsa`, `kex-sntrup` and
-# `kex-mlkem-nistp`, which are new.
+# podssh reached is lost, with RSA and zlib, and `kex-sntrup`, which OpenSSH
+# 9.0 to 9.8 names first. Not `key-mldsa` and `kex-mlkem-nistp`, which are new.
 russh = { version = "0.67.1", default-features = false, features = [
   "aws-lc-rs", "flate2",
   "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "hash-sha1",
-  "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-encryption", "key-rsa",
+  "kex-dh", "kex-ecdh", "kex-mlkem", "kex-sntrup", "key-ecdsa", "key-encryption", "key-rsa",
 ] }
 # 1.53.3 at least: AsyncFd::new and try_new are unsound before it
 # (RUSTSEC-2026-0386), and podssh registers with AsyncFd::register (T-312).

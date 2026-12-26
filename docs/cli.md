@@ -90,7 +90,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   with `+` adds to it, with `-` takes from it (a pattern of `*` and `?`
   too, and `!` there), and with `^` puts its names first. A name that
   podssh does not speak (`3des-cbc`, `umac-64@openssh.com`,
-  `sntrup761x25519-sha512@openssh.com`) is left out, and `-v` says so, as
+  `mlkem1024nistp384-sha384`) is left out, and `-v` says so, as
   OpenSSH filters a list by what it speaks; a list that leaves nothing is
   refused before anything connects, with what podssh speaks: 64 for `-o`,
   78 for a line of a file, whose refusal names `-o KEYWORD=LIST`, which goes
@@ -8270,7 +8270,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   `kex-first.txt`; `PODSSH_CACHE_DIR=none` keeps neither.
 - **Sessions open ahead** (#456): the engine keeps 3 session channels open
   (`start --ahead N`, 0 to 8), so that a command goes out in one flight, not
-  two (`crates/podssh-ssh/src/warm/sessions.rs`). They count towards sshd's
+  two (`crates/podssh-ssh/src/warm/sessions.rs`). The first of them opens with the
+  login, so that a command right after it takes one flight too. They count towards sshd's
   `MaxSessions`: at that limit a command takes one of them, or waits for a
   session to end, with a line each 5 s. Only a refusal while sessions of the
   mux are open is read as the limit; another one is said at once (255), and

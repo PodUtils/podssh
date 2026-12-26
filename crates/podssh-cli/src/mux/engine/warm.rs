@@ -126,7 +126,7 @@ impl Warm {
         let bind = ways.first().map_or_else(Bind::default, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let ssh = SshDialer::new(within(ways, &settings));
+        let ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
@@ -224,7 +224,8 @@ impl Warm {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = (settings.clone(), pin(&ways));
         let ways = within(ways, &settings);
         self.pool.link.set(settings);
-        let warmer = Warmer { ssh: SshDialer::new(ways), ahead: self.ahead, far: Arc::default() };
+        let ssh = SshDialer::new(ways).with_session(self.ahead > 0);
+        let warmer = Warmer { ssh, ahead: self.ahead, far: Arc::default() };
         self.pool.link.change(warmer, drop_now);
     }
 

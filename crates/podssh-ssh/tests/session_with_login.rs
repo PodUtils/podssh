@@ -5,26 +5,28 @@
 //! no longer takes that key, sshd answers the open with UNIMPLEMENTED, and
 //! the login goes on with the next key on the same connection.
 //!
-//! What is counted is the client's bursts: the times that it wrote after
-//! something of the server's came. Each is a round trip, however slow the
-//! host that runs the test.
+//! The waits are counted against russh's own server in this process, on a link
+//! whose server's bytes come late, by tokio's paused clock: it moves only
+//! where each side waits, however slow the host that runs the test.
 
 #![cfg(unix)]
 
+mod late_link;
 mod warm_kit;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use podssh_ssh::accepted::{self, KeptFile};
-use podssh_ssh::russh::ChannelMsg;
+use late_link::link_late;
+use podssh_ssh::russh::keys::{Algorithm, PrivateKey, PublicKey};
+use podssh_ssh::russh::server::{self, Auth, ChannelOpenHandle, Msg};
+use podssh_ssh::russh::{self, Channel, ChannelMsg};
 use podssh_ssh::{Agent, Hop, Log, LogLevel, Options, StrictHostKeyChecking};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use warm_kit::{key, line_of, write_key, Sshd};
+use warm_kit::{key, line_of, write_key, Scratch, Sshd};
 
-/// Each way of the link: longer than the pauses inside one burst.
-const LATE: Duration = Duration::from_millis(60);
+/// The server's bytes come this late.
+const FAR: Duration = Duration::from_millis(400);
 const LIMIT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Default)]
@@ -40,60 +42,101 @@ impl KeptFile for Memory {
     }
 }
 
-/// `tcp` over a link of [`LATE`] each way, and the client's bursts on it.
-fn counted(tcp: tokio::net::TcpStream) -> (tokio::io::DuplexStream, Arc<AtomicUsize>) {
-    let (near, far) = tokio::io::duplex(1 << 20);
-    let (mut from_client, mut to_client) = tokio::io::split(far);
-    let (mut from_server, mut to_server) = tcp.into_split();
-    let bursts = Arc::new(AtomicUsize::new(0));
-    // The server spoke since the client's last burst; true at the start.
-    let heard = Arc::new(AtomicBool::new(true));
-    let (count, spoke) = (bursts.clone(), heard.clone());
-    tokio::spawn(async move {
-        let mut buf = vec![0; 1 << 16];
-        while let Ok(n @ 1..) = from_client.read(&mut buf).await {
-            if spoke.swap(false, SeqCst) {
-                count.fetch_add(1, SeqCst);
-            }
-            tokio::time::sleep(LATE).await;
-            if to_server.write_all(&buf[..n]).await.is_err() {
-                break;
-            }
-        }
-    });
-    tokio::spawn(async move {
-        let mut buf = vec![0; 1 << 16];
-        while let Ok(n @ 1..) = from_server.read(&mut buf).await {
-            tokio::time::sleep(LATE).await;
-            heard.store(true, SeqCst);
-            if to_client.write_all(&buf[..n]).await.is_err() {
-                break;
-            }
-        }
-    });
-    (near, bursts)
+/// The record of the keys that hosts took, one for this process.
+fn record() {
+    static KEPT: OnceLock<bool> = OnceLock::new();
+    KEPT.get_or_init(|| accepted::keep_in(Box::new(Memory::default())));
 }
 
-/// A login with the key files `ids` and `echo here`: the client's bursts up
-/// to the command's end, and the lines of sshd's log that it added.
-async fn run(sshd: &Sshd, ids: &[&str], session_follows: bool) -> (usize, String) {
+/// The options of a login to `host` with the key files `ids` of `dir`.
+fn options(user: &str, host: &str, port: u16, dir: &Scratch, ids: &[&str], session_follows: bool) -> Options {
+    let hop = Hop { user: Some(user.into()), host: host.into(), port, tls: false };
+    let mut opts = Options::new(hop, user.into());
+    opts.connect_timeout = Duration::from_secs(20);
+    opts.strict_host_key_checking = StrictHostKeyChecking::No;
+    opts.user_known_hosts = vec![dir.0.join("known_hosts")];
+    opts.identity_files = ids.iter().map(|id| dir.0.join(id)).collect();
+    opts.identities_only = true;
+    opts.agent = Agent::Off;
+    opts.batch_mode = true;
+    opts.log_level = LogLevel::Quiet;
+    opts.session_follows = session_follows;
+    opts
+}
+
+/// Takes one key, and each session channel.
+struct Takes(PublicKey);
+
+impl server::Handler for Takes {
+    type Error = russh::Error;
+
+    async fn auth_publickey(&mut self, _user: &str, key: server::VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
+        Ok(if key.public_key.key_data() == self.0.key_data() { Auth::Accept } else { Auth::reject() })
+    }
+
+    async fn channel_open_session(
+        &mut self,
+        _channel: Channel<Msg>,
+        reply: ChannelOpenHandle,
+        _session: &mut server::Session,
+    ) -> Result<(), Self::Error> {
+        reply.accept().await;
+        Ok(())
+    }
+}
+
+/// The server's answers that a login and the open of a session wait for.
+async fn waits(host: &PrivateKey, takes: &PublicKey, opts: &Options) -> u32 {
+    let (client_end, server_end) = link_late(FAR);
+    let mut config = server::Config { keys: vec![host.clone()], ..server::Config::default() };
+    config.auth_rejection_time = Duration::ZERO;
+    config.auth_rejection_time_initial = Some(Duration::ZERO);
+    let handler = Takes(takes.clone());
+    tokio::spawn(async move {
+        if let Ok(session) = server::run_stream(Arc::new(config), server_end, handler).await {
+            let _ = session.await;
+        }
+    });
+    let start = tokio::time::Instant::now();
+    let log = Arc::new(Log::new(LogLevel::Quiet));
+    let handles = podssh_ssh::run::connect_hops(client_end, opts, &log).await.expect("logged in");
+    let handle = handles.last().expect("the destination");
+    let _first = handle.channel_open_session().await.expect("a session");
+    let waits = start.elapsed().as_secs_f64() / FAR.as_secs_f64();
+    let _second = handle.channel_open_session().await.expect("a second session, opened as always");
+    podssh_ssh::run::disconnect_all(&handles).await;
+    assert!((waits - waits.round()).abs() < 0.05, "a part of a wait: {waits}");
+    waits.round() as u32
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_opens_with_the_login_a_wait_sooner() {
+    record();
+    let dir = Scratch::new("early-counted");
+    let host = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).expect("a host key");
+    let (one, two) = (key(), key());
+    write_key(&dir.0.join("one"), &one);
+    write_key(&dir.0.join("two"), &two);
+    let opts = |follows| options("podtest", "early.test", 22, &dir, &["one", "two"], follows);
+    // The first login learns the key: `none`, the key's query, the key.
+    assert_eq!(waits(&host, one.public_key(), &opts(true)).await, 6);
+    assert_eq!(waits(&host, one.public_key(), &opts(false)).await, 4, "the login, then the open");
+    assert_eq!(waits(&host, one.public_key(), &opts(true)).await, 3, "the open with the login");
+    // A host that takes another key now: the login goes on.
+    assert!(waits(&host, two.public_key(), &opts(true)).await > 4);
+    assert_eq!(waits(&host, two.public_key(), &opts(true)).await, 3);
+}
+
+/// A login to `sshd` with the key files `ids`, and `echo here`: the lines
+/// that it added to sshd's log.
+async fn run(sshd: &Sshd, ids: &[&str]) -> String {
     let log_file = sshd.dir.0.join("log");
     let before = std::fs::read_to_string(&log_file).unwrap().len();
     let tcp = tokio::net::TcpStream::connect(("127.0.0.1", sshd.port)).await.expect("sshd is there");
-    tcp.set_nodelay(true).expect("no delay");
-    let (stream, bursts) = counted(tcp);
-    let hop = Hop { user: Some(sshd.user.clone()), host: "early.test".into(), port: sshd.port, tls: false };
-    let mut opts = Options::new(hop, sshd.user.clone());
-    opts.connect_timeout = Duration::from_secs(20);
-    opts.strict_host_key_checking = StrictHostKeyChecking::No;
-    opts.user_known_hosts = vec![sshd.dir.0.join("known_hosts")];
-    opts.identity_files = ids.iter().map(|id| sshd.dir.0.join(id)).collect();
-    opts.agent = Agent::Off;
-    opts.batch_mode = true;
-    opts.session_follows = session_follows;
-    let log = Arc::new(Log::to_file(LogLevel::Info, &sshd.dir.0.join("client.log")).expect("a log"));
+    let opts = options(&sshd.user, "early.test", sshd.port, &sshd.dir, ids, true);
+    let log = Arc::new(Log::new(LogLevel::Quiet));
     let work = async {
-        let handles = podssh_ssh::run::connect_hops(stream, &opts, &log).await.expect("logged in");
+        let handles = podssh_ssh::run::connect_hops(tcp, &opts, &log).await.expect("logged in");
         let handle = handles.last().expect("the destination");
         let mut channel = handle.channel_open_session().await.expect("a session");
         channel.exec(true, "echo here").await.expect("sent");
@@ -102,41 +145,30 @@ async fn run(sshd: &Sshd, ids: &[&str], session_follows: bool) -> (usize, String
             if let ChannelMsg::Data { data } = message {
                 out.extend_from_slice(&data);
             }
-            if out == b"here\n" {
-                break;
-            }
         }
         assert_eq!(out, b"here\n");
-        let bursts = bursts.load(SeqCst);
-        // A second session is opened as always.
-        drop(handle.channel_open_session().await.expect("a second session"));
-        bursts
+        podssh_ssh::run::disconnect_all(&handles).await;
     };
-    let bursts = tokio::time::timeout(LIMIT, work).await.expect("within 60 s");
-    (bursts, std::fs::read_to_string(&log_file).unwrap().split_off(before))
+    tokio::time::timeout(LIMIT, work).await.expect("within 60 s");
+    std::fs::read_to_string(&log_file).unwrap().split_off(before)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_session_opens_with_the_login_a_round_trip_sooner() {
+async fn sshd_takes_the_open_with_the_login_and_a_refused_login_goes_on() {
     let Some(sshd) = Sshd::start("early", "") else { return };
-    accepted::keep_in(Box::new(Memory::default()));
-    let id = ["id"];
-    // The first login learns the key that this host takes.
-    let (first, _) = run(&sshd, &id, true).await;
-    let (usual, _) = run(&sshd, &id, false).await;
-    let (early, said) = run(&sshd, &id, true).await;
-    eprintln!("the client's bursts: {first} at the first login, {usual} as always, {early} with the open early");
-    assert_eq!(early, usual - 1, "one wait less");
-    assert!(!said.contains("dispatch_protocol_error"), "the server took the open after the login: {said}");
-
-    // The host takes another key now: the early open is refused with the
-    // login, and the login goes on.
+    record();
+    let early = "dispatch_protocol_error: type 90";
+    for _ in 0..2 {
+        let said = run(&sshd, &["id"]).await;
+        assert!(!said.contains(early), "sshd took the open after the login: {said}");
+    }
+    // The host takes another key now: sshd meets the open before a login,
+    // and the login goes on with the next key.
     let other = key();
     write_key(&sshd.dir.0.join("other"), &other);
     std::fs::write(sshd.dir.0.join("authorized"), line_of(other.public_key())).unwrap();
-    let ids = ["id", "other"];
-    let (_, said) = run(&sshd, &ids, true).await;
-    assert!(said.contains("dispatch_protocol_error: type 90"), "sshd met the open before a login: {said}");
-    // And the next login signs the new key at once, its open with it.
-    assert_eq!(run(&sshd, &ids, true).await.0, early);
+    let said = run(&sshd, &["id", "other"]).await;
+    assert!(said.contains(early), "the open went with the login: {said}");
+    let said = run(&sshd, &["id", "other"]).await;
+    assert!(!said.contains(early), "{said}");
 }

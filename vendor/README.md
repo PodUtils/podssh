@@ -108,8 +108,11 @@ Not done here: the home-region override, and connecting again after a drop
   15 to 18 no more (a17b29b: podssh's client states its list,
   `crates/podssh-ssh/src/algorithms/names.rs`, as serve did); a connection has
   1024 channels at most (d780b2a: podssh's client takes OpenSSH's 16384, serve
-  4096); `ssh-key` 0.7 in the place of a release candidate. New and not turned
-  on: `key-mldsa`, `kex-sntrup` and `kex-mlkem-nistp`.
+  4096); `ssh-key` 0.7 in the place of a release candidate. New and turned on:
+  `kex-sntrup`, for podssh's client alone (`sntrup-kem` of RustCrypto/KEMs, by
+  its constant-time scalar code with no `unsafe`, which russh asks for): OpenSSH
+  9.0 to 9.8 names it first. New and not turned on: `key-mldsa` and
+  `kex-mlkem-nistp`.
 - **Vendored**: 2026-11-02 (T-460) at 0.65.0, carried to 0.65.2 on
   2026-11-16 (T-799), to 0.65.4 on 2026-11-23 (T-863), and to 0.67.1 on
   2026-12-25 (T-1318), from the crate of crates.io whose SHA-256 is the

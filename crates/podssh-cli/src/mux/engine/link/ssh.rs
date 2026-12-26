@@ -89,6 +89,13 @@ impl SshDialer {
         }
         SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
     }
+
+    /// The same, for an owner that opens a session as soon as a login worked,
+    /// where `follows`: the open then goes with the login.
+    pub(crate) fn with_session(mut self, follows: bool) -> SshDialer {
+        self.ways.iter_mut().for_each(|way| way.options.session_follows = follows);
+        self
+    }
 }
 
 /// The log that the options of `resolved` name.
