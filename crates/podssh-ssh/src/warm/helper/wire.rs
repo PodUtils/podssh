@@ -10,7 +10,7 @@ use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{mpsc, oneshot, Semaphore};
 
 /// The version of the frames.
 pub(super) const VERSION: &str = "1";
@@ -20,6 +20,8 @@ const MOST: usize = 64 * 1024;
 pub(super) const WINDOW: usize = 2 << 20;
 /// The size of each read of a stream's local side.
 const PIECE: usize = 32 * 1024;
+/// The streams that the other end may have open at once.
+const STREAMS_MOST: usize = 1024;
 const HEAD: usize = 9;
 
 /// The kinds. The mux gives even numbers, the helper odd ones.
@@ -94,6 +96,10 @@ struct Entry {
     credit: Arc<Semaphore>,
     /// What we still take of it.
     room: usize,
+    /// The end of its bytes came: none may follow.
+    whole: bool,
+    /// Its drop tells the stream's task that the other end closed it.
+    _here: oneshot::Sender<()>,
 }
 
 /// What a stream's own task holds of it.
@@ -101,6 +107,7 @@ pub(super) struct Stream {
     pub number: u32,
     queued: mpsc::UnboundedReceiver<Option<Vec<u8>>>,
     credit: Arc<Semaphore>,
+    closed: oneshot::Receiver<()>,
 }
 
 /// One end of the wire: what goes out, and the streams that are open.
@@ -126,10 +133,32 @@ impl Mux {
     /// Stream `number` is open from now on: what comes for it is kept until
     /// [`Mux::carry`] takes it.
     pub(super) fn open(&self, number: u32) -> Stream {
-        let (queue, queued) = mpsc::unbounded_channel();
-        let credit = Arc::new(Semaphore::new(WINDOW));
-        self.streams().insert(number, Entry { queue, credit: credit.clone(), room: WINDOW });
-        Stream { number, queued, credit }
+        let (entry, stream) = made(number);
+        self.streams().insert(number, entry);
+        stream
+    }
+
+    /// Stream `number`, which the other end opened: none where it breaks the
+    /// rules, with a number of ours or of a stream that is open.
+    pub(super) fn opened(&self, number: u32) -> Option<Stream> {
+        let mut streams = self.streams();
+        if number.is_multiple_of(2) || streams.contains_key(&number) {
+            return None;
+        }
+        let (entry, stream) = made(number);
+        streams.insert(number, entry);
+        Some(stream)
+    }
+
+    /// Whether the other end has as many streams open as it may.
+    pub(super) fn is_full(&self) -> bool {
+        self.streams().len() >= STREAMS_MOST
+    }
+
+    /// Say that `number` is over, with no wait; false where the wire is so
+    /// full that it cannot be said.
+    pub(super) fn turns_away(&self, number: u32) -> bool {
+        self.out.try_send(frame(kind::CLOSE, number, &[])).is_ok()
     }
 
     pub(super) fn forget(&self, number: u32) {
@@ -152,12 +181,18 @@ impl Mux {
         // One that ended here meanwhile.
         let Some(entry) = streams.get_mut(&frame.number) else { return true };
         match frame.kind {
+            // What waits is bounded by the bytes alone, so each piece has some.
+            kind::DATA if frame.data.is_empty() || entry.whole => return false,
             kind::DATA => {
                 let Some(room) = entry.room.checked_sub(frame.data.len()) else { return false };
                 entry.room = room;
                 let _ = entry.queue.send(Some(frame.data));
             }
-            kind::EOF => drop(entry.queue.send(None)),
+            kind::EOF if entry.whole => return false,
+            kind::EOF => {
+                entry.whole = true;
+                let _ = entry.queue.send(None);
+            }
             kind::TOOK => {
                 let took = number(&frame.data).map_or(0, |(took, _)| took as usize);
                 if took > WINDOW || entry.credit.available_permits() + took > WINDOW {
@@ -181,7 +216,7 @@ impl Mux {
         R: AsyncRead + Unpin,
         W: AsyncWrite + Unpin,
     {
-        let Stream { number, mut queued, credit } = stream;
+        let Stream { number, mut queued, credit, mut closed } = stream;
         let down = async {
             let mut took = 0;
             while let Some(piece) = queued.recv().await {
@@ -203,7 +238,12 @@ impl Mux {
         let up = async {
             let mut buf = vec![0; PIECE];
             loop {
-                let n = read.read(&mut buf).await?;
+                // Closed by the other end: nobody takes this way's bytes any
+                // more. What came before still goes to the local side.
+                let n = tokio::select! {
+                    n = read.read(&mut buf) => n?,
+                    _ = &mut closed => return Ok(()),
+                };
                 if n == 0 {
                     self.say(kind::EOF, number, &[]).await;
                     return Ok(());
@@ -219,9 +259,52 @@ impl Mux {
     }
 }
 
+fn made(number: u32) -> (Entry, Stream) {
+    let ((queue, queued), (here, closed)) = (mpsc::unbounded_channel(), oneshot::channel());
+    let credit = Arc::new(Semaphore::new(WINDOW));
+    let entry = Entry { queue, credit: credit.clone(), room: WINDOW, whole: false, _here: here };
+    (entry, Stream { number, queued, credit, closed })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Frames that would cost memory with no byte of the window, and a stream
+    /// that would take the place of another one.
+    #[test]
+    fn the_other_end_cannot_fill_the_memory_or_take_a_stream() {
+        let mux = Mux::new(mpsc::channel(4).0);
+        let _stream = mux.opened(7).expect("a stream of the helper");
+        assert!(mux.opened(7).is_none() && mux.opened(8).is_none(), "an open one, and a number of the mux");
+        let says = |kind, data: &[u8]| mux.arrives(Frame { kind, number: 7, data: data.to_vec() });
+        assert!(says(kind::DATA, b"x") && !says(kind::DATA, b""), "a piece with no byte");
+        assert!(says(kind::EOF, b"") && !says(kind::EOF, b"") && !says(kind::DATA, b"x"), "after the end");
+        let _more: Vec<_> = (0..STREAMS_MOST as u32).filter_map(|n| mux.opened(101 + 2 * n)).collect();
+        assert!(mux.is_full());
+    }
+
+    /// The other end ends its bytes and then closes the stream: the local side
+    /// gets all of them, and its quiet connection is let go.
+    #[tokio::test(start_paused = true)]
+    async fn a_close_after_the_end_of_the_bytes_ends_a_quiet_stream() {
+        let (out, _outs) = mpsc::channel(4);
+        let mux = Mux::new(out);
+        let stream = mux.opened(1).unwrap();
+        let (mut near, far) = tokio::io::duplex(64);
+        let (read, write) = tokio::io::split(far);
+        let carrying = tokio::spawn({
+            let mux = mux.clone();
+            async move { mux.carry(stream, read, write).await }
+        });
+        for (kind, data) in [(kind::DATA, &b"last"[..]), (kind::EOF, b""), (kind::CLOSE, b"")] {
+            assert!(mux.arrives(Frame { kind, number: 1, data: data.to_vec() }));
+        }
+        let mut got = String::new();
+        near.read_to_string(&mut got).await.unwrap();
+        assert_eq!(got, "last");
+        tokio::time::timeout(std::time::Duration::from_secs(5), carrying).await.expect("it ended").unwrap();
+    }
 
     #[test]
     fn a_frame_comes_back_whole_and_a_wrong_one_is_an_error() {

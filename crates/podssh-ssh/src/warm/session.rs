@@ -111,9 +111,14 @@ impl Ask {
     }
 }
 
+/// The most of an environment that is kept for a command: more of it goes
+/// nowhere, as with a variable that sshd does not accept.
+const ENV_MOST: usize = 256;
+const ENV_BYTES: usize = 64 * 1024;
+
 /// The client's requests until its command; None once it closed the channel.
 async fn gather(waiting: &mut Waiting) -> Option<Ask> {
-    let mut env = Vec::new();
+    let (mut env, mut bytes) = (Vec::new(), 0);
     loop {
         let begin = match waiting.read.wait().await {
             Some(ChannelMsg::RequestPty {
@@ -124,7 +129,10 @@ async fn gather(waiting: &mut Waiting) -> Option<Ask> {
                 continue;
             }
             Some(ChannelMsg::SetEnv { variable_name, variable_value, .. }) => {
-                env.push((variable_name, variable_value));
+                bytes += variable_name.len() + variable_value.len();
+                if env.len() < ENV_MOST && bytes <= ENV_BYTES {
+                    env.push((variable_name, variable_value));
+                }
                 continue;
             }
             Some(ChannelMsg::Exec { command, .. }) => Begin::Exec(command),

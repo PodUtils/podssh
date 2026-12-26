@@ -1,7 +1,7 @@
 # The helper of a podssh mux where the machine has no podssh: loopback
 # listeners and connections over stdin and stdout. The frames are those of
 # wire.rs. It ends with its session, and leaves nothing behind.
-import errno, os, queue, socket, struct, sys, threading
+import errno, ipaddress, os, queue, socket, struct, sys, threading
 
 HEAD = struct.Struct(">cII")
 WINDOW = 2 << 20
@@ -29,8 +29,9 @@ class Stream:
     def __init__(self, number, sock):
         self.number, self.sock = number, sock
         self.credit, self.halves, self.over = WINDOW, 0, False
-        # The end of the input came: what waits before it still goes out.
-        self.whole = False
+        # The end of the input came: what waits before it still goes out. Then
+        # the mux closed the stream; and all of the input is written.
+        self.whole = self.gone = self.written = False
         self.turn, self.queue = threading.Condition(), queue.Queue()
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         streams[number] = self
@@ -46,6 +47,8 @@ class Stream:
             try:
                 if data is None:
                     self.sock.shutdown(socket.SHUT_WR)
+                    with self.turn:
+                        self.written = True
                     return self.half()
                 self.sock.sendall(data)
             except OSError:
@@ -81,7 +84,14 @@ class Stream:
     def half(self):
         with self.turn:
             self.halves += 1
-            if self.halves < 2:
+            if self.halves < 2 and not (self.gone and self.written):
+                return
+        self.end()
+
+    def close(self):
+        with self.turn:
+            self.gone = True
+            if self.whole and not self.written:
                 return
         self.end()
 
@@ -145,9 +155,20 @@ def unlisten(number):
 
 def connect(number, port, host):
     try:
-        if host not in ("localhost", "::1") and not host.startswith("127."):
+        # No resolver is asked: a name could lead elsewhere.
+        hosts = ["127.0.0.1", "::1"] if host == "localhost" else [host]
+        try:
+            here = all(ipaddress.ip_address(one).is_loopback for one in hosts)
+        except ValueError:
+            here = False
+        if not here:
             raise OSError(errno.EACCES, "the helper connects to this machine only")
-        sock = socket.create_connection((host, port), 20)
+        try:
+            sock = socket.create_connection((hosts[0], port), 20)
+        except OSError:
+            if len(hosts) == 1:
+                raise
+            sock = socket.create_connection((hosts[1], port), 20)
         sock.settimeout(None)
     except (OSError, OverflowError, UnicodeError) as e:
         return refuse(number, e)
@@ -190,8 +211,8 @@ def main():
             stream.queue.put(None)
         elif kind == b"W":
             stream.took(*struct.unpack(">I", data))
-        elif kind == b"X" and not stream.whole:
-            stream.end()
+        elif kind == b"X":
+            stream.close()
 
 
 main()

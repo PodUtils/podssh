@@ -229,9 +229,12 @@ fn heard(shared: &Arc<Shared>, comes: &bridge::Comes, frame: Frame) -> bool {
         kind::CAME => {
             let Some((listener, rest)) = number(&frame.data) else { return false };
             let Some((port, address)) = number(rest) else { return false };
+            if shared.mux.is_full() {
+                return shared.mux.turns_away(frame.number);
+            }
+            let Some(stream) = shared.mux.opened(frame.number) else { return false };
             let from = (podssh_ws::text::one_line(&String::from_utf8_lossy(address)), port);
-            comes.came(listener, shared.mux.open(frame.number), from);
-            true
+            comes.came(listener, stream, from)
         }
         _ => shared.mux.arrives(frame),
     }

@@ -326,6 +326,7 @@ fn end<O: Open>(shared: &Shared<O>, why: &str) {
         (std::mem::take(&mut state.waiters), std::mem::take(&mut state.spares))
     };
     shared.done.notify_waiters();
+    shared.look.notify_one();
     for waiter in waiters {
         let _ = waiter.give.send(Err(NotOpened::Ended(why.to_string())));
     }

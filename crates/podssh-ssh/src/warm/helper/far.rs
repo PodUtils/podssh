@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -133,15 +133,24 @@ async fn local(mux: &Mux, own: super::wire::Stream, stream: TcpStream) {
     mux.carry(own, read, write).await;
 }
 
+/// The addresses of this machine alone that `host` means: a name is asked of
+/// no resolver, which could lead elsewhere (`127.example.org`).
+fn loopback(host: &str) -> Vec<IpAddr> {
+    match host {
+        "localhost" => vec![Ipv4Addr::LOCALHOST.into(), Ipv6Addr::LOCALHOST.into()],
+        host => host.parse::<IpAddr>().ok().filter(IpAddr::is_loopback).into_iter().collect(),
+    }
+}
+
 async fn connect(mux: Arc<Mux>, number: u32, host: String, port: u32) {
     let own = mux.open(number);
-    let here = matches!(host.as_str(), "localhost" | "::1") || host.starts_with("127.");
     let dialing = async {
-        if !here {
+        let port = u16::try_from(port).map_err(|_| io::Error::other("no TCP port"))?;
+        let addresses: Vec<SocketAddr> = loopback(&host).into_iter().map(|ip| (ip, port).into()).collect();
+        if addresses.is_empty() {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the helper connects to this machine only"));
         }
-        let port = u16::try_from(port).map_err(|_| io::Error::other("no TCP port"))?;
-        TcpStream::connect((host.as_str(), port)).await
+        TcpStream::connect(addresses.as_slice()).await
     };
     match tokio::time::timeout(CONNECT_LIMIT, dialing).await.unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into())) {
         Ok(stream) => {
@@ -162,4 +171,17 @@ async fn refuse(mux: &Mux, number: u32, e: &io::Error) {
         _ => 'o',
     };
     mux.say(kind::NO, number, format!("{code}{}", podssh_ws::text::said(e)).as_bytes()).await;
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_this_machine_is_the_loopback() {
+        for (host, many) in [("localhost", 2), ("127.0.0.1", 1), ("127.9.9.9", 1), ("::1", 1)] {
+            assert_eq!(super::loopback(host).len(), many, "{host}");
+        }
+        for host in ["127.example.org", "127.1", "10.0.0.1", "0.0.0.0", "::", "example.org", ""] {
+            assert!(super::loopback(host).is_empty(), "{host}");
+        }
+    }
 }

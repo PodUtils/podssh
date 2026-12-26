@@ -90,10 +90,11 @@ impl Ports {
     /// address as it bound it, and the address between two on one port.
     fn on_port(&self, address: &str, port: u32) -> Option<Sink> {
         let all = self.at();
-        let mut on_port = all.iter().filter(|(at, l)| matches!(at, At::Tcp(_, p) if *p == port) && !l.leaving);
+        // One that leaves counts until the server let it go.
+        let mut on_port = all.iter().filter(|(at, _)| matches!(at, At::Tcp(_, p) if *p == port));
         let (_, first) = on_port.next()?;
         if on_port.next().is_none() {
-            return Some(first.sink.clone());
+            return (!first.leaving).then(|| first.sink.clone());
         }
         all.get(&At::Tcp(address.to_string(), port)).filter(|l| !l.leaving).map(|l| l.sink.clone())
     }

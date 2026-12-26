@@ -449,18 +449,19 @@ impl State {
 }
 
 /// The listener of `port`: the port decides, as a server can name the address
-/// as it bound it, and the address between two on one port.
+/// as it bound it, and the address between two on one port. One that leaves
+/// counts until the server let it go: what still comes to it is refused, and
+/// goes to no other one.
 fn on_port(held: &[Held], address: &str, port: u32) -> Option<Sink> {
     let on: Vec<(&String, &Held)> = held
         .iter()
-        .filter(|h| !h.leaving)
         .filter_map(|h| if let At::Port(a, p) = &h.at { (*p == port).then_some((a, h)) } else { None })
         .collect();
     let found = match on.as_slice() {
         [(_, one)] => Some(*one),
         many => many.iter().find(|(a, _)| *a == address).map(|(_, h)| *h),
     };
-    found.map(|h| h.sink.clone())
+    found.filter(|h| !h.leaving).map(|h| h.sink.clone())
 }
 
 fn lost() -> Refused {

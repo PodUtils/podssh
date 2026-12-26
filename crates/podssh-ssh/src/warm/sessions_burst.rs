@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use super::{live, Open, Place, Sessions, Shared, AHEAD_MOST};
 
 impl<O: Open> Shared<O> {
-    fn above(&self, most: usize) -> Option<O::Channel> {
+    pub(super) fn above(&self, most: usize) -> Option<O::Channel> {
         let mut state = self.lock();
         (state.spares.len() > most).then(|| state.spares.pop_back()).flatten().map(|(_, channel)| channel)
     }
@@ -27,6 +27,9 @@ impl<O: Open> Sessions<O> {
     /// A session that is open now, with no wait and no place in the line.
     pub fn spare(&self) -> Option<(O::Channel, Place<O>)> {
         let mut state = self.shared.lock();
+        if state.over.is_some() {
+            return None;
+        }
         let (_, channel) = live(&mut state.spares, O::poll_closed)?;
         state.held += 1;
         drop(state);
@@ -44,6 +47,9 @@ impl<O: Open> Sessions<O> {
         }
         drop(state);
         self.shared.look.notify_one();
+        if unused {
+            self.shared.done.notify_waiters();
+        }
         unused
     }
 }

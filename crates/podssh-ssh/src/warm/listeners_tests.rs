@@ -80,6 +80,39 @@ fn two_listeners_meet_where_one_server_cannot_have_both() {
     }
 }
 
+/// A connection goes to the listener of its port, by the address where two
+/// have it, and never to another one while its own leaves.
+#[test]
+fn a_connection_for_a_listener_that_leaves_goes_to_no_other() {
+    let place = |address: &str, port: u32| At::Port(address.into(), port);
+    let held = |rows: &[(At, bool)]| -> Vec<Held> {
+        let one = |(at, leaving): &(At, bool)| Held {
+            at: at.clone(),
+            number: 0,
+            owner: String::new(),
+            sink: nobody(),
+            leaving: *leaving,
+        };
+        rows.iter().map(one).collect()
+    };
+    let (a, b) = (place("10.0.0.1", 80), place("10.0.0.2", 80));
+    // What is held, the address that the server names, and which one gets it.
+    let rows = [
+        (held(&[(a.clone(), false)]), "0.0.0.0", Some(0)),
+        (held(&[(a.clone(), true)]), "10.0.0.1", None),
+        (held(&[(a.clone(), false), (b.clone(), false)]), "10.0.0.2", Some(1)),
+        (held(&[(a.clone(), false), (b.clone(), true)]), "10.0.0.2", None),
+        (held(&[(a.clone(), false), (b.clone(), true)]), "10.0.0.1", Some(0)),
+        (held(&[(a, false), (b, false)]), "10.0.0.3", None),
+    ];
+    for (number, (held, address, want)) in rows.into_iter().enumerate() {
+        let got = on_port(&held, address, 80);
+        let which = got.and_then(|sink| held.iter().position(|h| Arc::ptr_eq(&h.sink, &sink)));
+        assert_eq!(which, want, "row {number}");
+        assert!(on_port(&held, address, 81).is_none(), "row {number}");
+    }
+}
+
 /// Who asked went before the server answered: what it grants then ends at
 /// once, a port that it chose too.
 #[tokio::test(start_paused = true)]

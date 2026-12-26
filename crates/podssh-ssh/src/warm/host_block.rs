@@ -114,6 +114,11 @@ fn command_word(word: &str, system: System) -> Result<String, String> {
             Err(format!("{word:?} holds a double quote, which no path of Windows can"))
         }
         System::Windows if !word.is_empty() && word.chars().all(plain) => Ok(word),
+        // Git's ssh gives the line to a `sh`, which reads both in double
+        // quotes too, and nothing hides them from it and from Windows' ssh.
+        System::Windows if word.contains(['$', '`']) => {
+            Err(format!("{word:?} holds $ or `, which the shell of Git's ssh would read: use a path with neither"))
+        }
         System::Windows => {
             // A backslash before the closing quote would escape it.
             let ending = word.len() - word.trim_end_matches('\\').len();
@@ -172,6 +177,7 @@ mod tests {
                 r#""C:/Users/A B/mux/known_hosts""#,
             ),
             (System::Windows, r"C:\p\podssh.exe", r"C:\k", "C:/p/podssh.exe", r#""C:/k""#),
+            (System::Windows, r"C:\a & b\p.exe", r"C:\k", r#""C:/a & b/p.exe""#, r#""C:/k""#),
             (System::Windows, r"\\?\C:\p\podssh.exe", r"\\?\C:\k", "C:/p/podssh.exe", r#""C:/k""#),
             (System::Windows, r"\\?\UNC\pc\s\podssh.exe", r"\\pc\s\k", "//pc/s/podssh.exe", r#""//pc/s/k""#),
         ];
@@ -214,6 +220,9 @@ mod tests {
             ("ann@box", "ann@box"),
         ] {
             assert_eq!(command_word(word, System::Windows).unwrap(), written, "{word}");
+        }
+        for word in [r"C:\a $b\p.exe", r"C:\a`b\p.exe", r"C:\$HOME\p.exe", "a\"b"] {
+            assert!(command_word(word, System::Windows).is_err(), "{word}");
         }
     }
 }

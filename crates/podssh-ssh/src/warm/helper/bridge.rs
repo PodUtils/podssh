@@ -159,22 +159,26 @@ pub struct Comes {
 }
 
 impl Comes {
-    pub(super) fn came(&self, listener: u32, stream: Stream, from: (String, u32)) {
+    /// False where the wire takes no word any more.
+    pub(super) fn came(&self, listener: u32, stream: Stream, from: (String, u32)) -> bool {
         let ports = self.ports.lock().unwrap_or_else(PoisonError::into_inner);
         let port = ports.iter().find(|(own, _)| *own == listener).map(|(_, port)| *port);
         drop(ports);
+        let Some(port) = port else {
+            self.shared.mux.forget(stream.number);
+            return self.shared.mux.turns_away(stream.number);
+        };
         let this = self.clone();
         tokio::spawn(async move {
             let number = stream.number;
-            if let Some(port) = port {
-                let opened = this.handle.channel_open_forwarded_tcpip("127.0.0.1", port, from.0, from.1).await;
-                if let Ok(channel) = opened {
-                    return pump(&this.shared, stream, channel, this.handle.clone()).await;
-                }
+            let opened = this.handle.channel_open_forwarded_tcpip("127.0.0.1", port, from.0, from.1).await;
+            if let Ok(channel) = opened {
+                return pump(&this.shared, stream, channel, this.handle.clone()).await;
             }
             this.shared.mux.forget(number);
             this.shared.mux.say(kind::CLOSE, number, &[]).await;
         });
+        true
     }
 }
 
