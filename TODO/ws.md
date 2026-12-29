@@ -5675,3 +5675,38 @@ Each line made true, or the manual moved to the code where the code is right; on
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test carrier_dns`, `--test http_road_cli`).
+
+# T-1371: A session through a relay can stand still when both ends send at full speed and read slowly
+
+**Source:** the lead of PodUtils/podcrates, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+A session through a relay stands still when both ends send at full speed and read slowly. With the resumable layer it goes on after
+about 30 s with no byte lost. A plain road ends at 60 s.
+
+## Premise
+
+- Told by the lead of podcrates, 2026-12-29: each version since `v0.13.0` has it, so also the pinned `v0.98.1`. Each reader of
+  `pod-ws` answers a Ping behind its own full writer.
+- Measured there on a loopback with slow readers: 7 of 10 runs stood still. Not measured with podssh.
+- A direct SSH connection is not touched. It does not explain T-1346, where stock `ssh` stalls too.
+- The notes of `v1.1.0-beta.4` name the limit.
+
+## Approach
+
+Take the version of PodUtils/podcrates that has the repair, PodUtils/podcrates@T-4595.
+
+## Prove
+
+Both ways at full speed with slow readers through podssh's own relay role, with and without the resumable layer, 10 runs each: none
+stands still for more than 5 s. Run with `cargo test -p podssh-cli`.
+
+## Blocker
+
+PodUtils/podcrates: a version after `v0.99.0` with the repair of PodUtils/podcrates@T-4595.

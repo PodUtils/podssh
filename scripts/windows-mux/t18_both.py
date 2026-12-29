@@ -2,7 +2,7 @@
 writes 5 MB before it reads its input. Neither side of the pipe waits for the other.
 
 A stock sshd of Windows can stand still, with its whole connection, when the end of a command's input comes
-while the command still writes: Git's ssh with no podssh stalled in 5 of 9 such copies of 64 MiB, and in none
+while the command still writes: Git's ssh with no podssh stalled in 3 of 8 such copies of 64 MiB, and in none
 of 11 where that end came last. So the large copy here ends its input once its output is whole."""
 import os
 import subprocess

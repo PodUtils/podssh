@@ -19010,7 +19010,7 @@ same in each command, with what the name may hold named rightly; a table test of
 - **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
   share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
   `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
-  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:149`). A label
+  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:150`). A label
   that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
   and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
   wider or narrower, and that such a pair is no member's.
@@ -19181,7 +19181,7 @@ serve_by_channel`.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -19212,7 +19212,13 @@ the end of a session, ask PodUtils/podcrates by a COORD issue.
 
 `cargo test -p podssh-cli --test net`: a session is open, the owner removes its key and the node takes the list; the
 session ends within 5 s, a resume of it is refused, and another member's session goes on. The test fails without the
-change.
+change. Two more tests: a list that cannot be read ends no session, and a route that a removed member named in its session is
+refused.
+
+## Blocker
+
+PodUtils/podcrates: a version after `v0.99.0` with the hook of PodUtils/podcrates@T-4593 (on a branch there, its tests pass, a
+security review runs). The form of `Redemption` can still change until podcrates releases it.
 
 ## Correction
 
@@ -19220,6 +19226,24 @@ change.
 channel is `pod_e2e::ends::serve_asked` of PodUtils/podcrates. A wrapper of the target's stream is no way either, as a handover to
 the next binary takes the socket by its type. So podcrates has to offer the hook: a future that `serve_asked` races with the
 carry, which gives the reason of the end. podssh's part then asks the door again when the list changed.
+
+2026-12-29: the hook is `ends::Door`. It replaces the sessions that a node keeps of the Approach:
+
+1. Each `ends::Node` literal gets `door:`, one `Arc<ends::Door>` for the process, beside `holds()`.
+2. `Seat` and its wraps on the branch `w-t1319` go. The watch of the list's file stays, and calls `door.changed()` only after a new
+   list passed its check: each `Err` of the admission is a no, so a list that cannot be read would end each session.
+3. The admission is ready before `hold::resume`. That call can give `Err` when the key was removed between the two binaries: the
+   session ends, and that is no fault of the handover.
+4. A route that a session named is asked again through the admission with `Ask::Route`. `Routes::grant` is not asked again, so the
+   admission itself refuses the route of a removed member.
+5. A change of the list asks the admission once for each open session, on the runtime, and each error is a no. So it answers from the
+   last good list in memory: in that call it reads no file and checks no signature.
+6. Each `ends::Node` literal of the process shares one door: a node with its own default door is never asked. The iroh road with
+   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:392`), outside this door, and needs its
+   own answer.
+
+The member sees a cut session with no reason. The node's event has it: `e2e.ended`, or `e2e.refused` where the target was still
+opening.
 
 # T-1320: Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair
 
@@ -19430,7 +19454,7 @@ target's SSH server reaches, on loopback too.
   each forward (`crates/podssh-ssh/src/server/handler/auth.rs:317`,
   `crates/podssh-ssh/src/server/handler_forward.rs:27-45`).
 - Read: the manual says that a rule only allows, with no word of the forwards inside SSH
-  (`crates/podssh-cli/src/man/notes_net.rs:106`).
+  (`crates/podssh-cli/src/man/notes_net.rs:107`).
 
 ## Approach
 
@@ -19621,3 +19645,37 @@ Say what each feature costs, and file what can be cut.
 ## Prove
 
 The figures with their commands and date are in `docs/STATUS.md`.
+
+# T-1372: A removed member comes in with a grant that somebody else gave it
+
+**Source:** a reading of the door for N4 (T-1319), 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podssh net rm NAME` takes a member off the list. A grant or a bearer for its key, made by a member who stayed or by the node's own
+key, still lets it in. An owner who removes somebody means that this one stays out.
+
+## Premise
+
+- Read: the door asks the net for the issuer (`crates/podssh-cli/src/grants.rs:166-181`), and for the key that a grant is for only
+  whether the channel proved it. A grant can be for a guest who never was a member, so "not on the list" cannot be a no.
+- A grant opens one session, once, and ends by its window. `--revoked` withdraws it by its serial.
+- Measured, 2026-12-29, a real `node` and `ssh` over a stand-in relay, after `net rm` and again after the node's handover: a grant that a
+  member who stayed made for the removed key, one of the node's own key, and a bearer of a member who stayed are accepted. The removed
+  key alone, and each grant and bearer that it signed itself, are refused.
+- Read: `serve NAME` with a login by the net's policy refuses the removed member all the same. `v1.1.0-beta.3` accepts such a grant too.
+
+## Approach
+
+`net rm` writes the key into the signed list as removed, and the door refuses such a key with every credential. `net add` takes it
+back. The list of removed keys has a bound, and an older podssh reads the document as before.
+
+## Prove
+
+A test with two nodes: after `net rm` a session is refused with a grant of a member who stayed, with one of the node's own key and with
+a bearer; a guest who never was a member still comes in; after `net add` the key comes in again.

@@ -6725,12 +6725,14 @@ podssh net
   A node whose key is a member lets in each member of the document held, beside
   the keys of podssh node --allow. It reads the document again for each
   session; a member removed by a newer document is refused at its next session.
-  A node of no net keeps its door as before. A document that ended, or one that
-  is there and fails its check, lets nobody in by the net. So a node that must
-  not be locked out keeps an allowlist too. A node of the DERP road (podssh
-  node --derp, or unasked with no pair) whose key is a member needs no podssh
-  node --allow: the net's members are then its door alone, on each of its
-  roads, as a DERP server lets any key send; its first line says so.
+  A grant that somebody gave to its key still lets it in, once, until the grant
+  ends or podssh node --revoked FILE names its serial. A node of no net keeps
+  its door as before. A document that ended, or one that is there and fails its
+  check, lets nobody in by the net. So a node that must not be locked out keeps
+  an allowlist too. A node of the DERP road (podssh node --derp, or unasked
+  with no pair) whose key is a member needs no podssh node --allow: the net's
+  members are then its door alone, on each of its roads, as a DERP server lets
+  any key send; its first line says so.
 
   A member is the key of the end-to-end channel, never an SSH key. A client's
   is client.key in the cache, or the file of --client-key. podssh ssh makes
@@ -12154,23 +12156,24 @@ podssh mux
   was sent ends with 255 and a line that it may still run there. It is never
   sent again. A host that gives no answer for 2 s has not lost its connection:
   its commands stay, and a second connection takes the new ones. A command that
-  comes while an answer is late is held back, not sent. The silent connection
-  ends after 10 min with no answer, or once the second one answers for 30 s and
-  it does not. After a long break that time is longer. Where start gets
-  ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit
-  in place of the 10 min; an interval of 0 is no limit. -R, -L and -D serve on
-  through all this. With no --home, a login that is refused later ends the mux,
-  as it may need a person. A mux of a home stays, tries each minute, and gives
-  77 to each command, or 78 for a bad setting. A command or a start that comes
-  over 5 s after the last try is a try of its own. So a new sign-in is enough,
-  and no stop is needed. A login that the SSH server itself refuses is tried
-  after 1, 2, 4, 8 and then each 15 minutes. A server can ban an address that
-  comes more often. There a command is no try: only a start or a changed key
-  file is. The first start waits for a host that is away, for --wait SECONDS
-  where that is given: then it gives 75 and the reason. It gives 77 for a login
-  or a host key that is refused, and 78 for a bad setting. A start that fails,
-  or that is killed before the connection is up, leaves no mux and no program.
-  start --no-reconnect ends the mux with its first connection (255).
+  comes after 2 s with no byte from the host is held back until the host
+  answers a question. The silent connection ends after 10 min with no answer,
+  or once the second one answers for 30 s and it does not. After a long break
+  that time is longer. Where start gets ServerAliveInterval, that number times
+  ServerAliveCountMax (3) is the limit in place of the 10 min; an interval of 0
+  is no limit. -R, -L and -D serve on through all this. With no --home, a login
+  that is refused later ends the mux, as it may need a person. A mux of a home
+  stays, tries each minute, and gives 77 to each command, or 78 for a bad
+  setting. A command or a start that comes over 5 s after the last try is a try
+  of its own. So a new sign-in is enough, and no stop is needed. A login that
+  the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15
+  minutes. A server can ban an address that comes more often. There a command
+  is no try: only a start or a changed key file is. The first start waits for a
+  host that is away, for --wait SECONDS where that is given: then it gives 75
+  and the reason. It gives 77 for a login or a host key that is refused, and 78
+  for a bad setting. A start that fails, or that is killed before the
+  connection is up, leaves no mux and no program. start --no-reconnect ends the
+  mux with its first connection (255).
 
   A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
   once, where that mux is connected. Else it asks that mux to connect and waits
@@ -17273,7 +17276,9 @@ than a word in clear that both ends read documents. A node of the net lets
 in each member that the document held names: whoever holds the owner's
 private key decides who reaches the user's nodes, so that key is kept as a
 login key is; a removed member is refused by each node that holds the newer
-document, and a document that ended lets nobody in by the net.
+document, but for a grant that somebody else made for its key: that opens one
+session until it ends or its serial is in `--revoked` (T-1372). A document that
+ended lets nobody in by the net.
 
 The net's membership opens a node's door, never its login, but one grant
 (T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy

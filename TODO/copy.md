@@ -958,7 +958,7 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
 the gate of `crates/podssh-cli/src/dispatch.rs:403-430` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:8073-8076`)
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:8074-8077`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -6567,4 +6567,5 @@ limit be a time that is a setting.
 
 ## Prove
 
-A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s.
+A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
+2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.

@@ -83,7 +83,8 @@ pub const NET: &[&str] = &[
      gives none (it holds none, or its podssh is older) goes on without it. Such a node lets it in by its own door, \
      and podssh ssh says so once among its verbose lines.",
     "A node whose key is a member lets in each member of the document held, beside the keys of podssh node --allow. It \
-     reads the document again for each session; a member removed by a newer document is refused at its next session. A \
+     reads the document again for each session; a member removed by a newer document is refused at its next session. \
+     A grant that somebody gave to its key still lets it in, once, until the grant ends or podssh node --revoked FILE names its serial. A \
      node of no net keeps its door as before. A document that ended, or one that is there and fails its check, lets \
      nobody in by the net. So a node that must not be locked out keeps an allowlist too. A node of the DERP road \
      (podssh node --derp, or unasked with no pair) whose key is a member needs no podssh node --allow: the net's \

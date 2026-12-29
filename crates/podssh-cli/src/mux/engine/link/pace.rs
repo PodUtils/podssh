@@ -171,9 +171,12 @@ impl Pace {
     }
 
     /// A connection was lost, or gave no answer: at once, or after a pause
-    /// when one before it was not steady either.
+    /// when one before it was not steady either. A refusal stays one: an
+    /// answer that is late again and again must not bring a login each time.
     pub(super) fn trouble(&mut self, steady: bool, now: Instant) {
-        if steady || self.trouble.is_none() {
+        if self.refused(now) {
+            self.trouble.get_or_insert(now);
+        } else if steady || self.trouble.is_none() {
             self.next = now;
             self.trouble.get_or_insert(now);
         } else {

@@ -124,6 +124,28 @@ async fn a_refused_login_is_no_reason_for_a_ban() {
     assert!(rig.within(secs(5)).await.is_ok(), "a command sees the new key at once");
 }
 
+/// A connection whose answers are late again and again, on a machine that
+/// takes no second login: the pauses between the logins hold.
+#[tokio::test(start_paused = true)]
+async fn late_answers_bring_no_row_of_refused_logins() {
+    let rig = Rig::new(Machine::new(vec![Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused")]));
+    rig.machine.then([UP]);
+    let old = rig.current().await;
+    old.begin();
+    tokio::time::sleep(secs(60)).await;
+    let begun = Instant::now();
+    while begun.elapsed() < secs(600) {
+        old.answer(false);
+        tokio::time::sleep(millis(5100)).await;
+        old.answer(true);
+        tokio::time::sleep(secs(5)).await;
+    }
+    // At once, then after 1, 2 and 4 minutes, each a little longer.
+    let dials = rig.machine.dials() - 1;
+    assert!((3..=4).contains(&dials), "{dials} logins in ten minutes");
+    assert_eq!(old.ended(), None);
+}
+
 /// Somebody signed in again: a command that comes over 5 s after the last
 /// dial starts one and gets its result, one that comes sooner hears the
 /// refusal at once, and `start` waits for the 5 s and never hears the old one.

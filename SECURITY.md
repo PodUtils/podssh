@@ -76,7 +76,9 @@ than a word in clear that both ends read documents. A node of the net lets
 in each member that the document held names: whoever holds the owner's
 private key decides who reaches the user's nodes, so that key is kept as a
 login key is; a removed member is refused by each node that holds the newer
-document, and a document that ended lets nobody in by the net.
+document, but for a grant that somebody else made for its key: that opens one
+session until it ends or its serial is in `--revoked` (T-1372). A document that
+ended lets nobody in by the net.
 
 The net's membership opens a node's door, never its login, but one grant
 (T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy

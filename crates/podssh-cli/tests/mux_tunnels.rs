@@ -70,10 +70,12 @@ fn tunnels_come_and_go_beside_a_stream() {
 }
 
 /// The far session is killed after it was steady: all are back without a
-/// command. Ten muxes at the same time, twice each. Then the mux itself is
-/// killed, and started again.
+/// command. As many muxes at the same time as there are processors, ten at
+/// most, twice each: more would measure how their logins share the host. Then
+/// the mux itself is killed, and started again.
 #[test]
 fn tunnels_are_back_after_their_connection_is_killed() {
+    let at_once = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 10));
     let measured = |delay: Duration| -> Vec<(Vec<Duration>, Duration)> {
         let lanes = |lane: usize| {
             let name = format!("tun-killed-{}-{lane}", delay.as_millis());
@@ -97,7 +99,7 @@ fn tunnels_are_back_after_their_connection_is_killed() {
             Some((session, begun.elapsed()))
         };
         std::thread::scope(|scope| {
-            let running: Vec<_> = (0..10).map(|lane| scope.spawn(move || lanes(lane))).collect();
+            let running: Vec<_> = (0..at_once).map(|lane| scope.spawn(move || lanes(lane))).collect();
             running.into_iter().flat_map(|lane| lane.join().unwrap()).collect()
         })
     };

@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4590` and `docs/cli.md:6275` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4590` and `docs/cli.md:6276` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9729,3 +9729,33 @@ above the facts, and still fails on `--plant-moved-section`.
 its fact, then adds the line (`hints_moved` in `scripts/relay_sections.py`, `scripts/check-relay-spec.py`).
 Both commands of the Prove, 2026-12-26, against the relay's document of that day, whose lines have moved again:
 `--plant-moved-line` exits 0 and notes each fact's new line, `--plant-moved-section` exits 1. CI runs both.
+
+# T-1369: The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1
+
+**Source:** the workflow `upstream`, run 52344681910, no issue
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two upstreams moved past what a session read and judged, so the run is red and hides the next change.
+
+## Premise
+
+- Run 52344681910: `connection/protocol.go` and `features/features.go` of cloudflared hold other bytes at 2026.12.2 than at the pin
+  2026.10.6 (`crates/podssh-relay/src/quick/cloudflared-pin.txt`).
+- tailscale-rs released 0.8.1. The copy is 0.6.1, and 0.7.1 was judged (`vendor/README.md`).
+- The lines of that run for `russh` and `ssh-key` are answered by T-1318.
+
+## Approach
+
+cloudflared: read the change of both files. They are the edge's protocol and the features that a registration names, which the quick
+tunnel speaks. Move the pin, or add the sums with the reason. tailscale-rs: read 0.8.0 and 0.8.1 against the patches of the fork and the
+features that podssh waits for, then move the copy or the line "Upstream read".
+
+## Prove
+
+`python3 scripts/check-upstream.py` and `python3 scripts/check-vendored.py` exit 0, and the run of the workflow is green.

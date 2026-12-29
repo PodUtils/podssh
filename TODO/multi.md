@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8079-8082`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8080-8083`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8746-8861`); they cannot define a group.
+  (`docs/cli.md:8748-8863`); they cannot define a group.
 
 ## Approach
 
@@ -525,7 +525,7 @@ and read the screen, over several of its own calls. Each run of
 4. One JSON line for each request and each answer, with a version first.
 5. The background podssh ends with its session, after `stop`, or after 1 h
    with no request, and removes its socket. Credentials never cross it.
-6. In the same commit: `docs/cli.md`, the notes, `SECURITY.md:297-332` (a
+6. In the same commit: `docs/cli.md`, the notes, `SECURITY.md:299-334` (a
    local socket that runs commands), `docs/STATUS.md`. T-039 can use the
    same background process.
 
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8079-8082`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8080-8083`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-489`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8079-8082`), which is not a failure of podssh.
+  status (`docs/cli.md:8080-8083`), which is not a failure of podssh.
 
 ## Approach
 
@@ -1840,7 +1840,7 @@ a ticket, or a tool that asks an AI.
 6. podssh calls no AI service and no network address for this: the program
    decides what to do with the report.
 7. In the same commit: `docs/cli.md` (the hook), the notes of the manual,
-   `SECURITY.md:209-217` (what the report holds), `docs/STATUS.md`.
+   `SECURITY.md:211-219` (what the report holds), `docs/STATUS.md`.
 
 ## Decision
 
@@ -6580,6 +6580,10 @@ to send at once and repeat after a loss, as a command that was sent can have run
 `a_command_after_a_long_quiet_waits_for_one_answer`, `silence_begins_with_the_first_late_answer` and
 `bytes_that_come_unasked_put_no_question_off`. A command within 2 s of the break can still be lost: it ends with 255 and says so.
 
+A review of the same day found that late answers put off the pause after a refused login: 60 logins in ten minutes on a machine that
+takes no second one. `late_answers_bring_no_row_of_refused_logins` holds it at 4, and failed with 60 before the repair. What else it found
+is T-1370.
+
 # T-1344: A command that waits gives 255 `internal` when somebody stops the mux
 
 **Source:** dot-bridge's test of the build `2459ab570`, 2026-12-26 (M3), no issue
@@ -6642,7 +6646,7 @@ The watch begins before the first word.
 ## Done
 
 2026-12-29: the test also has a run that is refused, and passed. With the repair taken out it failed after 60 s with the line of CI.
-The run in the image of CI is the step `mux` of the gate.
+In the image of CI the step `mux` failed in this test at `6f1097089`, and passed it at `c903e3540` (run 52478975580: `mux_faults`, 9 passed).
 
 # T-1346: A stock Windows `sshd` stands still when a command's input ends while its output still comes
 
@@ -6660,10 +6664,10 @@ connection says nothing more. podssh sees the silence, connects again, and ends 
 
 ## Premise
 
-- Measured, 2026-12-29, OpenSSH's `sshd` on a Windows Server 2022: Git's own `ssh`, with no podssh, stalled in 5 of 9 copies. The mux
-  stalled in 5 of 10, also in the build `2459ab570`, with and without a program as its way.
+- Measured, 2026-12-29, OpenSSH's `sshd` on a Windows Server 2022: Git's own `ssh`, with no podssh, stalled in 3 of 8 copies (2 of 3, then 1 of 5).
+  The mux stalled in 6 of 14: 4 of 7 with the candidate, with and without a program as its way, and 2 of 7 with the build `2459ab570`.
 - Measured: with the end of the input held back until all output was there, none of 11 copies of Git's `ssh` and none of 10 of the mux stalled.
-- Not read: the place in the server.
+- Not read: the place in the server. So it is a limit seen with that server, and no proven fault of its code.
 
 ## Approach
 
@@ -6702,3 +6706,541 @@ folder of the home is what is looked for.
 
 A test in `crates/podssh-cli/tests/mux_faults.rs`: a home is deleted, and the mux and its connection are gone within 40 s, while a
 command that runs goes on to its end.
+
+# T-1349: A program cannot lock a mux: a machine whose time is over still takes commands
+
+**Source:** dot-bridge's list of 2026-12-29 (5), measured with the build `2459ab570`, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A standing connection does not know that its owner may not use the machine any more. Stock `ssh` is refused at the login, and `mux exec`
+still runs.
+
+## Premise
+
+- Measured by dot-bridge: `mux exec` ran and gave 0 after the end of a lease.
+
+## Approach
+
+`mux start`, `mux add` and `mux change` take `--lock-file FILE`. While FILE is there each command, forward and stream is refused before
+anything is sent: 77, `sent` false, `locked`, with the first line of FILE as its reason. It is read at each request. What runs goes on.
+
+## Prove
+
+A test against `sshd`: a command before, under and after the lock, one that waits, one through stock `ssh`, and none that ran under the lock.
+
+# T-1350: `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does
+
+**Source:** dot-bridge's list of 2026-12-29 (7), measured with the build `2459ab570`, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The `Host` block that `mux ssh-config` prints works only while a mux runs. An editor or `git` that comes first fails.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/connect.rs`.
+
+## Approach
+
+`connect` starts the mux, once for many callers, and never one that was stopped by hand. The console and the pipes of the caller stay its own.
+
+## Prove
+
+40 stock `ssh` at once with no mux: each works, and one mux is there after them. The same on Windows with Git's `ssh`.
+
+# T-1352: `mux exec -t` is refused in a home
+
+**Source:** dot-bridge's list of 2026-12-29 (9), measured with the build `2459ab570`, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+With `--home` a command gets no terminal (64), so an interactive session logs in again.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/exec.rs` can ask for a pty; the client refuses the flag.
+
+## Approach
+
+The client's terminal goes raw as in `podssh ssh`: its size and its changes, Ctrl-C to the far side, and the terminal as it was after each
+end, also after a cut. Windows' console and Linux.
+
+## Prove
+
+`scripts/interop-pty.py` and `scripts/interop-conpty.py` with `mux exec -t`: a full-screen program, a change of the size, Ctrl-C, a cut of the way.
+
+# T-1353: A machine with several ways tries the next one only after three failures
+
+**Source:** dot-bridge's list of 2026-12-29 (ways in), measured with the build `2459ab570`, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+dot-bridge has four ways to one machine: its portal, the platform's tunnel, the tailnet and a relay. A way that is silent holds a
+command for as long as its dial may take, three times.
+
+## Premise
+
+- Read: `docs/cli.md`, "Ways and dials": after three failures of a way the next `--fallback` is tried.
+
+## Approach
+
+Any number of `--fallback` in the order given. While a command waits, the next way starts beside the first after some seconds with no
+answer; the first login wins, and the others end. A way that was left is tried again later, as today.
+
+## Prove
+
+Four ways, of which the first is silent and the second refuses: a command works within 5 s and two round trips. Run with `cargo test -p podssh-cli`.
+
+# T-1354: The first burst of commands and the first login of a mux are slower than they need to be
+
+**Source:** dot-bridge's list of 2026-12-29 (6), measured with the build `2459ab570`, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+20 commands at once take 2 to 3.4 s in the first round and 0.3 s in each later one, as the further connections open only then. The first
+login with its command took 2.1 s at 276 ms.
+
+## Premise
+
+- Measured by dot-bridge: 1.95 s in the lab, 3.4 s over a real way. The candidate of v1.1.0-beta.4 has one round trip less at the login.
+
+## Approach
+
+`--ahead N` keeps sessions open, not connections. `--ready-for N` opens the connections for N commands ahead, and one more goes ahead
+once half of the places are taken. Write down where each round trip of a first login goes, and drop those that the protocol does not need.
+
+## Prove
+
+`scripts/bench-warm`, with `--ready-for 40`: the marks of dot-bridge at 276 ms, each to beat. A further command 0.28 s, a first login with
+its command under 2 s, and 40 commands at once in 0.33 s. The first round of 20 is within two round trips of a later one.
+Measured before this entry, 145 ms each way (`docs/STATUS.md`): 306 ms, 1.45 s and 387 ms.
+
+# T-1355: A mux and its dial program keep each variable of the program that started them
+
+**Source:** dot-bridge's list of 2026-12-29 (10), measured with the build `2459ab570`, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The environment of the starter lives as long as the mux, also a ticket that is in it.
+
+## Premise
+
+- Measured by dot-bridge: its own ticket reached the dial program of a mux.
+
+## Approach
+
+`--env-only NAME,NAME` for `start` and `add`: those, and what the system needs to run a program at all, and nothing else.
+
+## Prove
+
+A test that reads the environment of the mux and of its dial program on Linux and Windows: no other variable is there. Run with `cargo test -p podssh-cli`.
+
+# T-1356: A mux is not found in the list of processes by the name podssh
+
+**Source:** dot-bridge's list of 2026-12-29 (11), measured with the build `2459ab570`, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The process is called `pod-agent` (T-1157), so `pgrep podssh` finds nothing. One mux of a tester stayed logged in for 50 minutes unseen.
+
+## Premise
+
+- Read: `Title` and `PODSSH_TITLE` set another name today.
+
+## Approach
+
+`mux status` with no home named lists each mux of this user, in each home that it knows, with its pid. The neutral name stays the default.
+
+## Prove
+
+A mux in a home that the caller does not name is in the list, and `mux stop` with its pid ends it.
+
+# T-1357: Three loads that ended another program's sessions are not in podssh's tests
+
+**Source:** dot-bridge's list of 2026-12-29 (17), measured with the build `2459ab570`, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+1. Five downloads of 680 MB from four machines at once: after 35 s the sessions beside them ended.
+2. One of 1,500 logins on Windows failed, as the list of machines was written in that moment.
+3. On a PC under full load a slow daemon was taken for a dead one, and several new ones started.
+
+## Premise
+
+- Measured by dot-bridge with a program of its own, 2026-12-27. Not measured with podssh.
+
+## Approach
+
+Each as a test: on Linux with `scripts/bench-warm`, on Windows beside `scripts/windows-mux/t17_rates.py`.
+
+## Prove
+
+Each load three times: no session lost, no login failed, one process of the home. Run with `python3 scripts/windows-mux/t17_rates.py` on Windows.
+
+# T-1359: podssh as the normal way in of dot-bridge: the tracker of its sixteen points
+
+**Source:** dot-bridge's answer of 2026-12-29 to the question of what else stops it from shipping podssh, no issue
+**Category:** chore
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+dot-bridge ships podssh as its normal way to a machine only when sixteen points hold. No one place says which of them do.
+
+## Premise
+
+- Read: dot-bridge's answer of 2026-12-29. Its marks: 0.28 s for a further command, a first login under 2 s, 40 commands at once in 0.33 s.
+- A point is "in beta.4" only where a test or a measurement is named. With none it is "exists in the code, not proven".
+
+## Approach
+
+Keep the table with each change of an entry that it names. A version is a plan, not a promise.
+
+| Point | Entry | State | Version |
+| --- | --- | --- | --- |
+| 1. No lost command: a silent connection, and the code at a stop | T-1343, T-1344 | in beta.4: `a_command_shortly_after_the_way_stood_still_is_not_sent_into_it`, `a_stop_ends_a_command_that_waits_as_not_sent`. A command within 2 s of a break can be lost, and says so | beta.4 |
+| 2. Signed files for Windows, Linux and macOS, x86_64 and ARM64, with `SHA256SUMS` | T-211 | in beta.4: `.github/workflows/release.yml` builds each, signs `SHA256SUMS` and verifies the signature | beta.4 |
+| 3. `exec -t` in a home, on Windows and Linux | T-1352 | missing | beta.5 |
+| 4. Stock tools through the `Host` block, also with no mux running, and 40 at once | T-1350, T-1366 | `scp`, `sftp` and `git` in beta.4: `ssh_scp_sftp_and_git_use_the_mux_with_the_block_alone`. `rsync`, VS Code Remote and JetBrains: not proven. A start by `connect`: missing | beta.5 for the start; the other tools after beta.6 |
+| 5. More ways than one, the next after some seconds | T-1353, T-1358 | one further way after three failures in beta.4: `a_further_way_is_taken_after_three_failures`. The rest: missing | beta.6 |
+| 6. The same host key connects again, another stops | T-1360 | a reconnect in beta.4: `a_killed_connection_ends_its_command_and_the_next_one_runs`. A restart with another key: exists in the code, not proven | beta.6 |
+| 7. Profiles and two versions side by side | T-1361 | exists in the code (`--home`), not proven for two versions | beta.6 |
+| 8. An update while a mux runs | T-1301, T-1362 | the mux hands over, in beta.4: `nothing_is_cut_by_a_change_under_load`. The files of a dial program on Windows: missing | beta.6 |
+| 9. No mux is left by itself | T-1348, T-1363 | missing | beta.5 |
+| 10. One JSON line for each failure, with a word, the code and `sent` | T-1364 | `mux exec --result FILE` has them, in beta.4: `the_object_says_whose_end_it_was`. Each other failure: missing | beta.5 |
+| 11. The command for the ticket | T-1365, T-1358 | a time limit, the last line of stderr and a stop at 77 in beta.4: `a_refusal_of_the_program_ends_the_start_with_its_code`, `a_program_that_never_answers_ends_at_the_limit`. One run at once for a lease: missing | beta.6 |
+| 12. `-L`, `-R`, `-D` over the mux, one ends alone | T-1298 | in beta.4: `tunnels_come_and_go_beside_a_stream` (`-R`, Linux) | beta.4 |
+| 13. Copies with resume and several streams over the mux | T-1309, T-1311 | missing over the mux; `cp` has both with a login of its own | after beta.6 |
+| 14. A proxy with a password, a company's certificate, no secret in a log or a process list | T-1367 | `podssh ssh` in beta.4: `the_session_goes_inside_the_tls_of_the_proxy_with_its_credentials`. Through a mux: not proven | after beta.6 |
+| 15. Under 10 MB for each file, little memory for each of 60 machines | T-1339, T-1330, T-1368 | missing: the full file for Linux x86_64 had 47.0 MB (2026-12-26). 40 machines took 17.3 MiB of private memory on Windows | after beta.6 |
+| 16. A way back to stock `ssh` | T-1301, T-1350 | in beta.4: a stop holds (`starts_at_once_make_one_guard_and_a_stop_holds`), and `autostart off` removes the entry | beta.4 |
+
+The same need behind the points, `podssh net` (machines reach each other by name): T-1319 to T-1330, directly after beta.6. To beat:
+1.40 s for a login and 2 to 9 s to join.
+
+## Prove
+
+Each row is "in" a released version with its test or measurement named, and dot-bridge says that it ships podssh. `cargo todo check` holds each id.
+
+# T-1360: No test restarts a machine with the same host key and with another one
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (6), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A machine that restarts must come back by itself with the same key, and must stop the mux with another key. No test restarts a server so.
+
+## Premise
+
+- Read: the link gives `host_key_changed` (`crates/podssh-cli/src/mux/engine/link/ssh/failed.rs`), and `a_new_key_and_address_are_used_at_once`
+  changes the entry, not the server under it.
+- T-1304 says that no one test gives 77 from a process for the wrong key.
+
+## Approach
+
+A test with a server that stops and starts again at the same place, once with its key and once with another one.
+
+## Prove
+
+Same key: the next command runs with no other call. Another key: 77, `sent` false, `host_key_changed`, and nothing is sent. Both with OpenSSH's `sshd`.
+
+# T-1361: Two versions of podssh and several profiles on one PC are not tested side by side
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (7), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two programs of dot-bridge, each with its own podssh, must not share a socket or a pipe name, and no mux of one serves the other.
+
+## Premise
+
+- Read: `--home` gives a place of its own (`docs/cli.md`). No test runs two versions.
+
+## Approach
+
+A test with two homes and two builds on Linux and Windows. Where a name is shared, put the home into it.
+
+## Prove
+
+Two versions run at once: each `status` lists its own machines only, and a `stop` in one home leaves the other as it was.
+
+# T-1362: An update cannot replace the files that a dial program of a running mux holds
+
+**Source:** dot-bridge's sixteen points (8) and its list of 2026-12-29 (12), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On Windows a program that runs keeps its files in use. `mux restart` hands over the mux, and the dial programs of the old one end only with their work.
+
+## Premise
+
+- Measured by dot-bridge: the dial program of a running mux kept its files in use.
+- Read: `docs/cli.md`, "A new version": the old process ends what runs there, then itself.
+
+## Approach
+
+`restart` says for each machine what still runs in the old process and keeps a file open. A choice ends the old one when nothing runs.
+The new process starts the dial program from its new path.
+
+## Prove
+
+On Windows: an update while a mux with a dial program runs. After the restart and the end of the running commands no file of the old version is in use, and the answer named what was open. Run with `cargo test -p podssh-cli`.
+
+# T-1363: A mux does not end by itself after its last user is gone
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (9), no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A mux stays logged in after the last lease ended, after a crash of the program that started it, or after a sign-out.
+
+## Premise
+
+- Measured in #466: one mux was there after 50 minutes. T-1348 covers a deleted home alone.
+
+## Approach
+
+`start --until-idle TIME` ends a mux that had no command, forward or stream for TIME. `--while-pid PID` ends it when that process is
+gone. A sign-out ends each process of a home with no entry of `autostart`.
+
+## Prove
+
+Tests on Linux and Windows: the time passes, or the named process is killed, and no process of the mux is left within 40 s. A command that runs goes on to its end. Run with `cargo test -p podssh-cli`.
+
+# T-1364: Most failures of the mux give no word, code and `sent` in one line that a program reads
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (10), no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A 255 with no `sent` does not say if the command ran. Only `mux exec --result FILE` says it.
+
+## Premise
+
+- Read: `docs/cli.md` gives the object of `--result` with `sent`, `reason_code` and `kind`.
+- `connect`, `forward`, `check` and the start give a line of text on stderr.
+
+## Approach
+
+With `--json`, or `PODSSH_ERRORS=json`, each failure of a `mux` command is also one JSON line on stderr: `reason_code` from one
+list that `docs/cli.md` holds, the exit code, `sent` true or false, and the text.
+
+## Prove
+
+A table-driven test: each failure of each `mux` command gives one line with the three values, and `sent` is false only where the server got nothing.
+
+# T-1365: Two dial programs with one credential can run at once
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (11), no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A command for a cookie and a ticket must never run twice at once for one lease. The home limits the dials to four, not by lease.
+
+## Premise
+
+- Read: four locks in the home, `dial-1.lock` to `dial-4.lock` (`docs/cli.md`, "Ways and dials").
+- Held by tests: the time limit of a dial, the last line of stderr as the reason, and a stop at 77.
+
+## Approach
+
+`--dial-group NAME` for `add` and `change`: the machines of one group dial one after the other. After a 77 of one, the others of the group wait too, until a `start`.
+
+## Prove
+
+Ten machines of one group and a dial program that counts itself: never two at once. After a 77 no further run until `mux start`.
+
+# T-1366: `rsync`, VS Code Remote and JetBrains through the `Host` block are not tested
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (4), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+dot-bridge's users reach a machine with these tools. A test covers `ssh`, `scp`, `sftp` and `git` alone.
+
+## Premise
+
+- Read: `crates/podssh-cli/tests/mux_openssh.rs`.
+
+## Approach
+
+Add `rsync` to the interop harness. For the two editors, record what each one runs on the server and over the block, and test that.
+
+## Prove
+
+`rsync` both ways with equal digests on Linux. One connect of VS Code Remote and of JetBrains Gateway through the block, recorded in `docs/STATUS.md` with its date.
+
+# T-1367: A proxy with a password and a company's certificate are not tested through a mux
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (14), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A mux must pass `HTTPS_PROXY` with a name and a password and `--ca-file`, and put no secret into a log or a list of processes.
+
+## Premise
+
+- Read: `crates/podssh-cli/tests/https_proxy.rs` covers `podssh ssh`. `the_log_shows_no_option_of_a_machine` covers the options in `mux.log`.
+
+## Approach
+
+The stand-in proxy of `https_proxy.rs` under `mux start`, a reconnect and `restart`.
+
+## Prove
+
+The session goes through. The password is in no line of `mux.log`, of `status --json`, or of the command line of a process.
+
+# T-1368: The memory of a home with 60 machines on a small PC is not measured
+
+**Source:** dot-bridge's sixteen points of 2026-12-29 (15), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+dot-bridge runs up to 60 machines on one small PC. 40 are the largest number measured.
+
+## Premise
+
+- Measured, 2026-12-26, Windows: 40 machines at rest, 17.3 MiB of private memory in two processes (`docs/cli.md`).
+
+## Approach
+
+Measure 60 machines at rest and under a command each, on Windows and Linux, with the dial program beside the mux.
+
+## Prove
+
+A row in `docs/STATUS.md` for 60 machines, and a test that fails above the limit that the row sets.
+
+# T-1370: What the review of the held commands (T-1343) left
+
+**Source:** the review of `c903e3540`, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The hold of a command after a quiet time has four gaps. Each was found by reading; none is measured.
+
+1. With a jump host each byte of the jump host counts as an answer of the machine. With `-J bastion`, `ClientAliveInterval 15`
+   there and a silent break behind it, a command goes into the dead leg for 1 to 2 s after each such byte, and the silence is forgotten.
+2. A `-R` whose port another program holds asks for the connection again, 15 s apart at most. Each try counts as use, so the
+   machine is asked each 1.5 s for ever.
+3. More than 4 MiB of input to a held command, while the process of the home ends or hands over, gives 69 `not_running` with the
+   kind `refused`. The guard starts the process again.
+4. The scripted machine of the tests answers after 40 ms in each test: no test has a steady round trip of 1 to 3 s.
+
+## Premise
+
+- Read: `holds` in `crates/podssh-cli/src/mux/engine/link/held.rs`; the clock of the last byte is on the outermost stream (`crates/podssh-cli/src/mux/engine/link/ssh.rs`).
+- Read: `keep` in `crates/podssh-cli/src/mux/engine/tunnels/remote.rs`.
+- Read: `Failed::ended` in `crates/podssh-cli/src/mux/client.rs`.
+- Read: `crates/podssh-cli/src/mux/engine/link/script.rs` sleeps 40 ms before an answer.
+
+## Approach
+
+1. With more than one hop, only the answer of the question counts. The manual names this limit.
+2. The own try of a tunnel is no use of the connection.
+3. For a machine of a home the kind is `retry`.
+4. The scripted machine takes its round trip from the test.
+
+## Prove
+
+Each run fails before its repair:
+
+1. A jump host that sends a byte each 15 s and a machine behind it that is silent: a command after such a byte is not sent.
+2. A `-R` whose port is held: with no command, the questions to the machine stop.
+3. More than 4 MiB of input to a held command while the process of the home ends: the kind is `retry`.
+4. A round trip of 1 s and of 3 s: a command after a quiet time is sent once, and none is lost or refused.
+
+Run with `cargo test -p podssh-cli`.

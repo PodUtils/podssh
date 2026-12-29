@@ -30,13 +30,13 @@ Read on 2026-12-26; the next session may resume on another host.
    operator's tailnet), T-666 (item 2 waits for podcrates), T-710, T-718 (a live Cloudflare Access account), T-876 (the
    plant in pod-link waits for Q88), T-1119 (COORD-165's chunk). Chores: T-791, T-793, T-809, T-820 (the rest awaits
    podcrates).
-5. **Blocked entries** (22; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
+5. **Blocked entries** (each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
    T-328 and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a
    devtunnel token for the live run, #215, #402), T-740 (a working Bare node, podcrates T-200), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1080 and
    T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
    #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
    (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
-   COORD-172 #409, PodUtils/podcrates@T-3856), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
+   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1319 (podcrates' `ends::Door`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
    is an RFC), T-1207 and T-1208, filed by T-1164's run (2026-12-09), are done.
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
@@ -87,11 +87,11 @@ Read on 2026-12-26; the next session may resume on another host.
 
 ## Next
 
-In order (2026-12-26): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) N4 on `podssh net`: T-1319
-first, then T-1320 to T-1330; (3) T-1307 to T-1310 of the warm SSH list, T-1305 and T-1306 from `w-keep`, `w-batch-b`, and
-T-1332 to T-1340 and T-1342; T-1299 only after its security review; (4) what is left of the twelfth pass: T-1285, T-1288, T-1289,
-T-1290; (5) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement of memory
-and copies with 40 machines.No operator question is open: the owner settled each on 2026-12-09 and 2026-12-25 (`docs/decisions.md`).
+In order (2026-12-29): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) the "Work order" below:
+`v1.1.0-beta.5`, `v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288, T-1289, T-1290; (4) the COORD
+issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement of memory and copies with 40 machines.
+
+No operator question is open: the owner settled each on 2026-12-09 and 2026-12-25 (`docs/decisions.md`).
 
 ## Baseline
 
@@ -102,7 +102,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1279 entries: 40 open, 19 partial, 26 blocked, 1194 done.
+`TODO/INDEX.md` holds 1303 entries: 61 open, 19 partial, 29 blocked, 1194 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -114,16 +114,23 @@ operator interrupts it.
 
 After a red gate and a test that fails at random:
 
-**N4 goes first** (dot-bridge's need: machines of one owner reach each other by name with the PC off, on
-`podssh net`; podnet's trial of 2026-12-25), in this order: T-1319 (a removed member keeps its access), T-1320 (stock
-tools by name), T-1321 (a pair renews; blocked on podcrates), T-1322 (the list reaches idle members; blocked on
-podcrates), T-1323 (host keys and ssh_config from the list), T-1324 (the list as a podcrates crate), T-1325 (only SSH
-limits no port), T-1326, T-1327, T-1328, T-1329 (four smaller faults), T-1330 (size and memory).
+**The way in of dot-bridge goes first** (T-1359 holds its points), in this order after `v1.1.0-beta.4`:
 
-**The rest of the warm SSH of dot-bridge** (GitHub #455 to #463, and dot-bridge's needs of 2026-12-25), in this order:
-T-1300 (S7, partial: a file of ssh_config names a program), T-1305 (S13), T-1306 (S14), T-1307 (S15), T-1308 (S16),
-T-1309 (S17), T-1310 (S18), T-1299 (S11, after its security review), T-1311 (each command uses the warm connection), and
-T-1332 to T-1340 and T-1342 (what the reviews, the outside test and the last test runs of v1.1.0-beta.4 left).
+1. `v1.1.0-beta.5`: the lock file (T-1349), `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351) come first. Then
+   T-1348 and T-1363 (no mux is left), T-1352 (`exec -t` in a home) and T-1364 (`sent` and a word in each failure).
+2. `v1.1.0-beta.6`: several ways to one machine in the caller's order, the next one after some seconds (T-1353), with `pod-dial` as one
+   of them (T-1358); the same host key again, and another one stops (T-1360); profiles and two versions side by side (T-1361); the
+   hand-over at an update (T-1362, T-1365).
+3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind `v1.1.0-beta.6`: T-1319 (a removed
+   member keeps its access; blocked on podcrates), T-1320 (stock tools by name), T-1321 (blocked on podcrates), T-1322 (blocked on podcrates), T-1323,
+   T-1324, T-1325 to T-1329, T-1330.
+4. Copies with resume and several streams (T-1309, T-1311), forwards that end alone (in beta.4; a further fault is an entry),
+   the weight for 60 machines (T-1339, T-1330, T-1368), then T-1366 and T-1367.
+
+**The rest of the warm SSH** (GitHub #461 to #463, and dot-bridge's needs), beside that order by priority: T-1300 (partial: a file of
+ssh_config names a program), T-1305, T-1306, T-1354 (the burst and the first login), T-1355 to T-1357, T-1307, T-1308, T-1310,
+T-1299 (after its security review), T-1332 to T-1340, T-1342, T-1369 and T-1370.
+
 **The rules of the order**, first to last:
 
 1. A red gate, then a test that fails at random, before any other work.

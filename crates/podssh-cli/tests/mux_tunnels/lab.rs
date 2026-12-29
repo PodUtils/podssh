@@ -135,8 +135,16 @@ pub fn says(port: u16, text: &str) -> std::io::Result<String> {
 /// Whether something on this host listens on `port` of the loopback, read
 /// and not tried: a try can be in the way of who binds it next.
 pub fn listens(port: u16) -> bool {
+    listener(port).is_some()
+}
+
+/// The inode of the socket that listens on `port`: another one after each new
+/// bind, however short the port was free.
+fn listener(port: u16) -> Option<String> {
     let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
-    table.contains(&format!(" 0100007F:{port:04X} 00000000:0000 0A"))
+    let mine = format!(" 0100007F:{port:04X} 00000000:0000 0A");
+    let row = table.lines().find(|row| row.contains(&mine))?;
+    row.split_whitespace().nth(9).map(str::to_string)
 }
 
 pub fn bound(port: u16) -> bool {
@@ -232,17 +240,16 @@ pub fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Ki
                 assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
                 std::thread::sleep(Duration::from_millis(20));
             }
+            let before = ports.map(listener);
             break_(k);
             let begun = Instant::now();
-            // The far listeners go with the old session, then come again.
-            let all = |up: bool| {
-                while !ports.iter().all(|port| listens(*port) == up) {
-                    assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-            };
-            all(false);
-            all(true);
+            // The far listeners go with the old session, and others come. The
+            // moment between can be too short to be seen on a busy host.
+            let new = |(port, old): (&u16, &Option<String>)| listener(*port).is_some_and(|now| Some(now) != *old);
+            while !ports.iter().zip(&before).all(new) {
+                assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                std::thread::sleep(Duration::from_millis(2));
+            }
             let back = begun.elapsed();
             for port in ports {
                 until("the tunnel carries", || says(*port, "x").is_ok_and(|got| got == "ex"));

@@ -90,7 +90,9 @@ there is no server to trust and nothing to hold up (T-429).
   net join --token-file` takes on the device (T-1079, below).
 - **Leaving.** A member removed from a newer document is refused by each
   member that has that document; a member that a lost key held is removed
-  the same way.
+  the same way. A grant that a member who stayed, or the node's own key, made
+  for its key still opens one session until it ends or its serial is revoked
+  ([reverse.md](reverse.md), "Grants used once"; T-1372).
 - **Policy.** Who may reach which node, which share and which exit, as
   Tailscale's ACLs; checked by the node that is reached, never by a relay.
   The routes of a gateway in front of private hosts are signed in the same

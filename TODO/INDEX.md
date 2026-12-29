@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1279 entries: 40 open, 19 partial, 26 blocked, 1194 done.**
+**1303 entries: 61 open, 19 partial, 29 blocked, 1194 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 7 | 5 | 6 | 173 | 191 |
-| P2 | 26 | 11 | 9 | 460 | 506 |
-| P3 | 7 | 3 | 11 | 557 | 578 |
-| **All** | 40 | 19 | 26 | 1194 | 1279 |
+| P1 | 15 | 5 | 7 | 173 | 200 |
+| P2 | 38 | 11 | 11 | 460 | 520 |
+| P3 | 8 | 3 | 11 | 557 | 579 |
+| **All** | 61 | 19 | 29 | 1194 | 1303 |
 
 ## Entries
 
@@ -1325,7 +1325,7 @@ repository and CI).
 | [T-1316](repo.md) | P2 | S | M10 | chore | open | Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install |
 | [T-1317](relay.md) | P1 | S | M10 | defect | open | The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again |
 | [T-1318](ssh.md) | P1 | M | M10 | defect | done | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |
-| [T-1319](mesh.md) | P1 | M | M10 | defect | open | A member that the owner removed keeps its open sessions, and resumes them |
+| [T-1319](mesh.md) | P1 | M | M10 | defect | blocked | A member that the owner removed keeps its open sessions, and resumes them |
 | [T-1320](mesh.md) | P1 | L | M10 | feature | open | Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair |
 | [T-1321](mesh.md) | P2 | M | M10 | feature | blocked | A pair ends after 72 h, and the default relay renews none |
 | [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
@@ -1355,3 +1355,27 @@ repository and CI).
 | [T-1346](multi.md) | P3 | M | M10 | defect | open | A stock Windows `sshd` stands still when a command's input ends while its output still comes |
 | [T-1347](ssh.md) | P3 | S | M10 | defect | done | Five interop checks of `ssh -G` fail against OpenSSH 10.6, which prints `tcpkeepalive true` |
 | [T-1348](multi.md) | P2 | S | M10 | defect | open | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
+| [T-1349](multi.md) | P1 | M | M10 | feature | open | A program cannot lock a mux: a machine whose time is over still takes commands |
+| [T-1350](multi.md) | P1 | M | M10 | feature | open | `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does |
+| [T-1351](ssh.md) | P2 | M | M10 | feature | open | `KnownHostsCommand` is refused, so podssh cannot read a file that pins its host keys that way |
+| [T-1352](multi.md) | P1 | L | M10 | feature | open | `mux exec -t` is refused in a home |
+| [T-1353](multi.md) | P1 | M | M10 | feature | open | A machine with several ways tries the next one only after three failures |
+| [T-1354](multi.md) | P2 | M | M10 | defect | open | The first burst of commands and the first login of a mux are slower than they need to be |
+| [T-1355](multi.md) | P2 | S | M10 | defect | open | A mux and its dial program keep each variable of the program that started them |
+| [T-1356](multi.md) | P3 | S | M10 | feature | open | A mux is not found in the list of processes by the name podssh |
+| [T-1357](multi.md) | P2 | M | M10 | measurement | open | Three loads that ended another program's sessions are not in podssh's tests |
+| [T-1358](roads.md) | P2 | L | M10 | feature | blocked | The client of podportal is not in podssh |
+| [T-1359](multi.md) | P1 | L | M10 | chore | open | podssh as the normal way in of dot-bridge: the tracker of its sixteen points |
+| [T-1360](multi.md) | P1 | S | M10 | measurement | open | No test restarts a machine with the same host key and with another one |
+| [T-1361](multi.md) | P2 | S | M10 | measurement | open | Two versions of podssh and several profiles on one PC are not tested side by side |
+| [T-1362](multi.md) | P2 | M | M10 | defect | open | An update cannot replace the files that a dial program of a running mux holds |
+| [T-1363](multi.md) | P1 | M | M10 | feature | open | A mux does not end by itself after its last user is gone |
+| [T-1364](multi.md) | P1 | M | M10 | feature | open | Most failures of the mux give no word, code and `sent` in one line that a program reads |
+| [T-1365](multi.md) | P2 | S | M10 | feature | open | Two dial programs with one credential can run at once |
+| [T-1366](multi.md) | P2 | M | M10 | measurement | open | `rsync`, VS Code Remote and JetBrains through the `Host` block are not tested |
+| [T-1367](multi.md) | P2 | S | M10 | measurement | open | A proxy with a password and a company's certificate are not tested through a mux |
+| [T-1368](multi.md) | P2 | S | M10 | measurement | open | The memory of a home with 60 machines on a small PC is not measured |
+| [T-1369](repo.md) | P2 | S | M10 | chore | open | The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1 |
+| [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
+| [T-1371](ws.md) | P2 | S | M10 | defect | blocked | A session through a relay can stand still when both ends send at full speed and read slowly |
+| [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |

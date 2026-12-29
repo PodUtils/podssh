@@ -288,7 +288,12 @@ and the relay never sees it (`crates/podssh-relay/src/grant/`):
    session, which lives as long as the layer keeps it.
 5. Revocation: the issuer's line goes from `--allow`, or its serial goes in
    the file of `--revoked`, read again for each grant; a file that is
-   missing lets no grant in.
+   missing lets no grant in. A member that `podssh net rm` removed is no
+   issuer any more, but the node does not ask the net for the key that a
+   grant is FOR: one that a member who stayed, or the node's own key, made
+   for it still opens one session until it ends (T-1372). `ssh-keygen -L -f
+   GRANT` shows the serial. A node that runs with no `--revoked` must be
+   started again with it.
 
 podssh's relay role makes a pair whose connect token takes one upgrade
 alone, too (`podssh relay pair NAME --once`, [relay.md](relay.md)), so that

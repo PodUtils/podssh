@@ -56,6 +56,7 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     // Before the first word on stderr: a run whose starter reads nothing
     // stands in that write, and only this ends it.
     let starter = starter::watch("mux", wait.map(|wait| wait + LATE));
+    let watched = Instant::now();
     let host = args.host().to_string();
     let idle = match args.persist() {
         Ok(Persist::Seconds(n)) => Some(Duration::from_secs(n)),
@@ -130,7 +131,8 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         home,
         slots,
         ssh_key,
-        wait,
+        // What the steps above left of it, so that its reason comes first.
+        wait: wait.map(|wait| wait.saturating_sub(watched.elapsed())),
         starter,
     };
     // On the heap: the future of a road is large.

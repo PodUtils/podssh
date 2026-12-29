@@ -200,14 +200,19 @@ fn forbidding(name: &str, rule: &str, programs: &[(&str, &str)]) -> Option<Kit> 
     Some(kit)
 }
 
-const SYSTEM: [(&str, &str); 6] = [
-    ("sh", "/bin/sh"),
-    ("id", "/usr/bin/id"),
-    ("tr", "/usr/bin/tr"),
-    ("ls", "/usr/bin/ls"),
-    ("sleep", "/usr/bin/sleep"),
-    ("cat", "/usr/bin/cat"),
-];
+/// What a helper needs of the system, each where this system has it.
+fn system() -> Vec<(&'static str, &'static str)> {
+    let places = [
+        ("sh", ["/bin/sh", "/usr/bin/sh"]),
+        ("id", ["/usr/bin/id", "/bin/id"]),
+        ("tr", ["/usr/bin/tr", "/bin/tr"]),
+        ("ls", ["/usr/bin/ls", "/bin/ls"]),
+        ("sleep", ["/usr/bin/sleep", "/bin/sleep"]),
+        ("cat", ["/usr/bin/cat", "/bin/cat"]),
+    ];
+    let there = |path: &&str| std::path::Path::new(path).exists();
+    places.into_iter().map(|(word, at)| (word, at.into_iter().find(there).expect(word))).collect()
+}
 
 /// An sshd that forbids forwards: the helper carries them, podssh itself or
 /// python3, with each promise of a tunnel kept.
@@ -223,7 +228,7 @@ fn a_helper_carries_the_tunnels_where_sshd_forbids_them() {
 }
 
 fn by_helper((word, path): (&str, &str), rule: &str) {
-    let programs = [&SYSTEM[..], &[(word, path)]].concat();
+    let programs = [system(), vec![(word, path)]].concat();
     let Some(mut k) = forbidding(&format!("tun-{word}"), rule, &programs) else { return };
     let line = Line::new(k.port, NONE);
     k.port = line.port;
@@ -316,7 +321,7 @@ fn by_helper((word, path): (&str, &str), rule: &str) {
 /// the tunnel says what is missing.
 #[test]
 fn a_machine_with_no_helper_says_what_is_missing() {
-    let Some(k) = forbidding("tun-bare", "AllowTcpForwarding no", &SYSTEM) else { return };
+    let Some(k) = forbidding("tun-bare", "AllowTcpForwarding no", &system()) else { return };
     started(&k, &[]);
     let said = add(&k, "R", &spec(free_port(), 1));
     assert_eq!((&said["reason_code"], &said["kind"]), (&"forward_refused".into(), &"refused".into()), "{said}");

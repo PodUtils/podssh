@@ -60,7 +60,7 @@ unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
    iroh destination refuses before it connects and names `--features iroh`,
    as `crates/podssh-cli/tests/ts_not_built.rs:1-4` shows for `ts`.
 7. Docs: the "Outbound only" item of `README.md`, "Nothing listens" in
-   `SECURITY.md:297-332`, `docs/architecture.md` (rule 3, the crates),
+   `SECURITY.md:299-334`, `docs/architecture.md` (rule 3, the crates),
    `docs/design.md` section 7, and `AGENTS.md` (sections 3 and 7).
 
 ## Decision
@@ -4828,7 +4828,7 @@ podssh's own, which makes it M.
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
   DNS (`docs/design.md:1521`, `:1531`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
-  (`docs/reverse.md:611-615`).
+  (`docs/reverse.md:616-620`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
   publishes a signed packet to a DNS/Pkarr server over HTTP; n0's servers are free, rate-limited,
   with no guaranteed uptime, and "You're more than welcome to run production systems" on them,
@@ -11528,3 +11528,37 @@ the interop against it.
 2026-12-10. `tuic-interop.yml` pins `v2.2.0` (`5e4f3594...`: the API's digest, and `sha256sum` of a download, whose
 `--version` says `tuic-server 2.2.0`). The interop passed against it (run 48535048164 on `draft/tuic-pin`, at
 `bbf6fa8`).
+
+# T-1358: The client of podportal is not in podssh
+
+**Source:** dot-bridge's list of 2026-12-29 (its question, and the second point of its podportal list), no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** L
+**Status:** blocked
+
+## Problem
+
+The way to a machine through podportal is a program of dot-bridge in Python beside each machine: WebSocket over TLS, with headers, and
+a ticket that a command gives. A login waits for the start of that program, and each machine costs its memory.
+
+## Premise
+
+- Measured by dot-bridge, Windows, 277 ms: a login takes 4.25 s, and 0.95 s of it is the start of the Python client.
+- Measured by dot-bridge: 23.5 MB on Linux and 29.5 MB on Windows for each machine, beside 1.6 and 2.2 MB of the mux.
+
+## Approach
+
+podssh links `pod-dial` of PodUtils/podcrates: the config, the credentials from a file or a command, the dial through the proxy, one
+connection held ahead in the process and its renewal, and typed errors for 64, 69, 75, 77 and 78. It is one more kind of dial of
+`podssh mux`, beside the dial program. No side program is added.
+
+## Prove
+
+On Windows at 277 ms: a first login takes 2.7 s with nothing ahead and 1.8 s with one connection ahead, or less. A session through a
+stand-in of the relay, and one through the real one by dot-bridge. Run with `cargo test -p podssh-cli`.
+
+## Blocker
+
+PodUtils/podcrates: a version after `v0.99.0` that holds `pod-dial`.
