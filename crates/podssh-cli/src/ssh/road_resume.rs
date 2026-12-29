@@ -12,7 +12,9 @@
 //! is back wins. A node that is off for hours is not dialed through them at
 //! each attempt: the sweeps lie further and further apart ([`SWEEP_GAP`]).
 //! A session that a last fallback carried keeps that road, behind its own
-//! roads, which take the session back at the next resume. Each attempt of a
+//! roads, which take the session back at the next resume. A far end on a
+//! last fallback that does not take the session does not end it
+//! (`road_judged.rs`): that road rests with the sweeps then. Each attempt of a
 //! road has its own bound, so that a connect that hangs in a cut does not
 //! hold the next attempt after the link is back. A race starts no last
 //! fallback once they have had [`SWEEP`] in all, so that a node that no road
@@ -20,7 +22,7 @@
 //! own wait. Apart from `roads.rs`, for the length of that file.
 
 use std::future::Future;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use podssh_relay::session::client;
@@ -73,6 +75,12 @@ const SWEEP_GAP_MOST: Duration = Duration::from_secs(15 * 60);
 /// at each attempt; then it goes with the sweeps too.
 const CARRIER_EACH: Duration = Duration::from_secs(600);
 
+/// How long after a first refusal over a last fallback one is still asked in
+/// a loss: a wrong process waits an hour for the pair's slot
+/// (`crate::node_conflict::SERVICE_WAIT`), and the right node may wait at the
+/// relay after it. Then only the session's own roads are tried.
+const REFUSED_MOST: Duration = Duration::from_secs(90 * 60);
+
 /// A race's attempts, each with its start, and which road each is.
 type Race<'r> = (Vec<(Start, Going<'r>)>, Vec<Kind>);
 
@@ -95,6 +103,11 @@ pub(super) struct Carried {
     /// The sweeps since the loss, and when the next one may start.
     sweeps: u32,
     next: Option<Instant>,
+    /// The last fallbacks whose far end did not take the session in this
+    /// loss, since when, and the line of the first one, not said yet.
+    refused: Vec<Kind>,
+    refused_since: Option<Instant>,
+    refused_line: Option<String>,
 }
 
 impl Carried {
@@ -102,8 +115,12 @@ impl Carried {
     /// each of them does, or only the one that carries the session
     /// (`on_a_last`). `None`: none, as beside a link that still stands.
     fn joins(&self, now: Instant, on_a_last: bool) -> Option<(Instant, bool)> {
+        if self.refused_since.is_some_and(|since| now >= since + REFUSED_MOST) {
+            return None;
+        }
         let sweep = self.lost.map(|lost| self.next.unwrap_or(lost + LAST_AFTER));
         let carrier = on_a_last && self.lost.is_none_or(|lost| now < lost + CARRIER_EACH);
+        let carrier = carrier && self.refused.is_empty();
         match sweep {
             Some(at) if at <= now || !carrier => Some((at, true)),
             _ => carrier.then_some((now, false)),
@@ -115,6 +132,21 @@ impl Carried {
         let gap = SWEEP_GAP.saturating_mul(1 << self.sweeps.min(8)).min(SWEEP_GAP_MOST);
         self.next = Some(now + apart(gap, 0.25));
         self.sweeps += 1;
+    }
+
+    /// The far end on `kind` did not take the session, for `why`.
+    fn refused_on(&mut self, kind: Kind, why: &str) {
+        if !self.refused.contains(&kind) {
+            self.refused.push(kind);
+        }
+        if self.refused_since.is_none() {
+            self.refused_since = Some(Instant::now());
+            self.refused_line = Some(format!(
+                "what answers on {} does not take the session ({why}): the node started again, or another process \
+                 waits there; the session waits for a road of its own",
+                kind.name()
+            ));
+        }
     }
 
     /// The road that won carries the session, and the loss is over: the line
@@ -178,6 +210,11 @@ impl Roads<'_> {
         on.is_some_and(|kind| self.a_last(kind))
     }
 
+    /// Whether a last fallback's far end did not take the session in this loss.
+    pub(super) fn refused_on_a_last(&self) -> bool {
+        !lock(&self.carried).refused.is_empty()
+    }
+
     /// The winner of a race; that of a first connect carries the session.
     pub(super) fn winner(
         &self,
@@ -233,10 +270,16 @@ impl Roads<'_> {
         let last = list.into_iter().zip(kinds);
         let joins = |kind: Kind| Some(kind) == on || (each && kind.knows_the_session());
         let last = last.filter(|(_, kind)| there(*kind) && joins(*kind)).collect();
-        let sweeps = lock(&self.carried).sweeps;
-        turns(last, on, sweeps)
+        let (sweeps, refused) = {
+            let carried = lock(&self.carried);
+            (carried.sweeps, carried.refused.clone())
+        };
+        turns(last, on, sweeps, &refused)
             .into_iter()
-            .map(|((start, going), kind)| ((start, swept(&self.carried, bounded(going, LAST_ATTEMPT))), kind))
+            .map(|((start, going), kind)| {
+                let going = judged(&self.carried, kind, bounded(going, LAST_ATTEMPT));
+                ((start, swept(&self.carried, going)), kind)
+            })
             .unzip()
     }
 
@@ -247,6 +290,10 @@ impl Roads<'_> {
         let (own, last) = (|late| self.own(moving, late), |on, each| self.last_ones(on, each));
         let say = |line: &str| log.verbose(&format!("{shown}: {line}"));
         let on_a_last = self.carried_by_a_last_fallback();
+        let refused = lock(&self.carried).refused_line.take();
+        if let Some(line) = refused {
+            log.info(&format!("{shown}: {line}"));
+        }
         match Box::pin(resumed(&self.carried, moving, on_a_last, own, last, say)).await {
             Ok((won, took, kinds)) => Next::Link(self.winner(won, took, &kinds, shown, log)),
             Err(lost) if self.ended_for_good().await => Next::Stop(lost),
@@ -263,9 +310,11 @@ impl Roads<'_> {
 /// The last fallbacks of a sweep in their order, after `sweeps` sweeps. Two
 /// that stay silent use up a sweep, so the transit relay has a place in each
 /// and the others take turns behind it; the first sweep starts with the road
-/// that carried the session (`on`).
-fn turns<T>(last: Vec<(T, Kind)>, on: Option<Kind>, sweeps: u32) -> Vec<(T, Kind)> {
+/// that carried the session (`on`). A road of `refused` answers at once and
+/// ends the sweep, so it has no place ahead.
+fn turns<T>(last: Vec<(T, Kind)>, on: Option<Kind>, sweeps: u32, refused: &[Kind]) -> Vec<(T, Kind)> {
     let ahead = |kind: Kind| kind == Kind::Transit || (sweeps == 0 && Some(kind) == on);
+    let ahead = |kind: Kind| ahead(kind) && !refused.contains(&kind);
     let (mut first, mut rest): (Vec<_>, Vec<_>) = last.into_iter().partition(|(_, kind)| ahead(*kind));
     first.sort_by_key(|(_, kind)| Some(*kind) != on);
     if !rest.is_empty() {
@@ -398,6 +447,16 @@ fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
             ));
         }
         going.await
+    })
+}
+
+/// The link of `going`, a last fallback of `kind`, whose far end cannot end
+/// the session: `carried` keeps its refusal.
+fn judged<'r>(carried: &Arc<Mutex<Carried>>, kind: Kind, going: Going<'r>) -> Going<'r> {
+    let carried = carried.clone();
+    Box::pin(async move {
+        let road = going.await?;
+        Ok(road.judged(Box::new(move |why| lock(&carried).refused_on(kind, why))))
     })
 }
 

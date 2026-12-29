@@ -328,6 +328,8 @@ async fn a_session_on_the_transit_relay_has_not_ended_for_good() {
     assert!(roads.ended_for_good().await, "a refused pair ends a session of its own roads");
     lock(&roads.carried).on = Some(Kind::Transit);
     assert!(!roads.ended_for_good().await);
+    lock(&roads.carried).refused_on(Kind::Transit, "unknown session: gone");
+    assert!(roads.ended_for_good().await, "no road of its own is left, and the relay's node refused");
 }
 
 /// An own road that needs 7 s for a link, as through a proxy with 1.5 s of
@@ -381,7 +383,7 @@ fn each_last_fallback_has_its_turn_behind_the_transit_relay() {
     use Kind::*;
     let order = |on: Kind, sweeps: u32| -> Vec<&str> {
         let last = [Transit, Croc, Tox, Smee].map(|kind| ((), kind)).to_vec();
-        turns(last, Some(on), sweeps).into_iter().map(|(_, kind)| kind.name()).collect()
+        turns(last, Some(on), sweeps, &[]).into_iter().map(|(_, kind)| kind.name()).collect()
     };
     let names = |kinds: [Kind; 4]| kinds.map(|kind| kind.name()).to_vec();
     assert_eq!(order(Pair, 0), names([Transit, Croc, Tox, Smee]));
@@ -390,5 +392,40 @@ fn each_last_fallback_has_its_turn_behind_the_transit_relay() {
     assert_eq!(order(Pair, 3), names([Transit, Croc, Tox, Smee]));
     assert_eq!(order(Smee, 0), names([Smee, Transit, Croc, Tox]));
     assert_eq!(order(Smee, 1), names([Transit, Tox, Smee, Croc]));
-    assert!(turns(vec![((), Transit)], None, 5).len() == 1);
+    assert!(turns(vec![((), Transit)], None, 5, &[]).len() == 1);
+    // One that refused answers at once each time: it takes turns too.
+    let last = [Transit, Croc, Tox].map(|kind| ((), kind)).to_vec();
+    let after = turns(last, Some(Transit), 1, &[Transit]);
+    assert!(after.iter().map(|(_, kind)| *kind).eq([Croc, Tox, Transit]));
+}
+
+/// A far end on the last fallback that does not take the session: that road,
+/// also the one that carried it, rests with the sweeps, and after 90 minutes
+/// for the rest of the loss; one line says why, and a resume forgets it.
+#[tokio::test(start_paused = true)]
+async fn a_last_fallback_that_refused_rests_and_is_not_asked_for_hours() {
+    let now = Instant::now();
+    let mut carried = Carried { on: Some(Kind::Transit), lost: Some(now), ..Carried::default() };
+    assert!(carried.joins(now, true) == Some((now, false)), "the road that carried it, at each attempt");
+    carried.refused_on(Kind::Transit, "unknown session: gone");
+    carried.refused_on(Kind::Croc, "unknown session: gone");
+    let line = carried.refused_line.take().unwrap();
+    assert!(line.starts_with("what answers on the transit road does not take the session (unknown session: gone)"));
+    assert!(carried.joins(now, true) == Some((now + LAST_AFTER, true)), "with the sweeps now");
+
+    // 72 h of a wait whose sweeps each meet the same refusal.
+    let (mut at, mut asked) = (now, 0);
+    while let Some((next, _)) = carried.joins(at, true) {
+        at = next;
+        carried.swept_at(at);
+        carried.refused_on(Kind::Transit, "unknown session: gone");
+        asked += 1;
+    }
+    assert!((6..=11).contains(&asked), "{asked} times");
+    assert!(at - now < secs(2 * 3600), "{:?}", at - now);
+    assert!(carried.refused_line.is_none(), "one line in a loss");
+
+    carried.won = Some(Kind::Pair);
+    carried.carried_on(|kind| kind.a_last_fallback(false));
+    assert!(carried.refused.is_empty() && carried.refused_since.is_none());
 }

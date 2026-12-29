@@ -142,7 +142,7 @@ struct Roads<'a> {
     /// The pair's road ended with a close that a new leg would only get again.
     pair_final: AtomicBool,
     /// The road that carried the session last, for a resume's race.
-    carried: Mutex<resumed::Carried>,
+    carried: Arc<Mutex<resumed::Carried>>,
 }
 
 impl<'a> Roads<'a> {
@@ -363,7 +363,7 @@ where
         label,
         legs,
         pair_final,
-        carried: Mutex::default(),
+        carried: Arc::default(),
     };
     let (list, kinds) = roads.first();
     log.verbose(&format!("connecting to {shown}: {}", order(&kinds, roads.unasked())));

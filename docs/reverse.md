@@ -582,6 +582,13 @@ A resume chooses in this order (GitHub #390, T-1378):
 - A session on a last fallback keeps that road at each resume of the first
   ten minutes of a loss, behind its own roads, which take it back at the
   next resume. A link that works is not left for a better road.
+- Only a road of the session's own can end it. What answers on a last
+  fallback may be another process of the pair, which waits up to an hour for
+  the pair's slot at the relay, a node in an upgrade or a cloned host. When
+  it does not take the session, a line says so with its reason, the session
+  waits on, and that road, also the one that carried it, is asked only with
+  the sweeps, and no more 90 minutes after the first such answer. Where each
+  own road ended for good, its word ends the session.
 - One line says that the session goes on over a last fallback and names it;
   one says that it is back on a road of its own. A road that its variable
   turns off is off here too.

@@ -16,8 +16,14 @@ use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
 
 use crate::layered::Shell;
 
+// The far end's first words on a last fallback at a resume (T-1378).
+#[path = "road_judged.rs"]
+mod judged;
+
 /// A link on any road.
 pub enum Road {
+    /// A last fallback at a resume, whose far end may not know the session.
+    Fallback(Box<judged::Judged>),
     #[cfg(feature = "iroh")]
     Iroh(pod_iroh::Stream),
     Pair(DuplexStream),
@@ -82,6 +88,7 @@ impl AsyncRead for Road {
         match self.get_mut() {
             #[cfg(feature = "iroh")]
             Road::Iroh(link) => Pin::new(link).poll_read(cx, buf),
+            Road::Fallback(link) => Pin::new(link).poll_read(cx, buf),
             Road::Pair(link) => Pin::new(link).poll_read(cx, buf),
             Road::Derp(link) => Pin::new(link).poll_read(cx, buf),
             Road::Transit(link) => Pin::new(link).poll_read(cx, buf),
@@ -112,6 +119,7 @@ impl AsyncWrite for Road {
         match self.get_mut() {
             #[cfg(feature = "iroh")]
             Road::Iroh(link) => Pin::new(link).poll_write(cx, buf),
+            Road::Fallback(link) => Pin::new(link).poll_write(cx, buf),
             Road::Pair(link) => Pin::new(link).poll_write(cx, buf),
             Road::Derp(link) => Pin::new(link).poll_write(cx, buf),
             Road::Transit(link) => Pin::new(link).poll_write(cx, buf),
@@ -140,6 +148,7 @@ impl AsyncWrite for Road {
         match self.get_mut() {
             #[cfg(feature = "iroh")]
             Road::Iroh(link) => Pin::new(link).poll_flush(cx),
+            Road::Fallback(link) => Pin::new(link).poll_flush(cx),
             Road::Pair(link) => Pin::new(link).poll_flush(cx),
             Road::Derp(link) => Pin::new(link).poll_flush(cx),
             Road::Transit(link) => Pin::new(link).poll_flush(cx),
@@ -168,6 +177,7 @@ impl AsyncWrite for Road {
         match self.get_mut() {
             #[cfg(feature = "iroh")]
             Road::Iroh(link) => Pin::new(link).poll_shutdown(cx),
+            Road::Fallback(link) => Pin::new(link).poll_shutdown(cx),
             Road::Pair(link) => Pin::new(link).poll_shutdown(cx),
             Road::Derp(link) => Pin::new(link).poll_shutdown(cx),
             Road::Transit(link) => Pin::new(link).poll_shutdown(cx),

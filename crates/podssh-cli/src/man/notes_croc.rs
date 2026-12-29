@@ -28,10 +28,11 @@ pub(super) const TRANSIT: &str =
     "node://NAME also races the transit road of its pair, last, and only once each road before \
      it failed: the magic-wormhole transit relay where the node waits, Least Authority's by default. PODSSH_TRANSIT=no turns it off, a ws:// or wss:// URL there names another \
      relay, and --no-e2e leaves it out, as the relay is a stranger's. A resume tries the session's own roads first, \
-     each for 6 s at most. Once none answered for 12 s, the last fallbacks of the pair join, 15 s each at most, the \
+     each for 6 s at most, and for 15 s once the loss lasts 12 s. Once none answered for 12 s, the last fallbacks of the pair join, 15 s each at most, the \
      transit relay first. The own roads go on being tried beside them. The next such try comes after 1 min, then after \
      twice as long each time, up to 15 min. One line names the last fallback that the session goes on over. One says \
-     that it is back on a road of its own, at a later resume.";
+     that it is back on a road of its own, at a later resume. A node there that does not know the session does not end \
+     it: a line says so, and the session waits for a road of its own.";
 
 /// The note of `podssh ssh`, after the transit relay's.
 pub(super) const SSH: &str = "node://NAME also races croc's relay road of its pair, after the \

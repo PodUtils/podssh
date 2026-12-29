@@ -151,6 +151,18 @@ async fn copy(from: &Session, to: &Session) -> Option<()> {
     }
 }
 
+/// What is special in a rig.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Plain,
+    /// The session is a command on a warm mux of a home, whose process holds
+    /// the roads.
+    Mux,
+    /// Another process of the same pair and key waits at the transit relay,
+    /// and the node of the session does not.
+    Wrong,
+}
+
 /// A node on the DERP road behind the gate and on the transit road, and a
 /// client's session of `cat` there.
 struct Rig {
@@ -161,18 +173,16 @@ struct Rig {
     back: mpsc::Receiver<String>,
     said: mpsc::Receiver<String>,
     sent: usize,
-    _node: Node,
+    _nodes: Vec<Node>,
     lab: Lab,
 }
 
 impl Rig {
     fn new(name: &str, set: &[(&str, &str)], words: &[&str]) -> Rig {
-        Rig::with(name, set, words, false)
+        Rig::with(name, set, words, Shape::Plain)
     }
 
-    /// The same, and with `mux` the session is a command on a warm mux of a
-    /// home, whose process holds the roads.
-    fn with(name: &str, set: &[(&str, &str)], words: &[&str], mux: bool) -> Rig {
+    fn with(name: &str, set: &[(&str, &str)], words: &[&str], shape: Shape) -> Rig {
         let lab = Lab::new(name);
         lab.let_in();
         let (gate, transit) = lab.runtime.block_on(async { (Gate::start(lab.a.port).await, Transit::start().await) });
@@ -183,24 +193,38 @@ impl Rig {
         let key = key.to_string_lossy().into_owned();
         let args = ["node", "lab", &lab.target, "--allow", &allow, "--key", &key, "--ca-file", &lab.ca, "--derp"];
         let mut node = crate::command(&lab.node_home, &args);
-        node.args(["--derp-server", &server]).env("PODSSH_TRANSIT", &transit.url);
+        let there = if shape == Shape::Wrong { "no" } else { transit.url.as_str() };
+        node.args(["--derp-server", &server]).env("PODSSH_TRANSIT", there);
         let mut node = node.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
         let lines = lines_of(&mut node);
-        let node = Node(node);
+        let mut nodes = vec![Node(node)];
         let ticket = crate::ticket_in(&wait_for(&lines, "ticket derp:"), "ticket derp:");
         gate.node_in.store(true, Ordering::SeqCst);
         // The node's lines go on, so that it never waits for their reader.
         std::thread::spawn(move || lines.iter().for_each(drop));
 
+        if shape == Shape::Wrong {
+            let home = lab.node_home.with_file_name("other");
+            podssh_relay::cache::private_dir(&home).unwrap();
+            store_pair(&home);
+            let mut other = crate::command(&home, &args);
+            other.args(["--derp-server", &lab.b.server()]).env("PODSSH_TRANSIT", &transit.url);
+            let mut other = other.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+            let lines = lines_of(&mut other);
+            nodes.push(Node(other));
+            wait_for(&lines, "ticket derp:");
+            std::thread::spawn(move || lines.iter().for_each(drop));
+        }
+
         let mut all = vec!["-v", "--derp-ticket", &ticket, "--derp-server", &server];
         all.extend_from_slice(words);
         let mux_home = lab.client_home.join("mux");
-        let mut client = match mux {
-            false => {
+        let mut client = match shape {
+            Shape::Plain | Shape::Wrong => {
                 all.extend_from_slice(&["node://tester@lab", "cat"]);
                 lab.ssh(&all)
             }
-            true => {
+            Shape::Mux => {
                 // The first run keeps the ticket, which a mux takes from there.
                 all.extend_from_slice(&["node://tester@lab", "greet"]);
                 let (code, _, err) = crate::run(&mut lab.ssh(&all));
@@ -226,7 +250,7 @@ impl Rig {
             BufReader::new(stdout).lines().map_while(Result::ok).all(|line| tx.send(line).is_ok())
         });
         let typed = client.stdin.take();
-        let mut rig = Rig { gate, transit, client: Node(client), typed, back, said, sent: 0, _node: node, lab };
+        let mut rig = Rig { gate, transit, client: Node(client), typed, back, said, sent: 0, _nodes: nodes, lab };
         rig.echoes(100);
         rig
     }
@@ -329,12 +353,31 @@ fn podssh_transit_no_holds_at_a_resume_too() {
     drop(rig.lab.runtime);
 }
 
+/// Another process of the pair answers first, at the transit relay, and does
+/// not know the session: the session lives, says so once, and goes on when
+/// its own road is back.
+#[test]
+fn a_wrong_process_at_the_transit_relay_does_not_end_the_session() {
+    let mut rig = Rig::with("resume-wrong", &[], &[], Shape::Wrong);
+    rig.gate.shut();
+    let first = rig.sent + 1;
+    rig.types(500);
+    let mut said = wait_for(&rig.said, "what answers on the transit road does not take the session (unknown session");
+    assert!(rig.transit.met() > 0);
+    rig.gate.open();
+    rig.come_back(first);
+    rig.echoes(100);
+    said.extend(rig.ends());
+    let lines = |part: &str| said.iter().filter(|line| line.contains(part)).count();
+    assert_eq!((lines("does not take the session (unknown"), lines("goes on over")), (1, 0), "{said:#?}");
+}
+
 /// A mux over `node://` rides on the same roads: its running command goes on
 /// over the transit relay, no byte lost.
 #[cfg(unix)]
 #[test]
 fn a_command_on_a_warm_mux_goes_on_over_the_transit_relay() {
-    let mut rig = Rig::with("resume-mux", &[], &[], true);
+    let mut rig = Rig::with("resume-mux", &[], &[], Shape::Mux);
     assert_eq!(rig.transit.met(), 0, "the DERP road carries it");
     rig.gate.shut();
     let first = rig.sent + 1;
