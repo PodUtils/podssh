@@ -311,6 +311,7 @@ step_record() {
 # missing server fails rather than skips.
 step_ssh() {
     run "OpenSSH's sftp-server, for the SFTP client's tests" retry3 apk add --no-cache openssh-sftp-server
+    run "setfacl, for the mode of a new file under a default ACL" retry3 apk add --no-cache acl
     # stunnel in front of the test's SSH server, for ssh+tls:// (T-372), and
     # openssl for its certificates; named, so that a missing one fails.
     run "stunnel and openssl, for the tests of ssh+tls://" retry3 apk add --no-cache stunnel openssl

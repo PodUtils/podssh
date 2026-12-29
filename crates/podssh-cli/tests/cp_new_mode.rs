@@ -119,12 +119,17 @@ fn bytes(n: u32) -> Vec<u8> {
     (0..n).map(|i| (i % 253) as u8).collect()
 }
 
+/// Says past cargo's capture that the test at `line` did not run: the gate
+/// counts such lines, and fails where one names this file.
+fn did_not_run(line: u32, why: &str) {
+    let line = format!("{}:{line} DID NOT RUN: {why}\n", file!());
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+}
+
 macro_rules! need_server {
     () => {
         if ssh_harness::sftp::server_path().is_none() {
-            let line = format!("{}:{} DID NOT RUN: no sftp-server here\n", file!(), line!());
-            let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
-            return;
+            return did_not_run(line!(), "no sftp-server here");
         }
     };
 }
@@ -371,8 +376,7 @@ fn a_default_acl_decides_for_its_directory() {
     }
     let set = Command::new("setfacl").args(["-d", "-m", "u::rwx,g::r,o::-"]).arg(lab.home.join("far/shut")).status();
     if !set.is_ok_and(|status| status.success()) {
-        eprintln!("did not run: no setfacl here, or a file system with no ACL");
-        return;
+        return did_not_run(line!(), "no setfacl here, or a file system with no ACL");
     }
     for file in ["src/open/f", "src/shut/f"] {
         lab.file(file, b"key", 0o755);
