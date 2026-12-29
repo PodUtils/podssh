@@ -1,0 +1,264 @@
+//! A resume's race on a paused clock, with stand-in roads: the session's own
+//! road cut and back again, and a transit relay that stands or does not.
+
+use tokio::io::AsyncWriteExt;
+
+use super::*;
+
+/// One rule for each road: which are last fallbacks (GitHub #390), and
+/// which of those join a resume: not a tunnel under a name of the node's,
+/// where a process that does not know the session may answer.
+#[test]
+fn which_roads_are_the_last_fallbacks_and_which_know_the_session() {
+    use Kind::*;
+    // (road, a last fallback with the Piping Server road not asked for)
+    let table = [
+        (Iroh, false),
+        (Pair, false),
+        (Derp, false),
+        (OpenTunnel, false),
+        (Member, false),
+        (Frp, false),
+        (Tunnel, false),
+        (Gsr, false),
+        (Record("the iroh road of its record"), false),
+        (Transit, true),
+        (Piping, true),
+        (Pinggy, true),
+        (Croc, true),
+        (ZeroTier, true),
+        (Tox, true),
+        (Ygg, true),
+        (HyperDht, true),
+        (Syncthing, true),
+        (Onion, true),
+        (Smee, true),
+        (FileHost, true),
+        (Serveo, true),
+        (SshJ, true),
+        (SshHttp(false, "localhost-run"), true),
+        (SrvUs, true),
+        (LocalTunnel, true),
+        (Bore, true),
+        (Bare, true),
+    ];
+    for (kind, last) in table {
+        assert_eq!(kind.a_last_fallback(false), last, "{}", kind.name());
+        let named = matches!(kind, Pinggy | Serveo | SshJ | SshHttp(..) | SrvUs | LocalTunnel | Bore | Bare);
+        assert_eq!(kind.knows_the_session(), last && !named, "{}", kind.name());
+    }
+    // The Piping Server road that the user asked for is the session's own.
+    assert!(!Piping.a_last_fallback(true));
+}
+
+/// An attempt that hangs ends at its bound with a line that says so; one
+/// that answers keeps its answer.
+#[tokio::test(start_paused = true)]
+async fn an_attempt_of_a_resume_ends_at_its_bound() {
+    for (bound, said) in [(RESUME_ATTEMPT, "no answer in 6 s"), (LAST_ATTEMPT, "no answer in 15 s")] {
+        let hung: Going<'static> = Box::pin(std::future::pending());
+        let why = bounded(hung, bound).await.err().unwrap_or_default();
+        assert!(why.contains(said), "{why}");
+    }
+    let failed: Going<'static> = Box::pin(async { Err("refused".to_string()) });
+    assert_eq!(bounded(failed, RESUME_ATTEMPT).await.err().as_deref(), Some("refused"));
+}
+
+/// The last fallbacks of a race start within the sweep's 30 s of the
+/// first; one that would start after it sends nothing and says why.
+#[tokio::test(start_paused = true)]
+async fn no_last_fallback_starts_after_the_sweep_s_30_s() {
+    let carried = Mutex::new(Carried::default());
+    let slow: Going<'_> = Box::pin(async {
+        tokio::time::sleep(Duration::from_secs(29)).await;
+        Err("the first's own end".to_string())
+    });
+    assert_eq!(swept(&carried, slow).await.err().as_deref(), Some("the first's own end"));
+    let second: Going<'_> = Box::pin(async { Err("the second ran".to_string()) });
+    assert_eq!(swept(&carried, second).await.err().as_deref(), Some("the second ran"), "at 29 s");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let late: Going<'_> = Box::pin(async { Err("the late one ran".to_string()) });
+    let why = swept(&carried, late).await.err().unwrap_or_default();
+    assert!(why.starts_with("not tried: the last fallbacks had their 30 s"), "{why}");
+}
+
+const fn secs(s: u64) -> Duration {
+    Duration::from_secs(s)
+}
+
+/// The roads of a session whose link was lost at `lost`.
+struct Net {
+    lost: Instant,
+    /// When its own road answers again, from the loss on.
+    back: Option<Duration>,
+    /// Until then a try is refused at once; else it hangs, as in a silent cut.
+    refuses: bool,
+    /// How long the transit relay takes to give a link; `None`: no node there.
+    transit: Option<Duration>,
+    /// When each try of the own road and of the transit relay started.
+    own: Mutex<Vec<Duration>>,
+    last: Mutex<Vec<Duration>>,
+}
+
+impl Net {
+    fn new(back: Option<Duration>, refuses: bool, transit: Option<Duration>) -> Net {
+        Net { lost: Instant::now(), back, refuses, transit, own: Mutex::default(), last: Mutex::default() }
+    }
+
+    fn own(&self) -> Race<'_> {
+        let road = async {
+            let at = self.lost.elapsed();
+            self.own.lock().unwrap().push(at);
+            match self.back {
+                Some(back) if at >= back => link(Duration::from_millis(200)).await,
+                _ if self.refuses => Err("refused".to_string()),
+                _ => std::future::pending().await,
+            }
+        };
+        (vec![(Start::After(HEAD_START), bounded(Box::pin(road), RESUME_ATTEMPT))], vec![Kind::Pair])
+    }
+
+    fn transit(&self) -> Race<'_> {
+        let road = async {
+            self.last.lock().unwrap().push(self.lost.elapsed());
+            match self.transit {
+                Some(took) => link(took).await,
+                None => std::future::pending().await,
+            }
+        };
+        (vec![(Start::WhenAllFailed, bounded(Box::pin(road), LAST_ATTEMPT))], vec![Kind::Transit])
+    }
+
+    /// The attempts of the layer for a session that `on` carried, each pause
+    /// the layer's own times `factor`, until a road answers or `until` passed:
+    /// the road, and when it answered.
+    async fn resumes(&self, on: Kind, factor: f64, until: Duration) -> Option<(Kind, Duration)> {
+        let carried = Mutex::new(Carried { won: Some(on), on: Some(on), ..Carried::default() });
+        let mut pause = 1.0;
+        while self.lost.elapsed() < until {
+            let on_a_last = on.a_last_fallback(false);
+            let tried = resumed(&carried, false, on_a_last, |_| self.own(), |_, _| self.transit(), |_| {}).await;
+            if let Ok((won, _, kinds)) = tried {
+                return Some((kinds[won.at], self.lost.elapsed()));
+            }
+            tokio::time::sleep(Duration::from_secs_f64(pause * factor)).await;
+            pause = f64::min(pause * 2.0, 30.0);
+        }
+        None
+    }
+}
+
+/// A link after `took` whose far end greeted.
+async fn link(took: Duration) -> Result<Road, String> {
+    tokio::time::sleep(took).await;
+    let (near, mut far) = tokio::io::duplex(64);
+    far.write_all(&[1]).await.unwrap();
+    Ok(Road::Pair(near))
+}
+
+/// The least, the middle and the most of the layer's random factor.
+const FACTORS: [f64; 3] = [0.5, 1.0, 1.499];
+
+/// No road of the session's own answers, refused or silent: the transit
+/// relay carries the session on, also when its login takes longer than an
+/// attempt of an own road may.
+#[tokio::test(start_paused = true)]
+async fn the_transit_relay_takes_a_session_whose_own_roads_are_gone() {
+    for refuses in [false, true] {
+        for factor in FACTORS {
+            let net = Net::new(None, refuses, Some(Duration::from_millis(7900)));
+            let (kind, after) = net.resumes(Kind::Pair, factor, secs(120)).await.expect("a road answered");
+            assert!(kind == Kind::Transit, "refuses {refuses}, factor {factor}: {}", kind.name());
+            let first = net.last.lock().unwrap()[0];
+            assert!(first >= LAST_AFTER, "refuses {refuses}, factor {factor}: a third party dialed at {first:?}");
+            assert!(after < secs(45), "refuses {refuses}, factor {factor}: only after {after:?}");
+        }
+    }
+}
+
+/// A loss shorter than [`LAST_AFTER`] ends on the session's own road, and
+/// no byte goes to a third party, however fast that one is (GitHub #390).
+#[tokio::test(start_paused = true)]
+async fn a_blink_never_moves_a_session() {
+    for refuses in [false, true] {
+        for factor in FACTORS {
+            for back in 0..LAST_AFTER.as_secs() * 4 {
+                let back = Duration::from_millis(back * 250);
+                let net = Net::new(Some(back), refuses, Some(Duration::ZERO));
+                let (kind, _) = net.resumes(Kind::Pair, factor, secs(120)).await.expect("a road answered");
+                assert!(kind == Kind::Pair, "refuses {refuses}, factor {factor}, back at {back:?}");
+                assert!(net.last.lock().unwrap().is_empty(), "refuses {refuses}, factor {factor}, back at {back:?}");
+            }
+        }
+    }
+}
+
+/// The own roads go on beside a last fallback: one that is back while the
+/// transit relay still connects takes the session.
+#[tokio::test(start_paused = true)]
+async fn an_own_road_that_is_back_wins_beside_a_last_fallback() {
+    let net = Net::new(Some(secs(20)), true, Some(secs(14)));
+    let (kind, after) = net.resumes(Kind::Pair, 1.0, secs(120)).await.expect("a road answered");
+    assert!(!net.last.lock().unwrap().is_empty(), "the transit relay was dialed");
+    assert!(kind == Kind::Pair && after < secs(24), "{} after {after:?}", kind.name());
+}
+
+/// A session on a last fallback: its own road takes it back at the next
+/// resume; with none, that fallback is there after one try of the own ones.
+#[tokio::test(start_paused = true)]
+async fn a_session_on_a_last_fallback_goes_back_and_else_keeps_that_road() {
+    let net = Net::new(Some(Duration::ZERO), false, Some(Duration::ZERO));
+    let (kind, _) = net.resumes(Kind::Transit, 1.0, secs(60)).await.expect("a road answered");
+    assert!(kind == Kind::Pair && net.last.lock().unwrap().is_empty(), "back on its own road");
+    let net = Net::new(None, false, Some(secs(1)));
+    let (kind, after) = net.resumes(Kind::Transit, 1.0, secs(60)).await.expect("a road answered");
+    assert!(kind == Kind::Transit && after == RESUME_ATTEMPT + secs(1), "{} after {after:?}", kind.name());
+}
+
+/// A node that is off: the third parties are dialed 4 times in ten minutes
+/// and once each 15 minutes at most then, and the own road all the while.
+#[tokio::test(start_paused = true)]
+async fn a_node_that_is_off_costs_the_third_parties_few_dials() {
+    for refuses in [false, true] {
+        let net = Net::new(None, refuses, None);
+        assert!(net.resumes(Kind::Pair, 1.0, secs(600)).await.is_none());
+        let (own, last) = (net.own.lock().unwrap().clone(), net.last.lock().unwrap().clone());
+        assert!((3..=4).contains(&last.len()), "refuses {refuses}: {last:?}");
+        assert!(own.len() >= 20, "refuses {refuses}: {own:?}");
+    }
+    let net = Net::new(None, true, None);
+    assert!(net.resumes(Kind::Pair, 1.0, secs(72 * 3600)).await.is_none());
+    let last = net.last.lock().unwrap().len();
+    assert!((200..=292).contains(&last), "{last} in 72 h");
+    // The road that carried the session goes with the sweeps after 10 minutes.
+    let net = Net::new(None, true, None);
+    assert!(net.resumes(Kind::Transit, 1.0, secs(72 * 3600)).await.is_none());
+    let last = net.last.lock().unwrap().len();
+    assert!(last <= 330, "{last} in 72 h");
+}
+
+/// Beside a link that still stands (a spare, a move) no last fallback joins,
+/// but the one that carries the session.
+#[tokio::test(start_paused = true)]
+async fn no_last_fallback_joins_beside_a_link_that_stands() {
+    let now = Instant::now();
+    assert!(Carried::default().joins(now, false).is_none());
+    assert!(Carried::default().joins(now, true) == Some((now, false)));
+}
+
+/// One line when the session goes onto a last fallback, one when it is back,
+/// and none for a resume on the same road or on another of its own.
+#[test]
+fn a_line_says_each_change_to_a_last_fallback_and_back() {
+    let mut carried = Carried { on: Some(Kind::Pair), ..Carried::default() };
+    let mut on = |won: Kind| {
+        carried.won = Some(won);
+        carried.carried_on(|kind| kind.a_last_fallback(false)).unwrap_or_default()
+    };
+    assert_eq!(on(Kind::Derp), "");
+    assert!(on(Kind::Transit).starts_with("the session goes on over the transit road, a last fallback"));
+    assert_eq!(on(Kind::Transit), "");
+    assert!(on(Kind::Croc).starts_with("the session goes on over croc's relay road, a last fallback"));
+    assert_eq!(on(Kind::Pair), "the session is back on a road of its own, the pair's road");
+    assert_eq!(on(Kind::Pair), "");
+}

@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 use podssh_relay::derp::Dialer;
 use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::{in_turn, Start, HEAD_START};
-use podssh_relay::session::resume::{self, Next, Note};
+use podssh_relay::session::resume::{self, Note};
 use podssh_relay::session::{client, Ask, End, Ended, OsEntropy};
 use podssh_ssh::{Log, EXIT_FAILURE};
 use podssh_ws::{text::said, Trust};
@@ -414,23 +414,15 @@ where
         Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
     };
     let (roads_ref, shown_ref, log_ref) = (&roads, &shown, &log);
-    // Each resume races the session's own roads again, each attempt bounded (GitHub #390).
-    let connect = |ended: &Ended| {
-        let previous = if matches!(ended.end, End::Moving) { None } else { layered::lock(&roads_ref.legs).take() };
-        async move {
-            let (list, kinds) = roads_ref.resumed(previous, shown_ref, log_ref);
-            match in_turn(list).await {
-                Ok((won, took)) => Next::Link(roads_ref.winner(won, took, &kinds, shown_ref, log_ref)),
-                Err(lost) if roads_ref.ended_for_good().await => Next::Stop(lost_words(&kinds, &lost)),
-                Err(lost) => Next::Retry(lost_words(&kinds, &lost)),
-            }
-        }
-    };
+    // Each resume races the session's own roads again, and the last fallbacks late (GitHub #390, T-1378).
+    let connect = |ended: &Ended| roads_ref.resume(matches!(ended.end, End::Moving), shown_ref, log_ref);
     let silence = rider.shell.map(|shell| shell.silence);
     let note = |note: Note| {
+        let on = matches!(note, Note::Resumed { .. } | Note::Moved { .. }).then(|| roads_ref.carried_on()).flatten();
         if !layered::folded(&note, silence) {
             say(layered::line_of(note));
         }
+        on.into_iter().for_each(|line| say(Line::Always(line)));
     };
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let me = channel.as_ref().map(|c| c.identity.clone());

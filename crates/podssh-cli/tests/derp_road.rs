@@ -29,6 +29,8 @@ mod derp_hyperdht;
 mod derp_net;
 // `podssh ping`'s measures of feel over the road (T-660).
 mod derp_ping;
+// The last fallbacks at a resume whose own roads are cut (T-1378).
+mod derp_resume;
 // serve NAME on the DERP road beside the pair's (T-1075).
 #[cfg(feature = "tor")]
 mod derp_onion;
