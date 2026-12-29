@@ -39,6 +39,23 @@ fn much_goes_both_ways_at_once() {
     assert!(out.stdout[..5_000_000].iter().all(|b| *b == 0) && out.stdout[5_000_000..] == data);
 }
 
+/// The input ends at once behind its last byte, while the last of the output
+/// is still under way: ten copies of 64 MiB, each whole and with its status.
+/// A stock sshd of Windows can stand still there (T-1346); this one must not.
+#[test]
+fn the_end_of_the_input_does_not_stop_the_output() {
+    let Some(k) = kit("ends", "") else { return };
+    k.started(&[]);
+    let data = noise(64 << 20);
+    for copy in 1..=10 {
+        let begun = Instant::now();
+        let out = k.exec(&[&k.host, "cat"], &data);
+        assert_eq!(out.status.code(), Some(0), "copy {copy}: {}", text(&out.stderr));
+        assert!(out.stdout == data, "copy {copy}: {} bytes went, {} other bytes came", data.len(), out.stdout.len());
+        println!("copy {copy}: {:?}", begun.elapsed());
+    }
+}
+
 /// A program that writes all its input before it reads any output, as many
 /// do: the input goes on while nobody takes the output.
 #[test]

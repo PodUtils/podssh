@@ -9444,6 +9444,9 @@ first question unanswered.
    lost and nothing run twice; on another of the same kind the longest wait was 0.3 to 0.5 s in the same hour. The cause is not known.
 1. `carrier_dns` and `carrier_dns_faults` each fail at times with "the carrier's node did not end the session in time" where three
    test programs run at once on four processors. Alone each passed in each of 4 runs.
+   2026-12-29, on one of the slowest machines, three programs at once on five processors: `carrier_dns_faults`, `mux_inner` (5.6 s for a small
+   burst), `node_carrier` and `node_cut` (3.6 and 4.8 s) failed once each; alone each passed 3 of 3. `carrier_dns_https` failed so on another
+   machine and passed alone.
 2. `detach_windows` and `session` have the path of the program built in, so a cross build cannot run them on a real Windows.
    Only GitHub's Windows job runs them.
 

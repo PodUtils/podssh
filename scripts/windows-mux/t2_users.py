@@ -220,8 +220,15 @@ def owner(exe):
     try:
         name = pipe_name(lab.start())
         lab.ask("stop")
-        until(lambda: not lab.daemons(), 10)  # the name is free once its process ended
-        heard = server(name, "O:LSD:(A;;GA;;;WD)")
+        until(lambda: not lab.daemons(), 10)
+        made = []  # a process that ends is gone from the list some ms before its name is free
+
+        def take():
+            made[:] = [server(name, "O:LSD:(A;;GA;;;WD)")]
+            return isinstance(made[0], list)
+
+        until(take, 10)
+        heard = made[0]
         if not isinstance(heard, list):
             report.check(False, "the pipe of another owner could not be made", "error %d" % heard)
             return report.failed

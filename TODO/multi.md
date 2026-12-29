@@ -6646,7 +6646,8 @@ The watch begins before the first word.
 ## Done
 
 2026-12-29: the test also has a run that is refused, and passed. With the repair taken out it failed after 60 s with the line of CI.
-In the image of CI the step `mux` failed in this test at `6f1097089`, and passed it at `c903e3540` (run 52478975580: `mux_faults`, 9 passed).
+In the image of CI the step `mux` failed in this test at `6f1097089`, and passed it at `c903e3540` (run 52478975580: `mux_faults`, 9 passed). The stack of the hanging process there, at `6f1097089`: `start` writes the note about the user
+name (a container sets no `USER`) to stderr, before the watch began; it has no thread that could end it.
 
 # T-1346: A stock Windows `sshd` stands still when a command's input ends while its output still comes
 
@@ -6666,6 +6667,9 @@ connection says nothing more. podssh sees the silence, connects again, and ends 
 
 - Measured, 2026-12-29, OpenSSH's `sshd` on a Windows Server 2022: Git's own `ssh`, with no podssh, stalled in 3 of 8 copies (2 of 3, then 1 of 5).
   The mux stalled in 6 of 14: 4 of 7 with the candidate, with and without a program as its way, and 2 of 7 with the build `2459ab570`.
+- Measured the same day, the last row of `scripts/windows-mux/t18_both.py`, each cut at 8 s, in turns, `sshd` 10.4p1, the host not idle: the mux
+  stalled in 3 of 10 with the candidate and in 12 of 20 with `2459ab570`, Git's `ssh` in 4 of 20. So 21 of 44 beside 7 of 28 in all. Whether
+  podssh meets it more often is open.
 - Measured: with the end of the input held back until all output was there, none of 11 copies of Git's `ssh` and none of 10 of the mux stalled.
 - Not read: the place in the server. So it is a limit seen with that server, and no proven fault of its code.
 
