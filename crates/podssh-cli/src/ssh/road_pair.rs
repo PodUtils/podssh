@@ -67,6 +67,7 @@ impl Roads<'_> {
         let others = self.opentunnel.is_some() || self.record.is_some() || self.member.is_some() || self.frp.is_some();
         let others = others || self.tunnel.is_some() || self.last.gsr();
         let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.piping_on();
+        let last = last || self.transit.is_some();
         let last = last && self.carried_by_a_last_fallback();
         let piping_asked = self.piping.as_ref().is_some_and(|(_, asked)| *asked);
         if self.derp.is_some() || others || last || piping_asked {

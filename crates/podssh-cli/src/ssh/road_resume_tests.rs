@@ -281,3 +281,44 @@ async fn an_own_road_that_connects_and_stays_silent_holds_nothing_back() {
     assert!(won.is_ok_and(|(won, _, kinds)| kinds[won.at] == Kind::Transit));
     assert_eq!(begun.elapsed(), LAST_AFTER + OWN_AHEAD + Duration::from_millis(7900));
 }
+
+/// The roads of a run with the transit relay alone.
+fn on_transit() -> Roads<'static> {
+    let (trust, log) = (podssh_ws::Trust::Default, std::sync::Arc::new(Log::new(podssh_ssh::LogLevel::Quiet)));
+    let url = podssh_ws::url::WsUrl::parse("ws://127.0.0.1:9/").unwrap();
+    let say: podssh_relay::transit::Say = std::sync::Arc::new(|_| {});
+    let config = podssh_relay::transit::config(url, &trust, &podssh_ws::ProxyChoice::FromEnvironment, say);
+    let keys = podssh_relay::transit::Keys::of_pair("p-0123456789abcdef0123456789abcdef", "testonlyconnect");
+    Roads {
+        iroh: None,
+        pair: None,
+        derp: None,
+        derp_bound: crate::ssh::derp::wait::Bound::of(None),
+        opentunnel: None,
+        transit: podssh_relay::transit::Dialer::new(config, keys).ok(),
+        piping: None,
+        record: None,
+        member: None,
+        frp: None,
+        tunnel: None,
+        pinggy: None,
+        croc: None,
+        last: super::super::last::LastRoads::asked("no-such-node", &trust, &log, "node://no-such-node"),
+        refused: Default::default(),
+        label: "no-such-node",
+        legs: Mutex::default(),
+        pair_final: true.into(),
+        carried: Default::default(),
+    }
+}
+
+/// A session that the transit relay carried has a road that can link again,
+/// also where the pair's ended for good and no other last fallback is on.
+#[tokio::test]
+async fn a_session_on_the_transit_relay_has_not_ended_for_good() {
+    let roads = on_transit();
+    lock(&roads.carried).on = Some(Kind::Pair);
+    assert!(roads.ended_for_good().await, "a refused pair ends a session of its own roads");
+    lock(&roads.carried).on = Some(Kind::Transit);
+    assert!(!roads.ended_for_good().await);
+}
