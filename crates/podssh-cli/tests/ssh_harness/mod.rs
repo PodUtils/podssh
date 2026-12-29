@@ -303,7 +303,7 @@ impl server::Handler for Far {
         session.channel_success(channel)?;
         if let Some(shell) = &self.shell {
             // Its stdin takes the channel's data, as a subsystem's does.
-            if let Some(stdin) = shell::run(shell, &command, channel, session)? {
+            if let Some(stdin) = shell::run(shell, &self.mangle.under(&command), channel, session)? {
                 self.sftps.insert(channel, stdin);
             }
             return Ok(());

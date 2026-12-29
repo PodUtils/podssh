@@ -7576,7 +7576,10 @@ podssh cp
   delta, and says so. With --jsonl the done object holds delta: the blocks,
   those sent and their bytes, or full and the reason.
 
-  A copy keeps the source's permission bits. -p keeps the access and the
+  A copy keeps the source's permission bits. Windows has none. From there a new
+  file and a new directory get what the server gives one by itself (its umask:
+  0600 under 077), also with -p. One that is replaced keeps its own. A server
+  that tells no mode leaves a new file 0600. -p keeps the access and the
   modification times too, and with -r each directory's, set after its files;
   --owner keeps the owner and the group by number where the side that writes
   may give a file away (root). It says where it could not. A block of 64 KiB of
@@ -7702,7 +7705,8 @@ podssh cp
         port to connect to; this is scp's -P.
     -p, --preserve
         keep the access and the modification times too (the mode is kept
-        always), with -r each directory's.
+        always; from Windows, which has none, a new file gets the server's
+        default), with -r each directory's.
     --owner
         keep the owner and the group, by number, where the side that writes may
         give a file away (root); else a note.
@@ -7927,9 +7931,10 @@ podssh scp
   does: over SFTP, or by exec when the server has no SFTP; under a temporary
   name, verified by its digest, then renamed. -p keeps the times, as podssh cp
   -p does. A file that is there already takes the source's permission bits, as
-  with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As
-  OpenSSH's scp, it gives no summary at its end, and no progress where stderr
-  is no terminal.
+  with podssh cp. OpenSSH's scp without -p keeps that file's own mode. Windows
+  has no such bits: from there that file keeps its own, and a new file gets
+  what the server gives one by itself, by its umask. As OpenSSH's scp, it gives
+  no summary at its end, and no progress where stderr is no terminal.
 
   Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are
   accepted and change nothing, and the others that podssh does not carry are
@@ -7980,7 +7985,8 @@ podssh scp
         the legacy SCP protocol: podssh copies over SFTP, or by exec. Refused.
     -p, --preserve
         keep the access and the modification times too; the mode is kept
-        always.
+        always; from Windows, which has none, a new file gets the server's
+        default.
     -q, --quiet
         quiet: no messages from podssh itself, errors included.
     -R, --remote-copy
@@ -8249,7 +8255,8 @@ podssh sftp
         ignored.
     -p, --preserve
         keep the access and the modification times of each get and put, as get
-        -p and put -p; the mode is kept always.
+        -p and put -p; the mode is kept always; from Windows, which has none, a
+        new file gets the server's default.
     -q, --quiet
         quiet: no messages from podssh itself, errors included.
     -r, --recursive
@@ -8473,7 +8480,8 @@ podssh mv
         port to connect to; this is scp's -P.
     -p, --preserve
         keep the access and the modification times too (the mode is kept
-        always), with -r each directory's.
+        always; from Windows, which has none, a new file gets the server's
+        default), with -r each directory's.
     --owner
         keep the owner and the group, by number, where the side that writes may
         give a file away (root); else a note.

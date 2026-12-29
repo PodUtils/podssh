@@ -7,7 +7,7 @@
 
 use podssh_ssh::Log;
 
-use super::byexec::Kind;
+use super::byexec::{Kind, Named};
 use super::clobber::{self, Clobber, Mode, Skip};
 use super::link::{Link, Road};
 use super::meta::{Keep, Stamp};
@@ -83,7 +83,7 @@ pub(super) async fn rename(link: &Link, source: &str, dest: &str, clobber: Clobb
             // The name is free: the rename keeps nothing, and places as with
             // no flag.
             let (stamp, keep, plain) = (Stamp::default(), Keep::default(), Clobber::default());
-            far.rename(handle, source, &target, &stamp, keep, plain, false, log).await?;
+            far.rename(handle, source, &target, &stamp, keep, plain, Named::Source, log).await?;
             Ok(renamed(source, &target, 0, false))
         }
     }

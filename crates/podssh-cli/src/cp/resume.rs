@@ -180,6 +180,13 @@ pub struct Progress {
     pub chunk: u64,
     /// The start of each chunk past `offset` that is in the temporary file.
     pub chunks: BTreeSet<u64>,
+    /// The bits that the server gives a new file, read when the temporary file
+    /// was made (T-1387): a later connection cannot read them from it.
+    pub new_mode: Option<u32>,
+    /// `--inplace` by exec made its destination: the far shell gives it the
+    /// bits of a new file at the end. Not in the side file, as no later run
+    /// goes on in such a copy.
+    pub made: bool,
     /// Why `--delta` sent the whole file, once said in this run (T-470): an
     /// attempt after a broken connection says it no more, and its result
     /// keeps the first reason. Not in the side file.
@@ -240,6 +247,8 @@ impl Progress {
                     saved,
                     chunk,
                     chunks,
+                    new_mode: kept.get("mode").and_then(|v| v.as_u64()).map(|bits| bits as u32 & 0o777),
+                    made: false,
                     delta_why: None,
                     earlier,
                     lock,
@@ -263,6 +272,8 @@ impl Progress {
         self.temp = Some(temp.to_string());
         self.offset = 0;
         self.chunks.clear();
+        self.new_mode = None;
+        self.made = false;
         self.earlier = 0;
         self.save();
     }
@@ -324,6 +335,13 @@ impl Progress {
         self.saved = 0;
         self.chunk = 0;
         self.chunks.clear();
+        self.new_mode = None;
+        self.made = false;
+    }
+
+    /// Whether the temporary file holds no byte that a record names.
+    pub fn is_empty(&self) -> bool {
+        self.offset == 0 && self.chunks.is_empty()
     }
 
     /// A copy that failed for good with no byte in its temporary file
@@ -332,7 +350,7 @@ impl Progress {
     /// file, when one is named, for the caller to remove; `None` when bytes
     /// are kept, and the record stays.
     pub fn drop_unstarted(&mut self) -> Option<String> {
-        if self.offset > 0 || !self.chunks.is_empty() {
+        if !self.is_empty() {
             return None;
         }
         let temp = self.temp.clone();
@@ -344,7 +362,7 @@ impl Progress {
     /// command goes on from: for the line of a copy that failed (T-1223,
     /// T-1224). `None` with no byte, or no side file written.
     pub fn part(&self) -> Option<(String, String)> {
-        if self.offset == 0 && self.chunks.is_empty() {
+        if self.is_empty() {
             return None;
         }
         let current = CURRENT.lock().unwrap();
@@ -363,6 +381,9 @@ impl Progress {
         if self.chunk > 0 {
             body["chunk"] = self.chunk.into();
             body["chunks"] = self.chunks.iter().copied().collect::<Vec<u64>>().into();
+        }
+        if let Some(bits) = self.new_mode {
+            body["mode"] = bits.into();
         }
         if let Ok(path) = podssh_relay::cache::store_file_in_first(&self.dirs, &self.side, body.to_string().as_bytes())
         {

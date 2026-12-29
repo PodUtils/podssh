@@ -36,6 +36,7 @@ use crate::exitmap::Fault;
 mod files;
 mod keep;
 
+pub(in crate::cp) use keep::Named;
 pub use keep::{parse_stamp, touch_time};
 
 /// The limit of a step that moves no file data: the probe, a size, a rename.

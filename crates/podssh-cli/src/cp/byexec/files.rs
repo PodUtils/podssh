@@ -13,7 +13,7 @@ use podssh_ssh::sftp::DATA_WAIT;
 use podssh_ssh::{Connection, Log};
 use sha2::{Digest, Sha256};
 
-use super::{command, failed, step_failed, Far, Kind};
+use super::{command, failed, step_failed, Far, Kind, Named};
 use crate::cp::clobber::{self, Mode, Seen};
 use crate::cp::delta::{self, Full};
 use crate::cp::digest::{self, Sum};
@@ -88,7 +88,8 @@ impl Far {
         }
         // A device or a FIFO there takes the bytes into itself: no rename
         // replaces it, and no digest can read them back (T-1038).
-        let device = progress.temp.is_none() && self.kind(handle, &target).await? == Kind::Other;
+        let there = if progress.temp.is_none() { Some(self.kind(handle, &target).await?) } else { None };
+        let device = there == Some(Kind::Other);
         // --delta: the copy by exec sends the whole file, and says so (T-470).
         let said = if shape.delta {
             let old = matches!(self.kind(handle, &target).await?, Kind::File(n) if n > 0);
@@ -117,6 +118,7 @@ impl Far {
                 let into = inplace || device;
                 let temp = if into { target.clone() } else { format!("{dir}{}", transfer::temp_name(leaf)) };
                 progress.begin(&target, &temp);
+                progress.made = inplace && there == Some(Kind::Missing);
                 log.verbose(&format!("{source}: writing {temp} by exec"));
                 (temp, 0)
             }
@@ -198,14 +200,16 @@ impl Far {
             }
             let (far, how) = self.digest(handle, &temp, sent).await?;
             transfer::compare(&sum, &far, &how, source)?;
-            // The source's mode, or the far file's that `podssh edit` keeps.
+            // The source's mode, or the far file's that `podssh edit` keeps;
+            // from Windows that of the file there, else the far side's own.
             let mut stamp = Stamp::of_local(&before);
-            let there = match crate::cp::bits::OWN_BITS || shape.mode.is_some() {
-                true => None,
-                false => self.stamp(handle, &target).await?.and_then(|far| far.mode),
-            };
-            stamp.mode = shape.mode.or(there).or(stamp.mode);
-            let placed = self.rename(handle, &temp, &target, &stamp, keep, shape.clobber, true, log).await?;
+            stamp.mode = shape.mode.or(stamp.mode);
+            let mut named = Named::Copy;
+            if stamp.mode.is_none() {
+                named = if !inplace || progress.made { Named::NewCopy } else { Named::Copy };
+                stamp.mode = if progress.made { None } else { self.mode_there(handle, &target).await? };
+            }
+            let placed = self.rename(handle, &temp, &target, &stamp, keep, shape.clobber, named, log).await?;
             // A name that came during the copy stays as it is (T-473).
             if let Some(skip) = placed.skipped {
                 return Ok(clobber::skipped(source, &target, skip));

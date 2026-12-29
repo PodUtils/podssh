@@ -87,6 +87,11 @@ pub(super) fn spend(cut: &mut Option<u64>, n: usize) -> bool {
 /// The server of `start_counting`, whose connections share a [`Watch`]: its
 /// port, the count of the TCP connections that it took, and the watch.
 pub async fn start_watched(key: &Path) -> (u16, Arc<AtomicUsize>, Arc<Watch>) {
+    start_watched_shell(key, None).await
+}
+
+/// [`start_watched`], with each command run in sh as `shell` says (T-1387).
+pub async fn start_watched_shell(key: &Path, shell: Option<super::Shell>) -> (u16, Arc<AtomicUsize>, Arc<Watch>) {
     let watch = Arc::new(Watch::default());
     let connections = Arc::new(AtomicUsize::new(0));
     let counted = connections.clone();
@@ -103,7 +108,8 @@ pub async fn start_watched(key: &Path) -> (u16, Arc<AtomicUsize>, Arc<Watch>) {
         while let Ok((stream, _)) = listener.accept().await {
             counted.fetch_add(1, Ordering::SeqCst);
             let config = config.clone();
-            let far = Far { sftp_root: sftp_root.clone(), watch: Some(shared.clone()), ..Far::default() };
+            let (sftp_root, watch) = (sftp_root.clone(), Some(shared.clone()));
+            let far = Far { sftp_root, watch, shell: shell.clone(), ..Far::default() };
             tokio::spawn(async move {
                 if let Ok(session) = server::run_stream(config, stream, far).await {
                     let _ = session.await;

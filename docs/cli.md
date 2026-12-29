@@ -2775,7 +2775,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - **The destination's name never holds a file that was not verified.**
   The bytes go to `.NAME.podssh-RANDOM.part` beside the destination (a new
   file of mode 0600). The SHA-256 of what was sent is compared with the far
-  side's; then the file takes the source's permission bits and is renamed
+  side's; then the file takes the source's permission bits (from Windows the
+  server's default, see "What a copy keeps") and is renamed
   onto the destination, at once with `posix-rename@openssh.com`. Without it,
   an existing destination is removed first, and podssh says that the
   replace was not atomic. A failure before the first byte removes the temporary file; a later one keeps it, named with its record in the failure's line, for the same command (T-1224).
@@ -2865,7 +2866,7 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - **`-r`** (T-143) copies a directory and what it holds, depth first with
   `lstat`, 64 levels at most: each file as one copy goes (a temporary name,
   the digest, the rename), each symbolic link as a link; a new directory gets
-  the source's mode, and one that was there keeps its own but with `-p`, as with `scp`. `scp -r` follows links, as OpenSSH's does: a
+  the source's mode (from Windows the server's default), and one that was there keeps its own but with `-p`, as with `scp`. `scp -r` follows links, as OpenSSH's does: a
   directory reached on two paths (a link `alias -> real` beside `real/`)
   is copied twice, as OpenSSH's `scp` copies it, and a loop is a directory
   that is its own ancestor on the walk's path (by device and inode here,
@@ -2918,9 +2919,16 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   in a connection of its own, before any byte goes, in the words of the copy
   within one server (T-1128).
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
-  source's permission bits always. From Windows, which has none, a file that is
-  replaced keeps its own, a new file gets 0644 and a new directory the server's
-  default (T-1373). `-p` keeps the access and the
+  source's permission bits always. From Windows, which has none (its read-only
+  mark is not carried), a file that is replaced keeps its own, and a new file and
+  a new directory get what the server gives one by itself (T-1373, T-1387), with
+  `-p` too: 0600 under a umask of 077, as with stock `scp`. The server says it
+  (`crates/podssh-cli/src/cp/bits.rs`): the first new file in a directory is opened
+  with no mode, its mode is read, and it is made private before its first byte;
+  one round trip more, once for a directory by each SFTP session at most. The
+  record of a copy that broke keeps the mode. By exec, `chmod =rw` in the login's
+  shell takes the umask, in the command of the rename. A server that tells no mode
+  leaves the file 0600, said at `-v`. `-p` keeps the access and the
   modification times too (`scp -p`, `sftp -p`, `get -p` and `put -p` as
   well), and with `-r` each directory's, set after its files; `--owner`
   keeps the owner and the group by number where the side that writes may
@@ -3103,7 +3111,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   portable command reads the far file's mode; with `-p` or `--owner`,
   `stat` gives it (GNU's and BusyBox's `-c`, else BSD's `-f`), where the
   server has one. Up, `chown`, `chmod` and `touch -t` (in UTC) set what a
-  copy keeps on the temporary file before `mv`. A copy within one server
+  copy keeps on the temporary file before `mv`; with no `chmod` a new file stays
+  0600. A copy within one server
   goes through this host. Each step with no file data waits 15 s at most.
 - `--jsonl` prints one object per file: `{"event":"done", "source",
   "destination", "bytes", "sha256", "verified_by", "atomic"}`, with
@@ -3425,7 +3434,7 @@ on a terminal no `--timeout`: a person decides how long an edit takes.
 - **The send** is the copy up of `cp`, with the far file's mode on the
   temporary file before the rename, so the name never has another mode.
   `Shape::mode` carries it to both roads; without a mode from the server,
-  the file gets the copy's mode, and podssh says so.
+  the file gets the copy's mode, from Windows 0600, and podssh says so.
 - **A symbolic link stays a link**: over SFTP, `lstat` finds it and
   `realpath` names the file that the edit changes; by exec, where no
   portable command names that file, a link is refused (66).

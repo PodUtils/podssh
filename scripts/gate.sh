@@ -323,7 +323,7 @@ step_ssh() {
         env PODSSH_TEST_SFTP_SERVER=/usr/lib/ssh/sftp-server PODSSH_TEST_STUNNEL=/usr/bin/stunnel \
         PODSSH_TEST_SSSERVER=/usr/bin/ssserver PODSSH_TEST_SSLOCAL=/usr/bin/sslocal \
         cargo test --locked --no-fail-fast -p podssh-ssh -p podssh-cli
-    run "each test of cp -r ran" sh -c '! grep cp_tree /tmp/gate-notrun'
+    run "each test of cp -r, and of a new file's mode, ran" sh -c '! grep -E "cp_tree|cp_new_mode" /tmp/gate-notrun'
     # After the tests: with Python there, those of the stand-in relay run too,
     # about 15 min that the job's limit has no room for.
     run "Python, for the stand-in relay" retry3 apk add --no-cache python3

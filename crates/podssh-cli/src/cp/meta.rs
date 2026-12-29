@@ -63,8 +63,9 @@ pub fn seconds(time: SystemTime) -> Option<u32> {
 }
 
 impl Stamp {
-    /// A local file's or directory's, with the permission bits that a copy
-    /// gives it.
+    /// A local file's or directory's; no permission bits on Windows, which
+    /// has none: a made-up 0644 opens a key to others, and makes a directory
+    /// that nobody enters.
     pub fn of_local(meta: &Metadata) -> Stamp {
         #[cfg(unix)]
         let (uid, gid) = {
@@ -73,11 +74,8 @@ impl Stamp {
         };
         #[cfg(not(unix))]
         let (uid, gid) = (None, None);
-        // Windows has no such bits, and a directory with a file's made-up ones
-        // is one that nobody enters: the far side's own default stands.
-        let mode = (cfg!(unix) || !meta.is_dir()).then(|| transfer::local_mode(meta));
         Stamp {
-            mode,
+            mode: super::bits::of_local(meta),
             atime: meta.accessed().ok().and_then(seconds),
             mtime: meta.modified().ok().and_then(seconds),
             uid,

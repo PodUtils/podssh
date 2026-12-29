@@ -15,7 +15,7 @@
 use podssh_ssh::sftp::SftpError;
 use podssh_ssh::Log;
 
-use super::byexec::Kind;
+use super::byexec::{Kind, Named};
 use super::clobber::{self, Clobber};
 use super::digest;
 use super::link::{Link, Road};
@@ -290,8 +290,9 @@ pub async fn rename(
             }
             log.verbose(&format!("{source}: a rename to {target} on the server, by mv"));
             // Across two file systems, `mv` copies and removes by itself.
-            let placed =
-                far.rename(handle, source, &target, &Stamp::default(), Keep::default(), clobber, false, log).await?;
+            let placed = far
+                .rename(handle, source, &target, &Stamp::default(), Keep::default(), clobber, Named::Source, log)
+                .await?;
             if let Some(skip) = placed.skipped {
                 return Ok(Some(stays(clobber::skipped(source, &target, skip))));
             }

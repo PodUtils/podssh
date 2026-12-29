@@ -168,7 +168,9 @@ const CP: &[&str] = &[
      once for each file, without -v (-q silences it); a first copy, with no older version, says it at -v. The copy \
      by exec sends no delta, and says so. With --jsonl the done object holds delta: the blocks, those sent and their \
      bytes, or full and the reason.",
-    "A copy keeps the source's permission bits. -p keeps the access and the modification times too, and with -r each \
+    "A copy keeps the source's permission bits. Windows has none. From there a new file and a new directory get what \
+     the server gives one by itself (its umask: 0600 under 077), also with -p. One that is replaced keeps its own. A \
+     server that tells no mode leaves a new file 0600. -p keeps the access and the modification times too, and with -r each \
      directory's, set after its files; --owner keeps the owner and the group by number where the side that writes \
      may give a file away (root). It says where it could not. A block of 64 KiB of zeros is a hole, never sent: up \
      when the source has holes, both ways with --sparse. Within one -r upload, two names of one file arrive as one \
@@ -245,8 +247,9 @@ const SCP: &[&str] = &[
     "podssh scp takes the command line of OpenSSH's scp, and copies as podssh cp does: over SFTP, or by \
      exec when the server has no SFTP; under a temporary name, verified by its digest, then renamed. -p \
      keeps the times, as podssh cp -p does. A file that is there already takes the source's permission bits, as \
-     with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As OpenSSH's scp, it gives no summary at \
-     its end, and no progress where stderr is no terminal.",
+     with podssh cp. OpenSSH's scp without -p keeps that file's own mode. Windows has no such bits: from there \
+     that file keeps its own, and a new file gets what the server gives one by itself, by its umask. As OpenSSH's \
+     scp, it gives no summary at its end, and no progress where stderr is no terminal.",
     "Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are accepted and change \
      nothing, and the others that podssh does not carry are refused by name. An operand can be a URI, \
      scp://[user@]host[:port][/path]: its path is under the login directory, and // makes it absolute. \

@@ -241,23 +241,6 @@ pub(crate) fn split_remote(path: &str) -> (&str, &str) {
     }
 }
 
-/// The permission bits of a local file, for its copy.
-pub(super) fn local_mode(meta: &std::fs::Metadata) -> u32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o777
-    }
-    #[cfg(not(unix))]
-    {
-        if meta.permissions().readonly() {
-            0o444
-        } else {
-            0o644
-        }
-    }
-}
-
 /// Rename the verified file onto its name. Without
 /// `posix-rename@openssh.com` the rename of version 3 refuses an existing
 /// name: it is removed first, which is said. Whether it was.
@@ -323,7 +306,7 @@ pub async fn within(
     let new = FileAttributes { permissions: Some(0o600), ..FileAttributes::default() };
     let flags = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
     let opened = match inplace {
-        true => in_place::open_far(sftp, &target).await,
+        true => in_place::open_far(sftp, &target, None, log).await.map(|(file, _)| file),
         false => sftp.open_file(&temp, flags, new).await.map_err(|e| from_sftp(e, Side::Destination)),
     };
     let to = match opened {
