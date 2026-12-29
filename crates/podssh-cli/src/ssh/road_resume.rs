@@ -107,9 +107,11 @@ impl Roads<'_> {
         on.is_some_and(|kind| self.a_last(kind))
     }
 
-    /// Whether a last fallback's far end did not take the session in this loss.
-    pub(super) fn refused_on_a_last(&self) -> bool {
-        !lock(&self.carried).refused.is_empty()
+    /// Whether the far end on the road that carried the session did not take
+    /// it in this loss.
+    pub(super) fn refused_on_its_road(&self) -> bool {
+        let carried = lock(&self.carried);
+        carried.on.is_some_and(|on| carried.refused.contains(&on))
     }
 
     /// The winner of a race; that of a first connect carries the session.

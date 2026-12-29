@@ -329,6 +329,8 @@ async fn a_session_on_the_transit_relay_has_not_ended_for_good() {
     assert!(roads.ended_for_good().await, "a refused pair ends a session of its own roads");
     lock(&roads.carried).on = Some(Kind::Transit);
     assert!(!roads.ended_for_good().await);
+    lock(&roads.carried).refused_on(Kind::Croc, "unknown session: gone");
+    assert!(!roads.ended_for_good().await, "another road's word");
     lock(&roads.carried).refused_on(Kind::Transit, "unknown session: gone");
     assert!(roads.ended_for_good().await, "no road of its own is left, and the relay's node refused");
 }

@@ -63,13 +63,13 @@ impl Roads<'_> {
     /// asked for, tunnel of the net (T-1113) or shared secret, whose node may
     /// come back. The last fallbacks count only where one of them carried
     /// the session, as a resume waits for them only then (GitHub #390), and
-    /// where none has refused it: that word stands once no own road is left.
+    /// where that one has not refused it: its word stands once no own road is left.
     pub(super) async fn ended_for_good(&self) -> bool {
         let others = self.opentunnel.is_some() || self.record.is_some() || self.member.is_some() || self.frp.is_some();
         let others = others || self.tunnel.is_some() || self.last.gsr();
         let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.piping_on();
         let last = last || self.transit.is_some();
-        let last = last && self.carried_by_a_last_fallback() && !self.refused_on_a_last();
+        let last = last && self.carried_by_a_last_fallback() && !self.refused_on_its_road();
         let piping_asked = self.piping.as_ref().is_some_and(|(_, asked)| *asked);
         if self.derp.is_some() || others || last || piping_asked {
             return false;
