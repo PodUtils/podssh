@@ -265,7 +265,7 @@ async fn resumed<'r>(
     let (on, joins, said, late) = {
         let mut carried = lock(carried);
         if !moving {
-            carried.lost.get_or_insert(now);
+            carried.lost_at(now);
         }
         carried.sweep = None;
         let late = carried.lost.is_some_and(|lost| now >= lost + LAST_AFTER);

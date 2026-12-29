@@ -14,6 +14,10 @@ use crate::ssh::road_link::Kind;
 /// the word of the last leg.
 pub(super) const LAST_AFTER: Duration = Duration::from_secs(12);
 
+/// The first sweep comes up to this much later at random, so that many
+/// clients that lost their links together do not start it in step.
+const LAST_SPREAD: Duration = Duration::from_secs(5);
+
 /// From one sweep of the last fallbacks to the next in one loss: this, then
 /// twice as long each time, up to [`SWEEP_GAP_MOST`].
 const SWEEP_GAP: Duration = Duration::from_secs(60);
@@ -53,6 +57,14 @@ pub(crate) struct Carried {
 }
 
 impl Carried {
+    /// An attempt starts at `now` with no link left: the loss, at the first.
+    pub(super) fn lost_at(&mut self, now: Instant) {
+        if self.lost.is_none() {
+            self.lost = Some(now);
+            self.next.get_or_insert(now + LAST_AFTER + LAST_SPREAD.mul_f64(rand::random()));
+        }
+    }
+
     /// When last fallbacks join an attempt that starts at `now`, and whether
     /// each of them does, or only the one that carries the session
     /// (`on_a_last`). `None`: none, as beside a link that still stands.
@@ -60,7 +72,7 @@ impl Carried {
         if self.refused_since.is_some_and(|since| now >= since + REFUSED_MOST) {
             return None;
         }
-        let sweep = self.lost.map(|lost| self.next.unwrap_or(lost + LAST_AFTER));
+        let sweep = self.lost.and(self.next);
         let carrier = on_a_last && self.lost.is_none_or(|lost| now < lost + CARRIER_EACH);
         let carrier = carrier && self.refused.is_empty();
         match sweep {

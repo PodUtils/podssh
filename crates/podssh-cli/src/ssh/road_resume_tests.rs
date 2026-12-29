@@ -287,7 +287,8 @@ async fn an_own_road_that_connects_and_stays_silent_holds_nothing_back() {
     };
     let won = resumed(&carried, false, false, silent, |_, _| net.transit(), |_| {}).await;
     assert!(won.is_ok_and(|(won, _, kinds)| kinds[won.at] == Kind::Transit));
-    assert_eq!(begun.elapsed(), LAST_AFTER + OWN_AHEAD + Duration::from_millis(7900));
+    let at_once = LAST_AFTER + OWN_AHEAD + Duration::from_millis(7900);
+    assert!((at_once..at_once + secs(5)).contains(&begun.elapsed()), "{:?}", begun.elapsed());
 }
 
 /// The roads of a run with the transit relay alone.
@@ -371,6 +372,16 @@ async fn the_sweeps_and_the_pauses_of_two_clients_drift_apart() {
         carried.swept_at(now);
         carried.next.unwrap() - now
     };
+    let first = || {
+        let mut carried = Carried::default();
+        carried.lost_at(now);
+        carried.lost_at(now + secs(1));
+        assert!(carried.lost == Some(now), "the first attempt says when");
+        carried.next.unwrap() - now
+    };
+    let firsts: Vec<Duration> = (0..20).map(|_| first()).collect();
+    assert!(firsts.iter().all(|at| (LAST_AFTER..LAST_AFTER + secs(5)).contains(at)), "{firsts:?}");
+    assert!(firsts.iter().any(|at| *at != firsts[0]), "{firsts:?}");
     let gaps: Vec<Duration> = (0..20).map(|_| next()).collect();
     assert!(gaps.iter().all(|gap| (secs(45)..secs(75)).contains(gap)), "{gaps:?}");
     assert!(gaps.iter().any(|gap| *gap != gaps[0]), "{gaps:?}");
@@ -408,13 +419,14 @@ fn each_last_fallback_has_its_turn_behind_the_transit_relay() {
 #[tokio::test(start_paused = true)]
 async fn a_last_fallback_that_refused_rests_and_is_not_asked_for_hours() {
     let now = Instant::now();
-    let mut carried = Carried { on: Some(Kind::Transit), lost: Some(now), ..Carried::default() };
+    let mut carried = Carried { on: Some(Kind::Transit), ..Carried::default() };
+    carried.lost_at(now);
     assert!(carried.joins(now, true) == Some((now, false)), "the road that carried it, at each attempt");
     carried.refused_on(Kind::Transit, "unknown session: gone");
     carried.refused_on(Kind::Croc, "unknown session: gone");
     let line = carried.refused_line.take().unwrap();
     assert!(line.starts_with("what answers on the transit road does not take the session (unknown session: gone)"));
-    assert!(carried.joins(now, true) == Some((now + LAST_AFTER, true)), "with the sweeps now");
+    assert!(carried.joins(now, true).is_some_and(|(at, each)| each && at >= now + LAST_AFTER), "with the sweeps now");
 
     // 72 h of a wait whose sweeps each meet the same refusal.
     let (mut at, mut asked) = (now, 0);

@@ -565,8 +565,8 @@ A resume chooses in this order (GitHub #390, T-1378):
 - The session's own roads first, each for 6 s at most, and for 15 s once the
   loss lasts 12 s. A loss of less than 12 s ends on one of them, and no
   third party hears of it.
-- Once none of them answered for 12 s since the loss, the last fallbacks
-  join, the transit relay first, then croc's and the others of the pair's
+- Once none of them answered for 12 to 17 s since the loss, at random, the
+  last fallbacks join, the transit relay first, then croc's and the others of the pair's
   secret, each for 15 s at most, and none starts later than 30 s after the
   first. The own roads go on being tried beside them, start 2 s before
   them, and win when they answer first. Two silent fallbacks use up a try,
