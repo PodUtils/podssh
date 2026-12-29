@@ -28,7 +28,8 @@ use tokio::time::Instant;
 
 use super::inner::{Far, Inners, Used};
 use super::link::ssh::{SshConn, SshDialer, Work};
-use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
+use super::link::{self, Away, Conn, DialFailed, Dialer, Link, Took};
+use super::silent::{kept, silence};
 use super::tunnels::side::Side;
 use super::tunnels::Tunnels;
 
@@ -41,10 +42,6 @@ const DIRECT_LIMIT: Duration = Duration::from_secs(60);
 /// How long the link may take to see that a connection ended whose session
 /// broke.
 const MOVE_LIMIT: Duration = Duration::from_secs(2);
-/// A connection with work is asked every 3 s: with no byte for this long it
-/// does not answer.
-const SILENT: Duration = Duration::from_secs(5);
-
 /// The destination's connection, for those that need no more than that.
 #[derive(Clone)]
 pub(super) struct Ssh(pub Arc<SshConn>);
@@ -101,6 +98,10 @@ impl Conn for WarmConn {
 
     fn awaited(&self) -> bool {
         self.busy() > 0 || self.side.listens()
+    }
+
+    fn away(&self) -> Option<Away> {
+        self.ssh.0.away()
     }
 
     fn end(&self) {
@@ -331,11 +332,6 @@ async fn until(at: Option<Instant>) {
     }
 }
 
-/// How long `conn` answers nothing, with work on it.
-fn silence(conn: &WarmConn) -> Option<Duration> {
-    Some(conn.last_heard().elapsed()).filter(|quiet| *quiet > SILENT)
-}
-
 /// The place of a session, as its client holds it, and its connection.
 struct Held {
     _place: sessions::Place<Russh<Ssh>>,
@@ -346,6 +342,10 @@ struct Held {
 impl upstream::Place for Held {
     fn silence(&self) -> Option<Duration> {
         silence(&self.conn)
+    }
+
+    fn kept(&self) -> Option<String> {
+        kept(&self.conn)
     }
 }
 
@@ -358,6 +358,10 @@ struct Stream {
 impl upstream::Place for Stream {
     fn silence(&self) -> Option<Duration> {
         silence(&self.conn)
+    }
+
+    fn kept(&self) -> Option<String> {
+        kept(&self.conn)
     }
 }
 

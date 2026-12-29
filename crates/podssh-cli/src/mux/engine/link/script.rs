@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{watch, Semaphore};
 use tokio::time::Instant;
 
-use super::{BoxFuture, Conn, DialFailed, Dialer, Kind, Link, Refused, Say, Settings, Slots, State, Ticket};
+use super::{Away, BoxFuture, Conn, DialFailed, Dialer, Kind, Link, Refused, Say, Settings, Slots, State, Ticket};
 
 pub(super) const fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
@@ -18,6 +18,9 @@ pub(super) const fn secs(n: u64) -> Duration {
 pub(super) const fn millis(n: u64) -> Duration {
     Duration::from_millis(n)
 }
+
+/// How long the layer takes to find that a link is lost.
+pub(super) const FOUND: Duration = secs(30);
 
 /// What one dial does after its time.
 #[derive(Debug, Clone)]
@@ -150,6 +153,8 @@ pub(super) enum End {
         quiet: Duration,
     },
     Cut,
+    /// The layer under it gave its session up, and why.
+    GaveUp(&'static str),
 }
 
 pub(super) struct Wire {
@@ -165,6 +170,8 @@ pub(super) struct Wire {
     pub looks: AtomicUsize,
     /// The far side listens for somebody on it.
     pub listens: AtomicBool,
+    /// Its road is away.
+    away: Mutex<Option<Away>>,
 }
 
 impl Wire {
@@ -179,6 +186,7 @@ impl Wire {
             probes: AtomicUsize::new(0),
             looks: AtomicUsize::new(0),
             listens: AtomicBool::new(false),
+            away: Mutex::default(),
         }
     }
 
@@ -188,6 +196,49 @@ impl Wire {
 
     pub(super) fn cut(&self) {
         self.close(End::Cut);
+    }
+
+    /// Its road goes: the layer under it finds that after 30 s, and gives it
+    /// up `keeps` later, as a node does that keeps a session so long.
+    pub(super) fn leave(self: &Arc<Self>, keeps: Duration) {
+        self.answer(false);
+        *self.away.lock().unwrap() = Some(Away { lost: None, until: None });
+        let wire = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(FOUND).await;
+            let lost = Instant::now();
+            {
+                let mut away = wire.away.lock().unwrap();
+                if away.is_none() {
+                    return;
+                }
+                *away = Some(Away { lost: Some(lost), until: Some(lost + keeps) });
+            }
+            tokio::time::sleep(keeps).await;
+            if wire.away.lock().unwrap().is_some_and(|away| away.lost == Some(lost)) {
+                wire.close(End::GaveUp("no new link in time"));
+            }
+        });
+    }
+
+    pub(super) fn is_away(&self) -> bool {
+        self.away.lock().unwrap().is_some()
+    }
+
+    pub(super) fn has_road(&self) {
+        *self.away.lock().unwrap() = None;
+    }
+
+    /// Its road is back, and so are its answers a moment later.
+    pub(super) async fn comes_back(&self) {
+        self.has_road();
+        tokio::time::sleep(millis(1500)).await;
+        self.answer(true);
+    }
+
+    /// The far side does not know the session any more.
+    pub(super) fn forgotten(&self) {
+        self.close(End::GaveUp("the far end does not know the session"));
     }
 
     fn close(&self, end: End) {
@@ -229,8 +280,11 @@ pub(super) struct Wired(pub Arc<Wire>);
 impl Conn for Wired {
     fn closed(&self) -> BoxFuture<'_, String> {
         Box::pin(async {
-            let _ = self.0.end.subscribe().wait_for(Option::is_some).await;
-            "the test cut it".to_string()
+            let end = self.0.end.subscribe().wait_for(Option::is_some).await.map(|end| *end);
+            match end {
+                Ok(Some(End::GaveUp(why))) => why.to_string(),
+                _ => "the test cut it".to_string(),
+            }
         })
     }
 
@@ -256,6 +310,10 @@ impl Conn for Wired {
 
     fn awaited(&self) -> bool {
         self.busy() > 0 || self.0.listens.load(SeqCst)
+    }
+
+    fn away(&self) -> Option<Away> {
+        *self.0.away.lock().unwrap()
     }
 
     fn end(&self) {

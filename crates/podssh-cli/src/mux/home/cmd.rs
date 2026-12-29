@@ -345,6 +345,10 @@ fn line(m: &MachineStatus) -> String {
         (m.way.as_deref() == Some("fallback"), "over a fallback way"),
     ];
     let more = more.into_iter().filter(|(is, _)| *is).map(|(_, text)| text.to_string());
-    let notes: Vec<String> = m.waiting_reason.clone().into_iter().chain(more).collect();
+    let waits = m.waits_for_road.iter().map(|w| {
+        let since = w.since.as_deref().unwrap_or("-");
+        crate::mux::engine::told::waits(w.connection, since, w.until.as_deref(), w.commands as usize)
+    });
+    let notes: Vec<String> = m.waiting_reason.clone().into_iter().chain(waits).chain(more).collect();
     format!("{}\t{}\t{since}\t{trip}\t{}", m.name, m.state, notes.join("; ")).trim_end().to_string()
 }

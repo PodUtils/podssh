@@ -12,13 +12,17 @@ use tokio::time::Instant;
 
 use super::held::{Event, Held};
 use super::pace::{End, Pace};
-use super::state::State;
+use super::state::{Ended, State};
 use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offered, Settings, Slots, Ticket, Took};
 
 /// The code of a login that the SSH server did not take.
 pub(super) const LOGIN_REFUSED: &str = "login_refused";
 /// Two connections at most: the one for new work, and one that finishes.
 const MOST: usize = 2;
+/// One that waits for its road takes no place of the two, or nobody would dial
+/// for as long as its far side keeps it. So many are held in all: each more
+/// needs a road that let a login in and went away again under a command.
+const ALL: usize = 8;
 /// How often the work of a connection is looked at that leaves, or that
 /// somebody just got. At rest only the questions and the tries wake the task.
 const TICK: Duration = Duration::from_secs(1);
@@ -87,6 +91,10 @@ pub(super) struct Actor<D: Dialer> {
     failure: Option<DialFailed>,
     retry_at: Option<(Instant, SystemTime)>,
     drops: u64,
+    /// The last connections that ended beside another one, [`ALL`] at most,
+    /// and how many did.
+    ends: Vec<Ended>,
+    ended: usize,
     failed_tries: u32,
     events: mpsc::UnboundedSender<Event>,
     happened: mpsc::UnboundedReceiver<Event>,
@@ -122,6 +130,8 @@ impl<D: Dialer> Actor<D> {
             failure: None,
             retry_at: None,
             drops: 0,
+            ends: Vec::new(),
+            ended: 0,
             failed_tries: 0,
             events,
             happened,
@@ -250,6 +260,10 @@ impl<D: Dialer> Actor<D> {
         }
         if !held.stale && self.held.iter().all(|h| h.stale) {
             self.failure = Some(DialFailed { code: "connection_lost", kind: Kind::Retry, text: why, exit_code: None });
+        } else {
+            self.ended += 1;
+            self.ends.truncate(ALL - 1);
+            self.ends.insert(0, Ended { connection: held.generation, work: held.work(), why });
         }
         held.end();
     }
@@ -347,7 +361,7 @@ impl<D: Dialer> Actor<D> {
     fn look(&mut self, now: Instant) {
         let wall = (self.settings.wall)();
         for held in &mut self.held {
-            let began = held.look(now);
+            let began = held.look(now, wall);
             if held.silence.is_none() {
                 held.silent_since = None;
             }
@@ -362,8 +376,8 @@ impl<D: Dialer> Actor<D> {
                 }
             }
         }
-        let limit = self.settings.silent_limit;
-        while let Some(at) = self.held.iter().position(|h| h.over_limit(limit, now)) {
+        let (limit, gave) = (self.settings.silent_limit, self.settings.silent_given);
+        while let Some(at) = self.held.iter().position(|h| h.over_limit(limit, gave, now)) {
             self.lost(at, format!("no answer for {} s", limit.as_secs()), now);
         }
     }
@@ -399,13 +413,13 @@ impl<D: Dialer> Actor<D> {
     fn let_go(&mut self, now: Instant) {
         let served = self.serving().is_some();
         // Two that do not answer: the idle one makes room for the next try.
-        let full = self.held.len() >= MOST && self.dial.is_none() && now >= self.pace.next();
+        let full = self.full() && self.dial.is_none() && now >= self.pace.next();
         let mut room = !served && full && !self.retiring;
         let mut at = 0;
         while at < self.held.len() {
             let held = &self.held[at];
             let spare = Some(held.generation) != self.chosen && served;
-            let gives_room = room && held.silence.is_some();
+            let gives_room = room && held.silence.is_some() && (held.away.is_none() || self.held.len() >= ALL);
             if (held.stale || self.retiring || spare || gives_room) && held.leaves(now) {
                 room &= !gives_room;
                 self.held.remove(at).end();
@@ -418,9 +432,14 @@ impl<D: Dialer> Actor<D> {
         }
     }
 
+    /// Whether there is no place for one more.
+    fn full(&self) -> bool {
+        self.held.len() >= ALL || self.held.iter().filter(|h| h.away.is_none()).count() >= MOST
+    }
+
     /// What a dial is needed for now, whether or not one runs.
     fn wish(&self, now: Instant) -> Option<Wish> {
-        if self.retiring || self.over() || self.held.len() >= MOST {
+        if self.retiring || self.over() || self.full() {
             return None;
         }
         match self.serving() {
@@ -447,7 +466,7 @@ impl<D: Dialer> Actor<D> {
     fn next(&self, now: Instant) -> Instant {
         // A connection that is not the one for new work leaves once idle.
         let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
-        let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now));
+        let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now) || h.away.is_some());
         let tick = match (looks, self.pace.login_refused()) {
             (true, _) => TICK,
             // A key file may change.

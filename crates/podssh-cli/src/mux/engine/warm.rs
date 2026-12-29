@@ -57,8 +57,8 @@ impl Drop for Warm {
 async fn tell(mut state: watch::Receiver<State>, log: Arc<Log>) {
     let mut teller = Teller::new(false);
     loop {
-        let line = teller.line(&state.borrow_and_update());
-        if let Some(line) = line {
+        let lines = teller.lines(&state.borrow_and_update());
+        for line in lines {
             log.info(&format!("mux: {line}"));
         }
         if state.changed().await.is_err() {

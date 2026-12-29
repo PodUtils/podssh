@@ -18,7 +18,7 @@ use podssh_ssh::Log;
 use tokio::io::DuplexStream;
 
 use crate::layered::{self, Line};
-use crate::ssh::transport::Carriage;
+use crate::ssh::transport::{carriage, Carriage};
 
 /// Each direction of the pipe between the SSH client and the layer.
 const PIPE: usize = 256 * 1024;
@@ -50,16 +50,12 @@ where
     // `keep.v1` named, as `podssh ssh` names it (T-158): a copy asks for
     // no shell, so the offer changes nothing of it. The edge keeps no bound
     // of the pair's relay (T-443).
-    let client =
-        greeted.start(Ask::New, layered::ssh_settings().off_the_pair(), &mut OsEntropy).await.map_err(|e| {
-            format!(
-                "the far end greets with the resumable layer, but its handshake failed: {}",
-                podssh_ws::text::said(&e)
-            )
-        })?;
+    let settings = layered::ssh_settings().off_the_pair();
+    let client = greeted.start(Ask::New, settings, &mut OsEntropy).await.map_err(|e| {
+        format!("the far end greets with the resumable layer, but its handshake failed: {}", podssh_ws::text::said(&e))
+    })?;
     crate::no_resume::found_lines(client.found()).iter().for_each(|l| log.verbose(&format!("{shown}: {l}")));
     layered::learn(client.found(), &shared.offer);
-    let client = layered::heard(client, &shared.silence);
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let me = channel.as_ref().map(|c| c.identity.clone());
     let pin_say = {
@@ -67,13 +63,14 @@ where
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
     let (app, session) = crate::channel::around(layer_end, channel, pin_say);
-    let (ended, done) = tokio::sync::oneshot::channel();
-    tokio::spawn(async move {
+    let layer = Carriage::spawn(async move {
+        let client = carriage::begins(layered::heard(client, &shared.silence), &settings);
         let say = |line: Line| match line {
             Line::Always(text) => log.info(&format!("{shown}: {text}")),
             Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
         };
         let note = |note: Note| {
+            carriage::noted(&note);
             if !layered::folded(&note, Some(&shared.silence)) {
                 say(layered::line_of(note));
             }
@@ -95,14 +92,13 @@ where
         } else if let Some(why) = layered::why_ended(outcome) {
             log.error(&format!("{shown}: {why}"));
         }
-        let _ = ended.send(());
     });
-    Ok((ssh_end, done))
+    Ok((ssh_end, layer))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -153,6 +149,8 @@ mod tests {
         handler: Layered<E2e<Echo>>,
         ids: AtomicU64,
         links: Mutex<Vec<JoinHandle<()>>>,
+        /// No new link reaches it.
+        away: AtomicBool,
     }
 
     impl Node {
@@ -168,7 +166,15 @@ mod tests {
                 reverse::layered::NODE_BUDGET,
                 podssh_relay::session::budget::told(),
             );
-            (Arc::new(Node { handler, ids: AtomicU64::new(1), links: Mutex::new(Vec::new()) }), opened)
+            (
+                Arc::new(Node {
+                    handler,
+                    ids: AtomicU64::new(1),
+                    links: Mutex::default(),
+                    away: AtomicBool::default(),
+                }),
+                opened,
+            )
         }
 
         /// A visitor's link, as the edge brings one.
@@ -210,7 +216,12 @@ mod tests {
             let node = node.clone();
             move || {
                 let node = node.clone();
-                async move { Next::Link(node.link().await) }
+                async move {
+                    match node.away.load(Ordering::SeqCst) {
+                        true => Next::Retry("no way to the node".into()),
+                        false => Next::Link(node.link().await),
+                    }
+                }
             }
         };
         let channel = Some(operator(Identity::from_seed(&[2; 32]).public()));
@@ -251,6 +262,40 @@ mod tests {
         let said = std::fs::read_to_string(&path).unwrap_or_default();
         let _ = std::fs::remove_file(&path);
         assert!(said.contains(&format!("{SHOWN}: the session resumed after")), "{said}");
+    }
+
+    /// Who holds the connection reads from its road that the link is away, and
+    /// how long the node keeps the session; nothing while it carries bytes, nor
+    /// once the session is over.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_road_tells_that_its_link_is_away_and_until_when() {
+        let (node, _) = Node::new(Arc::new(|_: &PublicKey, _: &Ask| Ok(())));
+        let (path, log) = log_file("away");
+        let (mut ssh, done) = session(&node, log).await;
+        let link = done.link();
+        round(&mut ssh, 0).await;
+        assert_eq!(link(), None, "the link carries the session");
+        node.away.store(true, Ordering::SeqCst);
+        node.cut();
+        let until = |is: bool| {
+            let link = &link;
+            async move {
+                while link().is_some_and(|away| away.lost.is_some()) != is {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        };
+        tokio::time::timeout(LIMIT, until(true)).await.expect("the loss is told");
+        let away = link().unwrap();
+        let keeps = crate::layered::settings().resume_deadline;
+        assert_eq!(away.until.unwrap() - away.lost.unwrap(), keeps);
+        node.away.store(false, Ordering::SeqCst);
+        round(&mut ssh, 7).await;
+        tokio::time::timeout(LIMIT, until(false)).await.expect("the new link is told");
+        assert_eq!(link(), None);
+        drop(ssh);
+        let _ = tokio::time::timeout(LIMIT, done).await.expect("the task ends");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -402,14 +402,16 @@ pub(crate) async fn reach(
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
     let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
-    let (ended, done) = tokio::sync::oneshot::channel();
     let (log, task_shown) = (log.clone(), shown.clone());
-    tokio::spawn(async move {
+    let layer = super::transport::Carriage::spawn(async move {
         let say = |line: Line| match line {
             Line::Always(text) => log.info(&format!("{task_shown}: {text}")),
             Line::Verbose(text) => log.verbose(&format!("{task_shown}: {text}")),
         };
-        let note = |note: Note| say(crate::layered::line_of(note));
+        let note = |note: Note| {
+            super::transport::carriage::noted(&note);
+            say(crate::layered::line_of(note));
+        };
         // As `connect`: the iroh road's features, and no spare link.
         let settings = crate::layered::iroh_settings(derp::FEATURES);
         let session = async move {
@@ -427,10 +429,9 @@ pub(crate) async fn reach(
             log.error(&format!("{task_shown}: {why}"));
         }
         dialer.close().await;
-        let _ = ended.send(());
     });
     let stream: Box<dyn super::transport::Duplex> = Box::new(ssh_end);
-    Ok(super::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+    Ok(super::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
 }
 
 // The bound of the node's answer (T-1208, T-1263), and the carriage after it.

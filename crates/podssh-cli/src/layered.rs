@@ -181,6 +181,7 @@ where
     let shared = Arc::new(Hearing::default());
     let read = shared.clone();
     silence.attach(move || read.silent(tokio::time::Instant::now(), hearing::WAIT));
+    carriage::hears(&shared);
     client.with_hearing(shared)
 }
 
@@ -271,6 +272,7 @@ where
         }
         None => client,
     };
+    let client = carriage::begins(client, &layer);
     let legs_ref = &legs;
     let connect = |ended: &Ended| {
         // A move opens a new leg while the old one still carries the
@@ -281,6 +283,7 @@ where
     };
     let silence = shell.map(|shell| shell.silence);
     let note = |note: Note| {
+        carriage::noted(&note);
         if !folded(&note, silence) {
             say(line_of(note));
         }
@@ -372,8 +375,8 @@ where
     .await
 }
 
-use crate::layer_told::amount;
-pub(crate) use crate::layer_told::{unless_cut, why_ended};
+pub(crate) use crate::layer_told::{line_of, unless_cut, why_ended};
+use crate::ssh::transport::carriage;
 
 /// How long to wait before the warning of a pair that expires at
 /// `expires_ms`, at `now_ms`: none once the pair expired, as the relay then
@@ -461,36 +464,6 @@ pub(crate) fn is_final(e: &ConnectError) -> bool {
         ConnectError::Refused { status: 401 | 403 | 404 | 410 | 426, .. } | ConnectError::Ended(_) => true,
         ConnectError::Refused { status: 503, body, .. } => podssh_relay::pair::halt::is_halt(body),
         _ => false,
-    }
-}
-
-/// The line of a step of the session across links.
-pub(crate) fn line_of(note: Note) -> Line {
-    match note {
-        Note::Lost { why } => Line::Always(format!("{why}; resuming the session")),
-        Note::Retry { why, wait } => {
-            Line::Verbose(format!("no new link yet ({why}); trying again in {:.1} s", wait.as_secs_f64()))
-        }
-        Note::Moved { bytes, age, resent } => Line::Verbose(format!(
-            "the session moved to a new link before the relay's limits, after {} in {} s ({resent} bytes \
-             sent again)",
-            amount(bytes),
-            age.as_secs()
-        )),
-        Note::MoveFailed { why } => Line::Verbose(format!("a move to a new link failed ({why}); the link goes on")),
-        Note::Resumed { resent, after } => Line::Always(format!(
-            "the session resumed after {:.1} s{}",
-            after.as_secs_f64(),
-            if resent > 0 { format!(", {resent} bytes sent again") } else { String::new() }
-        )),
-        Note::Spare { quiet } => Line::Verbose(format!(
-            "the link said nothing for {:.1} s: a spare link opens beside it",
-            quiet.as_secs_f64()
-        )),
-        Note::SpareClosed { why } => Line::Verbose(format!("the spare link closed ({why}); the link goes on")),
-        // A wait of the link that held 20 s, with the offsets each way: what
-        // a hang names at -v (T-780).
-        Note::Stall { words } => Line::Verbose(words),
     }
 }
 

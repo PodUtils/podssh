@@ -15,7 +15,7 @@ use tokio::time::Instant;
 
 use super::log::Log;
 use super::place::Home;
-use super::registry::{Machine, Registry, Tunnel};
+use super::registry::{Machine, Registry, Settings as KeptSettings, Tunnel};
 use super::slots::{pause, Slots};
 use super::status::{MachineStatus, TunnelStatus};
 use crate::mux::engine::link::{self, BoxFuture, Phase, Settings, Ticket};
@@ -147,6 +147,7 @@ fn settings(machine: &Machine) -> Settings {
     let mut settings = Settings::new(&machine.name);
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
+    settings.silent_given = machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
     settings
 }
 
@@ -303,8 +304,8 @@ impl Machines {
                 let mut state = warm.watch();
                 let mut teller = Teller::new(true);
                 loop {
-                    let line = teller.line(&state.borrow_and_update());
-                    if let Some(line) = line {
+                    let lines = teller.lines(&state.borrow_and_update());
+                    for line in lines {
                         log.say(&format!("{name}: {line}"));
                     }
                     if state.changed().await.is_err() {

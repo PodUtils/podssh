@@ -33,7 +33,7 @@ use tokio::sync::oneshot;
 use crate::exitmap::sysexits;
 use crate::layered::{self, Line};
 use crate::ssh::road_words;
-use crate::ssh::transport::{NotReached, Reached};
+use crate::ssh::transport::{carriage, Carriage, NotReached, Reached};
 
 /// Each direction of the pipe between the SSH client and the layer.
 const PIPE: usize = 256 * 1024;
@@ -103,17 +103,12 @@ pub(crate) async fn reach(
         asked_for,
     };
     let (tell, told) = oneshot::channel();
-    let (ended, done) = oneshot::channel();
     // Each session of the process on one thread and runtime (T-811): their
     // connections of HTTP/2 are shared, and live on the runtime that made them.
     // The session's record goes with the road to its thread (T-822).
     let here = podssh_ssh::outcome::here();
-    let job: super::one_thread::Job = Box::new(move || {
-        Box::pin(here.run_in(async move {
-            carried(road, tell).await;
-            let _ = ended.send(());
-        }))
-    });
+    let (layer, carrying) = Carriage::new();
+    let job: super::one_thread::Job = Box::new(move || Box::pin(here.run_in(carrying.run(carried(road, tell)))));
     if let Err(why) = super::one_thread::submit(job) {
         log.info(&format!("{why}: {}", super::WITHOUT));
         return None;
@@ -124,7 +119,7 @@ pub(crate) async fn reach(
             relay: None,
             direct_proxy: None,
             direct: false,
-            layer: Some(done),
+            layer: Some(layer),
         })),
         Ok(Begun::Contract) => None,
         Ok(Begun::Failed(not)) => Some(Err(not)),
@@ -187,13 +182,14 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
     log.verbose(&format!("{at}: {}{first_road}", found_words(client.found())));
     podssh_ssh::outcome::relay_host(&dialer.relay().host);
     layered::learn(client.found(), &offer);
-    let client = layered::heard(client, &silence);
+    let client = carriage::begins(layered::heard(client, &silence), &settings);
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     // A command that went before it took the stream reads nothing of it.
     if tell.send(Begun::Layer(ssh_end)).is_err() {
         return;
     }
     let note = |note: Note| {
+        carriage::noted(&note);
         if layered::folded(&note, Some(&silence)) {
             return;
         }

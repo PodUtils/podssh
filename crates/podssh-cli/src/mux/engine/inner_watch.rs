@@ -17,6 +17,9 @@ const ASK_EVERY: Duration = Duration::from_secs(10);
 const ASK_LIMIT: Duration = Duration::from_secs(5);
 /// One that gives no answer for so long, while the outer one does, is gone.
 const GONE: Duration = Duration::from_secs(30);
+/// The outer one that heard nothing for this long is silent itself: it is asked
+/// each 10 s.
+const OUTER: Duration = Duration::from_secs(13);
 
 /// Until the inner connection ends. One that does not answer gets no new
 /// work; what it has goes on, as the server's process can be only slow, until
@@ -39,7 +42,11 @@ pub(super) async fn watch_inner(outer: Weak<WarmConn>, inner: Weak<SshConn>) {
             if answers.is_none() {
                 return;
             }
-            if since.elapsed() >= GONE && outer.last_heard() > since {
+            // The silence of the outer one is none of its own: in the moment in
+            // which that one is back, this one had no time to answer.
+            if outer.last_heard().elapsed() >= OUTER {
+                quiet = None;
+            } else if since.elapsed() >= GONE && outer.last_heard() > since {
                 return ssh.end();
             }
         }

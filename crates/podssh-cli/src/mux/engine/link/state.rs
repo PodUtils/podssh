@@ -30,6 +30,28 @@ impl Phase {
     }
 }
 
+/// A connection whose road is away, and which comes back by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Waits {
+    /// Its generation.
+    pub connection: u64,
+    pub since: SystemTime,
+    /// When it ends at the latest, where its road knows it.
+    pub until: Option<SystemTime>,
+    /// The commands and streams on it.
+    pub work: usize,
+}
+
+/// A connection that ended beside another one, or with settings that a change
+/// replaced: the phase tells nothing of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Ended {
+    pub connection: u64,
+    /// The commands and streams that it took along.
+    pub work: usize,
+    pub why: String,
+}
+
 /// The state of a link. A field with no value is `None`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct State {
@@ -55,6 +77,13 @@ pub(crate) struct State {
     pub generation: u64,
     /// Connections that exist, those that only finish their work too.
     pub connections: usize,
+    /// Their generations.
+    pub generations: Vec<u64>,
+    /// Those that wait for their road.
+    pub waits: Vec<Waits>,
+    /// The last ones that [`Ended`], and how many there were in all.
+    pub ends: Vec<Ended>,
+    pub ended: usize,
     pub retiring: bool,
 }
 

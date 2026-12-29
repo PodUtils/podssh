@@ -8,7 +8,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::{Conn, Took};
+use super::{Away, Conn, Took, Waits};
 
 /// A connection is asked this long after its last answer, whatever bytes came
 /// since: a far side that asks by itself sends some each time, and the round
@@ -37,6 +37,9 @@ const RETRY_MOST: Duration = Duration::from_secs(130);
 /// A connection handed out is not ended as idle for this long, so that the
 /// caller has time to count its work.
 pub(crate) const HANDED: Duration = Duration::from_secs(2);
+/// Whose connection ends hears it a little sooner than the link: what was on
+/// it this long ago ended with it.
+const ENDS: Duration = Duration::from_secs(3);
 
 /// What the tasks of a connection tell the link.
 pub(super) enum Event {
@@ -138,6 +141,15 @@ pub(super) struct Held<C: Conn> {
     pub stale: bool,
     pub silence: Option<Silence>,
     pub silent_since: Option<SystemTime>,
+    /// It is silent as its road is away, and comes back by itself.
+    pub away: Option<Away>,
+    /// When it was so last: from then on its silence is the machine's.
+    was_away: Option<Instant>,
+    /// Since when its road is lost, and until when, on the wall clock: read
+    /// once, as the state must stay the same.
+    waits: Option<(Away, SystemTime, Option<SystemTime>)>,
+    /// The most work that was seen on it within [`ENDS`].
+    work: (usize, Instant),
     pub round_trip: Option<Duration>,
     pub took: Took,
     /// The question that waits for its answer, and since when.
@@ -187,6 +199,10 @@ impl<C: Conn> Held<C> {
             stale: false,
             silence: None,
             silent_since: None,
+            away: None,
+            was_away: None,
+            waits: None,
+            work: (0, now),
             round_trip: None,
             took,
             probing: None,
@@ -247,8 +263,41 @@ impl<C: Conn> Held<C> {
     }
 
     /// Read the silence again, and ask where it is time; true when the
-    /// silence begins with this step.
-    pub(super) fn look(&mut self, now: Instant) -> bool {
+    /// silence begins with this step. `wall` is the time of `now`.
+    pub(super) fn look(&mut self, now: Instant, wall: SystemTime) -> bool {
+        let began = self.listen(now);
+        self.away = self.conn.away().filter(|_| self.silence.is_some());
+        if self.away.is_some() {
+            self.was_away = Some(now);
+        }
+        match self.away.and_then(|away| Some((away, away.lost?))) {
+            Some((away, _)) if self.waits.is_some_and(|(shown, ..)| shown == away) => {}
+            Some((away, lost)) => {
+                let since = wall.checked_sub(now.saturating_duration_since(lost)).unwrap_or(wall);
+                let until = away.until.map(|until| wall + until.saturating_duration_since(now));
+                self.waits = Some((away, since, until));
+            }
+            None => self.waits = None,
+        }
+        let busy = self.conn.busy();
+        if busy >= self.work.0 || now > self.work.1 + ENDS {
+            self.work = (busy, now);
+        }
+        began
+    }
+
+    /// It as the state tells it, while its road is lost.
+    pub(super) fn waits(&self) -> Option<Waits> {
+        let (_, since, until) = self.waits?;
+        Some(Waits { connection: self.generation, since, until, work: self.conn.busy() })
+    }
+
+    /// What ends with it.
+    pub(super) fn work(&self) -> usize {
+        self.work.0.max(self.conn.busy())
+    }
+
+    fn listen(&mut self, now: Instant) -> bool {
         let heard = self.conn.last_heard();
         if !self.answers() {
             self.well = now;
@@ -323,15 +372,27 @@ impl<C: Conn> Held<C> {
     /// answers nothing. After a break of the network a connection that lives
     /// needs up to as long again for its next try (TCP doubles its pauses, up
     /// to two minutes), so `other` must answer for as long as the silence was
-    /// before it.
+    /// before it. One whose road is away is not gone, and once its road is back
+    /// the time begins.
     pub(super) fn is_gone(&self, other: &Held<C>, after: Duration, now: Instant) -> bool {
-        let (Some(silence), Some(well)) = (self.silence, other.answers_since()) else { return false };
-        let before = other.opened.saturating_duration_since(silence.since).min(RETRY_MOST);
-        !after.is_zero() && now >= well.max(silence.counted) + after.max(before)
+        let (Some(counted), Some(well)) = (self.counts(), other.answers_since()) else { return false };
+        let since = self.silence.map_or(counted, |silence| silence.since);
+        let before = other.opened.saturating_duration_since(since).min(RETRY_MOST);
+        !after.is_zero() && now >= well.max(counted) + after.max(before)
     }
 
-    pub(super) fn over_limit(&self, limit: Duration, now: Instant) -> bool {
-        !limit.is_zero() && self.silence.is_some_and(|s| now >= s.counted + limit)
+    /// Whether the silence is over `limit`. While its road is away the road
+    /// knows the limit, but where the user `gave` one.
+    pub(super) fn over_limit(&self, limit: Duration, gave: bool, now: Instant) -> bool {
+        let counted = if gave { self.silence.map(|silence| silence.counted) } else { self.counts() };
+        !limit.is_zero() && counted.is_some_and(|since| now >= since + limit)
+    }
+
+    /// From when its silence counts as the machine's own; `None` while it
+    /// answers, or its road is away.
+    fn counts(&self) -> Option<Instant> {
+        let silence = self.silence.filter(|_| self.away.is_none())?;
+        Some(self.was_away.map_or(silence.counted, |at| at.max(silence.counted)))
     }
 
     /// Whether no work is on it and none can come: the door is shut then.

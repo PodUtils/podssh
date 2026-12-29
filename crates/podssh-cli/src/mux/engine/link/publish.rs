@@ -5,9 +5,10 @@ use std::time::{Duration, SystemTime};
 
 use tokio::time::Instant;
 
+use super::super::held::Held;
 use super::super::state::{Phase, State};
 use super::super::{Dialer, Kind, Offer, Offered, Refused};
-use super::{Actor, Step, MOST};
+use super::{Actor, Step};
 
 impl<D: Dialer> Actor<D> {
     pub(super) fn publish(&mut self, now: Instant) {
@@ -63,12 +64,16 @@ impl<D: Dialer> Actor<D> {
             Phase::Up => (None, None),
             Phase::Silent => {
                 let tried = failure.map(|f| format!("; a second connection failed: {}", f.text)).unwrap_or_default();
-                (Some("machine_silent"), Some(format!("the machine does not answer{tried}")))
+                let full = match self.full() && self.held.iter().any(|h| h.away.is_some()) {
+                    true => format!("; {} connections with work wait for it, and no more is made", self.held.len()),
+                    false => String::new(),
+                };
+                (Some("machine_silent"), Some(format!("the machine does not answer{tried}{full}")))
             }
             _ if queued => (Some("dial_queued"), Some("other machines of this home connect now".to_string())),
-            Phase::Down if self.held.len() >= MOST => {
-                let text = "both connections with the old settings still have work";
-                (Some("sessions_full"), Some(text.to_string()))
+            Phase::Down if self.full() => {
+                let text = format!("{} connections with the old settings still have work", self.held.len());
+                (Some("sessions_full"), Some(text))
             }
             _ => (failure.map(|f| f.code), failure.map(|f| f.text.clone())),
         };
@@ -91,6 +96,10 @@ impl<D: Dialer> Actor<D> {
             login_ms: took.login.map(ms),
             generation: self.chosen.unwrap_or(0),
             connections: self.held.len(),
+            generations: self.held.iter().map(|h| h.generation).collect(),
+            waits: self.held.iter().filter_map(Held::waits).collect(),
+            ends: self.ends.clone(),
+            ended: self.ended,
             retiring: self.retiring,
         };
         State { retry_at: self.at(retry_at, now), ..state }

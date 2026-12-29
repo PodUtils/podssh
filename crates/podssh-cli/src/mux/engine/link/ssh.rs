@@ -23,7 +23,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
-use super::{BoxFuture, Conn, DialFailed, Dialer, Took};
+use super::{Away, BoxFuture, Conn, DialFailed, Dialer, Took};
 use crate::ssh::dial_program::{self, Said};
 use crate::ssh::resolve::{Resolved, Transport};
 use crate::ssh::transport::{DirectProxy, Reached};
@@ -35,6 +35,9 @@ const GOODBYE: Duration = Duration::from_millis(500);
 const LOOK: Duration = Duration::from_secs(1);
 /// How long the end's own words may come after the stream's end.
 const WORDS: Duration = Duration::from_millis(50);
+/// The same for the road that gave up a session: it ends the stream first,
+/// then says why.
+const ROAD_WORDS: Duration = Duration::from_secs(1);
 /// russh's loop that waits this long for a reader here reads nothing of its
 /// stream: that is this side's silence, not the machine's.
 const HELD: Duration = Duration::from_millis(500);
@@ -54,6 +57,10 @@ impl Lines {
             }
             lines.push(line.to_string());
         }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
     }
 
     fn take(&self) -> Vec<String> {
@@ -222,6 +229,7 @@ async fn dial(
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
     let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
+    let link = reached.layer.as_ref().map(|layer| Box::new(layer.link()) as LinkOf);
     transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
@@ -244,6 +252,7 @@ async fn dial(
         took,
         work: Arc::default(),
         inside,
+        link,
     })
 }
 
@@ -285,7 +294,12 @@ pub(crate) struct SshConn {
     took: Took,
     work: Arc<AtomicUsize>,
     inside: Options,
+    /// What the road says of its link, where it carries a session that
+    /// outlives one.
+    link: Option<LinkOf>,
 }
+
+type LinkOf = Box<dyn Fn() -> Option<Away> + Send + Sync>;
 
 /// Work that runs on a connection, until it is dropped.
 pub(crate) struct Work(Arc<AtomicUsize>);
@@ -335,6 +349,8 @@ impl SshConn {
             took: Took::default(),
             work: Arc::default(),
             inside: options.clone(),
+            // It goes over the outer one, which knows.
+            link: None,
         })
     }
 
@@ -358,6 +374,14 @@ impl SshConn {
             (podssh_ssh::handler::take_last_disconnect(), podssh_ssh::handler::take_last_error())
         };
         let (said, broke) = self.scope.run(words).await;
+        if said.is_none() && self.away().is_some_and(|away| away.lost.is_some()) {
+            let road = async {
+                while self.lines.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            let _ = tokio::time::timeout(ROAD_WORDS, road).await;
+        }
         failed::ended(said, broke, &self.ends, self.lines.take())
     }
 }
@@ -398,6 +422,10 @@ impl Conn for SshConn {
 
     fn busy(&self) -> usize {
         self.work.load(Ordering::SeqCst)
+    }
+
+    fn away(&self) -> Option<Away> {
+        self.link.as_ref().and_then(|link| link())
     }
 
     fn end(&self) {
