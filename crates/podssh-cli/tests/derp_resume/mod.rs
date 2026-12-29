@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use podssh_relay::session::{Decoder, Record};
 use podssh_ws::http::request::read_request;
 use podssh_ws::{frame, server};
 use tokio::io::AsyncWriteExt;
@@ -77,6 +78,9 @@ struct Transit {
     /// The meetings so far.
     met: Arc<AtomicUsize>,
     meetings: Arc<Mutex<Vec<AbortHandle>>>,
+    /// The next `CLOSE` goes through, and the connection falls before its
+    /// answer; that takes the word back.
+    cuts_at_close: Arc<AtomicBool>,
 }
 
 impl Transit {
@@ -85,13 +89,15 @@ impl Transit {
         let url = format!("ws://127.0.0.1:{}/", listener.local_addr().unwrap().port());
         let (met, meetings) = (Arc::new(AtomicUsize::new(0)), Arc::<Mutex<Vec<AbortHandle>>>::default());
         let (count, kept, waiting) = (met.clone(), meetings.clone(), Waiting::default());
+        let cuts_at_close = Arc::new(AtomicBool::new(false));
+        let cuts = cuts_at_close.clone();
         tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
-                let one = tokio::spawn(visitor(tcp, waiting.clone(), count.clone()));
+                let one = tokio::spawn(visitor(tcp, waiting.clone(), count.clone(), cuts.clone()));
                 kept.lock().unwrap().push(one.abort_handle());
             }
         });
-        Transit { url, met, meetings }
+        Transit { url, met, meetings, cuts_at_close }
     }
 
     fn met(&self) -> usize {
@@ -104,7 +110,7 @@ impl Transit {
     }
 }
 
-async fn visitor(mut tcp: TcpStream, waiting: Waiting, met: Arc<AtomicUsize>) -> Option<()> {
+async fn visitor(mut tcp: TcpStream, waiting: Waiting, met: Arc<AtomicUsize>, cuts: Arc<AtomicBool>) -> Option<()> {
     let (head, pending) = read_request(&mut tcp, Vec::new()).await.ok()?;
     let key = server::check_upgrade(&head).ok()?;
     tcp.write_all(&server::switching(&key)).await.ok()?;
@@ -133,18 +139,43 @@ async fn visitor(mut tcp: TcpStream, waiting: Waiting, met: Arc<AtomicUsize>) ->
     met.fetch_add(1, Ordering::SeqCst);
     me.send_binary(b"ok\n").await.ok()?;
     peer.send_binary(b"ok\n").await.ok()?;
+    let mute = AtomicBool::new(false);
     tokio::select! {
-        _ = copy(&me, &peer) => {}
-        _ = copy(&peer, &me) => {}
+        _ = copy(&me, &peer, &cuts, &mute) => {}
+        _ = copy(&peer, &me, &cuts, &mute) => {}
     }
     Some(())
 }
 
-async fn copy(from: &Session, to: &Session) -> Option<()> {
+/// The frames of `from` to `to`; a `CLOSE` that `cuts` waits for mutes the
+/// other direction first, and ends both once the far end had time to take it.
+async fn copy(from: &Session, to: &Session, cuts: &AtomicBool, mute: &AtomicBool) -> Option<()> {
+    // The hello and the proof of the pair come before the layer's records.
+    let (mut before, mut records) = (2, Decoder::new());
     loop {
         let got = from.read_frame().await.ok()?;
+        if mute.load(Ordering::SeqCst) {
+            return std::future::pending().await;
+        }
         match got.opcode {
-            frame::OPCODE_BINARY => to.send_binary(&got.payload).await.ok()?,
+            frame::OPCODE_BINARY => {
+                if before > 0 {
+                    before -= 1;
+                } else {
+                    records.push(&got.payload);
+                }
+                let mut closes = false;
+                while let Ok(Some(record)) = records.next() {
+                    closes |= matches!(record, Record::Close { .. });
+                }
+                let cut = closes && cuts.swap(false, Ordering::SeqCst);
+                mute.store(cut, Ordering::SeqCst);
+                to.send_binary(&got.payload).await.ok()?;
+                if cut {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    return None;
+                }
+            }
             frame::OPCODE_CLOSE => return None,
             _ => {}
         }
@@ -161,6 +192,8 @@ enum Shape {
     /// Another process of the same pair and key waits at the transit relay,
     /// and the node of the session does not.
     Wrong,
+    /// The client has no DERP road: the transit relay carries it from the start.
+    Transit,
 }
 
 /// A node on the DERP road behind the gate and on the transit road, and a
@@ -216,11 +249,14 @@ impl Rig {
             std::thread::spawn(move || lines.iter().for_each(drop));
         }
 
-        let mut all = vec!["-v", "--derp-ticket", &ticket, "--derp-server", &server];
+        let mut all = vec!["-v"];
+        if shape != Shape::Transit {
+            all.extend_from_slice(&["--derp-ticket", &ticket, "--derp-server", &server]);
+        }
         all.extend_from_slice(words);
         let mux_home = lab.client_home.join("mux");
         let mut client = match shape {
-            Shape::Plain | Shape::Wrong => {
+            Shape::Plain | Shape::Wrong | Shape::Transit => {
                 all.extend_from_slice(&["node://tester@lab", "cat"]);
                 lab.ssh(&all)
             }
@@ -391,4 +427,19 @@ fn a_command_on_a_warm_mux_goes_on_over_the_transit_relay() {
     let (code, _, err) = crate::run(&mut stop);
     assert_eq!(code, 0, "{err}");
     drop(rig.lab.runtime);
+}
+
+/// The session ended, the node took its `CLOSE` and forgot it, and the link
+/// over the transit relay fell before the answer: the client ends clean, with
+/// 0 and in seconds, as the node's "unknown session" says that it had it.
+#[test]
+fn a_session_that_ended_does_not_wait_for_the_answer_that_its_link_lost() {
+    let rig = Rig::with("resume-closed", &[("PODSSH_DERP", "no")], &[], Shape::Transit);
+    assert_eq!(rig.transit.met(), 1, "the transit relay carries it");
+    rig.transit.cuts_at_close.store(true, Ordering::SeqCst);
+    let (met, begun) = (rig.transit.met.clone(), Instant::now());
+    let said = rig.ends();
+    eprintln!("the client ended {:?} after its input", begun.elapsed());
+    assert!(met.load(Ordering::SeqCst) >= 2, "the node was asked again: {said:#?}");
+    assert!(!said.iter().any(|line| line.contains("does not take the session")), "{said:#?}");
 }

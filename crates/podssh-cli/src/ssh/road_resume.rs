@@ -263,7 +263,9 @@ impl Roads<'_> {
 
     /// The last fallbacks of a resume, in the order of [`turns`]; the one that
     /// carried the session (`on`) alone unless `each`, else each that knows it.
-    fn last_ones(&self, on: Option<Kind>, each: bool) -> Race<'_> {
+    /// A session that is `closing` takes a refusal as it is: the far end most
+    /// often had the `CLOSE` and forgot the session, a clean end.
+    fn last_ones(&self, on: Option<Kind>, each: bool, closing: bool) -> Race<'_> {
         let (list, kinds) = self.race(None);
         // The Piping Server road without its cue sends nothing: no fallback.
         let there = |kind: Kind| self.a_last(kind) && (kind != Kind::Piping || self.piping_on());
@@ -277,7 +279,8 @@ impl Roads<'_> {
         turns(last, on, sweeps, &refused)
             .into_iter()
             .map(|((start, going), kind)| {
-                let going = judged(&self.carried, kind, bounded(going, LAST_ATTEMPT));
+                let going = bounded(going, LAST_ATTEMPT);
+                let going = if closing { going } else { judged(&self.carried, kind, going) };
                 ((start, swept(&self.carried, going)), kind)
             })
             .unzip()
@@ -285,9 +288,15 @@ impl Roads<'_> {
 
     /// A new link for the session: after a loss, or beside the link that
     /// still carries it (`moving`), where only its own roads and the road
-    /// that carries it are tried.
-    pub(super) async fn resume(&self, moving: bool, shown: &str, log: &Log) -> Next<client::Rewound<Road>> {
-        let (own, last) = (|late| self.own(moving, late), |on, each| self.last_ones(on, each));
+    /// that carries it are tried. `closing`: the session's `CLOSE` is due.
+    pub(super) async fn resume(
+        &self,
+        moving: bool,
+        closing: bool,
+        shown: &str,
+        log: &Log,
+    ) -> Next<client::Rewound<Road>> {
+        let (own, last) = (|late| self.own(moving, late), |on, each| self.last_ones(on, each, closing));
         let say = |line: &str| log.verbose(&format!("{shown}: {line}"));
         let on_a_last = self.carried_by_a_last_fallback();
         match Box::pin(resumed(&self.carried, moving, on_a_last, own, last, say)).await {

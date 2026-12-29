@@ -415,7 +415,12 @@ where
     };
     let (roads_ref, shown_ref, log_ref) = (&roads, &shown, &log);
     // Each resume races the session's own roads again, and the last fallbacks late (GitHub #390, T-1378).
-    let connect = |ended: &Ended| roads_ref.resume(matches!(ended.end, End::Moving), shown_ref, log_ref);
+    // `over`: the application ended its bytes, so a far end that forgot the session had its `CLOSE`.
+    let over = Arc::new(AtomicBool::new(false));
+    let connect = |ended: &Ended| {
+        let (moving, closing) = (matches!(ended.end, End::Moving), over.load(Ordering::SeqCst));
+        roads_ref.resume(moving, closing, shown_ref, log_ref)
+    };
     let silence = rider.shell.map(|shell| shell.silence);
     let note = |note: Note| {
         let on = matches!(note, Note::Resumed { .. } | Note::Moved { .. }).then(|| roads_ref.carried_on()).flatten();
@@ -450,7 +455,7 @@ where
         None => crate::hangup::taken(),
     };
     let carried = async {
-        let app = crate::hangup::ending(layer_app, hangup.as_ref());
+        let app = crate::hangup::ending(layer_app, hangup.as_ref()).telling(over.clone());
         let mut layer = Box::pin(resume::run(client, app, connect, note, &mut entropy));
         let run = async {
             tokio::select! {
