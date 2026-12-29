@@ -365,26 +365,36 @@ fn a_server_that_sets_no_mode_takes_the_copy() {
     assert_eq!(err.matches(line).count(), 1, "{err}");
 }
 
-/// A directory whose default ACL is stricter than the umask, beside one with
-/// none: each new file has what its own directory gives.
+/// Directories whose default ACL is stricter than the umask, or wider, beside
+/// one with none: each new file has what its own directory gives, on each road,
+/// and nothing else is left there.
 #[test]
 fn a_default_acl_decides_for_its_directory() {
     need_server!();
     let lab = Lab::new("acl");
-    for dir in ["src/open", "src/shut", "far/open", "far/shut"] {
-        std::fs::create_dir_all(lab.home.join(dir)).unwrap();
+    let dirs = [("none", None), ("read", Some("u::rwx,g::r,o::-")), ("shut", Some("u::rwx,g::-,o::-"))];
+    let dirs = dirs.into_iter().chain([("wide", Some("u::rwx,g::rwx,o::r")), ("named", Some("u:0:rw,g::-,o::-"))]);
+    for ((dir, acl), want) in dirs.zip([0o644, 0o640, 0o600, 0o664, 0o660]) {
+        std::fs::create_dir_all(lab.home.join("src").join(dir)).unwrap();
+        lab.file(&format!("src/{dir}/f"), b"key", 0o755);
+        let far = lab.home.join("far").join(dir);
+        std::fs::create_dir_all(&far).unwrap();
+        if let Some(acl) = acl {
+            let set = Command::new("setfacl").args(["-d", "-m", acl]).arg(&far).status();
+            if !set.is_ok_and(|status| status.success()) {
+                return did_not_run(line!(), "no setfacl here, or a file system with no ACL");
+            }
+        }
+        for (road, flags) in [("", &[][..]), ("", &["--inplace"]), ("nosftp-", &[]), ("nosftp-", &["--inplace"])] {
+            let to = format!("{road}umask022-u@127.0.0.1:far/{dir}/{road}{}", flags.len());
+            lab.run("cp", &[flags, &["src/none/f", &to]].concat());
+            let name = to.split_once(':').unwrap().1;
+            assert_eq!(lab.mode(name), want, "{to}: {:o}", lab.mode(name));
+        }
+        assert_eq!(std::fs::read_dir(&far).unwrap().count(), 4, "{dir}: a file is left there");
     }
-    let set = Command::new("setfacl").args(["-d", "-m", "u::rwx,g::r,o::-"]).arg(lab.home.join("far/shut")).status();
-    if !set.is_ok_and(|status| status.success()) {
-        return did_not_run(line!(), "no setfacl here, or a file system with no ACL");
-    }
-    for file in ["src/open/f", "src/shut/f"] {
-        lab.file(file, b"key", 0o755);
-    }
-    lab.run("cp", &["-r", "src/.", "umask022-u@127.0.0.1:far"]);
-    assert_eq!((lab.mode("far/open/f"), lab.mode("far/shut/f")), (0o644, 0o640));
-    for dir in ["open", "shut"] {
-        lab.run("cp", &["src/open/f", &format!("nosftp-umask022-u@127.0.0.1:far/{dir}/by-exec")]);
-    }
-    assert_eq!((lab.mode("far/open/by-exec"), lab.mode("far/shut/by-exec")), (0o644, 0o640));
+    let to = "umask022-u@127.0.0.1:far";
+    lab.run("cp", &["-r", "src/.", to]);
+    let modes = ["none", "read", "shut", "wide", "named"].map(|dir| lab.mode(&format!("far/{dir}/f")));
+    assert_eq!(modes, [0o644, 0o640, 0o600, 0o664, 0o660]);
 }

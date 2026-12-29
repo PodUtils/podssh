@@ -2926,9 +2926,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   (`crates/podssh-cli/src/cp/bits.rs`): the first new file in a directory is opened
   with no mode, its mode is read, and it is made private before its first byte;
   one round trip more, once for a directory by each SFTP session at most. The
-  record of a copy that broke keeps the mode. By exec, `chmod =rw` in the login's
-  shell takes the umask, in the command of the rename. A server that tells no mode
-  leaves the file 0600, said at `-v`. A link in the place of the file gives way
+  record of a copy that broke keeps the mode. By exec, the command of the
+  rename makes an empty file beside it for a moment (`.podssh-RANDOM-PID`), under
+  the login's umask or the directory's default ACL, and gives its bits. A server
+  that tells no mode leaves the file 0600, said at `-v`. A link in the place of the file gives way
   to a file with the mode of the one that it names. A copy between two servers
   through Windows takes the mode of its source on the first, 0600 where that one
   tells none. `-p` keeps the access and the

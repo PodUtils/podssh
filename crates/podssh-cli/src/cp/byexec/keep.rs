@@ -153,8 +153,8 @@ impl Far {
             log.verbose(&format!("{target}: the server has no chmod, so a new file stays 0600"));
         } else if named == Named::NewCopy && stamp.mode.is_none() {
             let (dir, _) = split_remote(target);
-            let dir = word(&mut args, if dir.is_empty() { "." } else { dir }.to_string());
-            script.push_str(&new_mode(&dir, temp == target));
+            let probe = word(&mut args, format!("{dir}.{}-", self.marker));
+            script.push_str(&new_mode(&probe, temp == target));
         }
         if keep.times {
             match (stamp.atime, stamp.mtime) {
@@ -187,7 +187,9 @@ impl Far {
             note(log, "owner-far", &format!("{target}: the owner was not kept: only root may give a file away"));
         }
         if said.contains(MODE_REFUSED) {
-            log.verbose(&format!("{target}: the server set no mode, so it stays as it is"));
+            log.verbose(&format!(
+                "{target}: the mode of a new file there could not be read or set, so it stays as it is"
+            ));
         }
         let mut placed = Placed::default();
         if said.contains(THERE) {
@@ -215,19 +217,35 @@ const LINKED: &str = "podssh-backup-linked";
 const RENAMED: &str = "podssh-backup-renamed";
 
 /// The part of the script that gives `$1` the mode of a new file, unless the
-/// name `$2` is taken; with `inplace` the two are one new file. POSIX: a
-/// `chmod` that names nobody leaves out what the umask does, here that of the
-/// login. In a directory with a default ACL (`+` in `ls`) no umask counts,
-/// and `$1` has the ACL's bits since it was made, so they stay.
-fn new_mode(dir: &str, inplace: bool) -> String {
+/// name `$2` is taken; with `inplace` the two are one new file. The mode is
+/// that of an empty file made beside it for a moment, as the login's umask
+/// makes it, or the default ACL of the directory, before which no umask
+/// counts: neither `chmod` alone nor `ls` of the directory tells the second on
+/// each system (BusyBox prints no `+`). `probe` is its name, a word of the
+/// script, new for each connection, and the shell's pid ends it. It goes at
+/// once, also when a signal ends the shell; the traps end before the `exec` of
+/// the rename. A probe that cannot be made or read leaves `$1` as it is.
+fn new_mode(probe: &str, inplace: bool) -> String {
     let free = if inplace { "" } else { "[ -e \"$2\" ] || " };
+    let bit = |shape: &str, who: &str, bit: &str| format!("case $l in {shape}) {who}=${{{who}}}{bit};; esac; ");
+    let bits = [
+        bit("-?w*", "u", "w"),
+        bit("-???r*", "g", "r"),
+        bit("-????w*", "g", "w"),
+        bit("-??????r*", "o", "r"),
+        bit("-???????w*", "o", "w"),
+    ]
+    .concat();
     format!(
-        "{free}case \"$(ls -ld -- {dir} 2>/dev/null)\" in ??????????+*) ;; \
-         *) chmod -- =rw \"$1\" 2>/dev/null || echo {MODE_REFUSED} >&2;; esac; "
+        "{free}{{ p={probe}$$; l=; u=r; g=; o=; gone() {{ rm -f -- \"$p\"; }}; \
+         trap gone 0; trap \"exit 1\" 1 2 13 15; \
+         if (set -C; : > \"$p\") 2>/dev/null; then l=$(ls -ld -- \"$p\" 2>/dev/null); gone; fi; \
+         trap - 0 1 2 13 15; {bits}\
+         case $l in -r*) chmod -- u=$u,g=$g,o=$o \"$1\" 2>/dev/null;; *) false;; esac || echo {MODE_REFUSED} >&2; }}; "
     )
 }
 
-/// What the script of a rename prints when `chmod` gave a new file no mode.
+/// What the script of a rename prints when a new file got no mode.
 const MODE_REFUSED: &str = "podssh-mode-refused";
 
 /// The end of the script of `--no-clobber`: `ln` refuses a name that is
@@ -275,6 +293,52 @@ mod tests {
             .expect("sh runs");
         assert!(out.status.success(), "{script}: {:?}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8_lossy(&out.stderr).into_owned()
+    }
+
+    /// The mode of a new file (T-1387), with this host's `sh`: what an empty
+    /// file beside it gets, no execute bit, and no such file left, also when a
+    /// signal ends the shell in the middle. With none made, or none read, the
+    /// file stays as it is, and the script says so. A name that is taken stays.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_gets_the_mode_of_an_empty_one_beside_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("podssh-newmode-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let end = "ls() { kill -15 $$; }; ";
+        for (before, free, probe, want, said) in [
+            ("umask 022; ", true, ".p-", 0o644, false),
+            ("umask 027; ", true, ".p-", 0o640, false),
+            ("umask 077; ", true, ".p-", 0o600, false),
+            ("umask 002; ", true, "./-a b-", 0o664, false),
+            ("umask 0; ", false, ".p-", 0o600, false),
+            ("ls() { return 1; }; ", true, ".p-", 0o600, true),
+            ("umask 022; ", true, "no/dir/.p-", 0o600, true),
+            (end, true, ".p-", 0o600, false),
+        ] {
+            let path = |name: &str| dir.join(name);
+            std::fs::write(path("part"), b"key").unwrap();
+            std::fs::set_permissions(path("part"), std::fs::Permissions::from_mode(0o600)).unwrap();
+            let _ = std::fs::remove_file(path("name"));
+            if !free {
+                std::fs::write(path("name"), b"old").unwrap();
+            }
+            let script = format!("{before}{}exit 0", new_mode("\"$3\"", false));
+            let out = std::process::Command::new("sh")
+                .args(["-c", &script, "sh", "part", "name", probe])
+                .current_dir(&dir)
+                .output()
+                .unwrap();
+            assert_eq!(out.status.success(), before != end, "{before}{probe}");
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(err.contains(MODE_REFUSED), said, "{before}{probe}: {err}");
+            let mode = std::fs::metadata(path("part")).unwrap().permissions().mode() & 0o7777;
+            assert_eq!(mode, want, "{before}{probe}: {mode:o}");
+            let names = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+            let left: Vec<String> = names.filter(|name| name != "part" && name != "name").collect();
+            assert!(left.is_empty(), "{before}{probe}: {left:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The ends of the scripts of `--no-clobber` and `--backup` (T-473), with
