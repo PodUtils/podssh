@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:204-220`,
-  `scripts/gate.sh:413-416`). The help omits the work record, interop, the man
+  `scripts/gate.sh:414-417`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:143-450`).
+   (`scripts/gate.sh:143-451`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -6219,7 +6219,7 @@ compiled binary, has no check of its own beside the release's.
 
 - Read: `scripts/gate.sh:21` lists the steps `msrv`, `msrv_ssh`, `msrv_ts`, `msrv_iroh`,
   `msrv_warp` and `msrv_tor`, each a check of crates at a declared minimum Rust
-  (`scripts/gate.sh:321` and after); CI's matrix is `sh scripts/gate.sh --list`
+  (`scripts/gate.sh:322` and after); CI's matrix is `sh scripts/gate.sh --list`
   (`.github/workflows/build.yml:93`), so a step removed from the list leaves CI.
 - Read: `scripts/gate.sh` runs 17 commands under `env CC=/nonexistent CXX=/nonexistent`, which
   refuse a crate that builds C (`scripts/gate.sh:134` tells why).
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4592` and `docs/cli.md:6283` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4604` and `docs/cli.md:6295` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9775,7 +9775,7 @@ The tests of the mux against a real `sshd`, the login test of T-1375 among them,
 
 ## Premise
 
-- Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:339`).
+- Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:340`).
 - Read: the test box returns nothing where no `sshd` is (`crates/podssh-cli/src/mux/engine/link/ssh/tests.rs:44`).
 - Measured, 2026-12-29: they passed 11 of 11 on a Linux guest, and two planted faults were caught.
 

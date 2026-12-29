@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8087-8090`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8099-8102`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8755-8870`); they cannot define a group.
+  (`docs/cli.md:8767-8882`); they cannot define a group.
 
 ## Approach
 
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8087-8090`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8099-8102`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-489`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8087-8090`), which is not a failure of podssh.
+  status (`docs/cli.md:8099-8102`), which is not a failure of podssh.
 
 ## Approach
 
@@ -4489,7 +4489,7 @@ copies a file". A remote file of `--files` that cannot be read was 255 too, whic
   `create_dir_all` after the connection and the far script's answer (line 116), says the system's words, and sets
   one flag `failed` for every fault (lines 108, 117 and 128), which ends as `EXIT_FAILURE` (line 145): a fault here
   and a fault of the host are one 255.
-- The failure of a copy carries its fault (`crates/podssh-cli/src/cp/transfer.rs:78`): `CantCreate` for a
+- The failure of a copy carries its fault (`crates/podssh-cli/src/cp/transfer.rs:81`): `CantCreate` for a
   destination that cannot be written, which is here for a fetch.
 
 ## Approach
@@ -5460,7 +5460,7 @@ Read at `25d667a`:
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
-   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:245`). No behaviour changes.
+   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:247`). No behaviour changes.
 7. The manual: the mux's "STARTS AT ONCE" paragraph (`man/notes_mux.rs`), the 75 and 255 rows of EXIT STATUS for `mux
    start` (`man/data.rs`), status's paragraph (`crates/podssh-cli/src/man/notes.rs:327`); `docs/cli.md` ("`podssh mux`"
    and "`podssh status`").
@@ -6520,7 +6520,7 @@ also when a mux of the host runs.
 ## Premise
 
 - `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:64`), `cp`
-  through another (`crates/podssh-cli/src/cp/link.rs:133`), `each` through a third (`crates/podssh-cli/src/each/host.rs:200`).
+  through another (`crates/podssh-cli/src/cp/link.rs:137`), `each` through a third (`crates/podssh-cli/src/each/host.rs:200`).
 - MCP forces `ControlMaster=no` and `ControlPath=none` (`crates/podssh-cli/src/mcp/tools.rs:204`).
 
 ## Approach
@@ -7495,7 +7495,7 @@ A program under `Program Files` is hard to name, and the wrong form gives a line
 ## Premise
 
 - Measured, 2026-12-29, by a user, on Windows.
-- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6736`).
+- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6748`).
 
 ## Approach
 
@@ -7658,3 +7658,60 @@ Count bytes that leave as a sign of life, or wait in round trips of the way, wit
 ## Prove
 
 On a narrow shaped link, 40 commands at once make one login, and a really silent line still holds its commands back. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1413: The mux ends a session that would come back, because a new connection answers over another road
+
+**Source:** the road test of v1.1.0-beta.4 (`scripts/ways-rig`), 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Commands and copies through `podssh mux` to a `node://` address end with 255 about 90 s after their road was cut, when a new connection gets in
+over another road. `podssh ssh` keeps the same session until its road is back.
+
+## Premise
+
+- Measured with `v1.1.0-beta.4`, two full runs: 178 and 179 of 600 lines, about 190 MB of 1 GB, both connections ended 265 to 268 s after the start.
+- Read: `bury` in `crates/podssh-cli/src/mux/engine/link/actor.rs`: a silent connection is ended once another one answers for as long. That is right for
+  TCP, not for a session that resumes.
+
+## Approach
+
+A connection whose session can come back stays until its own deadline ends it or the far side does not know it any more. New work goes to
+the one that answers.
+
+## Prove
+
+`python3 scripts/ways-rig/run.py --case mux-ssh`: 600 of 600 lines, exit code 7, 1 GB equal.
+
+# T-1414: A login in the first seconds after a road came back fails at once, where a wait of seconds would do
+
+**Source:** the road test of v1.1.0-beta.4 (`scripts/ways-rig`), 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A user types a command as soon as the network is back, and it ends with 255 after 7 s. The node comes to the same road some seconds later.
+
+## Premise
+
+- Measured with `v1.1.0-beta.4`, all roads cut and DERP back at 598 s: a login ended with 255 after 7.1 s, "the DERP road: no link to the node",
+  and the node was at its server again at 606 s. In two other runs it was there 7 s and 30 s after the return.
+- Read in the node's log: a connect in flight ends after 19 s, then the pause, which grows to 45 s.
+
+## Approach
+
+The node ends a pause early when the host's network changes or another of its roads comes back. A client whose roads all said "no link to
+the node" tries them again within its time for the login.
+
+## Prove
+
+`python3 scripts/ways-rig/run.py --mode short --case ssh`: a login 1 s after the return works with one try, in ten rounds.

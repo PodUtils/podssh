@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1342 entries: 97 open, 21 partial, 28 blocked, 1196 done.**
+**1344 entries: 98 open, 22 partial, 28 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 27 | 6 | 7 | 173 | 213 |
-| P2 | 51 | 12 | 10 | 460 | 533 |
+| P1 | 28 | 6 | 7 | 173 | 214 |
+| P2 | 51 | 13 | 10 | 460 | 534 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 97 | 21 | 28 | 1196 | 1342 |
+| **All** | 98 | 22 | 28 | 1196 | 1344 |
 
 ## Entries
 
@@ -1393,7 +1393,7 @@ repository and CI).
 | [T-1384](multi.md) | P1 | S | M10 | docs | open | The manual does not promise that no waiting command is sent after `mux remove` returned |
 | [T-1385](multi.md) | P1 | S | M10 | feature | open | A session that a mux opened ahead can take a command while the line is silent |
 | [T-1386](multi.md) | P1 | S | M10 | feature | open | `mux exec` starts the mux of a home that somebody ended on purpose |
-| [T-1387](copy.md) | P2 | S | M10 | defect | open | A new file that `cp` or `scp` writes from Windows gets 0644, against a stricter umask of the server |
+| [T-1387](copy.md) | P2 | S | M10 | defect | partial | A new file that `cp` or `scp` writes from Windows gets 0644, against a stricter umask of the server |
 | [T-1388](copy.md) | P2 | S | M10 | defect | open | `cp` and `scp` end with 69 when their first login is dropped, and do not dial again |
 | [T-1389](copy.md) | P3 | S | M10 | defect | open | `cp` with no terminal asks for `--timeout`, where `scp` does not |
 | [T-1390](ssh.md) | P3 | S | M10 | defect | open | A kept password that the server refuses only by a disconnect stays kept |
@@ -1418,3 +1418,5 @@ repository and CI).
 | [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
+| [T-1413](multi.md) | P1 | M | M10 | defect | open | The mux ends a session that would come back, because a new connection answers over another road |
+| [T-1414](multi.md) | P2 | S | M10 | defect | open | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |

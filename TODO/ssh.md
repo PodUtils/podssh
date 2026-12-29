@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8536-8686`
+   so that only the notes change. No document changes: `docs/cli.md:8548-8698`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:8077-8236`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:8089-8248`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:8087-8090`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:8099-8102`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:8077-8236`, and the measurement in
+5. Write the measured rule in `docs/cli.md:8089-8248`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8536-8686` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8548-8698` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:965-976` and `docs/cli.md:6582-6594`, the manual's notes and an
+- `docs/cli.md:965-976` and `docs/cli.md:6594-6606`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8678-8683`). A person who types slowly must not meet a limit
+  `docs/cli.md:8690-8695`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8713-8715` asks for a limit on the whole operation.
+   `docs/cli.md:8725-8727` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:206-209`), and is never
-called. `docs/cli.md:6476-6477` says that the key "is never used".
+called. `docs/cli.md:6488-6489` says that the key "is never used".
 
 ## Approach
 
@@ -3645,7 +3645,7 @@ script that reads the first line gets the fact.
 - An exec whose connection ended is `ExecError::Lost`, no longer `Refused`: `podssh job` read a
   refusal as "runs no command for podssh job: it needs a shell", and `cp` as an answer of the
   server, where a link that broke is the fault (`crates/podssh-cli/src/job/far.rs:196`,
-  `crates/podssh-cli/src/cp/byexec.rs:67-68`); `--persist`'s probe then connects again.
+  `crates/podssh-cli/src/cp/byexec.rs:68-69`); `--persist`'s probe then connects again.
 - The tests' server ends the connection in two ways: a DISCONNECT with words (`gone-said-...`,
   #104's gateway as a server that says why) and a cut with no word (`gone-...`, through T-461's
   stream), each at the open, whose reply it holds unanswered, as a drop of it would refuse.
