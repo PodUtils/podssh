@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1303 entries: 61 open, 19 partial, 29 blocked, 1194 done.**
+**1305 entries: 62 open, 19 partial, 29 blocked, 1195 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 4 | 4 |
+| P0 | 0 | 0 | 0 | 5 | 5 |
 | P1 | 15 | 5 | 7 | 173 | 200 |
-| P2 | 38 | 11 | 11 | 460 | 520 |
+| P2 | 39 | 11 | 11 | 460 | 521 |
 | P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 61 | 19 | 29 | 1194 | 1303 |
+| **All** | 62 | 19 | 29 | 1195 | 1305 |
 
 ## Entries
 
@@ -1379,3 +1379,5 @@ repository and CI).
 | [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
 | [T-1371](ws.md) | P2 | S | M10 | defect | blocked | A session through a relay can stand still when both ends send at full speed and read slowly |
 | [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
+| [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
+| [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |

@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8080-8083`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8082-8085`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8748-8863`); they cannot define a group.
+  (`docs/cli.md:8750-8865`); they cannot define a group.
 
 ## Approach
 
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8080-8083`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8082-8085`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-489`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8080-8083`), which is not a failure of podssh.
+  status (`docs/cli.md:8082-8085`), which is not a failure of podssh.
 
 ## Approach
 
@@ -6647,7 +6647,8 @@ The watch begins before the first word.
 
 2026-12-29: the test also has a run that is refused, and passed. With the repair taken out it failed after 60 s with the line of CI.
 In the image of CI the step `mux` failed in this test at `6f1097089`, and passed it at `c903e3540` (run 52478975580: `mux_faults`, 9 passed). The stack of the hanging process there, at `6f1097089`: `start` writes the note about the user
-name (a container sets no `USER`) to stderr, before the watch began; it has no thread that could end it.
+name (a container sets no `USER`) to stderr, before the watch began; it has no thread that could end it. The cause is proven: there the old
+program hung 5 of 5 times with no `USER` and 0 of 5 with one, the new one 0 of 5 with none; the whole of `mux_faults` failed 3 of 3 and 0 of 7.
 
 # T-1346: A stock Windows `sshd` stands still when a command's input ends while its output still comes
 
@@ -6668,14 +6669,15 @@ connection says nothing more. podssh sees the silence, connects again, and ends 
 - Measured, 2026-12-29, OpenSSH's `sshd` on a Windows Server 2022: Git's own `ssh`, with no podssh, stalled in 3 of 8 copies (2 of 3, then 1 of 5).
   The mux stalled in 6 of 14: 4 of 7 with the candidate, with and without a program as its way, and 2 of 7 with the build `2459ab570`.
 - Measured the same day, the last row of `scripts/windows-mux/t18_both.py`, each cut at 8 s, in turns, `sshd` 10.4p1, the host not idle: the mux
-  stalled in 3 of 10 with the candidate and in 12 of 20 with `2459ab570`, Git's `ssh` in 4 of 20. So 21 of 44 beside 7 of 28 in all. Whether
-  podssh meets it more often is open.
+  stalled in 3 of 10 with the candidate and in 12 of 20 with `2459ab570`, Git's `ssh` in 4 of 20.
+- Measured the same day, 40 copies of each in turns: the mux with a program as its way 10 (47 MB/s), the mux with `--direct` 24 (54 MB/s),
+  `podssh ssh --direct` 15 (51 MB/s), Git's `ssh` 10 (23 MB/s). So it is not the mux alone, and speed alone does not explain it.
 - Measured: with the end of the input held back until all output was there, none of 11 copies of Git's `ssh` and none of 10 of the mux stalled.
 - Not read: the place in the server. So it is a limit seen with that server, and no proven fault of its code.
 
 ## Approach
 
-Look whether the mux can send the end of the input to a Windows server only once the output rests for some round trips, and what that costs
+Trace what podssh sends around the end of the input on a direct road beside stock `ssh`: the end, the window's adjusts, the questions. Then look whether the mux can send the end of the input to a Windows server only once the output rests for some round trips, and what that costs
 a command that ends by that end. Report the fault to the OpenSSH of Windows, with the copy as its proof.
 
 ## Prove
@@ -7248,3 +7250,30 @@ Each run fails before its repair:
 4. A round trip of 1 s and of 3 s: a command after a quiet time is sent once, and none is lost or refused.
 
 Run with `cargo test -p podssh-cli`.
+
+# T-1374: A machine of a home does not find a login key that was given by a relative path, and does not say so
+
+**Source:** the trial of the README of the candidate of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`mux add NAME ... -- -i key` is taken. The process of the home runs in another directory, and the login ends with "Permission denied" (77). No
+line says that the file was not found.
+
+## Premise
+
+- Measured, 2026-12-29, Linux: with the whole path the same login works, and after `mux change` to the relative one it ends with 77.
+
+## Approach
+
+`add` and `change` write each path of the words whole, by the directory of the caller. A key file that is not there is named, by `add` and
+by the login that fails.
+
+## Prove
+
+A test with a relative `-i`, `CertificateFile` and `UserKnownHostsFile`, and one with a key that is not there: the line names the file.

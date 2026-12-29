@@ -958,7 +958,7 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
 the gate of `crates/podssh-cli/src/dispatch.rs:403-430` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:8074-8077`)
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:8076-8079`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -3033,7 +3033,7 @@ the names, with no word.
    reverse order, `-S` by size, `-t` by time of change, `-1` one name a line; without `-l` or
    `-1`, the names in columns, as OpenSSH's.
 4. The listing goes into a module of its own, so that `crates/podssh-cli/src/sftp/run.rs` stays
-   well under 500 lines. The `help` of `sftp`'s commands, the manual, `docs/cli.md:2926-2932` and
+   well under 500 lines. The `help` of `sftp`'s commands, the manual, `docs/cli.md:2928-2934` and
    `docs/STATUS.md`.
 
 ## Decision
@@ -3324,7 +3324,7 @@ destination too.
   (`crates/podssh-ssh/src/sftp/mod.rs:421-430`).
 - Read: `hardlink@openssh.com` gives a file a second name
   (`crates/podssh-ssh/src/sftp/mod.rs:348-358`, which T-146 uses in
-  `crates/podssh-cli/src/cp/meta.rs:393-416`). A hard link is never made over a name that is there
+  `crates/podssh-cli/src/cp/meta.rs:396-419`). A hard link is never made over a name that is there
   (POSIX `link()`; Inferred for each server), so it can put a verified file at a name that must
   not be replaced, also when that name came during the copy. Not read here: what each server does
   with SFTP's own rename onto a name that is there.
@@ -4842,10 +4842,10 @@ overwritten in place and stayed 0644, though the manual says "a new file for its
 ## Approach
 
 `no_place` (`crates/podssh-cli/src/ssh/result.rs:174`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
-`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:265`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
+`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:266`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
 been attempted". `write` makes a new file of mode 0600 under a private name beside FILE and renames it onto FILE; a FIFO or a device
 (`/dev/stderr`) takes the object as before. It says whether it wrote: a run of `cp`, `mv`, `scp` or `sftp` that succeeded and whose
-record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:280`). `ssh`, `run` and `each` keep their exit
+record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:281`). `ssh`, `run` and `each` keep their exit
 code, as their record is no part of their work.
 
 ## Decision
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:444`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:445`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach
@@ -5343,7 +5343,7 @@ named the temporary `.part` file, not the destination. `lcd nodir` said "not a d
 - The tree up named its root by `Path::file_name`, which reads `tree/.` as `tree` (`crates/podssh-cli/src/cp/tree_copy.rs:193`); down,
   a `.` failed the check of one component.
 - The notes of `-p` and `--owner` named the path that they set, the temporary file before its rename
-  (`crates/podssh-cli/src/cp/meta.rs:230`, `named`, gives the destination now).
+  (`crates/podssh-cli/src/cp/meta.rs:233`, `named`, gives the destination now).
 - `lcd` looked at `is_dir` alone (`crates/podssh-cli/src/sftp/run.rs:270` is its missing case now).
 
 ## Approach
@@ -6185,8 +6185,8 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:201`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:455`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:475`).
+  (`crates/podssh-cli/src/cp/mod.rs:456`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:476`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP
@@ -6569,3 +6569,45 @@ limit be a time that is a setting.
 
 A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
 2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.
+
+# T-1373: A recursive copy changes the mode of a directory that was there, and from Windows it locks it
+
+**Source:** the first users of the candidate of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`cp -r` and `scp -r` from Windows left the far top directory as `drw-r--r--`, which nobody can enter, and ended with 0. `cp -r SRC/. HOST:`
+did it to a directory that was there. A home directory that its group can write, or that nobody enters, is one whose keys `sshd` refuses.
+
+## Premise
+
+- Measured by the users: three runs from Windows to Linux; Linux to Linux gave the source's mode.
+- Read: `crates/podssh-cli/src/cp/tree_copy.rs` set the source's bits on each far directory, made or not, and
+  `crates/podssh-cli/src/cp/transfer.rs` makes up 0644 where the host has no bits. `v1.1.0-beta.3` has both.
+- Read: a copy down of such a directory says "0 copied" and ends with 0, as OpenSSH's `sftp-server` lists no name that it cannot look at.
+
+## Approach
+
+As `cp` and `scp`: a directory that is there keeps its mode but with `-p`, up and down; a new one has the source's from its first moment. A
+host with no bits makes up none for a directory, and a file that a copy from there replaces keeps its own (`crates/podssh-cli/src/cp/bits.rs`).
+
+## Decision
+
+`-p` sets the mode of a directory that is there, as `scp -p` does. Lost: never to touch it, which leaves no way to mirror modes.
+
+## Prove
+
+`cargo test -p podssh-cli --test cp_tree a_directory_that_was_there_keeps_its_mode`, `cargo test -p podssh-cli --lib cp::bits` on Unix and Windows,
+and `cp -r` from a real Windows to Linux.
+
+## Done
+
+2026-12-29: 19 test programs of the copies passed on Linux, `cp_tree` with 26 tests and the library with 1851. Both new tests fail on the program
+of `998f5b53f`. Twelve copies over the relay to an OpenSSH on another Linux, with `cp` and `scp`: each directory kept its mode, where six of the
+twelve were wrong before (0700 became 0775). From a real Windows the same twelve were right too:
+a file over one of 0600 stayed 0600, and a new directory got the default of the server.

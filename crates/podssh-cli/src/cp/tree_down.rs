@@ -95,6 +95,7 @@ pub(super) async fn down(
                     }
                     continue;
                 }
+                let there = target.is_dir();
                 if let Err(e) = std::fs::create_dir_all(&target) {
                     clean = false;
                     let shown = target.display().to_string();
@@ -106,6 +107,15 @@ pub(super) async fn down(
                     );
                     lost.push(rel.clone());
                     continue;
+                }
+                if there {
+                    dirs.push((target, stamp.for_present(shape.keep)));
+                    continue;
+                }
+                #[cfg(unix)]
+                if let Some(mode) = stamp.while_filled() {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode));
                 }
                 dirs.push((target, *stamp));
             }
