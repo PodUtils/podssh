@@ -81,7 +81,7 @@ pub const MUX_FLAGS: &[FlagRow] = &[
     row(None, "host-key", Some("KEY"), FlagKind::Supported,
         "add and change: the one host key that is taken from the machine: a public key's line, or a file that holds it", None),
     row(None, "silent-limit", Some("TIME"), FlagKind::Supported,
-        "add and change: how long a machine that does not answer keeps its connection and its commands (default 10m, or longer where a session of node:// waits for its road; 0: for ever)", None),
+        "add and change: how long a machine that does not answer keeps its connection and its commands (default 10m; longer where a session of node:// waits for its road; 0: for ever)", None),
     row(None, "dial-limit", Some("TIME"), FlagKind::Supported,
         "add and change: how long one try to reach the machine may take (default 4m; 0: no limit)", None),
     row(None, "fallback", Some("WORDS"), FlagKind::Supported,
