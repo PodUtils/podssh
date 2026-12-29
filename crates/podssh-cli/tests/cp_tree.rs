@@ -414,6 +414,7 @@ fn special_files_are_skipped_once_each_with_exit_0() {
 #[test]
 fn a_directory_that_was_there_keeps_its_mode() {
     use std::os::unix::fs::PermissionsExt;
+    need_server!();
     let home = scratch("dirmode");
     let (_runtime, port) = server(&home);
     let set = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -458,6 +459,7 @@ fn a_far_directory_that_nobody_enters_is_said() {
     if unsafe { libc::geteuid() } == 0 {
         return;
     }
+    need_server!();
     let home = scratch("locked");
     let (_runtime, port) = server(&home);
     let locked = home.join("locked");
