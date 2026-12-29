@@ -95,6 +95,8 @@ struct Net {
     refuses: bool,
     /// How long the transit relay takes to give a link; `None`: no node there.
     transit: Option<Duration>,
+    /// How long the own road takes to give a link once it is back.
+    takes: Duration,
     /// When each try of the own road and of the transit relay started.
     own: Mutex<Vec<Duration>>,
     last: Mutex<Vec<Duration>>,
@@ -102,20 +104,21 @@ struct Net {
 
 impl Net {
     fn new(back: Option<Duration>, refuses: bool, transit: Option<Duration>) -> Net {
-        Net { lost: Instant::now(), back, refuses, transit, own: Mutex::default(), last: Mutex::default() }
+        let takes = Duration::from_millis(200);
+        Net { lost: Instant::now(), back, refuses, transit, takes, own: Mutex::default(), last: Mutex::default() }
     }
 
-    fn own(&self) -> Race<'_> {
+    fn own(&self, late: bool) -> Race<'_> {
         let road = async {
             let at = self.lost.elapsed();
             self.own.lock().unwrap().push(at);
             match self.back {
-                Some(back) if at >= back => link(Duration::from_millis(200)).await,
+                Some(back) if at >= back => link(self.takes).await,
                 _ if self.refuses => Err("refused".to_string()),
                 _ => std::future::pending().await,
             }
         };
-        (vec![(Start::After(HEAD_START), bounded(Box::pin(road), RESUME_ATTEMPT))], vec![Kind::Pair])
+        (vec![(Start::After(HEAD_START), bounded(Box::pin(road), own_bound(late)))], vec![Kind::Pair])
     }
 
     fn transit(&self) -> Race<'_> {
@@ -137,7 +140,7 @@ impl Net {
         let mut pause = 1.0;
         while self.lost.elapsed() < until {
             let on_a_last = on.a_last_fallback(false);
-            let tried = resumed(&carried, false, on_a_last, |_| self.own(), |_, _| self.transit(), |_| {}).await;
+            let tried = resumed(&carried, false, on_a_last, |late| self.own(late), |_, _| self.transit(), |_| {}).await;
             if let Ok((won, _, kinds)) = tried {
                 return Some((kinds[won.at], self.lost.elapsed()));
             }
@@ -321,4 +324,30 @@ async fn a_session_on_the_transit_relay_has_not_ended_for_good() {
     assert!(roads.ended_for_good().await, "a refused pair ends a session of its own roads");
     lock(&roads.carried).on = Some(Kind::Transit);
     assert!(!roads.ended_for_good().await);
+}
+
+/// An own road that needs 7 s for a link, as through a proxy with 1.5 s of
+/// round trip: it takes the session beside a last fallback, takes it back
+/// from one, and comes back also where no last fallback is on.
+#[tokio::test(start_paused = true)]
+async fn an_own_road_that_needs_7_s_is_not_shut_out() {
+    for refuses in [false, true] {
+        for on in [Kind::Pair, Kind::Transit] {
+            let back = if on == Kind::Pair { secs(8) } else { Duration::ZERO };
+            let mut net = Net::new(Some(back), refuses, Some(Duration::from_millis(5500)));
+            net.takes = secs(7);
+            let (kind, _) = net.resumes(on, 1.0, secs(120)).await.expect("a road answered");
+            assert!(kind == Kind::Pair, "refuses {refuses}, on {}: {}", on.name(), kind.name());
+        }
+        let mut net = Net::new(Some(secs(8)), refuses, None);
+        net.takes = secs(7);
+        let carried = Mutex::new(Carried { on: Some(Kind::Pair), ..Carried::default() });
+        let none = |_: Option<Kind>, _: bool| -> Race<'_> { Default::default() };
+        let mut won = false;
+        for pause in [1, 2, 4, 8, 16] {
+            won = won || resumed(&carried, false, false, |late| net.own(late), none, |_| {}).await.is_ok();
+            tokio::time::sleep(secs(pause)).await;
+        }
+        assert!(won, "refuses {refuses}: with no last fallback on");
+    }
 }

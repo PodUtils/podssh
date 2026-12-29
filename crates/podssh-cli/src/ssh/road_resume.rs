@@ -33,9 +33,10 @@ use super::{Going, Kind, Road, Roads};
 use crate::layered;
 use crate::ssh::road_link::{lost_words, winner};
 
-/// The bound of one attempt of a resume, far under the 20 s of a first
-/// connect: the far end keeps the session, so an attempt that hangs in a
-/// cut is dropped, and the next one starts once the link may be back.
+/// The bound of an own road's attempt in the first [`LAST_AFTER`] of a loss,
+/// far under the 20 s of a first connect: the far end keeps the session, so
+/// an attempt that hangs in a cut is dropped, and the next one starts once
+/// the link may be back.
 pub(super) const RESUME_ATTEMPT: Duration = Duration::from_secs(6);
 
 /// The time in which the last fallbacks of one race may start, from the
@@ -48,7 +49,10 @@ pub(super) const SWEEP: Duration = Duration::from_secs(30);
 pub(super) const LAST_AFTER: Duration = Duration::from_secs(12);
 
 /// The bound of one last fallback at a resume: a login over the transit
-/// relay took 5.5 to 7.9 s, more than [`RESUME_ATTEMPT`] at its slowest.
+/// relay took 5.5 to 7.9 s, more than [`RESUME_ATTEMPT`] at its slowest. It
+/// is that of an own road too once a loss lasts: with 1.5 s of round trip, a
+/// proxy, TLS and the upgrade take 6 s, and a road that never gets more time
+/// would leave the session at a third party for good.
 const LAST_ATTEMPT: Duration = Duration::from_secs(15);
 
 /// The head start of the session's own roads before the last fallbacks: more
@@ -194,19 +198,19 @@ impl Roads<'_> {
         (list.collect(), kinds)
     }
 
-    /// The session's own roads, each attempt in [`RESUME_ATTEMPT`]; `beside`
-    /// the last fallbacks they start one after another with no wait for a
-    /// failure, as a kept ticket comes before a third party.
-    fn own(&self, moving: bool, beside: bool) -> Race<'_> {
+    /// The session's own roads. `late` in a loss, or beside a last fallback,
+    /// each has more time, and they start one after another with no wait for
+    /// a failure, as a kept ticket comes before a third party.
+    fn own(&self, moving: bool, late: bool) -> Race<'_> {
         // The last leg's end tells whether a new one may work. One that has
         // not ended yet must not use up the head start.
         let previous = if moving { None } else { layered::lock(&self.legs).take() };
-        let previous = previous.filter(|leg| !beside || leg.is_finished());
+        let previous = previous.filter(|leg| !late || leg.is_finished());
         let (list, kinds) = self.race(previous);
         let own = list.into_iter().zip(kinds).filter(|(_, kind)| !self.a_last(*kind));
         own.map(|((start, going), kind)| {
-            let start = if beside { Start::After(HEAD_START) } else { start };
-            ((start, bounded(going, RESUME_ATTEMPT)), kind)
+            let start = if late { Start::After(HEAD_START) } else { start };
+            ((start, bounded(going, own_bound(late))), kind)
         })
         .unzip()
     }
@@ -230,7 +234,7 @@ impl Roads<'_> {
     /// still carries it (`moving`), where only its own roads and the road
     /// that carries it are tried.
     pub(super) async fn resume(&self, moving: bool, shown: &str, log: &Log) -> Next<client::Rewound<Road>> {
-        let (own, last) = (|beside| self.own(moving, beside), |on, each| self.last_ones(on, each));
+        let (own, last) = (|late| self.own(moving, late), |on, each| self.last_ones(on, each));
         let say = |line: &str| log.verbose(&format!("{shown}: {line}"));
         let on_a_last = self.carried_by_a_last_fallback();
         match Box::pin(resumed(&self.carried, moving, on_a_last, own, last, say)).await {
@@ -243,6 +247,15 @@ impl Roads<'_> {
     /// The new link carries the session: a line when that changed its kind.
     pub(super) fn carried_on(&self) -> Option<String> {
         lock(&self.carried).carried_on(|kind| self.a_last(kind))
+    }
+}
+
+/// The bound of an own road's attempt, `late` in a loss or not.
+fn own_bound(late: bool) -> Duration {
+    if late {
+        LAST_ATTEMPT
+    } else {
+        RESUME_ATTEMPT
     }
 }
 
@@ -265,18 +278,19 @@ async fn resumed<'r>(
     say: impl Fn(&str),
 ) -> Result<Winner, String> {
     let now = Instant::now();
-    let (on, joins, said) = {
+    let (on, joins, said, late) = {
         let mut carried = lock(carried);
         if !moving {
             carried.lost.get_or_insert(now);
         }
         carried.sweep = None;
-        (carried.on, carried.joins(now, on_a_last), carried.said)
+        let late = carried.lost.is_some_and(|lost| now >= lost + LAST_AFTER);
+        (carried.on, carried.joins(now, on_a_last), carried.said, late)
     };
-    let Some((at, each)) = joins else { return raced(own(false)).await };
+    let Some((at, each)) = joins else { return raced(own(late)).await };
     let (list, kinds) = last(on, each);
     if kinds.is_empty() {
-        return raced(own(false)).await;
+        return raced(own(late)).await;
     }
     if each && !said {
         lock(carried).said = true;
@@ -295,15 +309,16 @@ async fn resumed<'r>(
     };
     // The road that carried the session waits for a whole try of the own ones,
     // so that one that is back takes the session, also a slow one.
-    attempt(own, at, if each { OWN_AHEAD } else { RESUME_ATTEMPT }, last).await
+    attempt(own, late, at, if each { OWN_AHEAD } else { RESUME_ATTEMPT }, last).await
 }
 
-/// The race of `own(false)` alone until `at`; from then on a fresh race of
+/// The race of `own(late)` alone until `at`; from then on a fresh race of
 /// `own(true)`, again and again, and `last` beside it `ahead` later,
 /// or as soon as `own` failed. It ends with the first road that answers, or
 /// when `last` ends.
 async fn attempt<'r>(
     own: impl Fn(bool) -> Race<'r>,
+    late: bool,
     at: Instant,
     ahead: Duration,
     last: impl Future<Output = Result<Winner, String>>,
@@ -311,7 +326,7 @@ async fn attempt<'r>(
     if at > Instant::now() {
         // A road that is silent is cut off here: a try that hangs since
         // before the link came back would lose to a last fallback.
-        if let Ok(done) = tokio::time::timeout_at(at, raced(own(false))).await {
+        if let Ok(done) = tokio::time::timeout_at(at, raced(own(late))).await {
             return done;
         }
     }
