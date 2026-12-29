@@ -265,7 +265,7 @@ impl<C: Conn> Held<C> {
     /// Read the silence again, and ask where it is time; true when the
     /// silence begins with this step. `wall` is the time of `now`.
     pub(super) fn look(&mut self, now: Instant, wall: SystemTime) -> bool {
-        let began = self.listen(now);
+        let began = self.hear(now);
         self.away = self.conn.away().filter(|_| self.silence.is_some());
         if self.away.is_some() {
             self.was_away = Some(now);
@@ -297,7 +297,7 @@ impl<C: Conn> Held<C> {
         self.work.0.max(self.conn.busy())
     }
 
-    fn listen(&mut self, now: Instant) -> bool {
+    fn hear(&mut self, now: Instant) -> bool {
         let heard = self.conn.last_heard();
         if !self.answers() {
             self.well = now;

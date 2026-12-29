@@ -1,6 +1,6 @@
-//! A mux of a home whose machine is a node: the pair's road goes under a
-//! command, for longer than a silent connection is kept beside one that
-//! answers, while another way carries the new work. The command is there with
+//! A mux of a home whose machine is a node: the pair's road goes under its
+//! commands, for longer than a silent connection is kept beside one that
+//! answers, while another way carries the new work. Each command is there with
 //! each line when the road is back, and ran once. Processes on the loopback,
 //! with podssh's own relay role and a stock sshd; where a host cannot run them
 //! the test says so and passes.
@@ -27,7 +27,11 @@ use throughput_harness::{lines_of, wait_for, without_proxy, Cell, Session};
 /// that resumes is given up.
 const AWAY: Duration = Duration::from_secs(55);
 
-/// The proxy of the mux: its road to the relay.
+/// More commands than one connection of a stock sshd takes (MaxSessions 10):
+/// the others go over connections inside it.
+const MANY: usize = 13;
+
+/// The proxy of the mux, and with it its road to the relay.
 struct Road {
     port: u16,
     gone: Arc<AtomicBool>,
@@ -74,9 +78,11 @@ fn tunnel(client: TcpStream, relay: u16, gone: &Arc<AtomicBool>, all: &Mutex<Vec
         let _ = answer.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
         return;
     }
-    let far = TcpStream::connect(("127.0.0.1", relay)).unwrap();
+    let Ok(far) = TcpStream::connect(("127.0.0.1", relay)) else { return };
     all.lock().unwrap().push([client.try_clone().unwrap(), far.try_clone().unwrap()]);
-    answer.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").unwrap();
+    if answer.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").is_err() {
+        return;
+    }
     let (back, back_to, up_gone) = (far.try_clone().unwrap(), client, gone.clone());
     std::thread::spawn(move || copy(head, far, &up_gone));
     copy(back, back_to, gone);
@@ -102,7 +108,7 @@ fn value(cell: &Cell, flag: &str) -> String {
 }
 
 #[test]
-fn a_command_outlives_the_loss_of_its_road_beside_a_connection_that_answers() {
+fn commands_outlive_the_loss_of_their_road_beside_a_connection_that_answers() {
     let Some(mut lab) = Lab::new(1) else { return };
     let s = Session::start("mux-road");
     let cell = match Cell::podssh_relay(&s, "podssh's relay role", &["--allow-private"]) {
@@ -130,9 +136,10 @@ fn a_command_outlives_the_loss_of_its_road_beside_a_connection_that_answers() {
     let road = Road::to(relay.rsplit_once(':').unwrap().1.parse().unwrap());
     let set = podssh(&[]);
     let set = set.get_envs().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string())));
-    lab.env = set.collect();
+    // The relay's name goes to the proxy: one that is pinned to the loopback
+    // is reached with none, as the other way is.
+    lab.env = set.filter(|(name, _)| name != "PODSSH_RELAY_ADDR").collect();
     lab.env.push(("HTTPS_PROXY".into(), format!("http://127.0.0.1:{}", road.port)));
-    lab.env.push(("NO_PROXY".into(), "127.0.0.1".into()));
     let direct = lab.words(lab.port());
     let id = lab.dir.join("id").display().to_string();
     let user = direct.last().unwrap().split('@').next().unwrap();
@@ -149,39 +156,49 @@ fn a_command_outlives_the_loss_of_its_road_beside_a_connection_that_answers() {
     );
     // As a user types it: its output is the command's.
     let words = lab.command(&["exec", "far", &command]);
-    let mut old = std::process::Command::new(words.get_program());
-    old.args(words.get_args().filter(|word| *word != "--json"));
-    old.envs(words.get_envs().filter_map(|(name, value)| Some((name, value?))));
-    let mut old = old.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    let mut out = BufReader::new(old.stdout.take().unwrap()).lines().map_while(Result::ok);
-    assert_eq!(out.next().as_deref(), Some("line 1"));
-    let said = lines_of(&mut old);
+    let begin = || {
+        let mut old = std::process::Command::new(words.get_program());
+        old.args(words.get_args().filter(|word| *word != "--json"));
+        old.envs(words.get_envs().filter_map(|(name, value)| Some((name, value?))));
+        old.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
+    };
+    let mut all: Vec<_> = (0..MANY).map(|_| begin()).collect();
+    let begun = all.iter_mut().map(|old| {
+        let mut out = BufReader::new(old.stdout.take().unwrap()).lines().map_while(Result::ok);
+        assert_eq!(out.next().as_deref(), Some("line 1"));
+        (out, lines_of(old))
+    });
+    let begun: Vec<_> = begun.collect();
 
     road.goes();
     let went = Instant::now();
-    // New work goes on over the other way.
+    // New work goes on over the other way. One that is sent before the silence
+    // is seen would wait with the first.
+    let other = || (lab.machine("far")["way"] == "fallback").then_some(());
+    mux_home_kit::wait("the other way is up", Duration::from_secs(30), other);
     let new = lab.typed(&["exec", "far", "echo new"], b"");
     assert_eq!(String::from_utf8_lossy(&new.stdout), "new\n", "{}", lab.log());
-    assert!(went.elapsed() < Duration::from_secs(30), "{:?}", went.elapsed());
     std::thread::sleep(AWAY.saturating_sub(went.elapsed()));
     let row = lab.machine("far");
     assert_eq!((&row["state"], &row["way"]), (&"up".into(), &"fallback".into()), "{row}\n{}", lab.log());
     let waits = &row["waits_for_road"][0];
-    assert_eq!((&waits["connection"], &waits["commands"]), (&1.into(), &1.into()), "{row}\n{}", lab.log());
+    assert_eq!((&waits["connection"], &waits["commands"]), (&1.into(), &MANY.into()), "{row}\n{}", lab.log());
     assert!(waits["since"].is_string() && waits["until"].as_str() > waits["since"].as_str(), "{row}");
     let line = String::from_utf8_lossy(&lab.typed(&["status", "far"], b"").stdout).into_owned();
     assert!(line.contains("connection 1 waits for its road since "), "{line}");
 
     road.is_back();
-    let rest: Vec<String> = out.collect();
     let want: Vec<String> = (2..=90).map(|n| format!("line {n}")).collect();
-    assert_eq!(rest, want, "{}\n{:#?}", lab.log(), said.try_iter().collect::<Vec<_>>());
-    assert_eq!(old.wait().unwrap().code(), Some(7));
-    assert_eq!(std::fs::read_to_string(&starts).unwrap(), "start\n", "it ran once");
-    let said: Vec<String> = said.try_iter().collect();
-    assert!(said.iter().any(|line| line.contains("its session waits for a new one, ")), "{said:#?}");
+    for ((out, said), mut old) in begun.into_iter().zip(all) {
+        let rest: Vec<String> = out.collect();
+        let said: Vec<String> = said.try_iter().collect();
+        assert_eq!(rest, want, "{}\n{said:#?}", lab.log());
+        assert_eq!(old.wait().unwrap().code(), Some(7));
+        assert!(said.iter().any(|line| line.contains("its session waits for a new one, ")), "{said:#?}");
+    }
+    assert_eq!(std::fs::read_to_string(&starts).unwrap(), "start\n".repeat(MANY), "each ran once");
     let log = lab.log();
-    for words in ["connection 1 waits for its road since ", "connection 1 has its road again, with 1 command"] {
+    for words in ["connection 1 waits for its road since ", "connection 1 has its road again, with 13 commands"] {
         assert!(log.contains(words), "{words}: {log}");
     }
 }

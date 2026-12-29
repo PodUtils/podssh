@@ -184,7 +184,8 @@ async fn three_generations_live_side_by_side() {
 async fn eight_wait_at_most_and_no_storm_of_logins_comes() {
     let rig = Rig::with(Machine::new(vec![UP]), places(4), |s| s.silent_limit = Duration::ZERO);
     let mut waiting = Vec::new();
-    for _ in 0..8 {
+    for n in 1..=8 {
+        rig.until("the next one serves", |s| (s.phase, s.generation) == (Phase::Up, n)).await;
         let wire = rig.current().await;
         wire.begin();
         wire.leave(secs(8 * 3600));

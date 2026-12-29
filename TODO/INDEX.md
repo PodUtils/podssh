@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1306 entries: 62 open, 19 partial, 29 blocked, 1196 done.**
+**1307 entries: 62 open, 20 partial, 29 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 6 | 6 |
+| P0 | 0 | 1 | 0 | 6 | 7 |
 | P1 | 15 | 5 | 7 | 173 | 200 |
 | P2 | 39 | 11 | 11 | 460 | 521 |
 | P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 62 | 19 | 29 | 1196 | 1306 |
+| **All** | 62 | 20 | 29 | 1196 | 1307 |
 
 ## Entries
 
@@ -1382,3 +1382,4 @@ repository and CI).
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
+| [T-1413](multi.md) | P0 | M | M10 | defect | partial | A mux gives up a session that waits for its road, once another connection answers |

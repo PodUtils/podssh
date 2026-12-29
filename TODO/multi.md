@@ -7277,3 +7277,38 @@ by the login that fails.
 ## Prove
 
 A test with a relative `-i`, `CertificateFile` and `UserKnownHostsFile`, and one with a key that is not there: the line names the file.
+
+# T-1413: A mux gives up a session that waits for its road, once another connection answers
+
+**Source:** the acceptance rig of the roads of a node on v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+A command through `podssh mux` is lost (255) where the same command through `podssh ssh` is kept. A session over `node://` waits for its
+road, a new connection gets in over another one, and 30 s later the mux ends the old one with all that runs on it. `mux.log` says nothing.
+
+## Premise
+
+- Measured twice, 2026-12-29: the pair cut at 60 s, DERP at 180 s, the transit relay at 300 s, DERP back at 598 s. The commands of the mux
+  were lost 267 s after their start; `podssh ssh` kept the same session through 420 s with no road.
+- Read: the rule that a silent connection is gone once another one answers for 30 s is right for a transport that ends with its link. A
+  session of the resumable layer is kept by the far side for its `--resume-deadline`.
+
+## Approach
+
+The task of a road tells who holds its connection that the link is lost, and until when the session is kept
+(`crates/podssh-cli/src/ssh/transport/carriage.rs`). The link of a mux ends no such connection because another one answers, counts it in no
+place of the two, and holds eight in all. A way that cannot say so keeps the rule. The status, `mux.log` and the line of who waits say that a
+connection waits for its road.
+
+## Prove
+
+1. `cargo test -p podssh-cli --lib mux`: five minutes beside a connection that answers, its own deadline, a far side that does not know the
+   session, a plain connection, three generations, eight at most.
+2. `cargo test -p podssh-cli --test mux_road`: a node of the pair on the loopback, its road away for 55 s.
+3. The rig of the roads, `mux-ssh` in full: 600 of 600 lines, exit 7, 1 GB equal.

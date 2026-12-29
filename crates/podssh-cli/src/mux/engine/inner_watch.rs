@@ -38,21 +38,24 @@ pub(super) async fn watch_inner(outer: Weak<WarmConn>, inner: Weak<SshConn>) {
         } else {
             let Some(outer) = outer.upgrade() else { return };
             outer.inners.leave(&Ssh(ssh.clone()));
-            let since = *quiet.get_or_insert(asked);
             if answers.is_none() {
                 return;
             }
-            // The silence of the outer one is none of its own: in the moment in
-            // which that one is back, this one had no time to answer.
-            if outer.last_heard().elapsed() >= OUTER {
-                quiet = None;
-            } else if since.elapsed() >= GONE && outer.last_heard() > since {
+            quiet = silent(quiet, asked, outer.last_heard(), Instant::now());
+            if quiet.is_some_and(|since| since.elapsed() >= GONE && outer.last_heard() > since) {
                 return ssh.end();
             }
         }
         drop(ssh);
         tokio::time::sleep(ASK_EVERY).await;
     }
+}
+
+/// Since when an inner connection is silent by itself, after the question of
+/// `asked` had no answer: not while the outer one, `heard` last, is silent
+/// too. Else it would be gone in the moment in which that one is back.
+fn silent(before: Option<Instant>, asked: Instant, heard: Instant, now: Instant) -> Option<Instant> {
+    (now.saturating_duration_since(heard) < OUTER).then_some(before.unwrap_or(asked))
 }
 
 /// After the busy time: the usual number of sessions ahead, and no inner
@@ -90,6 +93,28 @@ pub(super) async fn calm(conn: Weak<WarmConn>) {
         up.iter().for_each(|inner| inner.sessions.set_ahead(conn.inners.ahead));
         if last {
             return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The road of the outer connection is away for five minutes: the inner
+    /// one has its whole time after that, and with an outer one that answers
+    /// all the time it counts from its first question.
+    #[test]
+    fn the_silence_of_the_outer_connection_is_none_of_the_inner_one() {
+        let begin = Instant::now();
+        let at = |seconds| begin + Duration::from_secs(seconds);
+        for (away, since) in [(300, 300), (0, 0)] {
+            let mut quiet = None;
+            for asked in (0..=300).step_by(15) {
+                let heard = if asked < away { at(0) } else { at(asked + 4) };
+                quiet = silent(quiet, at(asked), heard, at(asked + 5));
+            }
+            assert_eq!(quiet, Some(at(since)), "away for {away} s");
         }
     }
 }
