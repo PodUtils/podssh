@@ -167,6 +167,12 @@ struct Rig {
 
 impl Rig {
     fn new(name: &str, set: &[(&str, &str)], words: &[&str]) -> Rig {
+        Rig::with(name, set, words, false)
+    }
+
+    /// The same, and with `mux` the session is a command on a warm mux of a
+    /// home, whose process holds the roads.
+    fn with(name: &str, set: &[(&str, &str)], words: &[&str], mux: bool) -> Rig {
         let lab = Lab::new(name);
         lab.let_in();
         let (gate, transit) = lab.runtime.block_on(async { (Gate::start(lab.a.port).await, Transit::start().await) });
@@ -188,8 +194,28 @@ impl Rig {
 
         let mut all = vec!["-v", "--derp-ticket", &ticket, "--derp-server", &server];
         all.extend_from_slice(words);
-        all.extend_from_slice(&["node://tester@lab", "cat"]);
-        let mut client = lab.ssh(&all);
+        let mux_home = lab.client_home.join("mux");
+        let mut client = match mux {
+            false => {
+                all.extend_from_slice(&["node://tester@lab", "cat"]);
+                lab.ssh(&all)
+            }
+            true => {
+                // The first run keeps the ticket, which a mux takes from there.
+                all.extend_from_slice(&["node://tester@lab", "greet"]);
+                let (code, _, err) = crate::run(&mut lab.ssh(&all));
+                assert_eq!(code, 0, "{err}");
+                let known = format!("UserKnownHostsFile={}", lab.known);
+                let start = ["mux", "start", "-o", "BatchMode=yes", "-o", &known, "--client-key", &lab.client_key];
+                let mut start = crate::command(&lab.client_home, &start);
+                start.arg("node://tester@lab").env("PODSSH_MUX_HOME", &mux_home).env("PODSSH_TRANSIT", &transit.url);
+                start.env("PODSSH_DERP_SERVER", &server).env("SSL_CERT_FILE", &lab.ca);
+                let (code, _, err) = crate::run(&mut start);
+                assert_eq!(code, 0, "mux start: {err}");
+                crate::command(&lab.client_home, &["mux", "exec", "node://tester@lab", "cat"])
+            }
+        };
+        client.env("PODSSH_MUX_HOME", &mux_home);
         client.env("PODSSH_TRANSIT", &transit.url).envs(set.iter().copied());
         let mut client: Child =
             client.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -300,5 +326,26 @@ fn podssh_transit_no_holds_at_a_resume_too() {
     assert_eq!(rig.transit.met(), 0, "{said:#?}");
     assert!(!said.iter().any(|line| line.contains("last fallback")), "{said:#?}");
     drop(rig.client);
+    drop(rig.lab.runtime);
+}
+
+/// A mux over `node://` rides on the same roads: its running command goes on
+/// over the transit relay, no byte lost.
+#[cfg(unix)]
+#[test]
+fn a_command_on_a_warm_mux_goes_on_over_the_transit_relay() {
+    let mut rig = Rig::with("resume-mux", &[], &[], true);
+    assert_eq!(rig.transit.met(), 0, "the DERP road carries it");
+    rig.gate.shut();
+    let first = rig.sent + 1;
+    rig.types(500);
+    rig.come_back(first);
+    assert!(rig.transit.met() > 0);
+    let stop = ["mux", "stop", "node://tester@lab"];
+    let mut stop = crate::command(&rig.lab.client_home, &stop);
+    stop.env("PODSSH_MUX_HOME", rig.lab.client_home.join("mux"));
+    drop(rig.typed.take());
+    let (code, _, err) = crate::run(&mut stop);
+    assert_eq!(code, 0, "{err}");
     drop(rig.lab.runtime);
 }

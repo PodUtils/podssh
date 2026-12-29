@@ -262,3 +262,22 @@ fn a_line_says_each_change_to_a_last_fallback_and_back() {
     assert_eq!(on(Kind::Pair), "the session is back on a road of its own, the pair's road");
     assert_eq!(on(Kind::Pair), "");
 }
+
+/// An own road whose far end never greets, as a relay that waits for a node
+/// that is cut off (30 s): the last fallbacks do not wait for its end.
+#[tokio::test(start_paused = true)]
+async fn an_own_road_that_connects_and_stays_silent_holds_nothing_back() {
+    let (carried, begun, held) = (Mutex::new(Carried::default()), Instant::now(), Mutex::new(Vec::new()));
+    let net = Net::new(None, false, Some(Duration::from_millis(7900)));
+    let silent = |_| -> Race<'_> {
+        let road = async {
+            let (near, far) = tokio::io::duplex(64);
+            held.lock().unwrap().push(far);
+            Ok(Road::Pair(near))
+        };
+        (vec![(Start::After(HEAD_START), bounded(Box::pin(road), RESUME_ATTEMPT))], vec![Kind::Pair])
+    };
+    let won = resumed(&carried, false, false, silent, |_, _| net.transit(), |_| {}).await;
+    assert!(won.is_ok_and(|(won, _, kinds)| kinds[won.at] == Kind::Transit));
+    assert_eq!(begun.elapsed(), LAST_AFTER + OWN_AHEAD + Duration::from_millis(7900));
+}
