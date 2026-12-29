@@ -8577,6 +8577,13 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   their process starts a new guard about a second later, as does the next call. A guard's lock makes it the only
   one of its home. A kill of the process of the machines loses the commands that run on them; each client says so
   (255), none is run twice, and the machines connect again.
+- **`--no-start`**, for a program that ends a home to end its work: `mux exec` and `mux connect` with it start nothing,
+  and `mux ssh-config` with it writes it into the block for stock `ssh`. Where neither the guard nor the machine's
+  process runs, `exec` gives 69 at once, with `sent` false and `reason_code` `not_running`, whether the home was
+  stopped or killed. A command that waits, and whose process ends before it was sent, gives the same: without the
+  flag it goes to the next process. While the guard runs, it starts a killed process again, and a command that comes
+  then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. A mux of one
+  host is started by no `exec` anyhow.
 - `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--lock-file
   FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old

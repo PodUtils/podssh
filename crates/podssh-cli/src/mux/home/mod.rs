@@ -186,6 +186,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (args.control_persist.is_some(), "--control-persist", &[]),
         (args.mux_key.is_some(), "--mux-key", &[]),
         (args.no_reconnect, "--no-reconnect", &[]),
+        (args.no_start, "--no-start", &["exec", "connect", "ssh-config"]),
     ] {
         if given && !takes.contains(&sub) {
             let for_ = if takes.is_empty() { "start without --home".into() } else { takes.join(" and ") };

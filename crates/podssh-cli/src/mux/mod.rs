@@ -57,6 +57,7 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+use given::connection_flags;
 pub(crate) use outcome::Before;
 
 use crate::exitmap::sysexits::EX_SOFTWARE;
@@ -103,6 +104,8 @@ pub struct MuxArgs {
     pub home: Option<String>,
     /// `--no-reconnect`: the mux ends with its connection.
     pub no_reconnect: bool,
+    /// `--no-start`: a client that starts no mux.
+    pub no_start: bool,
     /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
     /// to be sent; [`check`] reads it.
     pub within: Option<u64>,
@@ -144,6 +147,7 @@ impl MuxArgs {
             machines: home::HomeFlags::from_matches(m),
             home: one("home"),
             no_reconnect: m.get_flag("no-reconnect"),
+            no_start: m.get_flag("no-start"),
             within: None,
             bad_wait: wait.clone().filter(|text| seconds(text).is_none()),
             wait: wait.as_ref().and_then(seconds),
@@ -324,6 +328,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
+        (args.no_start, "--no-start", &["exec", "connect", "ssh-config"][..]),
         (args.lock_file.is_some(), "--lock-file", &["start"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
@@ -444,22 +449,6 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     args.ssh.destination = Some(host);
     Ok(ask)
-}
-
-/// Whether a flag of the connection was given: each field of `SshArgs` but
-/// the positionals, `-v`, `-q`, and the flags that mux reads itself.
-fn connection_flags(ssh: &SshArgs) -> bool {
-    let mut given = ssh.clone();
-    given.destination = None;
-    given.command.clear();
-    given.verbose = 0;
-    given.quiet = 0;
-    given.local_forwards.clear();
-    given.dynamic_forwards.clear();
-    given.remote_forwards.clear();
-    given.tty = 0;
-    given.stdin_null = false;
-    given != SshArgs::default()
 }
 
 /// A runtime for one run, or the line that says why there is none.

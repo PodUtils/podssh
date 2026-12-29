@@ -66,7 +66,7 @@ pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     }
     // A machine of the home by its name.
     if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
-        return Ok(Found::Machine(home, name));
+        return Ok(Found::Machine(home.started_by_others(args.no_start), name));
     }
     let place = local::place(&site(args)?, &local::key(host));
     // A home with machines and no mux of a host by that name: the word is

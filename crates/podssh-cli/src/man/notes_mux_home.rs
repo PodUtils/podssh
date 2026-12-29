@@ -32,7 +32,10 @@ const HOME: &[&str] = &[
      connection and drops its tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
      whole; a file that is damaged is named and left as it is (78).",
     "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or \
-     by an alias. exec and connect start a home that was not stopped and does not run. A name that no machine has gives 78. \
+     by an alias. exec and connect start a home that was not stopped and does not run. With --no-start they start \
+     nothing. Where nothing of the home runs, exec then gives 69 and connect says so. A command that still waits when \
+     its process ends gives 69 too, and is not sent by the next process. sent is false in its result. ssh-config \
+     --no-start writes the flag into its block. A name that no machine has gives 78. \
      --fallback WORDS is a further way. After three failures of a way the next one is tried. While a further \
      way serves, the first is tried again after 2 minutes, then ever less often, up to 30 minutes. status says \
      first or fallback. A home dials four machines at a time.",

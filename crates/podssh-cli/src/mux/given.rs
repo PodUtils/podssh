@@ -32,6 +32,22 @@ pub(super) fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> 
     Ok(settings.connect_timeout)
 }
 
+/// Whether a flag of the connection was given: each field of `SshArgs` but
+/// the positionals, `-v`, `-q`, and the flags that mux reads itself.
+pub(super) fn connection_flags(ssh: &SshArgs) -> bool {
+    let mut given = ssh.clone();
+    given.destination = None;
+    given.command.clear();
+    given.verbose = 0;
+    given.quiet = 0;
+    given.local_forwards.clear();
+    given.dynamic_forwards.clear();
+    given.remote_forwards.clear();
+    given.tty = 0;
+    given.stdin_null = false;
+    given != SshArgs::default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -16,6 +16,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start: how long the mux stays with no client, as ControlPersist: a time such as 600, 10m or 1h30m; yes (the default) keeps it until stop, and on Unix with no --home until the end of its connection; no is the same", None),
     row(None, "no-reconnect", None, FlagKind::Supported,
         "start: the mux ends with its connection; without it a mux of a home, and each on Windows, makes a lost connection again", None),
+    row(None, "no-start", None, FlagKind::Supported,
+        "exec, connect and ssh-config: start no mux; where none of HOST runs, or it ends while the command waits, exec gives 69 and nothing was sent; ssh-config writes it into its block", None),
     row(None, "home", Some("DIR"), FlagKind::Supported,
         "the muxes of the installation at DIR, in place of this user's own: start makes the directory, and no two installations meet; also env PODSSH_MUX_HOME", None),
     row(None, "ahead", Some("N"), FlagKind::Supported,

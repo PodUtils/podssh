@@ -20,7 +20,7 @@ use super::{local_key, MuxArgs};
 use crate::exitmap::sysexits::{EX_IOERR, EX_UNAVAILABLE};
 use crate::relay_settings::Refusal;
 
-/// Run `mux connect [--home DIR] HOST`; None for any other command line.
+/// Run `mux connect [--home DIR] [--no-start] HOST`; None for any other command line.
 pub fn at_once(args: &[OsString]) -> Option<i32> {
     let args = shape(args)?;
     Some(run(&args, &mut std::io::stderr()))
@@ -30,15 +30,16 @@ pub fn at_once(args: &[OsString]) -> Option<i32> {
 fn shape(args: &[OsString]) -> Option<MuxArgs> {
     let words: Vec<&str> = args.iter().map(|word| word.to_str()).collect::<Option<_>>()?;
     let ["mux", "connect", rest @ ..] = words.as_slice() else { return None };
-    let (home, host) = match rest {
-        [host] => (None, *host),
-        ["--home", dir, host] => (Some((*dir).to_string()), *host),
+    let (home, no_start, host) = match rest {
+        [host] => (None, false, *host),
+        ["--home", dir, host] => (Some((*dir).to_string()), false, *host),
+        ["--home", dir, "--no-start", host] => (Some((*dir).to_string()), true, *host),
         _ => return None,
     };
     if host.is_empty() || host.starts_with('-') {
         return None;
     }
-    let mut args = MuxArgs { home, ..MuxArgs::default() };
+    let mut args = MuxArgs { home, no_start, ..MuxArgs::default() };
     args.ssh.destination = Some(host.to_string());
     args.engine().then_some(args)
 }
@@ -146,6 +147,9 @@ pub(super) fn ssh_config(args: &MuxArgs, name: Option<&str>, out: &mut dyn Write
         if let Some(wait) = &wait {
             words.extend(["--wait", wait]);
         }
+        if args.no_start {
+            words.push("--no-start");
+        }
         words.push(host);
         let block = Block { host: name, connect: &words, alias: local_key::ALIAS, known_hosts: &known };
         host_block(&block, System::HERE)
@@ -173,10 +177,11 @@ mod tests {
     fn only_the_short_form_of_connect_skips_the_parser() {
         let read = |line: &str| {
             let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
-            shape(&words).map(|args| (args.home.clone(), args.host().to_string()))
+            shape(&words).map(|args| (args.home.clone(), args.no_start, args.host().to_string()))
         };
-        let with = |home: &str, host: &str| Some((Some(home.to_string()), host.to_string()));
-        assert_eq!(read("mux connect --home /h box1"), with("/h", "box1"));
+        let with = |home: &str, no_start: bool, host: &str| Some((Some(home.to_string()), no_start, host.to_string()));
+        assert_eq!(read("mux connect --home /h box1"), with("/h", false, "box1"));
+        assert_eq!(read("mux connect --home /h --no-start box1"), with("/h", true, "box1"));
         for other in [
             "mux connect",
             "mux connect --help",
