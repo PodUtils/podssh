@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1305 entries: 62 open, 19 partial, 29 blocked, 1195 done.**
+**1306 entries: 62 open, 19 partial, 29 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 5 | 5 |
+| P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 15 | 5 | 7 | 173 | 200 |
 | P2 | 39 | 11 | 11 | 460 | 521 |
 | P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 62 | 19 | 29 | 1195 | 1305 |
+| **All** | 62 | 19 | 29 | 1196 | 1306 |
 
 ## Entries
 
@@ -1381,3 +1381,4 @@ repository and CI).
 | [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
+| [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |

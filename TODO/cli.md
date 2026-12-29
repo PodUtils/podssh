@@ -1877,7 +1877,7 @@ lines 9-13 at `8c05b5e`. A test asserts the false
 flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
-`crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:382`,
+`crates/podssh-ssh/src/auth.rs:277`, `crates/podssh-ssh/src/auth.rs:403`,
 `crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
 Its refusals name the real remedies (`docs/cli.md:8665-8667`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,

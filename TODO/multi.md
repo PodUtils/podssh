@@ -4051,7 +4051,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 - Read, at `07d7d9b`: each line of a host's failure was logged as it came, and the summary took the first whole
   failure, lines and all (lines 142 to 166 of `crates/podssh-cli/src/each/host.rs`, line 87 of
   `crates/podssh-cli/src/each/fan.rs`); the login's refusal reads `{user}@{host}: Permission denied`
-  (`crates/podssh-ssh/src/auth.rs:168`), and a host key's refusal has three lines (`crates/podssh-ssh/src/hostkey.rs`).
+  (`crates/podssh-ssh/src/auth.rs:180`), and a host key's refusal has three lines (`crates/podssh-ssh/src/hostkey.rs`).
 - Read, at `07d7d9b`: the base64 errors are shown by their `Display` (line 129 of `crates/podssh-cli/src/mcp/copy.rs`,
   line 149 of `crates/podssh-cli/src/session/wire.rs`).
 

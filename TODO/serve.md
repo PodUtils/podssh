@@ -1435,8 +1435,8 @@ one-time code (TOTP) needs only a shared secret and a clock.
   partial success, then `auth_keyboard_interactive`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 175-208 and 309-318).
 - Read: podssh's client answers keyboard-interactive after a partial success
-  (`crates/podssh-ssh/src/auth.rs:152-166`,
-  `crates/podssh-ssh/src/auth.rs:292-382`), through the terminal or
+  (`crates/podssh-ssh/src/auth.rs:159-174`,
+  `crates/podssh-ssh/src/auth.rs:313-403`), through the terminal or
   `SSH_ASKPASS`.
 - Read: HMAC and SHA-1 are dependencies already
   (`crates/podssh-ssh/Cargo.toml:20-21`).
@@ -1534,7 +1534,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   `vendor/russh/src/server/mod.rs:480-487`), with one fact the entry did not say: russh does not check that a method is in the set it sent
   (`vendor/russh/src/server/encrypted.rs:1178-1207`), so the handler keeps which key passed (Decision).
 - Premise item 2 moved: podssh's client answers keyboard-interactive after a partial success at
-  `crates/podssh-ssh/src/auth.rs:152-166` and `crates/podssh-ssh/src/auth.rs:292-382`, as cited; it holds.
+  `crates/podssh-ssh/src/auth.rs:159-174` and `crates/podssh-ssh/src/auth.rs:313-403`, as cited; it holds.
 - Premise item 3 holds at `crates/podssh-ssh/Cargo.toml:20-23` (`hmac` and `sha1`).
 - Approach item 2's "prints only the path" holds; the file is the secret's one line in base32, which an
   app takes, and `--totp-new` runs alone (64 with `--stdio`, NAME or `--totp`).

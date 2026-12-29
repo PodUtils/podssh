@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering::SeqCst;
 
 use podssh_ssh::russh::ChannelMsg;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::super::script::{places, secs};
 use super::super::{Kind, Link, Phase, Refused, Settings, State};
@@ -280,6 +281,70 @@ async fn each_refusal_of_the_server_and_of_the_key_has_its_word() {
     let got = refused(box1.resolved("user", |args| args.port = Some(closed.to_string()))).await;
     assert_eq!((got.code, got.kind), ("dial_failed", Kind::Retry), "{}", got.text);
     assert!(got.text.contains(&closed.to_string()), "the cause names the port: {}", got.text);
+}
+
+/// A door in front of the server `to`: its first connection ends as the
+/// client's piece `last` comes, each later one passes. Its port, and how many
+/// came.
+async fn door(to: u16, last: usize) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let came = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = came.clone();
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            let cut = count.fetch_add(1, SeqCst) == 0;
+            tokio::spawn(async move {
+                let mut server = tokio::net::TcpStream::connect(("127.0.0.1", to)).await.unwrap();
+                let (mut pieces, mut up, mut down) = (0, vec![0; 65536], vec![0; 65536]);
+                loop {
+                    tokio::select! {
+                        got = client.read(&mut up) => match got {
+                            Ok(n @ 1..) => {
+                                pieces += 1;
+                                if cut && pieces == last || server.write_all(&up[..n]).await.is_err() {
+                                    return;
+                                }
+                            }
+                            _ => return,
+                        },
+                        got = server.read(&mut down) => match got {
+                            Ok(n @ 1..) if client.write_all(&down[..n]).await.is_ok() => {}
+                            _ => return,
+                        },
+                    }
+                }
+            });
+        }
+    });
+    (port, came)
+}
+
+/// A line that ends at any piece of the login is a loss, and the next try
+/// logs in: never the refusal of a key, which nobody tries again for a minute
+/// (T-1375). A server that refuses by its disconnect alone still refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_line_that_ends_during_the_login_is_no_refusal() {
+    let Some(box1) = Box1::start("") else { return };
+    let key = std::fs::read_to_string(box1.dir.join("host.pub")).unwrap();
+    let mut twice = 0;
+    for last in 1..=10 {
+        let (port, came) = door(box1.port, last).await;
+        std::fs::write(box1.dir.join("known"), format!("[127.0.0.1]:{port} {key}")).unwrap();
+        let link = link(box1.resolved("user", |args| args.port = Some(port.to_string())));
+        let got = link.current(Some(Instant::now() + secs(10)), Arc::new(|_| {})).await;
+        assert!(got.is_ok(), "piece {last}: {:?}", got.err().map(|e| (e.code, e.text)));
+        twice += usize::from(came.load(SeqCst) == 2);
+    }
+    assert!(twice >= 5, "the door ended only {twice} logins");
+    // Refused by a disconnect alone, and by a list that names nothing: russh
+    // ends its session at once after both.
+    for more in ["MaxAuthTries 1", "PubkeyAuthentication no"] {
+        let Some(box1) = Box1::start(more) else { return };
+        let link = link(box1.resolved("stranger", |_| {}));
+        let got = link.current(Some(Instant::now() + secs(5)), Arc::new(|_| {})).await.err().unwrap();
+        assert_eq!((got.code, got.kind), ("login_refused", Kind::Refused), "{more}: {}", got.text);
+    }
 }
 
 /// A server that says its version and then nothing: the dial ends at

@@ -445,22 +445,9 @@ where
     }
     crate::remote::keep(&handle, &forwards);
     retry::reached(Phase::Auth);
-    let method = auth::authenticate(&mut handle, &user, &hop.host, hop.port, opts, log).await.map_err(|e| match e {
-        // A server that ended the connection after too many failures says
-        // so in its disconnect; the refusal keeps it (T-1237).
-        auth::AuthError::Refused(m) => match disconnect.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            Some(said) => HopError::Auth(format!("{m}\n  the server ended the connection: {said}")),
-            None => HopError::Auth(m),
-        },
-        auth::AuthError::Broke(m) => {
-            // A disconnect that the server sent says why; a request that
-            // met the closed session says only "Channel send error".
-            let said = disconnect.lock().unwrap_or_else(|e| e.into_inner()).take();
-            HopError::Unreachable(match said {
-                Some(said) => format!("{label}: the server ended the connection: {said}"),
-                None => m,
-            })
-        }
+    let method = auth::authenticate(&mut handle, &user, &hop.host, hop.port, opts, log).await.map_err(|e| {
+        let said = disconnect.lock().unwrap_or_else(|e| e.into_inner()).take();
+        crate::auth_end::no_login(e, said, &label)
     })?;
     log.verbose(&format!("authenticated to {label} as {user}"));
     if is_destination {

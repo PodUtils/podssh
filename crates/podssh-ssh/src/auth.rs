@@ -16,6 +16,8 @@ use russh::client::{AuthResult, Handle, KeyboardInteractiveAuthResponse};
 use russh::MethodKind;
 
 use crate::answer::within;
+pub use crate::auth_end::AuthError;
+use crate::auth_end::{answered, over};
 use crate::credential_store::{self, Target};
 use crate::handler::Client;
 use crate::keys::PublicKeys;
@@ -33,6 +35,8 @@ pub(crate) enum Step {
     },
     /// This method has nothing left to try.
     Exhausted,
+    /// The connection ended, and the server had not answered.
+    Ended,
 }
 
 impl From<AuthResult> for Step {
@@ -58,31 +62,6 @@ fn kind_name(k: &MethodKind) -> &'static str {
     k.into()
 }
 
-/// Why a login failed: the server refused each method, or the exchange
-/// broke (no answer in time, a closed connection). A script tells the two
-/// apart by the exit code of `cp` (77 and 69).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AuthError {
-    /// Each method that both sides have was refused.
-    Refused(String),
-    /// The exchange did not reach an answer.
-    Broke(String),
-}
-
-impl From<String> for AuthError {
-    fn from(message: String) -> Self {
-        AuthError::Broke(message)
-    }
-}
-
-impl std::fmt::Display for AuthError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AuthError::Refused(m) | AuthError::Broke(m) => write!(f, "{m}"),
-        }
-    }
-}
-
 /// Log in as `user` on the host called `host` in prompts, at `port`: the
 /// method that let the user in (`none` when the server asked for none). On
 /// failure, the message to print, and whether the server refused.
@@ -101,15 +80,32 @@ pub async fn authenticate(
     // This host, by its host key, in the record of the keys that hosts took
     // (T-664).
     let id = handle.agent_session_binding().map(|binding| crate::accepted::host_id(user, binding.host_key()));
+    // How often the server refused a key or an answer, each with its list,
+    // and whether the connection ended before it answered.
+    let (mut refusals, mut ended) = (0u32, false);
     let mut allowed: Vec<MethodKind> = match at_once(handle, user, id.as_deref(), opts, &mut keys, log).await? {
         Some(Step::Success) => return Ok(Method::PublicKey.name()),
         // Its answer lists what the server takes, as `none`'s would.
-        Some(Step::Failure { remaining, .. }) => remaining,
+        Some(Step::Failure { remaining, partial }) => {
+            refusals += u32::from(!partial && !remaining.is_empty());
+            remaining
+        }
+        // Nothing else is sent: the list is empty.
+        Some(Step::Ended) => {
+            ended = true;
+            Vec::new()
+        }
         Some(Step::Exhausted) | None => {
             let none = within(limit, host, "the first request to log in", handle.authenticate_none(user)).await?;
             match none {
                 Ok(AuthResult::Success) => return Ok("none"),
-                Ok(AuthResult::Failure { remaining_methods, .. }) => remaining_methods.iter().copied().collect(),
+                Ok(result) => match answered(handle, Step::from(result)).await {
+                    Step::Failure { remaining, .. } => remaining,
+                    _ => {
+                        ended = true;
+                        Vec::new()
+                    }
+                },
                 Err(e) => {
                     return Err(AuthError::Broke(format!(
                         "authentication failed before it started: {}",
@@ -133,21 +129,32 @@ pub async fn authenticate(
         let next = opts.methods.iter().copied().find(|m| allowed.contains(&kind(*m)) && !exhausted.contains(m));
         let Some(method) = next else { break };
         let step = match method {
-            Method::PublicKey => keys.try_next(handle, user).await?,
+            Method::PublicKey => keys.try_next(handle, user).await,
             Method::KeyboardInteractive => {
                 kbd_rounds += 1;
                 match turn(kbd_rounds, opts.password_prompts) {
-                    None => Step::Exhausted,
-                    Some(_) => keyboard_interactive(handle, user, host, &stored, opts, log, &mut tally.notes).await?,
+                    None => Ok(Step::Exhausted),
+                    Some(_) => keyboard_interactive(handle, user, host, &stored, opts, log, &mut tally.notes).await,
                 }
             }
             Method::Password => {
                 password_tries += 1;
                 match turn(password_tries, opts.password_prompts) {
-                    None => Step::Exhausted,
-                    Some(_) => password(handle, user, host, &stored, opts, log, &mut tally).await?,
+                    None => Ok(Step::Exhausted),
+                    Some(_) => password(handle, user, host, &stored, opts, log, &mut tally).await,
                 }
             }
+        };
+        let step = match step {
+            // The request met the end of the session: once that has its
+            // result, the server's words of a disconnect are there too.
+            Err(_) if handle.is_closed() => {
+                over(handle).await;
+                Step::Ended
+            }
+            // A password asks this itself, before it is forgotten.
+            step if method == Method::Password => step?,
+            step => answered(handle, step?).await,
         };
         match step {
             Step::Success => {
@@ -161,10 +168,15 @@ pub async fn authenticate(
                 }
                 if !remaining.is_empty() {
                     listed.clone_from(&remaining);
+                    refusals += u32::from(!partial);
                 }
                 allowed = remaining;
             }
             Step::Exhausted => exhausted.push(method),
+            Step::Ended => {
+                ended = true;
+                break;
+            }
         }
     }
     let mut notes = tally.notes;
@@ -180,6 +192,12 @@ pub async fn authenticate(
     for note in notes {
         message.push_str("\n  ");
         message.push_str(&note);
+    }
+    // An agent's key that could not be sent was taken for one that the agent
+    // could not sign: the connection tells.
+    ended = ended || (!allowed.is_empty() && handle.is_closed() && over(handle).await);
+    if ended && refusals == 0 {
+        return Err(AuthError::Unanswered { words: message, host: id });
     }
     Err(AuthError::Refused(message))
 }
@@ -239,7 +257,10 @@ async fn at_once(
             return Ok(None);
         }
     };
-    let step = keys.try_at_once(handle, user, &fingerprint).await?;
+    let step = match keys.try_at_once(handle, user, &fingerprint).await? {
+        Some(step) => Some(answered(handle, step).await),
+        None => None,
+    };
     match &step {
         Some(Step::Success) => crate::accepted::took(id, &fingerprint),
         Some(Step::Failure { partial: true, .. }) => {
@@ -250,7 +271,7 @@ async fn at_once(
             log.verbose("the host refused the key that it took last; the usual way follows");
             crate::accepted::refused(id);
         }
-        Some(Step::Exhausted) | None => {}
+        Some(Step::Exhausted | Step::Ended) | None => {}
     }
     Ok(step)
 }
@@ -381,6 +402,11 @@ async fn keyboard_interactive(
     Ok(Step::Exhausted)
 }
 
+/// Whether the server takes nothing more after this refusal.
+fn last(step: &Step) -> bool {
+    matches!(step, Step::Failure { remaining, .. } if remaining.is_empty())
+}
+
 async fn password(
     handle: &mut Handle<Client>,
     user: &str,
@@ -400,10 +426,14 @@ async fn password(
                 .await?
                 .map(Step::from)
                 .map_err(|e| format!("password authentication failed: {}", podssh_ws::text::said(&e)))?;
-        if matches!(step, Step::Success) {
+        let step = answered(handle, step).await;
+        if matches!(step, Step::Success | Step::Ended) {
             return Ok(step);
         }
         memory.forget_password();
+        if last(&step) {
+            return Ok(step);
+        }
     }
     // The password that podssh agent keeps (T-228): BatchMode forbids a
     // prompt, not this. One that the server refuses is forgotten.
@@ -413,13 +443,17 @@ async fn password(
                 .await?
                 .map(Step::from)
                 .map_err(|e| format!("password authentication failed: {}", podssh_ws::text::said(&e)))?;
-        if matches!(step, Step::Success) {
-            if let Some(memory) = &opts.remembered {
-                memory.keep_password(stored.as_str());
-            }
+        let step = answered(handle, step).await;
+        if let (Step::Success, Some(memory)) = (&step, &opts.remembered) {
+            memory.keep_password(stored.as_str());
+        }
+        if matches!(step, Step::Success | Step::Ended) {
             return Ok(step);
         }
         credential_store::forget(&opts.agent, target, log).await;
+        if last(&step) {
+            return Ok(step);
+        }
     }
     if opts.password_prompts == 0 || opts.batch_mode || !prompt::can_ask() {
         tally.notes.push(format!("password authentication was skipped: {}", why_not_asked(opts)));
@@ -436,6 +470,7 @@ async fn password(
                     .await?
                     .map(Step::from)
                     .map_err(|e| format!("password authentication failed: {}", podssh_ws::text::said(&e)))?;
+            let step = answered(handle, step).await;
             match (&step, &opts.remembered) {
                 (Step::Success, Some(memory)) => memory.keep_password(pw.as_str()),
                 (Step::Failure { partial: false, .. }, _) => tally.refused_typed += 1,
@@ -451,36 +486,5 @@ async fn password(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn keys() -> Vec<String> {
-        vec!["no key was offered: no agent answered and none of these could be used: id; use -i FILE".into()]
-    }
-
-    /// `NumberOfPasswordPrompts` (T-1237): as many questions as it says, none
-    /// with 0 as OpenSSH; and one call with 0 still, which asks nobody.
-    #[test]
-    fn password_prompts_bound_the_questions_and_zero_asks_none() {
-        for (prompts, calls, questions) in [(0, 1, 0), (1, 1, 1), (2, 2, 2), (3, 3, 3)] {
-            let turns: Vec<bool> = (1..=10).map_while(|n| turn(n, prompts)).collect();
-            assert_eq!(turns.len(), calls, "NumberOfPasswordPrompts={prompts}: calls");
-            assert_eq!(turns.iter().filter(|ask| **ask).count(), questions, "NumberOfPasswordPrompts={prompts}");
-        }
-        assert!(refused_typed(1).contains("the password typed"));
-        assert!(refused_typed(3).contains("none of the 3 passwords typed"));
-    }
-
-    #[test]
-    fn denial_notes_name_keys_only_when_keys_were_tried() {
-        let all = [Method::PublicKey, Method::KeyboardInteractive, Method::Password];
-        let server = [MethodKind::PublicKey, MethodKind::Password];
-        // Keys were tried and failed: the note about them stays.
-        assert_eq!(key_notes(&all, &server, None, keys()), keys());
-        // The user turned keys off: one true note, no -i FILE.
-        let off = key_notes(&all[1..], &server, Some("-o PubkeyAuthentication=no"), keys());
-        assert_eq!(off, vec!["publickey was not tried: -o PubkeyAuthentication=no".to_string()]);
-        // The server does not take keys: nothing about them.
-        assert!(key_notes(&all, &[MethodKind::Password], None, keys()).is_empty());
-    }
-}
+#[path = "auth_tests.rs"]
+mod tests;

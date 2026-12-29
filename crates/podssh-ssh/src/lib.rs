@@ -46,6 +46,7 @@ pub mod algorithms;
 // The first names of each host's last KEXINIT, for a guess (T-752).
 mod answer;
 pub mod auth;
+mod auth_end;
 pub mod cert;
 pub mod convert;
 pub mod credential_store;

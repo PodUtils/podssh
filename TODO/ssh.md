@@ -27,7 +27,7 @@ Read:
 
 - `resolve` removes `publickey` from the methods when `PubkeyAuthentication`
   is `no` (`crates/podssh-cli/src/ssh/login.rs:63-71`). The chain then
-  never offers a key (`crates/podssh-ssh/src/auth.rs:132-134`).
+  never offers a key (`crates/podssh-ssh/src/auth.rs:128-130`).
 - The denial adds the notes of the keys with no condition
   (`crates/podssh-ssh/src/auth.rs` line 115 at `475aea9`). `PublicKeys::notes` writes "no key
   was offered" when nothing was offered (`crates/podssh-ssh/src/keys.rs:210-234`).
@@ -53,7 +53,7 @@ Read:
    `-i FILE` cannot help.
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
-5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
+5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
    so that only the notes change. No document changes: `docs/cli.md:8531-8681`
    already says that a refusal names the remedy.
 
@@ -128,7 +128,7 @@ sends with its disconnect is not shown at all.
 Read:
 
 - `describe` maps `Disconnect`, `HUP`, `RecvError`, `SendError` and an
-  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:481-487`).
+  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:468-474`).
   `run` prints it first, and the relay's reason second
   (`crates/podssh-ssh/src/run.rs` lines 38-46 at `80f20bf`,
   `crates/podssh-ssh/src/relay_stream.rs:51-67`).
@@ -888,7 +888,7 @@ Read: each hop gets its own name for the check, its host and its port, as
 `crates/podssh-ssh/src/known_hosts.rs:89-96`). `HostKeyAlias` applies to the
 destination only (`crates/podssh-ssh/src/run.rs`, lines 270-273 at `e85e6d2`). The order of
 host-key algorithms comes from the keys recorded for that hop
-(`crates/podssh-ssh/src/run.rs:476-498`). The gate's check "-J through
+(`crates/podssh-ssh/src/run.rs:463-485`). The gate's check "-J through
 OpenSSH to Dropbear" (`scripts/interop.sh:359-360`) passes only when this
 holds: both hops are 127.0.0.1, both keys are Ed25519 and differ, and each
 is recorded under its own port.
@@ -2058,7 +2058,7 @@ Not measured: it needs a server that stalls.
    (line 148 at `8d668b7` there), keyboard-interactive (`crates/podssh-ssh/src/auth.rs`
    lines 162-165 and 194 at `8d668b7`) and the password (lines 214-218 at `8d668b7` there).
 3. Do not count a local prompt: each prompt runs before its request
-   (`crates/podssh-ssh/src/auth.rs:285-290`). Pitfall: an agent that asks its
+   (`crates/podssh-ssh/src/auth.rs:306-311`). Pitfall: an agent that asks its
    user to confirm a signature (`ssh-add -c`) runs inside the agent request.
 4. On expiry, end with 255, and name the step, as "HOST did not answer the
    publickey request within 60 s".
@@ -3596,7 +3596,7 @@ as the server's are russh's.
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
   `crates/podssh-ssh/src/sftp/mod.rs:177`). `describe` reads `Disconnect` and `SendError` as a
-  connection that closed (`crates/podssh-ssh/src/run.rs:484-486`); the session's open does not
+  connection that closed (`crates/podssh-ssh/src/run.rs:471-473`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
@@ -6692,7 +6692,7 @@ KEY". The `--sudo` path names it.
 
 - Read: `decrypt` (`crates/podssh-ssh/src/keys.rs:319`) kept the path alone for both causes, and dropped the error of
   the question (now `crates/podssh-ssh/src/keys.rs:344`); the note had one fixed reason. The same fixed
-  words were in the notes of keyboard-interactive and password (`crates/podssh-ssh/src/auth.rs:261`) and of a
+  words were in the notes of keyboard-interactive and password (`crates/podssh-ssh/src/auth.rs:282`) and of a
   security key's PIN.
 
 ## Approach
@@ -9657,3 +9657,52 @@ Take it from the command line as `ProxyCommand=exec:` is taken, with OpenSSH's t
 ## Prove
 
 The same command given to podssh and to OpenSSH's `ssh`: a right key, a wrong one, a revoked one, a program that fails.
+
+# T-1375: A line that ends during the login is told as a refused key
+
+**Source:** dot-bridge's test of the candidate `067e21101`, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A connection that ends while the login waits for the server's answer gives "Permission denied" (77, `login_refused`). The mux then stays away for
+74 to 80 s, and each command in that time gets 77, which a caller reads as "a person must sign in again".
+
+## Premise
+
+- Measured by dot-bridge, Windows: a door that ends the first connection at the client's piece 5, 6 or 7: 8 of 8, and 2 of 101 random breaks.
+- Read: russh gives the end of the session as a refusal with an empty list of methods (`wait_recv_reply` of its client), and `authenticate` in
+  `crates/podssh-ssh/src/auth.rs` took each empty list as the server's word.
+
+## Approach
+
+The place that every login shares asks the session how it ended, before it calls a failure with no methods a refusal. A test with a door in
+front of an OpenSSH server ends the first connection at each piece of the login.
+
+## Decision
+
+- An end of the connection with no refusal before it is a loss: `Unreachable`, which is 75 in the mux and 69 in `cp`. The rule is in
+  `crates/podssh-ssh/src/auth_end.rs`, for each program that logs in.
+- russh ends its session after a real refusal with an empty list too. The result of the session tells the two apart (`NoAuthMethod`). Lost: to ask
+  whether the session is closed, which a review found wrong: an sshd with no method would have been dialed again and again. Lost: a new patch of
+  russh, which would name the end itself, for this release.
+- A reason that the server sends as it ends the connection is a refusal where it speaks of the login: OpenSSH refuses so the last key that
+  `MaxAuthTries` allows. A server that stops or has no room refuses nobody.
+- After a refused key an end with no word stays a refusal: a server may end so after too many tries, and one that bans addresses would ban a mux
+  that comes again and again. Lost: 75 there too.
+- A kept password and the key that the host took last are forgotten only after a refusal. A password that only a disconnect refuses stays
+  kept, and is sent again at the next login (77, so no quick repeat): `podssh agent` has to be told. Lost, for this release: a repair of it.
+
+## Prove
+
+`cargo test -p podssh-cli --lib a_line_that_ends_during_the_login_is_no_refusal` with an OpenSSH server, and
+`cargo test -p podssh-ssh --lib auth_end`.
+
+## Done
+
+2026-12-29: the ten cuts log in at the next try, and the two real refusals stay 77. Planted: an end read as a refusal, and a list with no
+method read as an end, each fail the test. Not repeated with the door on Windows yet: dot-bridge does that with the next candidate.
