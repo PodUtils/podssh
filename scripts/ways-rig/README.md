@@ -48,7 +48,18 @@ is the gap between received lines bracketing a cut. One outage may bracket
 several cuts. A null pause has no bracketing pair. The node independently
 counts command starts and hashes the destination. Raw diagnostics and private
 files live in disposable containers. The retained log includes selected
-diagnostic phrases and timings.
+diagnostic phrases and timings, the node's
+DERP lines with their second of the run, and the last error line of a failed
+SSH probe, long tokens cut to 8 characters.
 
 Use `--mode short --fault` to discard line 3 at the receiver. The numbered
 output check must fail even when the remote command finishes with status 7.
+
+The login over the returned road is tried again for up to 90 s. Nobody
+promised one at once: the node sees its road again only after the connect in
+flight (20 s limit) and a wait that grows to 45 s. `duration` and `tries` say
+how long it took. Before the cuts and during them, one try counts.
+
+Short mode cannot show that `podssh ssh` changes roads: an idle link is
+declared lost after 30 s, and the next road is cut 15 s after the first. A
+short pass says that both streams outlive the outage. Full mode shows the change.

@@ -18,6 +18,8 @@ CLOCK = time.monotonic
 HOSTS = dict(pair="tcp.ssh.relay.ajam.dev", derp="tc301a.ipn.dev",
              transit="relay.mw.leastauthority.com")
 SH = "/usr/bin/sh"
+# A node may still be in a 20 s connect, then wait up to 45 s, when its road returns.
+RETURN_LOGIN = 90
 P = "/podssh"
 NODE_SETUP = """
 set -eu
@@ -39,10 +41,18 @@ try:
 except TimeoutError:
     sys.exit(4)
 """
+# The node's lines carry no time of their own; uptime is the rig's monotonic clock.
+STAMP = """{ "$@" 2>&1; echo $? > /node.exit; } | while IFS= read -r line; do
+    read -r up idle < /proc/uptime; printf '%s %s\\n' "$up" "$line"; done > /node.log"""
 
 
 def run(argv, data=None, timeout=90):
     return sp.run(argv, input=data or b'', capture_output=True, timeout=timeout)
+
+
+def cut_secrets(text):
+    # A ticket, key or token is a long unbroken run: keep 8 characters of it.
+    return re.sub(r'[A-Za-z0-9+/_=-]{24,}', lambda m: m[0][:8]+'...', text)
 
 
 class Rig:
@@ -132,7 +142,7 @@ class Rig:
         args = [P, 'node', self.name, '127.0.0.1:2222', '--allow', '/door',
                 '--resume-deadline', '30m', *flags]
         self.need('node start', self.execute(self.node, SH, '-c',
-                  '("$@" > /node.log 2>&1; echo $? > /node.exit) </dev/null &', 'sh', *args))
+                  '( '+STAMP+' ) </dev/null >/dev/null 2>&1 &', 'sh', *args))
         for _ in range(75):
             output = self.execute(self.node, 'cat', '/node.log').stdout
             ticket = re.search(rb'\bticket (derp:\S+)', output)
@@ -209,27 +219,35 @@ for i, (when, commands) in enumerate(json.loads(sys.argv[1])):
             self.need('isolate probe', self.execute(self.client, SH, '-ec',
                       '\n'.join(' '.join(argv) for argv in args)))
 
-    def session_probe(self, road, up):
+    def session_probe(self, road, up, within=0):
         gid = str(32000 + list(HOSTS).index(road))
         start = CLOCK()
         args = ['timeout', '-k', '1', '45' if up else '6', 'setpriv', '--regid', gid,
                 '--clear-groups', P, 'ssh', '-i', '/id', '--client-key', '/noise',
                 '--pair-file', '/op', '-o', 'StrictHostKeyChecking=accept-new',
                 'node://root@'+self.name, 'echo rig-online']
-        result = self.execute(self.client, *args, timeout=50)
-        connected = result.returncode == 0 and result.stdout == b'rig-online\n'
-        self.record(road + ' isolated SSH ' + ('open' if up else 'cut'),
-                    connected if up else result.returncode in (124, 69, 255) and not result.stdout,
-                    duration=round(CLOCK()-start, 3), code=result.returncode)
+        tries = 0
+        while True:
+            tries += 1
+            result = self.execute(self.client, *args, timeout=50)
+            connected = result.returncode == 0 and result.stdout == b'rig-online\n'
+            if connected or CLOCK()-start >= within:
+                break
+            time.sleep(2)
+        passed = connected if up else result.returncode in (124, 69, 255) and not result.stdout
+        said = result.stderr.decode(errors='replace').strip().splitlines()[-1:]
+        self.record(road + ' isolated SSH ' + ('open' if up else 'cut'), passed,
+                    duration=round(CLOCK()-start, 3), code=result.returncode, tries=tries,
+                    **({} if passed or not said else dict(said=cut_secrets(said[0])[:200])))
 
-    def probe(self, road, up):
+    def probe(self, road, up, within=0):
         start = CLOCK()
         codes = [self.execute(self.client, 'python3', '-c', DIAL, HOSTS[road], ip).returncode
                  for ip in self.ips[road]]
         self.record(f'{road} fresh TLS dial '+('open' if up else 'cut'),
                     all(rc == (0 if up else 4) for rc in codes), codes=codes, duration=round(CLOCK()-start, 3))
 
-        self.session_probe(road, up)
+        self.session_probe(road, up, within)
 
     def clients(self):
         dest = 'node://root@'+self.name
@@ -301,7 +319,7 @@ for i, (when, commands) in enumerate(json.loads(sys.argv[1])):
                 self.record('copy in progress at cut '+str(i+1), cp.poll() is None)
             if i == 3 and a.mode == 'full':
                 self.record('second road back by 600s', at-(epoch-self.t) <= 600)
-            self.jobs.append(self.pool.submit(self.probe, road, i==3))
+            self.jobs.append(self.pool.submit(self.probe, road, i==3, RETURN_LOGIN if i==3 else 0))
         end = epoch + max(a.times[-1], a.lines)+a.grace
         while CLOCK()<end and (cmd.poll() is None or cp.poll() is None):
             time.sleep(.5)
@@ -366,7 +384,8 @@ for i, (when, commands) in enumerate(json.loads(sys.argv[1])):
                                 r"the (?:pair's|DERP|transit) road answered first, in [0-9.]+ (?:ms|s)",
                                 r'the link said nothing for [0-9.]+ s',
                                 r'the session resumed after [0-9.]+ s',
-                                r'the session resumes on its own roads; the last fallbacks stay off for it')
+                                r'the session resumes on its own roads; the last fallbacks stay off for it',
+                                r'^\S+Z mux \[\d+\] \S+: (connected|the machine).*')
                     for pattern in patterns:
                         found = re.search(pattern, line)
                         if found:
@@ -376,6 +395,16 @@ for i, (when, commands) in enumerate(json.loads(sys.argv[1])):
                     if words:
                         stamp = re.match(r'\d{4}-\d\d-\d\dT[\d:]+Z', line)
                         print(filename, stamp[0] if stamp else '', ' '.join(words),file=self.log)
+
+        if self.node in self.boxes:
+            data = self.execute(self.node,'tail','-c','131072','/node.log').stdout
+            for line in data.decode(errors='replace').splitlines():
+                found = re.search(r'^([0-9.]+) .*?((?:online at|the connection to|no connection to) the DERP server.*'
+                                  r'|connecting again in [0-9]+ ms)', line)
+                if found:
+                    at, words = round(float(found[1])-self.t, 1), cut_secrets(found[2])[:160]
+                    self.info.setdefault('node', []).append([at, words])
+                    print('/node.log', at, words, file=self.log)
 
     def cleanup_pair(self):
         if self.pair:
