@@ -148,13 +148,21 @@ pub const MUX: &[&str] = &[
      mux-PID.log; a start removes those of a mux that ended which are older than 7 days. DIR/cache has accepted-keys.txt and \
      kex-first.txt of its logins (see FILES). OpenSSH's ssh -S does not work \
      with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
-    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of \
-     a home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the \
-     first value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at \
-     HOST. So do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no \
-     login name where none is given. The mux must run. With none, ssh says so and gives 255. A command waits for a \
-     machine that is away as long as it takes: the ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS \
-     writes a limit into the block, and ssh gives 255 past it.",
+    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of a \
+     home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the first \
+     value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at HOST. So \
+     do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no login name \
+     where none is given. A command waits for a machine that is away as long as it takes: the ConnectTimeout of ssh \
+     ends at the mux. ssh-config --wait SECONDS writes a limit into the block, and ssh gives 255 past it.",
+    "A BLOCK THAT STARTS ITS MUX: give ssh-config the flags of start, as in podssh mux ssh-config -i KEY -p PORT \
+     HOST. Its block has them behind --start. Then an ssh or an editor that finds no mux starts one, and many at once \
+     start one. That start asks nothing. A password, a passphrase or a new host key needs a podssh mux start by hand. \
+     It ends after --wait SECONDS, or after 60 s with none. Then ssh shows the reason in one line and gives 255. A \
+     mux that podssh mux stop HOST ended stays so until podssh mux start HOST. Without --start in the block, ssh says \
+     that no mux runs. ssh-config --no-start writes such a block. With --lock-file FILE in the block no mux starts \
+     while FILE is there. Paths are written whole. A URL with a password is refused (64), as is -o SetEnv. A start \
+     passes over each Host block of ssh_config that leads to a mux. So your own block of the same host can stand \
+     below.",
     "The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin and stdout to the mux, which is \
      an SSH server there. No key is asked, as the socket or the pipe lets this user alone in. The key of that \
      server is ssh_host_key beside the locks, made once. The file known_hosts beside it pins that key for the \

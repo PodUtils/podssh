@@ -35,6 +35,9 @@ pub struct Given<'a> {
     /// The session type that the command line sets: `none` (`-N`, `-W`),
     /// `subsystem` (`-s`), or the one of `-o SessionType`.
     pub session: Option<&'a str>,
+    /// A mux connects: a `Host` block whose `ProxyCommand` is `mux connect`
+    /// leads other programs to it, and would lead it to itself.
+    pub past_mux: bool,
 }
 
 /// What a `Match` line's criteria see where it stands.

@@ -20,13 +20,15 @@
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
+#[cfg(any(unix, windows))]
+mod beside;
 pub(crate) mod binding;
-mod given;
 pub mod home;
 mod place;
 mod took;
 
 pub mod frame;
+mod given;
 mod outcome;
 mod turn;
 
@@ -106,6 +108,8 @@ pub struct MuxArgs {
     pub no_reconnect: bool,
     /// `--no-start`: a client that starts no mux.
     pub no_start: bool,
+    /// `--start` of `connect`: start the mux where none runs.
+    pub start: bool,
     /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
     /// to be sent; [`check`] reads it.
     pub within: Option<u64>,
@@ -148,6 +152,7 @@ impl MuxArgs {
             home: one("home"),
             no_reconnect: m.get_flag("no-reconnect"),
             no_start: m.get_flag("no-start"),
+            start: m.get_flag("start"),
             within: None,
             bad_wait: wait.clone().filter(|text| seconds(text).is_none()),
             wait: wait.as_ref().and_then(seconds),
@@ -322,22 +327,28 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let ssh = &args.ssh;
     let forwards =
         ![&ssh.local_forwards, &ssh.dynamic_forwards, &ssh.remote_forwards].iter().all(|specs| specs.is_empty());
+    // The words of a start stand in the block of `ssh-config` too.
+    let starts = if args.start { &["start", "ssh-config", "connect"][..] } else { &["start", "ssh-config"][..] };
     for (given, flag, takes) in [
-        (args.control_persist.is_some(), "--control-persist", &["start"][..]),
-        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
+        (args.start, "--start", &["connect"][..]),
+        (args.control_persist.is_some(), "--control-persist", starts),
+        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", starts),
         (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
-        (args.no_reconnect, "--no-reconnect", &["start"][..]),
+        (args.no_reconnect, "--no-reconnect", starts),
         (args.no_start, "--no-start", &["exec", "connect", "ssh-config"][..]),
-        (args.lock_file.is_some(), "--lock-file", &["start"][..]),
+        (args.lock_file.is_some(), "--lock-file", starts),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
-        (connection_flags(ssh), "a connection flag", &["start"][..]),
+        (connection_flags(ssh), "a connection flag", starts),
     ] {
         if given && !takes.contains(&sub.as_str()) {
             return Err(format!("{flag} is for {}", takes.join(" and ")).into());
         }
+    }
+    if args.start && args.no_start {
+        return Err("--start and --no-start: give one of them".into());
     }
     if cfg!(windows) && ssh.tty > 0 {
         return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"

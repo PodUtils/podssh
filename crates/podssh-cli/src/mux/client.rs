@@ -16,7 +16,7 @@ use serde_json::Value;
 pub(super) use self::list::list;
 use self::reach::asked;
 pub(super) use self::reach::{ask, reach, Patience, STILL};
-pub(super) use self::start::start;
+pub(super) use self::start::{serves, start, LEFT};
 use super::frame::{self, Op, Why};
 use super::local::{self, Home, Site};
 use super::{binding, no_mux, MuxArgs, Spec};
@@ -72,7 +72,7 @@ pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     // A home with machines and no mux of a host by that name: the word is
     // most often a slip, and the advice to start it would dial a stranger.
     #[cfg(unix)]
-    if let (Some(dir), Ok(at)) = (args.home(), &place)
+    if let (Some(dir), Ok(at)) = (args.home().filter(|_| !args.start), &place)
         && !std::path::Path::new(at).exists()
     {
         super::home::no_such(&dir, host).map_err(Failed::of_home)?;
@@ -270,8 +270,14 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
     })
 }
 
-/// `stop`: the engine ends, and its connection.
+/// `stop`: the engine ends, and its connection. The mark comes first, also
+/// where none runs just now: the next ssh of an editor would start it again.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
+    let place = site(args).ok().and_then(|site| local::turn_place(&site, &local::key(args.host())).ok());
+    if let Some(Err(e)) = place.map(|place| super::beside::Beside::of(&place).stop()) {
+        let why = podssh_ws::text::said(&e);
+        let _ = writeln!(err, "podssh mux: an ssh with connect --start can start it again, as no mark was made: {why}");
+    }
     done(args, &Op::Stop, err)
 }
 

@@ -91,7 +91,10 @@ fn a_command_that_waited_ends_with_its_process() {
     let Some(lab) = Lab::new(1) else { return };
     let shut = lab.dir.join("shut");
     let (podssh, port) = (mux_home_kit::program(), lab.port());
-    let way = format!("while [ -e {} ]; do sleep 0.05; done\nexec {podssh} pipe stdio tcp:127.0.0.1:{port}\n", shut.display());
+    let way = format!(
+        "while [ -e {} ]; do sleep 0.05; done\nexec {podssh} pipe stdio tcp:127.0.0.1:{port}\n",
+        shut.display()
+    );
     lab.put(&["change", "m1"], &lab.program_way("way.sh", &way));
     lab.start();
     std::fs::write(&shut, "").unwrap();

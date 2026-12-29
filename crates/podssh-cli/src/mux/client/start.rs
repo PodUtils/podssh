@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use podssh_ssh::Log;
 use serde_json::{Map, Value};
 
+use super::super::beside::Beside;
 use super::super::binding::{self, Binding};
 use super::super::frame::{Op, Why};
 use super::super::local::{self, Home, Site};
@@ -23,7 +24,7 @@ use crate::ssh::control::Persist;
 use crate::ssh::resolve::{self, Env, Transport};
 
 /// What is left of `--wait` when the background run starts, in milliseconds.
-const LEFT: &str = "PODSSH_MUX_WAIT";
+pub(in crate::mux) const LEFT: &str = "PODSSH_MUX_WAIT";
 /// How long a mux that gives no reply of the protocol may take to end.
 const ENDS: Duration = Duration::from_secs(2);
 const STEP: Duration = Duration::from_millis(100);
@@ -67,7 +68,7 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         return refusal.report("mux", err);
     }
     let mut ssh = args.ssh.clone();
-    ssh.no_command = true;
+    (ssh.no_command, ssh.past_mux) = (true, true);
     let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("mux", err),
@@ -157,6 +158,8 @@ fn here(
     // engine says ready, so the second finds that engine.
     let _turn = match local::turn_place(site, key) {
         Ok(place) => {
+            // Somebody wants it back, whoever stopped it.
+            Beside::of(&place).forget();
             let bound = until.left().map_or(turn::WAIT, |left| left.min(turn::WAIT));
             match turn::wait(host, &place, bound, args.ssh.verbose > 0, err) {
                 Ok(held) => held,
@@ -172,7 +175,7 @@ fn here(
     };
     let running = {
         let Some(runtime) = runtime(err) else { return NO_RUNTIME };
-        connected(args, &runtime, at, &binding, until, err)
+        connected(args, &runtime, at, Some(&binding), until, err)
     };
     match running {
         Ok(Some(Running { pid, port, lock_file })) => {
@@ -216,13 +219,24 @@ struct Running {
     lock_file: Option<String>,
 }
 
+/// Whether a mux of `args` is there whose own start is over, within `wait`.
+pub(in crate::mux) fn serves(args: &MuxArgs, wait: Duration) -> Result<bool, Failed> {
+    let mut err = std::io::sink();
+    let at = local::place(&super::site(args)?, &local::key(args.host()));
+    let at = at.map_err(|e| Failed::of(podssh_ws::text::said(&e), crate::exitmap::sysexits::EX_CONFIG))?;
+    let runtime = runtime(&mut err).ok_or_else(|| Failed::of("no runtime".into(), NO_RUNTIME))?;
+    connected(args, &runtime, &at, None, Until(Some(Instant::now() + wait)), &mut err).map(|found| found.is_some())
+}
+
 /// The engine that serves `at`, once it is connected; `None` where none serves
-/// it. One whose own start was given up ends in this wait: then none does.
+/// it. One whose own start was given up ends in this wait: then none does. With
+/// no `binding` its own start need only be over: whether it is connected, and
+/// to whom, is asked by its clients.
 fn connected(
     args: &MuxArgs,
     runtime: &tokio::runtime::Runtime,
     at: &str,
-    binding: &Option<Binding>,
+    binding: Option<&Option<Binding>>,
     until: Until,
     err: &mut dyn Write,
 ) -> Result<Option<Running>, Failed> {
@@ -250,13 +264,13 @@ fn connected(
                 _ => return Ok(None),
             },
         };
-        if login(&reply).as_ref() != Some(binding) {
+        if binding.is_some_and(|binding| login(&reply).as_ref() != Some(binding)) {
             return Err(Failed::mismatch());
         }
         let Reported { pid, trouble, .. } = Reported::of(host, &reply);
         let lock_file = reply.get("lock_file").and_then(Value::as_str).map(String::from);
         let running = Ok(Some(Running { pid, port: reply.get("port").and_then(Value::as_u64), lock_file }));
-        let Some((line, _)) = trouble else {
+        let Some((line, _)) = trouble.filter(|_| binding.is_some()) else {
             // Its own start has not heard of it yet; where that one is gone,
             // it ends.
             if reply.get("ready") == Some(&Value::Bool(false)) {

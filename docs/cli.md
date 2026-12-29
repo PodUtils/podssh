@@ -8471,6 +8471,30 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   over the mux's connection; agent and X11 forwarding are refused. Its
   Ed25519 key is `ssh_host_key` in the directory of the locks (0600, made
   once), and `known_hosts` beside it pins it for the block.
+- **A block starts its mux** (`crates/podssh-cli/src/mux/connect/begin.rs`):
+  the `ProxyCommand` of a block for a mux of one host has `--start`, then the
+  flags of `start` that `ssh-config` got: `podssh mux ssh-config -i KEY -p PORT
+  HOST`. So an editor that opens a host with no mux running gets one. A path is
+  written whole; a URL with a password, and `-o SetEnv`, are refused (64), as
+  the block is a file that people copy. `ssh-config` makes a home that is
+  missing. Where `connect --start` finds no mux, it takes the turn of the
+  start (`KEY.lock`) and runs `mux start` with these flags and
+  `BatchMode=yes`: it asks nobody, as the terminal is that of ssh. Of many
+  clients at once one starts it. The others wait and use its mux, or give its
+  reason (`KEY.failed` beside the lock) with no dial of their own. The mux gets
+  no stream, console, session or job of its starter. A start that fails gives
+  one line on stderr and the code of `start`: 75 past `--wait` (60 s with
+  none), 77 or 78 in a home, else 255; nothing stays. ssh itself then gives
+  255. `mux stop HOST` leaves the mark `KEY.stopped`, also where no mux runs:
+  `connect` then says that it was stopped (69 in a home, else 255), until a
+  `mux start HOST`. A block with no `--start` starts nothing; `ssh-config --no-start HOST` writes such a one. With
+  `--lock-file FILE` in the block no mux is started while FILE is there: ssh says `locked: LINE`, and no login is
+  made. The mux that starts has the file. A mux that runs already is used as it is: where it was started
+  without FILE, it has no lock, and only `start` says so (78). The block of a machine
+  of a home needs none: `connect` starts the home by itself, but not one that
+  was stopped. A `start` reads the user's ssh_config too, and passes over each
+  `Host` block whose `ProxyCommand` runs `mux connect`: with a host's own block
+  below, `ssh-config HOST` needs no flag.
 - **Standing tunnels** (GitHub #460; a mux of a home, and Windows): `-R` of
   `start` and `forward add`, and `-L` and `-D`, live until `rm`, not until
   the end of a connection (`crates/podssh-cli/src/mux/engine/tunnels.rs`).
@@ -8582,8 +8606,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   process runs, `exec` gives 69 at once, with `sent` false and `reason_code` `not_running`, whether the home was
   stopped or killed. A command that waits, and whose process ends before it was sent, gives the same: without the
   flag it goes to the next process. While the guard runs, it starts a killed process again, and a command that comes
-  then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. A mux of one
-  host is started by no `exec` anyhow.
+  then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. No `exec`
+  starts a mux of one host, with or without the flag.
 - `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--lock-file
   FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old

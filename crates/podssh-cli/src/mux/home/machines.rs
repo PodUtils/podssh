@@ -120,7 +120,7 @@ fn way(words: &[String], machine: &Machine) -> Result<Resolved, String> {
     let crate::parsed::Parsed::Command { ssh: Some(mut ssh), .. } = parsed else {
         return Err("podssh ssh does not take the words of the machine".into());
     };
-    (ssh.no_command, ssh.pinned) = (true, true);
+    (ssh.no_command, ssh.pinned, ssh.past_mux) = (true, true, true);
     let mut resolved = resolve::resolve_or_refuse(&ssh, &Env::from_process()).map_err(|refusal| refusal.message)?;
     if let Transport::Exec(program) = &mut resolved.transport {
         program.machine = Some(machine.name.clone());

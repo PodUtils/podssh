@@ -190,6 +190,29 @@ fn option_needs_here(option: &str) -> bool {
     COMMAND_KEYWORDS.contains(&name.as_str()) || PATH_KEYWORDS.contains(&name.as_str()) && !absolute(value.trim())
 }
 
+/// `path` as it is read from any other directory: one of this directory gets
+/// it in front. A token or a variable in its place stays.
+pub(crate) fn from_anywhere(path: &str, here: &Path) -> String {
+    if path.is_empty() || absolute(path) || path.starts_with(['%', '$']) {
+        return path.to_string();
+    }
+    here.join(path).to_str().map_or_else(|| path.to_string(), String::from)
+}
+
+/// The value of `-o`, with each path in it [`from_anywhere`].
+pub(crate) fn option_from_anywhere(option: &str, here: &Path) -> String {
+    let (name, value) = option.split_once(['=', ' ']).unwrap_or((option, ""));
+    if !PATH_KEYWORDS.contains(&name.trim().to_ascii_lowercase().as_str()) {
+        return option.to_string();
+    }
+    let paths = crate::ssh::options::words(value.trim_start_matches(['=', ' ']));
+    let paths = paths.iter().map(|path| match from_anywhere(path, here) {
+        path if path.contains([' ', '#']) => format!("\"{path}\""),
+        path => path,
+    });
+    format!("{}={}", name.trim(), paths.collect::<Vec<_>>().join(" "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
