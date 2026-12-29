@@ -369,7 +369,7 @@ fn a_wrong_process_at_the_transit_relay_does_not_end_the_session() {
     rig.echoes(100);
     said.extend(rig.ends());
     let lines = |part: &str| said.iter().filter(|line| line.contains(part)).count();
-    assert_eq!((lines("does not take the session (unknown"), lines("goes on over")), (1, 0), "{said:#?}");
+    assert_eq!((lines("what answers on the transit road"), lines("goes on over")), (1, 0), "{said:#?}");
 }
 
 /// A mux over `node://` rides on the same roads: its running command goes on

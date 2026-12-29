@@ -219,7 +219,7 @@ async fn a_session_on_a_last_fallback_goes_back_and_else_keeps_that_road() {
 }
 
 /// A node that is off: the third parties are dialed 4 times in ten minutes
-/// and once each 15 minutes at most then, and the own road all the while.
+/// and about once each 15 minutes then, and the own road all the while.
 #[tokio::test(start_paused = true)]
 async fn a_node_that_is_off_costs_the_third_parties_few_dials() {
     for refuses in [false, true] {
@@ -236,12 +236,13 @@ async fn a_node_that_is_off_costs_the_third_parties_few_dials() {
     let net = Net::new(None, true, None);
     assert!(net.resumes(Kind::Pair, 1.0, secs(72 * 3600)).await.is_none());
     let last = net.last.lock().unwrap().len();
-    assert!((200..=292).contains(&last), "{last} in 72 h");
+    // The shortest pause is 11 min 15 s.
+    assert!((200..=388).contains(&last), "{last} in 72 h");
     // The road that carried the session goes with the sweeps after 10 minutes.
     let net = Net::new(None, true, None);
     assert!(net.resumes(Kind::Transit, 1.0, secs(72 * 3600)).await.is_none());
     let last = net.last.lock().unwrap().len();
-    assert!(last <= 330, "{last} in 72 h");
+    assert!(last <= 440, "{last} in 72 h");
 }
 
 /// Beside a link that still stands (a spare, a move) no last fallback joins,
