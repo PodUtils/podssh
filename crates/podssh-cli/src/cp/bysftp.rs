@@ -474,7 +474,7 @@ pub async fn down(
         None if shape.inplace => in_place::damaged(f, &shown),
         None => f,
     });
-    let copied = copied.map(|done| Done { delta: said, ..done });
+    let copied = copied.map(|done| Done { delta: said, mode: stamp.mode, ..done });
     match &copied {
         Err(f) if matches!(f.cause, Cause::Broke | Cause::Spent) => progress.save(),
         Err(_) => {

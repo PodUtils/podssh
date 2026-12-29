@@ -39,6 +39,9 @@ pub struct Done {
     /// How the far digest was taken: a tool's name, "read again", or
     /// "rename".
     pub verified_by: String,
+    /// The mode of a far source, for the second leg of a copy between two
+    /// servers through a host that keeps none.
+    pub mode: Option<u32>,
     /// An existing destination was removed before the rename: the server has
     /// no `posix-rename@openssh.com`.
     pub not_atomic: bool,

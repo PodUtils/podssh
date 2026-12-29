@@ -2928,7 +2928,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   one round trip more, once for a directory by each SFTP session at most. The
   record of a copy that broke keeps the mode. By exec, `chmod =rw` in the login's
   shell takes the umask, in the command of the rename. A server that tells no mode
-  leaves the file 0600, said at `-v`. `-p` keeps the access and the
+  leaves the file 0600, said at `-v`. A link in the place of the file gives way
+  to a file with the mode of the one that it names. A copy between two servers
+  through Windows takes the mode of its source on the first, 0600 where that one
+  tells none. `-p` keeps the access and the
   modification times too (`scp -p`, `sftp -p`, `get -p` and `put -p` as
   well), and with `-r` each directory's, set after its files; `--owner`
   keeps the owner and the group by number where the side that writes may

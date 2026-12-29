@@ -190,6 +190,30 @@ fn a_file_that_is_there_keeps_its_mode() {
     }
 }
 
+/// Between two servers through this host, the file has the mode of the source
+/// on the first, new or in the place of another, as from a host with bits;
+/// where the first tells none, 0600.
+#[test]
+fn a_copy_between_two_servers_keeps_the_source_s_mode() {
+    need_server!();
+    let lab = Lab::new("across");
+    for (first, bits, want) in [("umask022-a", 0o600, 0o600), ("umask022-a", 0o750, 0o750), ("nosftp-a", 0o640, 0o600)]
+    {
+        lab.file("source", b"a key", bits);
+        for own in [true, false] {
+            for (road, flags) in [("", &[][..]), ("", &["--delta"]), ("nosftp-", &[])] {
+                let _ = std::fs::remove_file(lab.home.join("fresh"));
+                lab.file("there", b"old", 0o604);
+                for far in ["fresh", "there"] {
+                    let (from, to) = (format!("{first}@127.0.0.1:source"), format!("{road}umask027-b@127.0.0.1:{far}"));
+                    let (rc, err) = lab.run_as(own, "cp", &[flags, &[&from, &to]].concat());
+                    assert_eq!((rc, lab.mode(far)), (0, want), "{from} {to} {flags:?}, own bits {own}: {err}");
+                }
+            }
+        }
+    }
+}
+
 /// `podssh edit` keeps the mode of the far file, on both roads.
 #[test]
 fn an_edit_keeps_the_mode_of_the_far_file() {
