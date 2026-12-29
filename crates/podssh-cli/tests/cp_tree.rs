@@ -93,10 +93,13 @@ fn fixture(root: &Path) {
     std::fs::write(root.join("a/skip.log"), b"log").unwrap();
 }
 
+/// Ends a test where no sftp-server is, and says so past cargo's capture,
+/// which would hide the line of a test that passes.
 macro_rules! need_server {
     () => {
         if ssh_harness::sftp::server_path().is_none() {
-            eprintln!("did not run: no sftp-server here; PODSSH_TEST_SFTP_SERVER names one");
+            let line = format!("{}:{} DID NOT RUN: no sftp-server here\n", file!(), line!());
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
             return;
         }
     };

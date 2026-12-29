@@ -6611,3 +6611,5 @@ and `cp -r` from a real Windows to Linux.
 of `998f5b53f`. Twelve copies over the relay to an OpenSSH on another Linux, with `cp` and `scp`: each directory kept its mode, where six of the
 twelve were wrong before (0700 became 0775). From a real Windows the same twelve were right too:
 a file over one of 0600 stayed 0600, and a new directory got the default of the server.
+The two tests need an `sftp-server`: they run in the gate's step `ssh`, which fails where one says that it did not, and on macOS. CI's
+step `ts` has none, and was red on `067e21101` as they lacked the guard of the others. On Windows only `cp::bits` runs by itself.

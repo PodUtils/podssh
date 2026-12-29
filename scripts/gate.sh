@@ -99,11 +99,17 @@ scratch_list() {
     find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'podssh-*' ! -name 'podssh-step.out' 2>/dev/null | sort
 }
 
-# tests <label> <command...>: run(), and a failure when the run left scratch.
+# tests <label> <command...>: run(), how many tests ran and which said that
+# they did not (a passing run prints no more of its log, T-1373), and a
+# failure when the run left scratch.
 tests() {
     scratch_list >/tmp/gate-scratch.before
     run "$@"
     _trc=$?
+    awk '/^test result:/ { n++; p += $4; f += $6; i += $8 }
+        END { printf "tests: %d programs, %d passed, %d failed, %d ignored\n", n, p, f, i }' /tmp/podssh-step.out
+    grep 'DID NOT RUN' /tmp/podssh-step.out | sort | uniq -c >/tmp/gate-notrun
+    cat /tmp/gate-notrun
     scratch_list >/tmp/gate-scratch.after
     _left=$(comm -13 /tmp/gate-scratch.before /tmp/gate-scratch.after)
     if [ -n "$_left" ]; then
@@ -317,6 +323,7 @@ step_ssh() {
         env PODSSH_TEST_SFTP_SERVER=/usr/lib/ssh/sftp-server PODSSH_TEST_STUNNEL=/usr/bin/stunnel \
         PODSSH_TEST_SSSERVER=/usr/bin/ssserver PODSSH_TEST_SSLOCAL=/usr/bin/sslocal \
         cargo test --locked --no-fail-fast -p podssh-ssh -p podssh-cli
+    run "each test of cp -r ran" sh -c '! grep cp_tree /tmp/gate-notrun'
     # After the tests: with Python there, those of the stand-in relay run too,
     # about 15 min that the job's limit has no room for.
     run "Python, for the stand-in relay" retry3 apk add --no-cache python3
