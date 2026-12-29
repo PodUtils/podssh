@@ -562,20 +562,23 @@ the road last, only when each road before it failed.
 
 A resume chooses in this order (GitHub #390, T-1378):
 
-- The session's own roads first, each for 6 s at most. A loss of less than
-  12 s ends on one of them, and no third party hears of it.
+- The session's own roads first, each for 6 s at most, and for 15 s once the
+  loss lasts 12 s. A loss of less than 12 s ends on one of them, and no
+  third party hears of it.
 - Once none of them answered for 12 s since the loss, the last fallbacks
   join, the transit relay first, then croc's and the others of the pair's
   secret, each for 15 s at most, and none starts later than 30 s after the
   first. The own roads go on being tried beside them, start 2 s before
-  them, and win when they answer first.
+  them, and win when they answer first. Two silent fallbacks use up a try,
+  so the transit relay is in each one, and the others take turns behind it.
 - A tunnel under a name of the node's (Pinggy, Serveo, ssh-j, `ssh -R`,
   localtunnel, bore) does not join, unless it carried the session: another
   process of the node may serve it, which does not know the session, and
   its word would end it.
 - While nothing answers, the own roads are tried at each attempt, and the
   last fallbacks again after 1 min, then after twice as long each time, up
-  to 15 min: 4 times in the first ten minutes.
+  to 15 min, each a quarter shorter or longer at random: at most 4 times in
+  the first ten minutes.
 - A session on a last fallback keeps that road at each resume of the first
   ten minutes of a loss, behind its own roads, which take it back at the
   next resume. A link that works is not left for a better road.

@@ -373,3 +373,22 @@ async fn the_sweeps_and_the_pauses_of_two_clients_drift_apart() {
     assert!(pauses.iter().all(|pause| *pause >= OWN_PAUSE / 2 && *pause < OWN_PAUSE * 3 / 2), "{pauses:?}");
     assert!(pauses.iter().any(|pause| *pause != pauses[0]), "{pauses:?}");
 }
+
+/// The order of the last fallbacks: the transit relay in each sweep, and each
+/// other one second in its turn, as two silent ones use up a sweep's 30 s.
+#[test]
+fn each_last_fallback_has_its_turn_behind_the_transit_relay() {
+    use Kind::*;
+    let order = |on: Kind, sweeps: u32| -> Vec<&str> {
+        let last = [Transit, Croc, Tox, Smee].map(|kind| ((), kind)).to_vec();
+        turns(last, Some(on), sweeps).into_iter().map(|(_, kind)| kind.name()).collect()
+    };
+    let names = |kinds: [Kind; 4]| kinds.map(|kind| kind.name()).to_vec();
+    assert_eq!(order(Pair, 0), names([Transit, Croc, Tox, Smee]));
+    assert_eq!(order(Pair, 1), names([Transit, Tox, Smee, Croc]));
+    assert_eq!(order(Pair, 2), names([Transit, Smee, Croc, Tox]));
+    assert_eq!(order(Pair, 3), names([Transit, Croc, Tox, Smee]));
+    assert_eq!(order(Smee, 0), names([Smee, Transit, Croc, Tox]));
+    assert_eq!(order(Smee, 1), names([Transit, Tox, Smee, Croc]));
+    assert!(turns(vec![((), Transit)], None, 5).len() == 1);
+}

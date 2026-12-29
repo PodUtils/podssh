@@ -224,17 +224,18 @@ impl Roads<'_> {
         .unzip()
     }
 
-    /// The last fallbacks of a resume, the one that carried the session
-    /// (`on`) first; that one alone unless `each`, else each that knows it.
+    /// The last fallbacks of a resume, in the order of [`turns`]; the one that
+    /// carried the session (`on`) alone unless `each`, else each that knows it.
     fn last_ones(&self, on: Option<Kind>, each: bool) -> Race<'_> {
         let (list, kinds) = self.race(None);
         // The Piping Server road without its cue sends nothing: no fallback.
         let there = |kind: Kind| self.a_last(kind) && (kind != Kind::Piping || self.piping_on());
         let last = list.into_iter().zip(kinds);
         let joins = |kind: Kind| Some(kind) == on || (each && kind.knows_the_session());
-        let mut last: Vec<_> = last.filter(|(_, kind)| there(*kind) && joins(*kind)).collect();
-        last.sort_by_key(|(_, kind)| Some(*kind) != on);
-        last.into_iter()
+        let last = last.filter(|(_, kind)| there(*kind) && joins(*kind)).collect();
+        let sweeps = lock(&self.carried).sweeps;
+        turns(last, on, sweeps)
+            .into_iter()
             .map(|((start, going), kind)| ((start, swept(&self.carried, bounded(going, LAST_ATTEMPT))), kind))
             .unzip()
     }
@@ -257,6 +258,22 @@ impl Roads<'_> {
     pub(super) fn carried_on(&self) -> Option<String> {
         lock(&self.carried).carried_on(|kind| self.a_last(kind))
     }
+}
+
+/// The last fallbacks of a sweep in their order, after `sweeps` sweeps. Two
+/// that stay silent use up a sweep, so the transit relay has a place in each
+/// and the others take turns behind it; the first sweep starts with the road
+/// that carried the session (`on`).
+fn turns<T>(last: Vec<(T, Kind)>, on: Option<Kind>, sweeps: u32) -> Vec<(T, Kind)> {
+    let ahead = |kind: Kind| kind == Kind::Transit || (sweeps == 0 && Some(kind) == on);
+    let (mut first, mut rest): (Vec<_>, Vec<_>) = last.into_iter().partition(|(_, kind)| ahead(*kind));
+    first.sort_by_key(|(_, kind)| Some(*kind) != on);
+    if !rest.is_empty() {
+        let by = sweeps as usize % rest.len();
+        rest.rotate_left(by);
+    }
+    first.extend(rest);
+    first
 }
 
 /// The bound of an own road's attempt, `late` in a loss or not.
