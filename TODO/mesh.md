@@ -19010,7 +19010,7 @@ same in each command, with what the name may hold named rightly; a table test of
 - **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
   share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
   `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
-  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:150`). A label
+  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:153`). A label
   that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
   and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
   wider or narrower, and that such a pair is no member's.
@@ -19445,7 +19445,7 @@ A list with an unknown field in a member keeps it through `net add` of that memb
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -19479,6 +19479,20 @@ The door does not read SSH. Lost: a proxy of SSH at the node, which would end th
 
 At `podssh serve`, a member let in by a rule with no forward is refused `-W` and `-L` with one line; the manual's text
 holds the limit for a stock sshd (`cargo test -p podssh-cli --test net`).
+
+## Correction
+
+2026-12-29: the second half of the Approach (no forward by default for a login that a rule `ssh` lets in at `podssh serve`)
+would promise a limit that it does not hold: such a login has the account's shell, and a shell reaches the machine's ports with
+no forward at all. A limit needs both, a fixed command and no forward, which a key's line has today (`command=`, `restrict`).
+So the documents say what a rule limits and where the limit of a login is set; no rule is refused, as each rule to an SSH
+server would be. Lost: a field of a rule that sets a command and refuses the forwards together: a feature, for the time when a
+user asks for it.
+
+## Done
+
+2026-12-29: the manual (`podssh man net`), docs/cli.md and docs/mesh.md say it. Next: the tests of the manual at the gate of the
+next beta.
 
 # T-1326: `--install` on a host with no service manager: the trial saw exit 0 where the code says 69
 

@@ -6210,6 +6210,11 @@ that the owner's key signs, and that each end keeps.
   refused), signs it in with `policy` in `requires`, so that a podssh of
   before refuses the document and keeps the one before; `policy clear`
   removes it; `policy show` gives it back as a file that `set` takes.
+  A rule limits podssh's door, not what a login does behind it: who comes in
+  to an SSH server by `NODE/ssh` or a rule's `ssh` has that account's shell,
+  and reaches from there what the machine reaches, its other ports too. The
+  SSH server sets that limit, for a key with `command=` and `restrict` in
+  its line (sshd and `podssh serve`; T-1325).
 - **The policy at a node**: the node that is reached checks it for each
   session, with the newest document that it holds, against the route that
   the operator named in the channel (none: its TARGET with no route),

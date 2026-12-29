@@ -106,7 +106,10 @@ pub const NET: &[&str] = &[
      that mints for the net). That role is the node's own behind its quick tunnel or each one, podssh relay serve's \
      too: see podssh relay. A rule only allows, and once a policy is there nothing else is allowed. The node that is \
      reached checks it, for each session, against the newest document that it holds. It refuses the rest with the \
-     policy's words on its own lines; the keys of podssh node --allow are not narrowed by it. policy check FROM TO \
+     policy's words on its own lines; the keys of podssh node --allow are not narrowed by it. \
+     A rule limits podssh's door, not what a login does behind it: who comes in to an SSH server reaches from there \
+     what that machine reaches, its other ports too. The SSH server sets that limit, for a key with command= and \
+     restrict in its line (sshd and podssh serve). policy check FROM TO \
      says what the policy lets, with no connection: FROM a member's name or key, TO NODE, NODE/ROUTE, exit:NODE, \
      relay:NODE, relay:* (a relay that is no member), USER@NODE (a login, below) or an address; \
      on stdout allowed or refused, a tab and the rule \

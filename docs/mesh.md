@@ -175,7 +175,9 @@ What T-430 built ([cli.md](cli.md), "`podssh net`"):
   `ADDR/BITS`, and since T-455 `relay:NODE` and `relay:*`, a relay role's
   tokens and pairs), and tags; with no policy, each member reaches each, as
   Tailscale's default policy (`crates/podssh-cli/src/net/policy.rs`). A rule
-  only allows, so what this podssh does not read allows nothing.
+  only allows, so what this podssh does not read allows nothing. A rule is
+  about podssh's door: a login at an SSH server behind it reaches what the
+  machine reaches, and that server's own settings limit it (T-1325).
 - The node that is reached decides, for each session, with the newest
   document that it holds: the channel's admission now sees the route that
   the operator named (`PodUtils/podcrates:crates/pod-e2e/src/ends.rs`), so that a

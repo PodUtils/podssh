@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1342 entries: 98 open, 20 partial, 28 blocked, 1196 done.**
+**1342 entries: 97 open, 21 partial, 28 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 27 | 6 | 7 | 173 | 213 |
-| P2 | 52 | 11 | 10 | 460 | 533 |
+| P2 | 51 | 12 | 10 | 460 | 533 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 98 | 20 | 28 | 1196 | 1342 |
+| **All** | 97 | 21 | 28 | 1196 | 1342 |
 
 ## Entries
 
@@ -1331,7 +1331,7 @@ repository and CI).
 | [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
 | [T-1323](mesh.md) | P2 | L | M10 | feature | open | The net prepares nothing for SSH: no host key, no ssh_config and no authorized_keys |
 | [T-1324](mesh.md) | P2 | L | M10 | defect | open | The net's list is not a crate of podcrates, and `net add` drops a member's unknown field |
-| [T-1325](mesh.md) | P2 | M | M10 | defect | open | A rule that lets only SSH in does not limit the ports that the SSH login reaches |
+| [T-1325](mesh.md) | P2 | M | M10 | defect | partial | A rule that lets only SSH in does not limit the ports that the SSH login reaches |
 | [T-1326](mesh.md) | P2 | S | M10 | defect | open | `--install` on a host with no service manager: the trial saw exit 0 where the code says 69 |
 | [T-1327](mesh.md) | P2 | S | M10 | defect | open | After `net join`, `podssh ssh` to a member uses `client.key`, not the member's key |
 | [T-1328](mesh.md) | P2 | S | M10 | defect | open | A member added by the fingerprint that `net ls` shows cannot be reached |
