@@ -773,7 +773,8 @@ jobs:
   # the release built (no second build). On a tag: pushed, each image's
   # binary compared with its release asset by SHA-256, the index's provenance
   # attested in the registry and checked, and the digests added to the notes.
-  # A dry run builds the images, runs the amd64 one, and pushes nothing.
+  # A dry run does the same with a registry on the runner, but for the
+  # provenance and the notes.
   image:
     needs: publish
     runs-on: ubuntu-24.04
@@ -801,6 +802,13 @@ jobs:
           repo="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/podssh"
           push=false
           case "$GITHUB_REF" in refs/tags/v*) push=true; tag=$GITHUB_REF_NAME ;; esac
+          # A dry run goes the same way to a registry of its own on this
+          # runner, so that a tag is never the first to try it (T-1393).
+          if [ "$push" != true ]; then
+            pinned=$(tr -d '\r' < images/registry/Dockerfile | sed -n 's/^FROM[[:space:]]\{1,\}//p')
+            docker run -d --name images -p 127.0.0.1:5000:5000 "$(sh scripts/pull-image.sh "$pinned")" > /dev/null
+            repo=localhost:5000/podssh
+          fi
           refs=""
           : > "$RUNNER_TEMP/pairs"
           for pair in \
@@ -822,15 +830,13 @@ jobs:
               --label org.opencontainers.image.revision="$GITHUB_SHA" \
               -t "$repo:$tag-$arch" "$ctx"
             refs="$refs $repo:$tag-$arch"
-            echo "$repo:$tag-$arch $platform dist/podssh-$target" >> "$RUNNER_TEMP/pairs"
+            echo "$platform dist/podssh-$target" >> "$RUNNER_TEMP/pairs"
           done
           docker run --rm "$repo:$tag-amd64" --version
           docker image ls "$repo"
-          if [ "$push" != true ]; then
-            echo "a dry run: the images are built, and nothing is pushed"
-            exit 0
+          if [ "$push" = true ]; then
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for ref in $refs; do docker push "$ref"; done
           channel=latest
           case "$tag" in *-*) channel=beta ;; esac
@@ -838,18 +844,21 @@ jobs:
           docker buildx imagetools create -t "$repo:$tag" -t "$repo:$channel" $refs
           digest=$(docker buildx imagetools inspect "$repo:$tag" --format '{{json .Manifest}}' | jq -r .digest)
           case "$digest" in sha256:*) ;; *) echo "no digest of $repo:$tag: $digest" >&2; exit 1 ;; esac
-          # Each binary of the index, pulled again by digest, is its release
-          # asset byte for byte.
-          while read -r ref platform asset; do
-            docker rmi -f "$ref" > /dev/null
-            id=$(docker create --platform "$platform" "$repo@$digest")
-            docker cp "$id:/usr/local/bin/podssh" "$RUNNER_TEMP/pulled"
-            docker rm "$id" > /dev/null
-            want=$(sha256sum < "$asset" | cut -d' ' -f1)
-            got=$(sha256sum < "$RUNNER_TEMP/pulled" | cut -d' ' -f1)
-            test "$want" = "$got" || { echo "$platform of $repo@$digest is not $asset" >&2; exit 1; }
-            echo "ok   $platform: $got, as $asset"
-          done < "$RUNNER_TEMP/pairs"
+          # Each binary of the index, pulled again by the digest of its own
+          # manifest, is its release asset byte for byte.
+          # shellcheck disable=SC2086 # one word for each reference
+          docker rmi -f $refs > /dev/null
+          sh scripts/check-image.sh "$repo" "$digest" "$RUNNER_TEMP/pairs"
+          # The check itself: a wrong file for one platform must fail it.
+          sed 's|dist/podssh-aarch64-|dist/podssh-x86_64-|' "$RUNNER_TEMP/pairs" > "$RUNNER_TEMP/planted"
+          if sh scripts/check-image.sh "$repo" "$digest" "$RUNNER_TEMP/planted" > /dev/null 2>&1; then
+            echo "a wrong file passed the check of the image" >&2
+            exit 1
+          fi
+          if [ "$push" != true ]; then
+            echo "a dry run: the images went to a registry on this runner alone"
+            exit 0
+          fi
           {
             echo "repo=$repo"
             echo "tag=$tag"

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1342 entries: 99 open, 19 partial, 28 blocked, 1196 done.**
+**1342 entries: 98 open, 20 partial, 28 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 28 | 5 | 7 | 173 | 213 |
+| P1 | 27 | 6 | 7 | 173 | 213 |
 | P2 | 52 | 11 | 10 | 460 | 533 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 99 | 19 | 28 | 1196 | 1342 |
+| **All** | 98 | 20 | 28 | 1196 | 1342 |
 
 ## Entries
 
@@ -1399,7 +1399,7 @@ repository and CI).
 | [T-1390](ssh.md) | P3 | S | M10 | defect | open | A kept password that the server refuses only by a disconnect stays kept |
 | [T-1391](multi.md) | P2 | S | M10 | defect | open | A server that closes without a word is dialed 21 times in five minutes |
 | [T-1392](repo.md) | P1 | S | M10 | defect | open | The eleven `link::ssh` tests skip with no word in each Linux gate |
-| [T-1393](release.md) | P1 | S | none | defect | open | The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation |
+| [T-1393](release.md) | P1 | S | none | defect | partial | The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation |
 | [T-1394](release.md) | P2 | S | none | chore | open | The release files are built with two versions of Rust |
 | [T-1395](multi.md) | P3 | S | M10 | feature | open | `mux status` does not name the commit of the running mux |
 | [T-1396](mesh.md) | P3 | S | M10 | feature | open | `ping node://` takes no `--pair-file` |

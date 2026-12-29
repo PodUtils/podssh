@@ -44,6 +44,7 @@ updates:
       - /images/trufflehog
       - /images/armv7
       - /images/binfmt
+      - /images/registry
       # The stand-in tailnet of scripts/ts-headscale.sh (T-334).
       - /images/headscale
       - /images/tailscale

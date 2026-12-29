@@ -1633,7 +1633,7 @@ refusal of a release signed before the move (`v1.1.0-beta.3` or older), and fail
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -1642,7 +1642,7 @@ The image is pushed, and the job ends before it attests it and writes its digest
 ## Premise
 
 - Measured, 2026-12-29: `cannot overwrite digest`. `docker create --platform` by the digest of the index fails on the runner for the second
-  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:777`).
+  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:778`).
 - Read from the registry: all four platforms hold the released files. A new run of the job takes the workflow of the tag and fails the same way.
 
 ## Approach
@@ -1652,6 +1652,13 @@ Check each platform by the digest of its own manifest, taken from the index. Att
 ## Prove
 
 The job passes on a test tag or a dry run that reaches the check, and fails on a planted wrong file. The run of `.github/workflows/release.yml` shows it.
+
+## Done
+
+2026-12-29, not yet in a run at GitHub: `scripts/check-image.sh` pulls each platform by the digest of its own manifest and asks that the index
+holds no platform beside the files. A dry run of `release.yml` pushes to a registry on the runner (`images/registry`) and takes the same way
+to the end of the check. Tried on a Linux host with four small files: right files pass, a wrong file and a platform with no file fail.
+Next: the dry run of the next release shows it on a runner.
 
 # T-1394: The release files are built with two versions of Rust
 
