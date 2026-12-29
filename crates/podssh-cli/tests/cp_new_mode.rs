@@ -325,6 +325,41 @@ fn with_no_attributes_a_new_file_stays_private() {
     }
 }
 
+/// A server that says the mode 0 told none: a new file stays 0600, and one in
+/// the place of another too, never shut to its owner.
+#[test]
+fn a_mode_of_0_is_no_mode() {
+    need_server!();
+    let lab = Lab::new("mode0");
+    lab.file("some", b"key", 0o755);
+    lab.file("there", b"old", 0o640);
+    for far in ["fresh", "there"] {
+        let err = lab.run("cp", &["-v", "some", &format!("mode0-umask022-u@127.0.0.1:{far}")]);
+        assert_eq!(lab.mode(far), 0o600, "{far}: {err}");
+        assert_eq!(err.contains("the server told no mode of a new file"), far == "fresh", "{err}");
+    }
+}
+
+/// A server that refuses to set a mode: the copies go through, the first new
+/// file has what the server gave it, each later one is 0600, and the line of
+/// `-v` says both.
+#[test]
+fn a_server_that_sets_no_mode_takes_the_copy() {
+    need_server!();
+    let lab = Lab::new("refuse");
+    for name in ["src/a", "src/b", "src/c"] {
+        std::fs::create_dir_all(lab.home.join("src")).unwrap();
+        lab.file(name, b"key", 0o755);
+    }
+    std::fs::create_dir(lab.home.join("far")).unwrap();
+    let to = "refuse-umask022-u@127.0.0.1:far";
+    let err = lab.run("cp", &["-v", "--parallel", "1", "src/a", "src/b", "src/c", to]);
+    let modes = ["a", "b", "c"].map(|name| lab.mode(&format!("far/{name}")));
+    assert_eq!(modes, [0o644, 0o600, 0o600], "{err}");
+    let line = "this new file keeps what the server gave it, and each later one there is made 0600 and stays so";
+    assert_eq!(err.matches(line).count(), 1, "{err}");
+}
+
 /// A directory whose default ACL is stricter than the umask, beside one with
 /// none: each new file has what its own directory gives.
 #[test]

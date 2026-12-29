@@ -54,10 +54,16 @@ pub(super) fn of_local(meta: &Metadata) -> Option<u32> {
 }
 
 /// The bits that the server gives a new file by itself, by the directory, as
-/// one connection learned them; `None` where it told none, or sets none: the
-/// file is then left as its open made it.
+/// one connection learned them; `None` where it told none, or refuses to set
+/// one: a file is then left as its open made it.
 #[derive(Debug, Clone, Default)]
 pub struct NewFiles(Arc<Mutex<BTreeMap<String, Option<u32>>>>);
+
+/// The permission bits that a server told of a file. One that knows none can
+/// say 0, which would shut the file to its owner too: it told none.
+fn said(permissions: Option<u32>) -> Option<u32> {
+    permissions.map(|bits| bits & 0o7777).filter(|bits| *bits != 0)
+}
 
 /// Open the far file `path` for the bytes of a copy: a new one is private
 /// until its end. With `learn` it is a new file whose own bits the server
@@ -89,11 +95,12 @@ pub async fn open(
         (Err(e), _) | (_, Err(e)) if !matches!(e, SftpError::Status { .. }) => return Err(e),
         (_, Err(_)) => {
             log.verbose(&format!(
-                "{shown}: the server sets no mode, so a new file there keeps what the server gave it"
+                "{shown}: the server refuses to set a mode, so this new file keeps what the server gave it, and each \
+                 later one there is made 0600 and stays so"
             ));
             None
         }
-        (told, Ok(())) => match told.ok().and_then(|far| far.permissions).map(|bits| bits & 0o777) {
+        (told, Ok(())) => match told.ok().and_then(|far| said(far.permissions)).map(|bits| bits & 0o777) {
             Some(bits) => {
                 log.verbose(&format!("{shown}: the server gives a new file the mode {bits:04o}"));
                 Some(bits)
@@ -129,7 +136,7 @@ pub async fn of_target(
     stamp.mode = match (inplace, new) {
         (true, Some(new)) => Some(new),
         _ => match sftp.stat(target).await {
-            Ok(there) => there.permissions.filter(|_| there.is_regular()).map(|bits| bits & 0o7777),
+            Ok(there) => said(there.permissions).filter(|_| there.is_regular()),
             Err(_) => new,
         },
     };
