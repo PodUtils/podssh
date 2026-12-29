@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1273 entries: 38 open, 19 partial, 26 blocked, 1190 done.**
+**1279 entries: 40 open, 19 partial, 26 blocked, 1194 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 7 | 5 | 6 | 171 | 189 |
-| P2 | 25 | 11 | 9 | 459 | 504 |
-| P3 | 6 | 3 | 11 | 556 | 576 |
-| **All** | 38 | 19 | 26 | 1190 | 1273 |
+| P1 | 7 | 5 | 6 | 173 | 191 |
+| P2 | 26 | 11 | 9 | 460 | 506 |
+| P3 | 7 | 3 | 11 | 557 | 578 |
+| **All** | 40 | 19 | 26 | 1194 | 1279 |
 
 ## Entries
 
@@ -1349,3 +1349,9 @@ repository and CI).
 | [T-1340](ssh.md) | P2 | S | M10 | measurement | open | How often a command beside a download is slow on Windows is not known |
 | [T-1341](ssh.md) | P1 | S | M10 | defect | done | A slow reader of a fast server held three windows of memory |
 | [T-1342](ssh.md) | P3 | M | M10 | defect | open | The window grows to 16 MiB also where the reader is the slow part |
+| [T-1343](multi.md) | P1 | S | M10 | defect | done | A command that comes some seconds after a silent break is lost |
+| [T-1344](multi.md) | P2 | S | M10 | defect | done | A command that waits gives 255 `internal` when somebody stops the mux |
+| [T-1345](multi.md) | P1 | S | M10 | defect | done | A detached start whose first word nobody reads never ends |
+| [T-1346](multi.md) | P3 | M | M10 | defect | open | A stock Windows `sshd` stands still when a command's input ends while its output still comes |
+| [T-1347](ssh.md) | P3 | S | M10 | defect | done | Five interop checks of `ssh -G` fail against OpenSSH 10.6, which prints `tcpkeepalive true` |
+| [T-1348](multi.md) | P2 | S | M10 | defect | open | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |

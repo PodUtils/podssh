@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8744-8859`); they cannot define a group.
+  (`docs/cli.md:8746-8861`); they cannot define a group.
 
 ## Approach
 
@@ -6538,3 +6538,167 @@ caller through frames, which is three changes and a second protocol.
 
 With a mux up, `job`, `each`, `run`, `cp` and `sftp` each log in no more times than zero, counted at a test server,
 and each works as before with no mux.
+
+# T-1343: A command that comes some seconds after a silent break is lost
+
+**Source:** dot-bridge's test of the build `2459ab570`, 2026-12-26 (M1), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The way to a machine stops and says nothing. A command that comes then is sent into it, and ends with 255 after 20 to 36 s,
+though a new login works.
+
+## Premise
+
+- Measured by dot-bridge with `2459ab570`: 11 of 11 commands lost, sent 0 to 10 s after the break on an idle mux.
+- Read, 2026-12-29: the candidate asked each 3 s and held a command only once an answer took longer than two round trips and 1 s, so a
+  command within about 4.5 s of the break was lost, and within 11 s where nobody had used the mux for 5 min.
+
+## Approach
+
+A connection that gave no byte for 2 s gets no command before it answered a question (`crates/podssh-cli/src/mux/engine/link/held.rs`). In the first minute
+after a command it is asked each 1.5 s, so that a row of commands finds an answer that is fresh, and waits for nothing.
+
+## Decision
+
+A command after a long quiet costs one round trip more. Lost: to ask each second for ever, which wakes each machine of a home for nothing; and
+to send at once and repeat after a loss, as a command that was sent can have run.
+
+## Prove
+
+`cargo test -p podssh-cli --lib mux::engine::link`
+
+## Done
+
+2026-12-29: 121 tests of `mux::` passed. With the repair taken out four of them failed:
+`a_command_shortly_after_the_way_stood_still_is_not_sent_into_it` (100 moments of a break, the command 2 to 15 s later, none lost),
+`a_command_after_a_long_quiet_waits_for_one_answer`, `silence_begins_with_the_first_late_answer` and
+`bytes_that_come_unasked_put_no_question_off`. A command within 2 s of the break can still be lost: it ends with 255 and says so.
+
+# T-1344: A command that waits gives 255 `internal` when somebody stops the mux
+
+**Source:** dot-bridge's test of the build `2459ab570`, 2026-12-26 (M3), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A command waits for its machine, and `mux stop` ends the mux. The command ends with 255, which says that it may have run, and its result
+says `internal`. Nothing was sent.
+
+## Premise
+
+- Measured by dot-bridge: 3 of 3 on Linux.
+- Read: the end of the stream before the reply was taken for a program that speaks another protocol (`crates/podssh-cli/src/mux/client_exec.rs`).
+
+## Approach
+
+An end of the stream before anything was sent is a mux that ended: 69 in a home, `not_running`, `refused`, `sent` false.
+
+## Prove
+
+`cargo test -p podssh-cli --test mux_faults a_stop_ends_a_command_that_waits_as_not_sent`
+
+## Done
+
+2026-12-29: passed against OpenSSH 10.0. With the repair taken out it failed with 255 in the place of 69.
+
+# T-1345: A detached start whose first word nobody reads never ends
+
+**Source:** CI, `gate (mux)` of the run 51959052137, 2026-12-26, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`a_starter_that_reads_nothing_does_not_hold_a_late_run` did not end within 60 s in CI. A run in the background whose starter reads
+nothing stands in a write to a full pipe.
+
+## Premise
+
+- Read: the watch that ends such a run at its limit began after the first words of the run could go to stderr (`crates/podssh-cli/src/mux/client/start.rs`): a
+  refusal, a note of the settings, a key that could not be kept.
+- Measured, 2026-12-29: a run that is refused with `--wait 1` and a full pipe did not end within 60 s.
+
+## Approach
+
+The watch begins before the first word.
+
+## Prove
+
+`cargo test -p podssh-cli --test mux_faults a_starter_that_reads_nothing_does_not_hold_a_late_run`
+
+## Done
+
+2026-12-29: the test also has a run that is refused, and passed. With the repair taken out it failed after 60 s with the line of CI.
+The run in the image of CI is the step `mux` of the gate.
+
+# T-1346: A stock Windows `sshd` stands still when a command's input ends while its output still comes
+
+**Source:** the Windows suite of 2026-12-26 (`t18_both`), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+64 MiB go into a command on Windows and come back at the same time. In some runs the last 160 to 192 KiB never come, and the server's whole
+connection says nothing more. podssh sees the silence, connects again, and ends the command with 255 after about 35 s.
+
+## Premise
+
+- Measured, 2026-12-29, OpenSSH's `sshd` on a Windows Server 2022: Git's own `ssh`, with no podssh, stalled in 5 of 9 copies. The mux
+  stalled in 5 of 10, also in the build `2459ab570`, with and without a program as its way.
+- Measured: with the end of the input held back until all output was there, none of 11 copies of Git's `ssh` and none of 10 of the mux stalled.
+- Not read: the place in the server.
+
+## Approach
+
+Look whether the mux can send the end of the input to a Windows server only once the output rests for some round trips, and what that costs
+a command that ends by that end. Report the fault to the OpenSSH of Windows, with the copy as its proof.
+
+## Prove
+
+`scripts/windows-mux/t18_both.py` with the end of the input at once, 20 copies of 64 MiB, none stalled.
+
+# T-1348: A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it
+
+**Source:** GitHub #466, and dot-bridge's test of `2459ab570` (M4)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The folder of `--home` is deleted while its mux runs. The mux keeps its login, no command reaches it, and a new `start` makes a second one.
+
+## Premise
+
+- Measured in the issue with `2459ab570` on Linux; one such mux was there after 50 minutes.
+- Read, 2026-12-29: nothing in `crates/podssh-cli/src/mux/engine/mod.rs` looks for its own place again.
+
+## Approach
+
+The mux looks each 30 s whether its socket in the home is there and its own. Where it is not, it takes no new work and ends once
+its commands ended. The process of a home of machines, and its guard, do the same. A process that hands over is no such case. On Windows the
+folder of the home is what is looked for.
+
+## Prove
+
+A test in `crates/podssh-cli/tests/mux_faults.rs`: a home is deleted, and the mux and its connection are gone within 40 s, while a
+command that runs goes on to its end.

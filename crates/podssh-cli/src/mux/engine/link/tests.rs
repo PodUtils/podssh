@@ -229,8 +229,9 @@ async fn a_dial_that_runs_is_kept_whatever_is_wished_and_ends_at_its_limit() {
 /// fresh.
 #[tokio::test(start_paused = true)]
 async fn bytes_that_come_unasked_put_no_question_off() {
-    // One that nobody uses, one that somebody used just now, one with work.
-    for (used, work, every) in [(false, 0, 10), (true, 0, 3), (true, 1, 3)] {
+    // One that nobody uses, one that somebody used just now (each 1.5 s for a
+    // minute, then each 3 s), one with work.
+    for (used, work, questions) in [(false, 0, 10..=12), (true, 0, 55..=60), (false, 1, 30..=40)] {
         let rig = Rig::new(Machine::new(vec![UP]));
         rig.until("up", State::connected).await;
         let wire = if used { rig.current().await } else { rig.machine.wire(0) };
@@ -240,7 +241,7 @@ async fn bytes_that_come_unasked_put_no_question_off() {
             wire.hear();
         }
         let probes = wire.probes.load(std::sync::atomic::Ordering::SeqCst) as u64;
-        assert!((120 / (every + 1)..=120 / every).contains(&probes), "{probes} questions in 120 s");
+        assert!(questions.contains(&probes), "{probes} questions in 120 s");
         let state = rig.state();
         assert_eq!((state.round_trip_ms, state.phase, rig.machine.dials()), (Some(40), Phase::Up, 1));
     }

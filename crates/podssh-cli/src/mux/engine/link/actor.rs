@@ -199,6 +199,7 @@ impl<D: Dialer> Actor<D> {
                 self.wants += 1;
                 let sure = sure || self.has_other_keys();
                 self.pace.wanted(sure, now);
+                self.held.iter_mut().for_each(|held| held.wanted(now));
             }
             Ask::Woke => self.woke(),
             Ask::Retire => {

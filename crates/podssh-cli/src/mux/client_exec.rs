@@ -3,7 +3,7 @@
 //! from this one, so that a reader of stdout that stops never keeps this
 //! program from sending stdin.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -224,6 +224,12 @@ async fn attempt(
             () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
+        // The mux went, and said nothing that is not of its protocol.
+        let ended = match &got {
+            Ok(Ok(got)) => got.is_none(),
+            Ok(Err(e)) => matches!(e.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset),
+            Err(()) => false,
+        };
         let event = match got {
             Err(()) => match patience.due() {
                 Ok(Some(line)) => Event::Said(line),
@@ -267,6 +273,7 @@ async fn attempt(
             Ok(_) if !replied && !sent => {
                 let failed = match unwritten.borrow_mut().take() {
                     Some(e) => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))),
+                    None if ended => Failed::ended(host),
                     None => Failed::of(no_protocol(host, at), EXIT_FAILURE),
                 };
                 return Err(Box::new(End::failed(failed, false)));

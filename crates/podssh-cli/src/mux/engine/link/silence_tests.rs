@@ -6,14 +6,15 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 
-/// A connection is asked after 10 s, one that somebody used, with work or with
-/// a far listener after 3 s, and the machine is silent 2 s later, counted from the question. A
+/// A connection is asked after 10 s, one with work or with a far listener
+/// after 3 s, one that somebody just used after 1.5 s, and the machine is
+/// silent 2 s later, counted from the question. A
 /// listener is no work: the silent connection with nothing else ends once
 /// another one serves.
 #[tokio::test(start_paused = true)]
 async fn silence_begins_with_the_first_late_answer() {
     for (used, work, listens, asked) in
-        [(false, 0, false, 10), (true, 0, false, 3), (true, 1, false, 3), (false, 0, true, 3)]
+        [(false, 0, false, 10_000), (true, 0, false, 1500), (false, 1, false, 3000), (false, 0, true, 3000)]
     {
         let rig = Rig::new(Machine::new(vec![Plan::Hangs]));
         rig.machine.then([UP]);
@@ -26,7 +27,7 @@ async fn silence_begins_with_the_first_late_answer() {
         let up = millis(100);
         // A tick after the work came can be what sees it.
         let took = rig.until("silent", |s| s.phase == Phase::Silent).await;
-        assert!((secs(asked + 2)..=secs(asked + 3)).contains(&took), "{work}: {took:?}");
+        assert!((millis(asked + 2000)..=millis(asked + 3000)).contains(&took), "{work}: {took:?}");
         let state = rig.state();
         let since = state.silent_since.unwrap().duration_since(WALL).unwrap();
         assert_eq!(since + secs(2), started.elapsed());
@@ -38,9 +39,8 @@ async fn silence_begins_with_the_first_late_answer() {
 }
 
 /// The way stands still at a hundred moments after a command, and the next
-/// command comes 4 s later: nearly each waits for the connection that works,
-/// where most of them went into the dead one. In the same time nobody waits
-/// where the machine answers.
+/// command comes 2 to 15 s later: each waits for the connection that works. In
+/// the same time nobody waits where the machine answers.
 #[tokio::test(start_paused = true)]
 async fn a_command_shortly_after_the_way_stood_still_is_not_sent_into_it() {
     let mut lost = 0;
@@ -53,10 +53,34 @@ async fn a_command_shortly_after_the_way_stood_still_is_not_sent_into_it() {
             assert!(Arc::ptr_eq(&rig.current().await, &old) && asked.elapsed().is_zero(), "a wait for nothing");
         }
         old.answer(false);
-        tokio::time::sleep(secs(4)).await;
+        tokio::time::sleep(millis(2000 + 131 * moment)).await;
         lost += usize::from(Arc::ptr_eq(&rig.current().await, &old));
     }
-    assert!(lost <= 5, "{lost} of 100 went into the dead connection");
+    assert_eq!(lost, 0, "went into the dead connection");
+}
+
+/// On a connection that nobody used for long a command waits for one answer,
+/// for no more, and is not sent where none comes.
+#[tokio::test(start_paused = true)]
+async fn a_command_after_a_long_quiet_waits_for_one_answer() {
+    for (idle, answers) in [(70, true), (3600, true), (70, false), (3600, false)] {
+        for moment in 0..30 {
+            let rig = Rig::new(Machine::new(vec![UP]));
+            let old = rig.current().await;
+            tokio::time::sleep(secs(idle) + millis(337 * moment)).await;
+            let quiet = Instant::now() - old.last_heard();
+            old.answer(answers);
+            // With the way gone since the last byte, or a little longer.
+            let more = if answers { Duration::ZERO } else { secs(2).saturating_sub(quiet) };
+            tokio::time::sleep(more).await;
+            let came = Instant::now();
+            let now = rig.current().await;
+            assert_eq!(Arc::ptr_eq(&now, &old), answers, "{idle} {moment}");
+            // The question takes 40 ms, and a look comes each 20 ms.
+            let most = if answers { millis(80) } else { millis(2500) };
+            assert!(came.elapsed() <= most, "{idle} {moment}: {:?}", came.elapsed());
+        }
+    }
 }
 
 /// An answer that is only late lets the held command go on the connection
@@ -65,7 +89,7 @@ async fn a_command_shortly_after_the_way_stood_still_is_not_sent_into_it() {
 async fn a_late_answer_lets_the_held_command_go() {
     let rig = Rig::new(Machine::new(vec![UP]));
     let wire = rig.current().await;
-    // The second question goes out 3 s after the answer to the first.
+    // The second question goes out 1.5 s after the answer to the first.
     let probes = || wire.probes.load(std::sync::atomic::Ordering::SeqCst);
     let first = probes();
     while probes() < first + 2 {

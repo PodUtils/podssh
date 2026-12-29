@@ -109,6 +109,12 @@ impl Failed {
         Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "refused"), line }
     }
 
+    /// The mux of `host` was stopped, or ended, under a command that waited.
+    pub(super) fn ended(host: &str) -> Failed {
+        let line = format!("the mux of {host} ended before the command was sent; nothing ran");
+        Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "refused"), line }
+    }
+
     pub(super) fn of(line: String, code: i32) -> Failed {
         Failed { code, why: Why::new(line.clone(), "internal", "retry"), line }
     }

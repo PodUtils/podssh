@@ -8332,9 +8332,11 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   ends it at once (77; 78 for a bad setting). A command that was sent ends
   with 255, `lost` true and a line that it may still run there: it is never
   sent again. Each connection is asked every 10 s (3 s with work on it, and for 5 min after
-  a command). A command that comes while an answer takes longer than two round
-  trips and 1 s is held back, not sent: the answer lets it go, else the next
-  connection takes it. An
+  a command; 1.5 s in the first minute after one). A command that comes when no byte
+  came for 2 s, or while an answer takes longer than two round
+  trips and 1 s, is held back, not sent: the answer lets it go, one round trip
+  later where the machine is well, else the next
+  connection takes it. So only a command sent within 2 s of a silent break can be lost. An
   answer that takes over 2 s makes it silent, not lost: its commands stay,
   with a line each 5 s, one second connection takes the new ones, and the
   silent one ends once idle, after 10 min with no answer, or once the second

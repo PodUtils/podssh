@@ -502,6 +502,8 @@ the four once `main` held them, and opened #301 for webpki-roots 1.0.12 alone, a
 | #461 | `--predict` does nothing against a stock sshd | open 2026-12-25: filed | T-1299 |
 | #462 | Merge the `exec:` proxy road, and let an ssh_config use it after consent | open 2026-12-26: the road is in `v1.1.0-beta.4`; the consent for a file is left | T-1300 |
 | #463 | Overview: warm SSH for hundreds of short commands from Windows | open 2026-12-25: filed | T-1293 to T-1300 |
+| #465 | `ssh -G` prints `tcpkeepalive yes` where OpenSSH 10.6 prints `true` | closed 2026-12-29: the checks take both, in `v1.1.0-beta.4` | T-1347 |
+| #466 | A mux whose home folder is deleted runs on, and `mux stop` does not reach it | open 2026-12-28: filed | T-1348 |
 | #267 | COORD-080: what podssh's help and manual need of the shared crate (to all) | closed 2026-11-17: T-790 and T-730 done; podnet closed its COORD-090 (PodUtils/podnet#584) | T-730, T-790 |
 | #268 | COORD-081: podssh's host classes and lane for pod-lab, and its manual for pod-manual (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-107 and COORD-108 (PodUtils/podcrates#180, #181) on 2026-11-18 and did T-701; T-790 done, T-791 goes on | T-790, T-791 |
 | #269 | COORD-082: podssh's map of issues to entries, and its install (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-110 and COORD-109 (PodUtils/podcrates#183, #182) on 2026-11-18; T-792 done, T-793's installer in place | T-792, T-793 |

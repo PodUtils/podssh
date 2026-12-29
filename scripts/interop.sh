@@ -288,11 +288,13 @@ home=$(awk -F: -v u="$(id -un)" '$1 == u {print $6}' /etc/passwd)
 # xauthlocation is xauth, found on PATH; Debian's patch makes OpenSSH's
 # forwardx11trusted yes.
 X11_OWN="xauthlocation|forwardx11trusted"
+# OpenSSH 10.6 writes tcpkeepalive as true or false, an older one and podssh as yes or no (GitHub #465).
+yes_no() { sed -i -e 's/^tcpkeepalive true$/tcpkeepalive yes/' -e 's/^tcpkeepalive false$/tcpkeepalive no/' "$1"; }
 for spec in "short:-p 2222 -l alice example.org" \
         "long:-l alice -o ServerAliveInterval=30 -o ConnectTimeout=7 -o StrictHostKeyChecking=accept-new -o SendEnv=LANG -o LogLevel=VERBOSE -e % -4 -J u@b:2200,c -o RemoteCommand=uptime -o IdentityAgent=none EXAMPLE.org"; do
     args=${spec#*:}
     # shellcheck disable=SC2086
-    ssh -F /dev/null -G $args </dev/null >"$W/ssh-G" 2>/dev/null
+    ssh -F /dev/null -G $args </dev/null >"$W/ssh-G" 2>/dev/null; yes_no "$W/ssh-G"
     # shellcheck disable=SC2086
     env HOME="$home" PODSSH_OFFLINE=1 "$BIN" ssh -F none -G $args </dev/null >"$W/podssh-G" 2>"$W/err"
     rc=$?
@@ -312,7 +314,7 @@ for alias in openssh-alias dropbear-alias; do
         -o StrictHostKeyChecking=accept-new -o IdentityAgent=none -o BatchMode=yes "$alias" 'exit 4' \
         </dev/null >"$W/out" 2>"$W/err"
     expect_rc "ssh.config.alias.${alias}" "-F FILE: the alias $alias reaches its server" 4 $? "$W/err"
-    ssh -F "$W/ssh_config" -G "$alias" </dev/null >"$W/ssh-G" 2>/dev/null
+    ssh -F "$W/ssh_config" -G "$alias" </dev/null >"$W/ssh-G" 2>/dev/null; yes_no "$W/ssh-G"
     env HOME="$home" PODSSH_OFFLINE=1 "$BIN" ssh -F "$W/ssh_config" -G "$alias" </dev/null >"$W/podssh-G" 2>"$W/err"
     rc=$?
     extra=$(grep -v -E "^(serveraliveinterval|connecttimeout|$X11_OWN|$LISTS) " "$W/podssh-G" | grep -vxF -f "$W/ssh-G" | tr '\n' ';')
@@ -338,7 +340,7 @@ mkdir -p "$W/inc/d1" "$W/inc/d2"
 printf 'Host inc-alias\n  Port 2401\n  User podtest\n' >"$W/inc/d1/a.conf"
 printf 'Host inc-alias\n  Port 2400\n' >"$W/inc/d2/a.conf"
 printf 'Include %s/inc/d*/a.conf\nMatch final all\n  ConnectTimeout 9\n  User nobody\n' "$W" >"$W/inc/main"
-ssh -F "$W/inc/main" -G inc-alias </dev/null >"$W/ssh-G" 2>/dev/null
+ssh -F "$W/inc/main" -G inc-alias </dev/null >"$W/ssh-G" 2>/dev/null; yes_no "$W/ssh-G"
 env HOME="$home" PODSSH_OFFLINE=1 "$BIN" ssh -F "$W/inc/main" -G inc-alias </dev/null >"$W/podssh-G" 2>"$W/err"
 rc=$?
 extra=$(grep -v -E "^(serveraliveinterval|$X11_OWN|$LISTS) " "$W/podssh-G" | grep -vxF -f "$W/ssh-G" | tr '\n' ';')

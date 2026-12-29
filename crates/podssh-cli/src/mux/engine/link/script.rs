@@ -203,6 +203,10 @@ impl Wire {
         *self.heard.lock().unwrap() = Instant::now();
     }
 
+    pub(super) fn last_heard(&self) -> Instant {
+        *self.heard.lock().unwrap()
+    }
+
     pub(super) fn begin(&self) {
         self.work.fetch_add(1, SeqCst);
     }

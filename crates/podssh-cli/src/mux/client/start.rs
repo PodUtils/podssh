@@ -51,6 +51,11 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         return refusal.report("mux", err);
     }
     let until = Until(args.wait.map(|seconds| Instant::now() + Duration::from_secs(seconds)));
+    let wait = std::env::var(LEFT).ok().and_then(|left| left.parse().ok()).map(Duration::from_millis);
+    let wait = wait.or(until.left());
+    // Before the first word on stderr: a run whose starter reads nothing
+    // stands in that write, and only this ends it.
+    let starter = starter::watch("mux", wait.map(|wait| wait + LATE));
     let host = args.host().to_string();
     let idle = match args.persist() {
         Ok(Persist::Seconds(n)) => Some(Duration::from_secs(n)),
@@ -109,9 +114,6 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         log.error(&format!("mux: stock ssh cannot use this mux: {why}"));
     }
     let ssh_key = ssh_key.ok();
-    let wait = std::env::var(LEFT).ok().and_then(|left| left.parse().ok()).map(Duration::from_millis);
-    let wait = wait.or(until.left());
-    let starter = starter::watch("mux", wait.map(|wait| wait + LATE));
     let slots: Arc<dyn engine::link::Slots> = match &site {
         Site::Own => Arc::new(engine::warm::Alone),
         Site::Home(home) => Arc::new(super::super::home::slots::Slots::of(home.dir())),

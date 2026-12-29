@@ -328,7 +328,7 @@ step_ssh() {
 # not run; here a missing one fails (PODSSH_TEST_SSHD).
 step_mux() {
     run "OpenSSH, git, rsync and python, for the tests of the warm SSH" retry3 apk add --no-cache \
-        openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng
+        openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng iproute2-ss
     tests "the warm SSH and a home of machines, against OpenSSH: tests" \
         env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test mux_engine \
         --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \

@@ -13,7 +13,8 @@
 //!   for [`Settings::gone_after`] and it does not, the machine lives and the
 //!   connection is gone.
 //! - New work is held back, and not sent, while an answer of the connection is
-//!   late: it goes on once the answer comes, else on the next connection.
+//!   late, and where no byte came for some seconds until it answered a
+//!   question: it goes on once the answer comes, else on the next connection.
 //! - One dial at a time, and two connections at most.
 //! - A dial that runs is thrown away only by [`Link::change`] and
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.

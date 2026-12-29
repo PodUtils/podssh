@@ -133,7 +133,8 @@ fn a_local_forward_goes_over_the_mux_and_a_lost_server_is_told() {
     // The listener is gone; the child of this server that holds the mux's
     // connection goes too, found by that connection.
     // Of its two processes the second can go with the first.
-    let script = "n=1; if command -v ss >/dev/null; then \
+    // Not by what is there: the `lsof` of busybox names each process.
+    let script = "n=1; if [ \"$(uname)\" = Linux ]; then \
                   all=$(ss -tnpH \"dport = :$1\" | grep -o 'pid=[0-9]*' | sort -u | cut -d= -f2); \
                   else all=$(lsof -nP -a -c sshd -t \"-iTCP:$1\"); fi; \
                   for pid in $all; do kill $pid 2>/dev/null && n=0; done; exit $n";

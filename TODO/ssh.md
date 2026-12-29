@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8525-8675`
+   so that only the notes change. No document changes: `docs/cli.md:8527-8677`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8525-8675` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8527-8677` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -889,7 +889,7 @@ Read: each hop gets its own name for the check, its host and its port, as
 destination only (`crates/podssh-ssh/src/run.rs`, lines 270-273 at `e85e6d2`). The order of
 host-key algorithms comes from the keys recorded for that hop
 (`crates/podssh-ssh/src/run.rs:476-498`). The gate's check "-J through
-OpenSSH to Dropbear" (`scripts/interop.sh:357-358`) passes only when this
+OpenSSH to Dropbear" (`scripts/interop.sh:359-360`) passes only when this
 holds: both hops are 127.0.0.1, both keys are Ed25519 and differ, and each
 is recorded under its own port.
 
@@ -954,7 +954,7 @@ filed as it is, with no port, as OpenSSH files it (the Correction).
   10.3p1 did, and under `StrictHostKeyChecking=yes` each tool took the key that
   the other had filed and went on to the login.
 - A new harness, `scripts/interop-hostkeys.sh:1-59`, sourced after the check of
-  `-J` (`scripts/interop.sh:359-360`), has four checks (its floor is 4):
+  `-J` (`scripts/interop.sh:361-362`), has four checks (its floor is 4):
   `hostkeys.jump_names`, from an empty file under accept-new, `-J` through
   OpenSSH to Dropbear files `[127.0.0.1]:2201` and `[127.0.0.1]:2203`;
   `hostkeys.jump_changed`, with the jump's key changed, exits 255 with a
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8667-8672`). A person who types slowly must not meet a limit
+  `docs/cli.md:8669-8674`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8702-8704` asks for a limit on the whole operation.
+   `docs/cli.md:8704-8706` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -9586,3 +9586,37 @@ has emptied the queue.
 ## Prove
 
 The same runs with `RssAnon` under 6 MB, and 48 MB down at 145 ms each way as fast as before (`scripts/bench-warm`, the line `rate`).
+
+# T-1347: Five interop checks of `ssh -G` fail against OpenSSH 10.6, which prints `tcpkeepalive true`
+
+**Source:** GitHub #465
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podssh ssh -G` prints `tcpkeepalive yes`. OpenSSH 10.6p2 prints `true`, so five checks of `scripts/interop.sh` fail on a new image.
+
+## Premise
+
+- Read in the issue: OpenSSH 9.6p1 prints `yes`, 10.6p2 prints `true` and `false`.
+- `crates/podssh-cli/src/ssh/dump.rs:79` holds `yes`.
+
+## Approach
+
+The checks take `true` for `yes` and `false` for `no`.
+
+## Decision
+
+podssh keeps `yes`: a program that reads `-G` meets both forms. Lost: the newest form, which the pinned image does not print yet.
+
+## Prove
+
+`sh scripts/gate.sh release` in the build image, and `scripts/interop.sh` in `rust:1-alpine` with OpenSSH 10.6.
+
+## Done
+
+2026-12-29: the checks take both forms. The run against OpenSSH 10.6 waits for the program of the gate.

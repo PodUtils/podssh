@@ -143,11 +143,17 @@ fn a_starter_that_reads_nothing_does_not_hold_a_late_run() {
             None => run.env_remove(name),
         };
     }
+    // Also where its first word comes before it dials: a home that cannot be.
+    let mut early = std::process::Command::new(plain.get_program());
+    early.args(["--detach-child", "mux", "start", "--wait", "1", "--home", "/dev/null/no", "box1"]);
+    early.stdin(std::process::Stdio::null()).stdout(full.try_clone().unwrap()).stderr(full.try_clone().unwrap());
     run.stdin(std::process::Stdio::null()).stdout(full.try_clone().unwrap()).stderr(full);
-    let begun = Instant::now();
-    let out = waited(run.spawn().unwrap(), "the late run");
-    assert_eq!(out.status.code(), Some(75));
-    assert!(begun.elapsed() < Duration::from_secs(15), "{:?}", begun.elapsed());
+    for (run, what) in [(&mut run, "the late run"), (&mut early, "the run that is refused")] {
+        let begun = Instant::now();
+        let out = waited(run.spawn().unwrap(), what);
+        assert_eq!(out.status.code(), Some(75), "{what}");
+        assert!(begun.elapsed() < Duration::from_secs(15), "{what}: {:?}", begun.elapsed());
+    }
 }
 
 /// `start --wait` ends with 75 and the reason and leaves nothing; on a mux
@@ -178,6 +184,33 @@ fn a_start_has_a_limit_of_its_own() {
     let out = asked(&k, &["check", &k.host]);
     assert_eq!(out.status.code(), Some(75), "{}", text(&out.stderr));
     assert!(text(&out.stdout).starts_with(&format!("connecting\t{pid}\t")), "{}", text(&out.stdout));
+}
+
+/// A command that waits for its machine when somebody stops the mux: nothing
+/// ran, and the end says that no mux runs, not that the command may have.
+#[test]
+fn a_stop_ends_a_command_that_waits_as_not_sent() {
+    let Some(k) = kit("stopwait", "MaxStartups 100\n") else { return };
+    let (shut, mark, file) = (k.dir.join("shut"), k.dir.join("ran"), k.dir.join("r.json"));
+    let way = way(&k, &format!("[ -e {} ] && exec sleep 600", shut.display()));
+    assert_eq!(start(&k, &way, &[]).status.code(), Some(0));
+    std::fs::write(&shut, "").unwrap();
+    signal(*pids(&k).last().unwrap(), libc::SIGKILL);
+    until("the loss is seen", || row(&k)["connected"] == false);
+    let command = format!("touch {}", mark.display());
+    let mut waits = k.mux(&["exec", "-n", "--result", file.to_str().unwrap(), &k.host, &command]).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(waits.try_wait().unwrap(), None, "it waits");
+    assert_eq!(asked(&k, &["stop", &k.host]).status.code(), Some(0));
+    let out = waited(waits, "the command that waits");
+    let got = object(&file);
+    assert_eq!(out.status.code(), Some(69), "{}", text(&out.stderr));
+    assert_eq!(
+        (&got["sent"], &got["reason_code"], &got["kind"]),
+        (&false.into(), &"not_running".into(), &"refused".into()),
+        "{got}"
+    );
+    assert!(!mark.exists());
 }
 
 /// The old object goes before anything is sent, a run that is refused writes
