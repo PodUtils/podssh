@@ -8,8 +8,8 @@ python3 ~/podssh/scripts/ways-rig/run.py --case ssh --output full.json
 ```
 
 Use a Linux Docker daemon on this host, permission to run privileged containers,
-and a local image that can run the host's x86-64 binaries. The default uses
-the first local rust image. Set `--image ID` and `--binary PATH` as needed.
+and a local glibc image (`docker pull debian:stable-slim`). The default takes
+the first local rust, debian or ubuntu image. Set `--image ID` and `--binary PATH` as needed.
 The host supplies Python 3, OpenSSH client and server, OpenSSL, iptables,
 ip6tables, tc, setpriv and coreutils through read-only mounts. Allow at least
 twice the payload size in Docker storage. The three public endpoints must
@@ -38,6 +38,9 @@ paced through the outage to keep the copy active. Separate group IDs restrict
 fresh SSH probes to one road's addresses. TLS probes also test each address.
 Baseline and restoration need a successful remote echo. A failed or timed-out
 isolated SSH dial and failed TLS dials are required while a road is cut.
+
+The JSON holds the processor count and the load average at the start and at
+each cut; times taken under a load above the processor count are suspect.
 
 Exit 0 requires every recorded check to pass, including cleanup. A null exit
 code means the client was still running at the observation deadline. A pause

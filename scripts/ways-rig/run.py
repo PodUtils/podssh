@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import math
+import os
 import signal
 import socket
 import subprocess as sp
@@ -56,7 +57,8 @@ class Rig:
         self.pool = concurrent.futures.ThreadPoolExecutor(6)
         self.jobs = []
         self.info = dict(case=a.case, mode=a.mode, bytes=a.size, lines=a.lines,
-                         schedule=a.times, roads=a.roads, fault=a.fault)
+                         schedule=a.times, roads=a.roads, fault=a.fault,
+                         processors=os.cpu_count(), load_start=os.getloadavg())
         self.log = a.output.with_suffix('.log').open('x')
 
     def record(self, check, passed, **values):
@@ -75,8 +77,13 @@ class Rig:
 
     def setup(self):
         a = self.a
-        image = a.image or self.need('local image lookup', run(
-            ['docker', 'image', 'ls', '-q', 'rust'])).decode().splitlines()[0]
+        # The host's programs are mounted over the image, so any glibc image serves.
+        image = a.image
+        for name in ('rust', 'debian', 'ubuntu'):
+            found = self.need('local image lookup', run(['docker', 'image', 'ls', '-q', name])).split()
+            image = image or (found[0].decode() if found else None)
+        if not image:
+            raise RuntimeError('no local rust, debian or ubuntu image; pull one or pass --image')
         for box in (self.node, self.client):
             cmd = ['docker', 'run', '-d', '--pull', 'never', '--privileged', '--name', box]
             for path in ('/usr', '/lib', '/lib64', '/etc/alternatives', '/etc/ssl'):
@@ -285,7 +292,8 @@ for i, (when, commands) in enumerate(json.loads(sys.argv[1])):
             first = min(began for began,_ in events)
             self.cuts.append(at)
             self.record('drop '+road if i<3 else 'restore '+road, abs(first-epoch-target) <= 1,
-                        began=round(first-epoch, 3), offset=round(at-(epoch-self.t), 3), copy_active=cp.poll() is None)
+                        began=round(first-epoch, 3), offset=round(at-(epoch-self.t), 3), copy_active=cp.poll() is None,
+                        load=os.getloadavg())
             if i == 3:
                 self.need('remove pacing', self.execute(self.client, 'tc', 'qdisc', 'del',
                                                         'dev', 'eth0', 'root'))
