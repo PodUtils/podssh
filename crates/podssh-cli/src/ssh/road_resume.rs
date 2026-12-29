@@ -290,15 +290,16 @@ impl Roads<'_> {
         let (own, last) = (|late| self.own(moving, late), |on, each| self.last_ones(on, each));
         let say = |line: &str| log.verbose(&format!("{shown}: {line}"));
         let on_a_last = self.carried_by_a_last_fallback();
-        let refused = lock(&self.carried).refused_line.take();
-        if let Some(line) = refused {
-            log.info(&format!("{shown}: {line}"));
-        }
         match Box::pin(resumed(&self.carried, moving, on_a_last, own, last, say)).await {
             Ok((won, took, kinds)) => Next::Link(self.winner(won, took, &kinds, shown, log)),
             Err(lost) if self.ended_for_good().await => Next::Stop(lost),
             Err(lost) => Next::Retry(lost),
         }
+    }
+
+    /// The line of a last fallback whose far end did not take the session, once.
+    pub(super) fn refused_line(&self) -> Option<String> {
+        lock(&self.carried).refused_line.take()
     }
 
     /// The new link carries the session: a line when that changed its kind.

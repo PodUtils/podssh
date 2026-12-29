@@ -422,7 +422,8 @@ where
         if !layered::folded(&note, silence) {
             say(layered::line_of(note));
         }
-        on.into_iter().for_each(|line| say(Line::Always(line)));
+        // At the failure, not at the next try, which can come 45 s later.
+        roads_ref.refused_line().into_iter().chain(on).for_each(|line| say(Line::Always(line)));
     };
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let me = channel.as_ref().map(|c| c.identity.clone());
