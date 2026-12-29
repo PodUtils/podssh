@@ -21,6 +21,7 @@
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
 pub(crate) mod binding;
+mod given;
 pub mod home;
 mod place;
 mod took;
@@ -112,6 +113,8 @@ pub struct MuxArgs {
     pub ahead: Option<usize>,
     /// `--ahead`'s value where it is no number in its range.
     pub bad_ahead: Option<String>,
+    /// `--lock-file FILE`, as it was given; [`check`] makes the path whole.
+    pub lock_file: Option<String>,
     /// `--result FILE` of `exec`.
     pub result: Option<String>,
     /// The caller-resolved name of the mux, shared by aliases of one destination.
@@ -146,6 +149,7 @@ impl MuxArgs {
             wait: wait.as_ref().and_then(seconds),
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
+            lock_file: one("lock-file"),
             result: one("result"),
             mux_key: one("mux-key"),
             refused,
@@ -308,7 +312,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         return Err(format!("--wait {text}: a number of seconds from 1 to 86400").into());
     }
     if sub == "exec" && args.engine() {
-        let within = connect_timeout(&mut args.ssh)?;
+        let within = given::connect_timeout(&mut args.ssh)?;
         args.within = within.into_iter().chain(args.wait).min();
     }
     let ssh = &args.ssh;
@@ -320,6 +324,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
+        (args.lock_file.is_some(), "--lock-file", &["start"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
@@ -336,6 +341,12 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     if !args.engine() && args.no_reconnect {
         return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
+    }
+    if let Some(text) = &args.lock_file {
+        if !args.engine() {
+            return Err("--lock-file is for a mux of a home on this system: give --home DIR".into());
+        }
+        args.lock_file = given::lock_file(text)?;
     }
     if !args.engine() && args.wait.is_some() {
         return Err("--wait is for a mux of a home on this system: give --home DIR".into());
@@ -433,23 +444,6 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     args.ssh.destination = Some(host);
     Ok(ask)
-}
-
-/// The `ConnectTimeout` of `exec`, taken out of its `-o`: the one keyword of
-/// a connection that a command of the engine has a use for.
-fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> {
-    let mut settings = crate::ssh::options::Settings::default();
-    let is_it = |raw: &str| {
-        let name = raw.trim_start().split(|c: char| c == '=' || c.is_whitespace()).next();
-        name.is_some_and(|name| name.eq_ignore_ascii_case("ConnectTimeout"))
-    };
-    for list in [&mut ssh.options, &mut ssh.long_options] {
-        for raw in list.iter().filter(|raw| is_it(raw)) {
-            settings.apply(raw)?;
-        }
-        list.retain(|raw| !is_it(raw));
-    }
-    Ok(settings.connect_timeout)
 }
 
 /// Whether a flag of the connection was given: each field of `SshArgs` but

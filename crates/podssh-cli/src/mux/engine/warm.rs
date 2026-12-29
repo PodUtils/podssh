@@ -4,6 +4,7 @@
 //! process of a home puts these around it, and gives it the streams of the
 //! clients.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
 use super::told::Teller;
 use super::tunnels::{answer, Bind, Tunnels};
-use super::{exec, status, up};
+use super::{exec, gate, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
 use crate::ssh::resolve::{Resolved, Transport};
@@ -185,7 +186,11 @@ impl Warm {
         let (settings, host_key) = (&set.0, set.1.as_deref());
         let mut state = self.state();
         state.connections += self.pool.inner_connections();
-        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
+        let file = self.pool.gate.file();
+        let reason = file.as_deref().and_then(gate::locked);
+        let lock = (file.map(|file| file.to_string_lossy().into_owned()), reason);
+        let counts = self.pool.counts();
+        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts, lock })
     }
 
     /// Other settings from now on ([`Link::change`]).
@@ -196,6 +201,11 @@ impl Warm {
         let ssh = SshDialer::new(ways).with_session(ahead > 0);
         let warmer = Warmer { ssh, ahead, far: Arc::default() };
         self.pool.link.change(warmer, drop_now);
+    }
+
+    /// The lock file from now on ([`gate`]): the connection stays as it is.
+    pub(in crate::mux) fn lock_by(&self, file: Option<PathBuf>) {
+        self.pool.gate.set(file);
     }
 
     /// This host's network changed, or it slept ([`Link::woke`]): one

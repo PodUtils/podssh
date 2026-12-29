@@ -60,7 +60,7 @@ const HOME: &[&str] = &[
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
      reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
-     also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, or a \
+     also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, a machine that is locked, or a \
      home or a name of another user; 78 a configuration, such as a \
      missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
      the reasons of failures, which can name a host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",

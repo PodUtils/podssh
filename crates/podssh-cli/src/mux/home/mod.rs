@@ -175,6 +175,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", entry),
+        (args.lock_file.is_some(), "--lock-file", entry),
         (args.result.is_some(), "--result", &["exec"]),
         (!flags.fallbacks.is_empty(), "--fallback", entry),
         (!flags.aliases.is_empty(), "--alias", entry),
@@ -201,7 +202,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
 
 async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'_>) -> Done<i32> {
     let flags = &args.machines;
-    let ahead = ahead(args)?;
+    let more = cmd::More { ahead: ahead(args)?, lock_file: args.lock_file.clone() };
     let words: Vec<String> = args.second.iter().chain(&args.rest).cloned().collect();
     // A question about a home that is not there makes none.
     let home = Home::open(dir, matches!(sub, "add" | "start" | "run" | "guard"))?;
@@ -215,8 +216,8 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         alone()?;
     }
     match sub {
-        "add" => cmd::add(&home, flags, ahead, need()?, words, said).await,
-        "change" => cmd::change(&home, flags, ahead, need()?, words, said).await,
+        "add" => cmd::add(&home, flags, &more, need()?, words, said).await,
+        "change" => cmd::change(&home, flags, &more, need()?, words, said).await,
         "remove" => cmd::remove(&home, need()?, said).await,
         "status" => cmd::status(&home, name, said).await,
         "start" | "stop" => {

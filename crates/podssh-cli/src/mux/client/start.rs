@@ -130,6 +130,7 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         once,
         home,
         slots,
+        lock_file: args.lock_file.clone().map(Into::into),
         ssh_key,
         // What the steps above left of it, so that its reason comes first.
         wait: wait.map(|wait| wait.saturating_sub(watched.elapsed())),
@@ -174,7 +175,16 @@ fn here(
         connected(args, &runtime, at, &binding, until, err)
     };
     match running {
-        Ok(Some((pid, port))) => {
+        Ok(Some(Running { pid, port, lock_file })) => {
+            // Who gives one relies on it: no mux without it is a good answer.
+            if args.lock_file.is_some() && args.lock_file != lock_file {
+                let has = lock_file.map_or("has no lock file".into(), |file| format!("has the lock file {file}"));
+                let why = format!(
+                    "the mux of {host} runs already (pid {pid}) and {has}; podssh mux stop {host} ends it first",
+                    has = podssh_ws::text::one_line(&has),
+                );
+                return Refusal::config(why).report("mux", err);
+            }
             let ran = port.map(|port| format!("-p {port}"));
             let _ = writeln!(err, "{}", runs_already(args, pid, ran.as_deref()));
             let _ = writeln!(out, "{at}");
@@ -199,9 +209,15 @@ fn here(
     code
 }
 
-/// The pid and the port of the engine that serves `at`, once it is connected;
-/// `None` where none serves it. One whose own start was given up ends in this
-/// wait: then none does.
+/// What the engine that runs says of itself.
+struct Running {
+    pid: u64,
+    port: Option<u64>,
+    lock_file: Option<String>,
+}
+
+/// The engine that serves `at`, once it is connected; `None` where none serves
+/// it. One whose own start was given up ends in this wait: then none does.
 fn connected(
     args: &MuxArgs,
     runtime: &tokio::runtime::Runtime,
@@ -209,7 +225,7 @@ fn connected(
     binding: &Option<Binding>,
     until: Until,
     err: &mut dyn Write,
-) -> Result<Option<(u64, Option<u64>)>, Failed> {
+) -> Result<Option<Running>, Failed> {
     let host = args.host();
     let mut say = |line: String| drop(writeln!(err, "podssh mux: {line}"));
     let mut strange: Option<Instant> = None;
@@ -238,7 +254,8 @@ fn connected(
             return Err(Failed::mismatch());
         }
         let Reported { pid, trouble, .. } = Reported::of(host, &reply);
-        let running = Ok(Some((pid, reply.get("port").and_then(Value::as_u64))));
+        let lock_file = reply.get("lock_file").and_then(Value::as_str).map(String::from);
+        let running = Ok(Some(Running { pid, port: reply.get("port").and_then(Value::as_u64), lock_file }));
         let Some((line, _)) = trouble else {
             // Its own start has not heard of it yet; where that one is gone,
             // it ends.

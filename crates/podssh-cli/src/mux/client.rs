@@ -228,32 +228,41 @@ struct Reported {
     pid: u64,
     /// Why no command goes out now, and what `check` gives for it.
     trouble: Option<(String, i32)>,
+    /// The reason of its lock file, while that is there.
+    locked: Option<String>,
 }
 
 impl Reported {
     fn of(host: &str, reply: &serde_json::Map<String, Value>) -> Reported {
         let text = |name: &str| reply.get(name).and_then(Value::as_str);
         let pid = reply.get("pid").and_then(Value::as_u64).unwrap_or_default();
+        let locked = text("lock_reason").map(String::from);
         let state = text("state").filter(|state| *state != "up");
-        let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None } };
+        let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None, locked } };
         let code = match (state, text("reason_code")) {
             ("refused", Some("config_bad")) => EX_CONFIG,
             ("refused", _) => EX_NOPERM,
             _ => EX_TEMPFAIL,
         };
         let why = text("waiting_reason").map_or_else(String::new, |why| format!(": {why}"));
-        Reported { word: state.into(), pid, trouble: Some((format!("the mux of {host} is {state}{why}"), code)) }
+        let trouble = Some((format!("the mux of {host} is {state}{why}"), code));
+        Reported { word: state.into(), pid, trouble, locked }
     }
 }
 
-/// `check`: `running` or the state of a mux that is not connected, the
+/// `check`: `running`, `locked`, or the state of a mux that is not connected, the
 /// engine's pid and its place on stdout; 0 only where a command goes out now.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (at, reply) = match asked(args, &Op::Check, err) {
         Ok(got) => got,
         Err(failed) => return failed.say(args, err),
     };
-    let Reported { word, pid, trouble } = Reported::of(args.host(), &reply);
+    let Reported { mut word, pid, mut trouble, locked } = Reported::of(args.host(), &reply);
+    // Connected or not: no command goes out, and none waits.
+    if let Some(why) = locked {
+        word = "locked".into();
+        trouble = Some((format!("the mux of {} is locked: {why}", args.host()), EX_NOPERM));
+    }
     let _ = writeln!(out, "{word}\t{pid}\t{at}");
     trouble.map_or(0, |(line, code)| {
         let _ = writeln!(err, "podssh mux: {line}");

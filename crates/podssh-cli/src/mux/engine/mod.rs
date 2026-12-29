@@ -10,16 +10,18 @@
 //! client, at a signal, and as [`Judge`] says.
 //!
 //! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
-//! before they are asked for), `inner.rs` (more of them, over connections
-//! inside the first), `exec.rs` (one command), `tunnels.rs` (`-R`, `-L` and
-//! `-D`), `status.rs` (what `status` answers). All that they know is in
-//! [`Warm`], and in no variable of the process.
+//! before they are asked for), `gate.rs` (the lock file), `inner.rs` (more of
+//! them, over connections inside the first), `exec.rs` (one command),
+//! `tunnels.rs` (`-R`, `-L` and `-D`), `status.rs` (what `status` answers).
+//! All that they know is in [`Warm`], and in no variable of the process.
 
 mod exec;
+pub(in crate::mux) mod gate;
 pub(in crate::mux) mod host_watch;
 mod inner;
 mod inner_way;
 pub(in crate::mux) mod link;
+mod places;
 mod pool;
 mod replayed;
 mod status;
@@ -29,6 +31,7 @@ mod up;
 pub(in crate::mux) mod warm;
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -71,6 +74,8 @@ pub(super) struct Plan {
     pub home: bool,
     /// The dial places that it shares with the other muxes of its home.
     pub slots: Arc<dyn link::Slots>,
+    /// `--lock-file`: no new work while it is there.
+    pub lock_file: Option<PathBuf>,
     /// The key of its SSH server, for stock `ssh`; none closes such a client.
     pub ssh_key: Option<PrivateKey>,
     /// `--wait`: it ends where it has no connection by then.
@@ -81,7 +86,22 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { mut resolved, log, place, host, binding, idle, ahead, once, home, slots, ssh_key, wait, starter } = plan;
+    let Plan {
+        mut resolved,
+        log,
+        place,
+        host,
+        binding,
+        idle,
+        ahead,
+        once,
+        home,
+        slots,
+        lock_file,
+        ssh_key,
+        wait,
+        starter,
+    } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -115,6 +135,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let port = resolved.options.destination.port;
     let judge = Judge { once, home, ready: false, away: false };
     let warm = Warm::start(vec![resolved], settings, ahead, slots, log.clone());
+    warm.lock_by(lock_file);
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }

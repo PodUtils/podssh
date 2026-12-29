@@ -155,6 +155,7 @@ fn settings(machine: &Machine) -> Settings {
 fn change(warm: &Warm, old: &Machine, new: &Machine, ways: Vec<Resolved>) {
     let other = old.host_key != new.host_key || old.args != new.args;
     let ahead = new.settings.spares as usize;
+    warm.lock_by(new.settings.lock_file.clone().map(Into::into));
     if other || old.fallbacks != new.fallbacks || old.settings.spares != new.settings.spares {
         warm.change(ways, settings(new), ahead, other);
     } else {
@@ -285,6 +286,7 @@ impl Machines {
         let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
         let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, slots, log);
+        warm.lock_by(machine.settings.lock_file.clone().map(Into::into));
         if let Some(key) = &self.ssh_key {
             warm.serve_ssh(key.clone());
         }

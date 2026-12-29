@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use super::answer::{Done, Fail, SCHEMA};
 use super::place::{read, replace, said, Home, Who};
+use crate::mux::engine::gate;
 
 /// The longest name of a machine, in characters.
 pub const NAME_MOST: usize = 64;
@@ -30,13 +31,16 @@ pub struct Settings {
     pub dial_limit_s: u64,
     /// Sessions that are opened ahead.
     pub spares: u32,
+    /// While this file is there, the machine takes no new work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_file: Option<String>,
     #[serde(flatten)]
     pub other: Other,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { silent_limit_s: 600, dial_limit_s: 240, spares: 3, other: Other::new() }
+        Settings { silent_limit_s: 600, dial_limit_s: 240, spares: 3, lock_file: None, other: Other::new() }
     }
 }
 
@@ -60,6 +64,11 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// The reason of its lock file, where that is there now.
+    pub fn locked(&self) -> Option<String> {
+        self.settings.lock_file.as_deref().and_then(|file| gate::locked(file.as_ref()))
+    }
+
     /// `SHA256:...` of the pin.
     pub fn fingerprint(&self) -> Option<String> {
         let key = ssh_key::PublicKey::from_openssh(&self.host_key).ok()?;

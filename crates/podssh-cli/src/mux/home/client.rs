@@ -65,7 +65,8 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
 /// one that was stopped stays so.
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
-    let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
+    let entry = registry.find(name).ok_or_else(|| Fail::no_machine(name))?;
+    let name = entry.name.clone();
     let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
     let mut look = Instant::now();
     loop {
@@ -90,6 +91,10 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         // Again and again: a guard that was killed just now can still look
         // alive at the first look.
         if Instant::now() >= look {
+            // A locked machine is no reason to start its home and dial it.
+            if let Some(why) = entry.locked().filter(|_| !home.held(Who::Guard)) {
+                return Err(Fail::locked(&why));
+            }
             ensure_guard(home).await?;
             look = Instant::now() + LOOK_AGAIN;
         }

@@ -20,6 +20,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "the muxes of the installation at DIR, in place of this user's own: start makes the directory, and no two installations meet; also env PODSSH_MUX_HOME", None),
     row(None, "ahead", Some("N"), FlagKind::Supported,
         "start, and add and change of a home: how many sessions the mux keeps open for the next commands, from 0 to 8 (default 3): a command that finds one open takes one round trip in place of two", None),
+    row(None, "lock-file", Some("FILE"), FlagKind::Supported,
+        "start with --home or on Windows, and add and change of a home: while FILE exists, each new command, forward and stream is refused with 77 before anything is sent, and the first line of FILE says why; none: no such file", None),
     row(None, "wait", Some("SECONDS"), FlagKind::Supported,
         "start: give up with 75 when the machine is not connected by then, and leave nothing (a home of machines goes on); exec: how long the command may wait to be sent, as -o ConnectTimeout; check and stop: how long a mux that does not answer is waited for (default 60)", None),
     row(None, "result", Some("FILE"), FlagKind::Supported,

@@ -339,7 +339,7 @@ step_mux() {
     tests "the warm SSH and a home of machines, against OpenSSH: tests" \
         env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test mux_engine \
         --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
-        --test mux_home_use --test mux_link --test mux_openssh --test mux_takeover --test mux_tunnels \
+        --test mux_home_use --test mux_link --test mux_lock --test mux_openssh --test mux_takeover --test mux_tunnels \
         --test mux_tunnels_held -- --test-threads=1
 }
 
