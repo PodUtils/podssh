@@ -301,7 +301,7 @@ pub async fn up(
         return Ok(Err(Full::Differ));
     }
     let mut stamp = Stamp::of_local(before);
-    super::bits::of_target(sftp, target, &mut stamp, None).await;
+    super::bits::of_target(sftp, target, &mut stamp, shape.mode, None, inplace).await;
     if let Err(failed) = meta::set_far(sftp, &temp, &stamp, keep, log).await {
         return Err(gone(failed).await);
     }

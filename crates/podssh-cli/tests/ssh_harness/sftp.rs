@@ -8,7 +8,11 @@
 //! a user `noids-...`, the version reply names no
 //! `users-groups-by-id@openssh.com`, as a server older than OpenSSH 9.1, or
 //! another's, names none (T-471); for a user `nocopy-...`, no `copy-data`,
-//! as the Go server of GitHub #87 names none (T-470).
+//! as the Go server of GitHub #87 names none (T-470). A user whose name holds
+//! `umask077-`, `umask027-` or `umask022-` gets that umask in the server and
+//! in each command, `noattrs-` gets no attributes in any answer, and `nosftp-`
+//! gets no subsystem (T-1387). `mode0-` gets the permission bits 0 in each answer
+//! of attributes, and `refuse-` a server that sets no attribute.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -24,6 +28,14 @@ pub struct Mangle {
     pub evil: bool,
     /// The extensions that the version reply leaves out.
     pub hidden: &'static [&'static str],
+    /// `umask077-` and its like: the umask of the server and of each command.
+    pub umask: Option<&'static str>,
+    /// `noattrs-`: each answer of attributes names none.
+    pub bare: bool,
+    /// `mode0-`: each answer of attributes says the permission bits 0.
+    pub zero: bool,
+    /// `refuse-`: SETSTAT and FSETSTAT are refused.
+    pub refuse: bool,
 }
 
 impl Mangle {
@@ -36,12 +48,19 @@ impl Mangle {
         } else {
             &[]
         };
-        Mangle { evil: user.starts_with("evil-"), hidden }
+        let umask = ["077", "027", "022"].into_iter().find(|umask| user.contains(&format!("umask{umask}-")));
+        let (bare, zero, refuse) = (user.contains("noattrs-"), user.contains("mode0-"), user.contains("refuse-"));
+        Mangle { evil: user.starts_with("evil-"), hidden, umask, bare, zero, refuse }
+    }
+
+    /// `command` for `sh`, under the user's umask.
+    pub fn under(self, command: &str) -> String {
+        self.umask.map_or_else(|| command.to_string(), |umask| format!("umask {umask}; {command}"))
     }
 
     /// Whether the packets are read one by one, to change one.
     fn any(self) -> bool {
-        self.evil || !self.hidden.is_empty()
+        self.evil || self.bare || self.zero || !self.hidden.is_empty()
     }
 }
 
@@ -90,6 +109,12 @@ pub(super) fn start(
             if let Some(path) = msys_path(&program) {
                 command.env("PATH", path);
             }
+            if let Some(umask) = mangle.umask {
+                command.args(["-u", umask]);
+            }
+            if mangle.refuse {
+                command.args(["-P", "setstat,fsetstat"]);
+            }
             command
                 .current_dir(root)
                 .stdin(Stdio::piped())
@@ -116,6 +141,8 @@ pub(super) fn start(
             // extensions.
             while let Some(packet) = packet(&mut stdout).await {
                 let packet = if mangle.evil { with_escape(packet) } else { packet };
+                let packet = if mangle.bare { with_no_attributes(packet) } else { packet };
+                let packet = if mangle.zero { with_mode_0(packet) } else { packet };
                 if handle.data(channel, without(packet, mangle.hidden)).await.is_err() {
                     break;
                 }
@@ -174,6 +201,36 @@ fn with_escape(packet: Vec<u8>) -> Vec<u8> {
     body.extend_from_slice(&0u32.to_be_bytes());
     let mut out = (body.len() as u32).to_be_bytes().to_vec();
     out.extend(body);
+    out
+}
+
+/// An answer of attributes (SSH_FXP_ATTRS) whose permission bits are 0, the
+/// kind of the file as it was; each other packet as it was.
+fn with_mode_0(mut packet: Vec<u8>) -> Vec<u8> {
+    const FXP_ATTRS: u8 = 105;
+    if packet.len() < 13 || packet[4] != FXP_ATTRS {
+        return packet;
+    }
+    // The size and the two ids, 8 bytes each, come before them where named.
+    let flags = packet[12];
+    let at = 13 + 8 * usize::from(flags & 1) + 8 * usize::from(flags >> 1 & 1);
+    if flags & 4 != 0 && packet.len() >= at + 4 {
+        packet[at + 2] &= 0xf0;
+        packet[at + 3] = 0;
+    }
+    packet
+}
+
+/// An answer of attributes (SSH_FXP_ATTRS) that names none, as version 3
+/// allows; each other packet as it was.
+fn with_no_attributes(packet: Vec<u8>) -> Vec<u8> {
+    const FXP_ATTRS: u8 = 105;
+    if packet.len() < 9 || packet[4] != FXP_ATTRS {
+        return packet;
+    }
+    let mut out = 9u32.to_be_bytes().to_vec();
+    out.extend_from_slice(&packet[4..9]);
+    out.extend_from_slice(&0u32.to_be_bytes());
     out
 }
 

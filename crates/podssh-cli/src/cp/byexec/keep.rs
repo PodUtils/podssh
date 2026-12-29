@@ -11,7 +11,7 @@ use podssh_ssh::{Connection, Log};
 use super::{after_marker, command, failed, step_failed, Far, Kind, STEP_WAIT};
 use crate::cp::clobber::{there, Clobber, Mode, Placed, Seen, Skip};
 use crate::cp::meta::{note, Keep, Stamp};
-use crate::cp::transfer::Failed;
+use crate::cp::transfer::{split_remote, Cause, Failed};
 use crate::exitmap::Fault;
 
 /// What the script of a rename prints when `chown` refused the owner.
@@ -41,6 +41,18 @@ fn word(args: &mut Vec<String>, value: String) -> String {
     format!("\"${}\"", args.len())
 }
 
+/// What a rename by exec gives the name of its target to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::cp) enum Named {
+    /// The source of a move, which stays when the name is taken.
+    Source,
+    /// The temporary file of a copy, which goes then.
+    Copy,
+    /// The same, of a copy with no mode of its own: where the name is free,
+    /// or is the copy itself, the far side gives it the mode of a new file.
+    NewCopy,
+}
+
 impl Far {
     /// Whether the far `path` is a symbolic link (`test -L`).
     pub(super) async fn is_link(&self, handle: &Connection, path: &str) -> Result<bool, Failed> {
@@ -68,6 +80,19 @@ impl Far {
         Ok(text.as_deref().and_then(parse_stamp))
     }
 
+    /// The mode of the far file `path` alone: from `stat`, else from `ls`;
+    /// `None` when it is missing, or nothing there tells it.
+    pub(super) async fn mode_there(&self, handle: &Connection, path: &str) -> Result<Option<u32>, Failed> {
+        if self.tools.contains("stat") {
+            return Ok(self.stamp(handle, path).await?.and_then(|far| far.mode));
+        }
+        match self.listing(handle, path).await {
+            Ok(line) => Ok(crate::edit::far::mode_in_listing(&line)),
+            Err(f) if f.cause == Cause::Broke => Err(f),
+            Err(_) => Ok(None),
+        }
+    }
+
     /// The far `path` as the look of `--no-clobber` and `--update` sees it
     /// (T-473): `None` when it is missing; its time only with `times`, from
     /// `stat`, where the server has one.
@@ -93,8 +118,7 @@ impl Far {
     /// rename fails. `clobber` places it as on the SFTP road (T-473):
     /// `--no-clobber` by `ln`, which refuses a name that is there, else `mv`
     /// after the look; `--backup` keeps the old file first, by `ln -f`, else
-    /// by `mv`. `copy`: `temp` is a copy's, which goes when the name stays;
-    /// else the source of a move, which stays.
+    /// by `mv`. `named` says what `temp` is.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::cp) async fn rename(
         &self,
@@ -104,7 +128,7 @@ impl Far {
         stamp: &Stamp,
         keep: Keep,
         clobber: Clobber,
-        copy: bool,
+        named: Named,
         log: &Log,
     ) -> Result<Placed, Failed> {
         let mut script = String::from("if [ -d \"$2\" ]; then echo \"a directory has that name\" >&2; exit 1; fi; ");
@@ -125,6 +149,13 @@ impl Far {
             let mode = word(&mut args, format!("{mode:o}"));
             script.push_str(&format!("chmod -- {mode} \"$1\" || exit 1; "));
         }
+        if named == Named::NewCopy && stamp.mode.is_none() && !self.tools.contains("chmod") {
+            log.verbose(&format!("{target}: the server has no chmod, so a new file stays 0600"));
+        } else if named == Named::NewCopy && stamp.mode.is_none() {
+            let (dir, _) = split_remote(target);
+            let dir = word(&mut args, if dir.is_empty() { "." } else { dir }.to_string());
+            script.push_str(&new_mode(&dir, temp == target));
+        }
         if keep.times {
             match (stamp.atime, stamp.mtime) {
                 (Some(atime), Some(mtime)) if self.tools.contains("touch") => {
@@ -140,7 +171,7 @@ impl Far {
         let aside = clobber.backup.map(|suffix| format!("{target}{suffix}"));
         let end = match (temp == target, clobber.mode, &aside) {
             (true, ..) => "exit 0".to_string(),
-            (false, Mode::Keep, _) => keep_name(copy),
+            (false, Mode::Keep, _) => keep_name(named != Named::Source),
             (false, _, Some(aside)) => backup_name(&word(&mut args, aside.clone())),
             (false, ..) => "exec mv -f -- \"$1\" \"$2\"".to_string(),
         };
@@ -154,6 +185,9 @@ impl Far {
         }
         if said.contains(OWNER_REFUSED) {
             note(log, "owner-far", &format!("{target}: the owner was not kept: only root may give a file away"));
+        }
+        if said.contains(MODE_REFUSED) {
+            log.verbose(&format!("{target}: the server set no mode, so it stays as it is"));
         }
         let mut placed = Placed::default();
         if said.contains(THERE) {
@@ -179,6 +213,22 @@ const THERE: &str = "podssh-name-there";
 const NO_LINK: &str = "podssh-no-link";
 const LINKED: &str = "podssh-backup-linked";
 const RENAMED: &str = "podssh-backup-renamed";
+
+/// The part of the script that gives `$1` the mode of a new file, unless the
+/// name `$2` is taken; with `inplace` the two are one new file. POSIX: a
+/// `chmod` that names nobody leaves out what the umask does, here that of the
+/// login. In a directory with a default ACL (`+` in `ls`) no umask counts,
+/// and `$1` has the ACL's bits since it was made, so they stay.
+fn new_mode(dir: &str, inplace: bool) -> String {
+    let free = if inplace { "" } else { "[ -e \"$2\" ] || " };
+    format!(
+        "{free}case \"$(ls -ld -- {dir} 2>/dev/null)\" in ??????????+*) ;; \
+         *) chmod -- =rw \"$1\" 2>/dev/null || echo {MODE_REFUSED} >&2;; esac; "
+    )
+}
+
+/// What the script of a rename prints when `chmod` gave a new file no mode.
+const MODE_REFUSED: &str = "podssh-mode-refused";
 
 /// The end of the script of `--no-clobber`: `ln` refuses a name that is
 /// there (POSIX), and the name of `$1` then goes; a name there stays, and a

@@ -311,6 +311,7 @@ step_record() {
 # missing server fails rather than skips.
 step_ssh() {
     run "OpenSSH's sftp-server, for the SFTP client's tests" retry3 apk add --no-cache openssh-sftp-server
+    run "setfacl, for the mode of a new file under a default ACL" retry3 apk add --no-cache acl
     # stunnel in front of the test's SSH server, for ssh+tls:// (T-372), and
     # openssl for its certificates; named, so that a missing one fails.
     run "stunnel and openssl, for the tests of ssh+tls://" retry3 apk add --no-cache stunnel openssl
@@ -323,7 +324,7 @@ step_ssh() {
         env PODSSH_TEST_SFTP_SERVER=/usr/lib/ssh/sftp-server PODSSH_TEST_STUNNEL=/usr/bin/stunnel \
         PODSSH_TEST_SSSERVER=/usr/bin/ssserver PODSSH_TEST_SSLOCAL=/usr/bin/sslocal \
         cargo test --locked --no-fail-fast -p podssh-ssh -p podssh-cli
-    run "each test of cp -r ran" sh -c '! grep cp_tree /tmp/gate-notrun'
+    run "each test of cp -r, and of a new file's mode, ran" sh -c '! grep -E "cp_tree|cp_new_mode" /tmp/gate-notrun'
     # After the tests: with Python there, those of the stand-in relay run too,
     # about 15 min that the job's limit has no room for.
     run "Python, for the stand-in relay" retry3 apk add --no-cache python3

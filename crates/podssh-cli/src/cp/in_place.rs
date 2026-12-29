@@ -13,8 +13,10 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use podssh_ssh::sftp::{FileAttributes, FileHandle, OpenFlags, Sftp};
+use podssh_ssh::sftp::{FileHandle, OpenFlags, Sftp};
+use podssh_ssh::Log;
 
+use super::bits::{self, NewFiles};
 use super::resume::Progress;
 use super::transfer::{self, Failed, Side};
 use crate::exitmap::Fault;
@@ -49,11 +51,15 @@ pub async fn check_far(sftp: &Sftp, target: &str) -> Result<(), Failed> {
 }
 
 /// The far destination itself, opened to write with no truncation; a new
-/// file has mode 0600 until the copy gives it the source's.
-pub async fn open_far(sftp: &Sftp, target: &str) -> Result<FileHandle, Failed> {
-    let attrs = FileAttributes { permissions: Some(0o600), ..FileAttributes::default() };
+/// file has mode 0600 until the copy gives it its own ([`bits::open`]).
+pub async fn open_far(
+    sftp: &Sftp,
+    target: &str,
+    learn: Option<&NewFiles>,
+    log: &Log,
+) -> Result<(FileHandle, Option<u32>), Failed> {
     let flags = OpenFlags::CREATE | OpenFlags::WRITE;
-    sftp.open_file(target, flags, attrs).await.map_err(|e| transfer::from_sftp(e, Side::Destination))
+    bits::open(sftp, target, flags, learn, log).await.map_err(|e| transfer::from_sftp(e, Side::Destination))
 }
 
 /// The local destination `target` may take the bytes: it is not a link, nor

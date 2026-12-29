@@ -12,6 +12,8 @@ use podssh_ssh::sftp::{FileAttributes, OpenFlags, Reads, Sftp, Writes};
 use podssh_ssh::{Connection, Log};
 use sha2::{Digest, Sha256};
 
+use super::again;
+use super::bits;
 use super::chunks;
 use super::clobber::{self, Seen};
 use super::delta;
@@ -86,10 +88,15 @@ pub async fn up(
         return Ok(kept);
     }
     // A device or a FIFO there takes the bytes into itself (T-1038).
-    if let Some(kind) = sftp.stat(&target).await.ok().as_ref().and_then(special::far) {
+    let there = sftp.stat(&target).await;
+    if let Some(kind) = there.as_ref().ok().and_then(special::far) {
         progress.clear();
         return special::up_far(sftp, local, source, &target, &before, kind, meter, shape, log).await;
     }
+    // A new file from a host with no permission bits: the server decides its
+    // own, which the copy asks for (T-1387).
+    let missing = there.is_err_and(|e| e.is_missing());
+    let learn = (missing && shape.mode.is_none() && !bits::own_bits()).then_some(&meter.new_files);
     // Over an older version, only the blocks that changed (T-142); a copy
     // that broke goes on where it was instead. A full copy says why (T-470).
     let mut said = None;
@@ -109,42 +116,32 @@ pub async fn up(
     // into the destination itself, whose old bytes would stay (T-147).
     let holes = !chunked && !shape.inplace && (shape.keep.sparse || meta::is_sparse(&before));
     // Write on in the temporary file when it holds the bytes below the offset.
-    let mut kept = None;
-    if let Some(temp) = progress.temp.clone() {
-        let far = sftp.stat(&temp).await.ok().and_then(|a| a.size);
-        let fits = progress.offset <= before.len() && far.is_some_and(|size| holes || size >= progress.offset);
-        // With holes the size becomes the offset: a hole at the end counts,
-        // and what a write past it left goes, so the next hole reads as zeros.
-        let size = FileAttributes { size: Some(progress.offset), ..FileAttributes::default() };
-        let cut = fits && (!holes || sftp.setstat(&temp, size).await.is_ok());
-        if cut {
-            kept = sftp.open_file(&temp, OpenFlags::WRITE, FileAttributes::default()).await.ok().map(|f| (temp, f));
-        } else if resume::is_temp(&temp) {
-            let _ = sftp.remove(&temp).await;
-        }
-    }
+    let kept = again::far_temp(sftp, progress, before.len(), holes, learn.is_some(), log).await;
     let (temp, file) = match kept {
         Some((temp, file)) => {
             log.verbose(&format!("{source}: continuing {temp} at byte {}", progress.offset));
             (temp, file)
         }
         None if shape.inplace => {
-            let file = in_place::open_far(sftp, &target).await?;
+            let (file, new_mode) = in_place::open_far(sftp, &target, learn, log).await?;
             progress.begin(&target, &target);
+            progress.new_mode = new_mode;
             log.verbose(&format!("{source}: writing into {target} itself"));
             (target.clone(), file)
         }
         None => {
             let (dir, leaf) = transfer::split_remote(&target);
             let temp = format!("{dir}{}", transfer::temp_name(leaf));
-            let attrs = FileAttributes { permissions: Some(0o600), ..FileAttributes::default() };
             let flags = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
             // The side file names the temporary file before the server makes
             // it: a connection lost between the two leaves no file that no
             // record names, and the next attempt goes on in it or removes it.
             progress.begin(&target, &temp);
-            let file = match sftp.open_file(&temp, flags, attrs).await {
-                Ok(file) => file,
+            let file = match bits::open(sftp, &temp, flags, learn, log).await {
+                Ok((file, new_mode)) => {
+                    progress.new_mode = new_mode;
+                    file
+                }
                 Err(e) => {
                     let mut failed = transfer::from_sftp(e, Side::Destination);
                     if failed.cause == Cause::Answer {
@@ -231,7 +228,8 @@ pub async fn up(
     let copied = match copied {
         Ok((offset, sum)) => {
             let (keep, inplace, mode, clobber) = (shape.keep, shape.inplace, shape.mode, shape.clobber);
-            let ends = Ends { offset, sum, keep, holes, inplace, mode, clobber };
+            let new_mode = progress.new_mode;
+            let ends = Ends { offset, sum, keep, holes, inplace, mode, new_mode, clobber };
             finish_up(sftp, handle, &file, local, source, &temp, &target, &before, ends, log).await
         }
         Err(failed) => Err(failed),
@@ -476,7 +474,7 @@ pub async fn down(
         None if shape.inplace => in_place::damaged(f, &shown),
         None => f,
     });
-    let copied = copied.map(|done| Done { delta: said, ..done });
+    let copied = copied.map(|done| Done { delta: said, mode: stamp.mode, ..done });
     match &copied {
         Err(f) if matches!(f.cause, Cause::Broke | Cause::Spent) => progress.save(),
         Err(_) => {

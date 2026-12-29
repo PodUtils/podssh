@@ -25,6 +25,8 @@ pub(super) struct Ends {
     pub(super) inplace: bool,
     /// The far file's mode that `podssh edit` keeps (T-149).
     pub(super) mode: Option<u32>,
+    /// The bits that the server gives a new file, where this copy needs them.
+    pub(super) new_mode: Option<u32>,
     /// `--no-clobber` and `--backup` at the rename (T-473).
     pub(super) clobber: Clobber,
 }
@@ -45,7 +47,7 @@ pub(super) async fn finish_up(
     ends: Ends,
     log: &Log,
 ) -> Result<Done, Failed> {
-    let Ends { offset, sum, keep, holes, inplace, mode, clobber: rule } = ends;
+    let Ends { offset, sum, keep, holes, inplace, mode, new_mode, clobber: rule } = ends;
     {
         let synced = async {
             sftp.fsync(file).await.map_err(|e| transfer::from_sftp(e, Side::Destination))?;
@@ -78,9 +80,10 @@ pub(super) async fn finish_up(
             None => transfer::far_digest(handle, sftp, temp, offset, Side::Destination).await?,
         };
         transfer::compare(&sum, &far, &how, source)?;
-        // The source's mode, or the far file's that `podssh edit` keeps.
+        // The source's mode, or the far file's that `podssh edit` keeps, or
+        // from Windows the far side's own.
         let mut stamp = Stamp::of_local(before);
-        super::bits::of_target(sftp, target, &mut stamp, mode).await;
+        super::bits::of_target(sftp, target, &mut stamp, mode, new_mode, inplace).await;
         meta::set_far(sftp, temp, &stamp, keep, log).await?;
         let mut placed = Placed::default();
         if !inplace {

@@ -89,6 +89,9 @@ impl Far {
         self.containers = user.starts_with("containers-").then(|| user.to_string());
         self.health = super::health::of_user(user);
         self.preflight = super::health::preflight_of(user);
+        if user.contains("nosftp-") {
+            self.sftp_root = None;
+        }
         // The server that refuses: no direct-tcpip, and no sftp subsystem.
         if self.preflight == Some(super::health::Preflight::Refuses) {
             self.nofwd = true;

@@ -102,7 +102,10 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
     let recorded = std::mem::take(&mut outcome.recorded);
     if outcome.failed.is_none() {
         // The local copy has the source's name, so a directory or an empty
-        // path on the far side takes that name, as a copy up does.
+        // path on the far side takes that name, as a copy up does. A host with
+        // no modes hands on the source's: 0600 where none came, as elsewhere.
+        let mode = outcome.done.last().map(|down| down.mode.unwrap_or(0o600));
+        let shape = Shape { mode: mode.filter(|_| !super::bits::own_bits()), ..shape };
         let up = leg(Operand::Local(local.display().to_string()), Operand::Remote(to.clone()), Direction::Up, shape);
         outcome = session(&up, &resolved[1], log, Some(from.path.clone()), After::Keep)
             .await

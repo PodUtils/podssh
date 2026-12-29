@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use podssh_ssh::Log;
 
+use crate::cp::bits;
 use crate::cp::digest::Sum;
 use crate::cp::link::{self, Link, Road};
 use crate::cp::operand::{Operand, Remote};
@@ -84,7 +85,9 @@ pub(crate) async fn send(
         return Err(Failed::new(Fault::CantCreate, message));
     }
     if record.mode.is_none() {
-        log.info(&format!("{}: the server gave no mode, so it gets the mode of the copy here", far.path));
+        let then =
+            if bits::own_bits() { "it gets the mode of the copy here" } else { "it is left to its owner (0600)" };
+        log.info(&format!("{}: the server gave no mode, so {then}", far.path));
     }
     let mut link = Some(first);
     let source = Operand::Local(local.display().to_string());

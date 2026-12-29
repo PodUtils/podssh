@@ -418,6 +418,17 @@ impl Sftp {
             .map(|_| ())
     }
 
+    /// What the server knows of an open file.
+    pub async fn fstat(&self, file: &FileHandle) -> Result<FileAttributes, SftpError> {
+        Ok(within(self.limits.metadata, "stat an open file", self.raw.fstat(file.0.as_str())).await?.attrs)
+    }
+
+    /// Set what `attrs` names on an open file.
+    pub async fn fsetstat(&self, file: &FileHandle, attrs: FileAttributes) -> Result<(), SftpError> {
+        let what = "set the attributes of an open file";
+        within(self.limits.metadata, what, self.raw.fsetstat(file.0.as_str(), attrs)).await.map(|_| ())
+    }
+
     /// Whether the server names the extension `name`.
     pub fn has(&self, name: &str) -> bool {
         self.extensions.contains_key(name)

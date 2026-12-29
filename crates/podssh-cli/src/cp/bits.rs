@@ -1,10 +1,19 @@
-//! The permission bits that a copy gives a directory or a replaced file,
-//! beside the source's own (T-1373): what was there keeps its bits, as with
-//! `cp` and `scp`, and a host with no such bits makes up none for it.
+//! The permission bits that a copy gives a file or a directory, beside the
+//! source's own (T-1373, T-1387): what was there keeps its bits, as with `cp`
+//! and `scp`, and a host with no such bits makes up none. A new file from
+//! there then gets what the server gives one by itself, by its umask or the
+//! default ACL of the directory, which podssh reads from the first new file
+//! and never guesses: a guess of 0644 opened keys to others.
 
-use podssh_ssh::sftp::{FileAttributes, Sftp};
+use std::collections::BTreeMap;
+use std::fs::Metadata;
+use std::sync::{Arc, Mutex};
+
+use podssh_ssh::sftp::{FileAttributes, FileHandle, OpenFlags, Sftp, SftpError};
+use podssh_ssh::Log;
 
 use super::meta::{Keep, Stamp};
+use super::transfer;
 
 impl Stamp {
     /// What a copy gives a directory that was there before it: its times and
@@ -21,19 +30,116 @@ impl Stamp {
     }
 }
 
-/// Whether a file of this host has permission bits of its own. Windows' are
-/// made up, so a copy from there over a file leaves that file its own: a key
-/// of 0600 stays private.
-pub const OWN_BITS: bool = cfg!(unix);
+/// Whether a file of this host has permission bits of its own. Windows has
+/// none, so a copy from there over a file leaves that file its own: a key of
+/// 0600 stays private. A build for tests can play such a host.
+pub fn own_bits() -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os(crate::mux::home::names_tests::NO_FILE_MODES).is_some() {
+        return false;
+    }
+    cfg!(unix)
+}
 
-/// The bits of the far file that a copy takes the place of, where the copy has
-/// none of its own; `asked` before all.
-pub async fn of_target(sftp: &Sftp, target: &str, stamp: &mut Stamp, asked: Option<u32>) {
-    let there = match OWN_BITS || asked.is_some() {
-        true => None,
-        false => sftp.stat(target).await.ok().filter(FileAttributes::is_regular).and_then(|far| far.permissions),
+/// The permission bits of a local file or directory, for its copy.
+pub(super) fn of_local(meta: &Metadata) -> Option<u32> {
+    #[cfg(unix)]
+    let bits = Some(std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o777);
+    #[cfg(not(unix))]
+    let bits = {
+        let _ = meta;
+        None
     };
-    stamp.mode = asked.or(there.map(|bits| bits & 0o7777)).or(stamp.mode);
+    bits.filter(|_| own_bits())
+}
+
+/// The bits that the server gives a new file by itself, by the directory, as
+/// one connection learned them; `None` where it told none, or refuses to set
+/// one: a file is then left as its open made it.
+#[derive(Debug, Clone, Default)]
+pub struct NewFiles(Arc<Mutex<BTreeMap<String, Option<u32>>>>);
+
+/// The permission bits that a server told of a file. One that knows none can
+/// say 0, which would shut the file to its owner too: it told none.
+fn said(permissions: Option<u32>) -> Option<u32> {
+    permissions.map(|bits| bits & 0o7777).filter(|bits| *bits != 0)
+}
+
+/// Open the far file `path` for the bytes of a copy: a new one is private
+/// until its end. With `learn` it is a new file whose own bits the server
+/// decides, and they come back: known in this connection, else read from this
+/// file, which is opened with no mode and made private before its first byte.
+/// The two requests go together: one round trip more, once for a directory.
+pub async fn open(
+    sftp: &Sftp,
+    path: &str,
+    flags: OpenFlags,
+    learn: Option<&NewFiles>,
+    log: &Log,
+) -> Result<(FileHandle, Option<u32>), SftpError> {
+    let private = || FileAttributes { permissions: Some(0o600), ..FileAttributes::default() };
+    let (dir, _) = transfer::split_remote(path);
+    let known = match learn {
+        None => Some(None),
+        Some(new) => new.0.lock().unwrap().get(dir).copied(),
+    };
+    if let Some(bits) = known {
+        return Ok((sftp.open_file(path, flags, private()).await?, bits));
+    }
+    let file = sftp.open_file(path, flags, FileAttributes::default()).await?;
+    // A server takes the requests on one file in their order.
+    let (told, shut) = tokio::join!(sftp.fstat(&file), sftp.fsetstat(&file, private()));
+    let shown = if dir.is_empty() { "." } else { dir };
+    let bits = match (told, shut) {
+        // Only an answer of the server says what it can do.
+        (Err(e), _) | (_, Err(e)) if !matches!(e, SftpError::Status { .. }) => return Err(e),
+        (_, Err(_)) => {
+            log.verbose(&format!(
+                "{shown}: the server refuses to set a mode, so this new file keeps what the server gave it, and each \
+                 later one there is made 0600 and stays so"
+            ));
+            None
+        }
+        (told, Ok(())) => match told.ok().and_then(|far| said(far.permissions)).map(|bits| bits & 0o777) {
+            Some(bits) => {
+                log.verbose(&format!("{shown}: the server gives a new file the mode {bits:04o}"));
+                Some(bits)
+            }
+            None => {
+                log.verbose(&format!("{shown}: the server told no mode of a new file, so one there stays 0600"));
+                None
+            }
+        },
+    };
+    if let Some(new) = learn {
+        new.0.lock().unwrap().insert(dir.to_string(), bits);
+    }
+    Ok((file, bits))
+}
+
+/// The bits that the far file ends with, into `stamp`: those `asked` before
+/// all, then the source's own, then those of the file that the copy takes the
+/// place of, then `new`, those of a new file. With none, the file stays as it
+/// is. With `inplace` the name holds the copy itself, private if it is new.
+pub async fn of_target(
+    sftp: &Sftp,
+    target: &str,
+    stamp: &mut Stamp,
+    asked: Option<u32>,
+    new: Option<u32>,
+    inplace: bool,
+) {
+    if asked.is_some() || own_bits() {
+        stamp.mode = asked.or(stamp.mode);
+        return;
+    }
+    stamp.mode = match (inplace, new) {
+        (true, Some(new)) => Some(new),
+        _ => match sftp.stat(target).await {
+            Ok(there) => said(there.permissions).filter(|_| there.is_regular()),
+            Err(_) => new,
+        },
+    };
 }
 
 #[cfg(test)]

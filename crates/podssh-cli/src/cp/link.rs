@@ -44,6 +44,9 @@ pub struct Meter {
     budget: u64,
     /// When the road ends the session, less a margin.
     until: Option<std::time::Instant>,
+    /// The bits that the server gives a new file, as the connection's copies
+    /// learned them (T-1387).
+    pub new_files: super::bits::NewFiles,
 }
 
 impl Meter {
@@ -55,7 +58,8 @@ impl Meter {
     /// The same, for a session that its road ends after `age`.
     pub fn lasting(relay: Option<RelayStatus>, age: Option<std::time::Duration>) -> Meter {
         let budget = byte_budget(std::env::var(SESSION_BUDGET_ENV).ok().as_deref());
-        Meter { relay, budget, until: age.map(|age| std::time::Instant::now() + age) }
+        let until = age.map(|age| std::time::Instant::now() + age);
+        Meter { relay, budget, until, new_files: Default::default() }
     }
 
     /// Whether the relay carries the session: its tasks then share its room.
@@ -267,10 +271,10 @@ mod tests {
 
     #[test]
     fn a_session_is_spent_before_its_budget_and_a_direct_one_never() {
-        let direct = Meter { relay: None, budget: 1 << 20, until: None };
+        let direct = Meter { relay: None, budget: 1 << 20, until: None, ..Meter::new(None) };
         assert_eq!(direct.left(), u64::MAX);
         assert!(direct.spent(u64::MAX / 2).is_none());
-        let relayed = Meter { relay: Some(RelayStatus::default()), budget: 1 << 20, until: None };
+        let relayed = Meter { relay: Some(RelayStatus::default()), budget: 1 << 20, until: None, ..Meter::new(None) };
         assert_eq!(relayed.left(), 1 << 20, "a new session has the whole budget");
         assert!(relayed.spent(1000).is_none());
         let spent = relayed.spent(1 << 20).expect("a request that would pass the budget, with its framing");
@@ -283,7 +287,7 @@ mod tests {
     fn a_tunnel_is_spent_at_its_age() {
         let young = Meter::lasting(None, Some(std::time::Duration::from_secs(3300)));
         assert!(young.spent(1 << 30).is_none());
-        let old = Meter { relay: None, budget: 1 << 20, until: Some(std::time::Instant::now()) };
+        let old = Meter { relay: None, budget: 1 << 20, until: Some(std::time::Instant::now()), ..Meter::new(None) };
         assert_eq!(old.left(), 0);
         let spent = old.spent(1).expect("spent at its age");
         assert_eq!((spent.cause, spent.message.as_str()), (Cause::Spent, "the tunnel is near its end"));
