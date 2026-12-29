@@ -4530,7 +4530,7 @@ that says why.
 ## Premise
 
 - Read: the release builds `podssh-cli` with no feature on each target
-  (`.github/workflows/release.yml:129`, `:260`, `:354`, `:402`, `:483`); the feature `iroh` is
+  (`.github/workflows/release.yml:129`, `:260`, `:354`, `:403`, `:485`); the feature `iroh` is
   off by default, and `crates/podssh-cli/Cargo.toml` at `27b8d8f` said "about 200 crates, needs
   Rust 1.91 and a C compiler" of it.
 - Read: `docs/decisions.md` line 41 at `27b8d8f` said "iroh is a road that the user must select", and made n0's
@@ -4543,7 +4543,7 @@ that says why.
   release of iroh is officially supported".
 - Read: the armv7 job builds with Alpine's rust (`.github/workflows/release.yml:260`); whether it
   is 1.91 or later was not read (T-343 checks it in the job). The notices of the licenses are
-  made for the default features (`.github/workflows/release.yml:559`); `cargo deny` checks the
+  made for the default features (`.github/workflows/release.yml:561`); `cargo deny` checks the
   licenses and the sources with each feature (`.github/workflows/deny.yml:49-51`).
 - Read: `docs/design.md:1546-1547` says "about 190 to 245 crates, and several megabytes" of iroh.
 

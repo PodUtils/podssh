@@ -200,7 +200,11 @@ impl Far {
             transfer::compare(&sum, &far, &how, source)?;
             // The source's mode, or the far file's that `podssh edit` keeps.
             let mut stamp = Stamp::of_local(&before);
-            stamp.mode = shape.mode.or(stamp.mode);
+            let there = match crate::cp::bits::OWN_BITS || shape.mode.is_some() {
+                true => None,
+                false => self.stamp(handle, &target).await?.and_then(|far| far.mode),
+            };
+            stamp.mode = shape.mode.or(there).or(stamp.mode);
             let placed = self.rename(handle, &temp, &target, &stamp, keep, shape.clobber, true, log).await?;
             // A name that came during the copy stays as it is (T-473).
             if let Some(skip) = placed.skipped {

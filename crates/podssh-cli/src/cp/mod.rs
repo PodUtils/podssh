@@ -20,6 +20,7 @@
 //! environment. With several files, the first failure's code.
 
 mod across;
+pub(crate) mod bits;
 pub mod byexec;
 pub(crate) mod bysftp;
 pub(crate) mod chunks;

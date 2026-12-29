@@ -300,7 +300,8 @@ pub async fn up(
         log.info(&format!("{source}: the digests differ after the delta ({how}): a full copy follows"));
         return Ok(Err(Full::Differ));
     }
-    let stamp = Stamp::of_local(before);
+    let mut stamp = Stamp::of_local(before);
+    super::bits::of_target(sftp, target, &mut stamp, None).await;
     if let Err(failed) = meta::set_far(sftp, &temp, &stamp, keep, log).await {
         return Err(gone(failed).await);
     }

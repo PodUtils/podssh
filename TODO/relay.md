@@ -1961,7 +1961,7 @@ Nothing watches the expiry of the relay's domain, on which each road but `--dire
   the gate's step `release` asks the binary and the script for one verdict, live (`:127-132`).
 - Read: each of the eight build jobs of the release runs `podssh proxy github.com 22` through the
   live relay (`scripts/release-short.sh:137-143`, run at `.github/workflows/release.yml:153`, `:277`,
-  `:376`, `:425` and `:532`; three of these run in a matrix of two). The audit counted seven
+  `:376`, `:426` and `:534`; three of these run in a matrix of two). The audit counted seven
   jobs; the matrices give eight.
 - Read: a beta needs the job `all` of the gate (`docs/decisions.md:91`). Citations of an older
   document of the relay were once off by 35 (`TODO/repo.md:2336-2339`).
@@ -3835,7 +3835,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   did not change.
 - Read: the manual's note of `relay info` names `relay status` and `ping` alone
   (`crates/podssh-cli/src/man/notes_relay.rs`, lines 72-78 at `366f511`), and so does
-  `docs/cli.md:4103-4109`.
+  `docs/cli.md:4105-4111`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
   3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
@@ -3899,7 +3899,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 - 2026-11-04: the Premise cites the note of `relay info` in `docs/cli.md` at lines 3241-3247 at
   `366f511`, which hold `relay join` and `relay spec`; the note was at lines 3281-3287 at
-  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4240`. Each
+  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4242`. Each
   other citation of the Premise holds. The Premise's citations of the lines that this change
   rewrote read at `366f511` now, as they no longer name those words.
 - The approach's test of the role's document (`serve::docs::relays`) needs a `Config` of the role,

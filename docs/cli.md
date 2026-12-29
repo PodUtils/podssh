@@ -2864,8 +2864,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   their bytes. The full copy stays the default.
 - **`-r`** (T-143) copies a directory and what it holds, depth first with
   `lstat`, 64 levels at most: each file as one copy goes (a temporary name,
-  the digest, the rename), each symbolic link as a link; a directory gets
-  its mode after its files. `scp -r` follows links, as OpenSSH's does: a
+  the digest, the rename), each symbolic link as a link; a new directory gets
+  the source's mode, and one that was there keeps its own but with `-p`, as with `scp`. `scp -r` follows links, as OpenSSH's does: a
   directory reached on two paths (a link `alias -> real` beside `real/`)
   is copied twice, as OpenSSH's `scp` copies it, and a loop is a directory
   that is its own ancestor on the walk's path (by device and inode here,
@@ -2918,7 +2918,9 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   in a connection of its own, before any byte goes, in the words of the copy
   within one server (T-1128).
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
-  source's permission bits always. `-p` keeps the access and the
+  source's permission bits always. From Windows, which has none, a file that is
+  replaced keeps its own, a new file gets 0644 and a new directory the server's
+  default (T-1373). `-p` keeps the access and the
   modification times too (`scp -p`, `sftp -p`, `get -p` and `put -p` as
   well), and with `-r` each directory's, set after its files; `--owner`
   keeps the owner and the group by number where the side that writes may

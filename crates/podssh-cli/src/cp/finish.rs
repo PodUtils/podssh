@@ -80,7 +80,7 @@ pub(super) async fn finish_up(
         transfer::compare(&sum, &far, &how, source)?;
         // The source's mode, or the far file's that `podssh edit` keeps.
         let mut stamp = Stamp::of_local(before);
-        stamp.mode = mode.or(stamp.mode);
+        super::bits::of_target(sftp, target, &mut stamp, mode).await;
         meta::set_far(sftp, temp, &stamp, keep, log).await?;
         let mut placed = Placed::default();
         if !inplace {

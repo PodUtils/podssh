@@ -53,8 +53,11 @@ fn say(line: &str) {
 #[tokio::test]
 #[ignore = "live: each node of the binary, to github.com:22 (proxy-nodes-live.yml)"]
 async fn live_each_node_of_the_binary_carries_a_session_to_github() {
+    // The catalog can name none; the round then rests on the lists alone.
+    if PLAN.built_in.is_empty() {
+        return say("ok    the binary ships no node, so there is none to check");
+    }
     let listed = list::parse(PLAN.built_in.join("\n").as_bytes()).expect("the binary's nodes read");
-    assert!(!listed.nodes.is_empty(), "the binary ships no node");
     let mut failed = Vec::new();
     for node in &listed.nodes {
         match version_line(node).await {

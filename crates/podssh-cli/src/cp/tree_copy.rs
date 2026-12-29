@@ -244,10 +244,10 @@ async fn up(
                     continue;
                 }
                 let Some(sftp) = conn.sftp() else { return };
-                let made = match sftp.lstat(&target).await {
-                    Ok(attrs) if attrs.is_dir() => Ok(()),
-                    _ => sftp.mkdir(&target, FileAttributes::default()).await,
-                };
+                let there = matches!(sftp.lstat(&target).await, Ok(attrs) if attrs.is_dir());
+                // One that is private is so from its first moment.
+                let attrs = FileAttributes { permissions: stamp.while_filled(), ..FileAttributes::default() };
+                let made = if there { Ok(()) } else { sftp.mkdir(&target, attrs).await };
                 if let Err(e) = made {
                     clean = false;
                     let why = far_dir_failed(sftp, &target, e).await;
@@ -255,7 +255,7 @@ async fn up(
                     lost.push(rel.clone());
                     continue;
                 }
-                dirs.push((target, *stamp));
+                dirs.push((target, if there { stamp.for_present(shape.keep) } else { *stamp }));
             }
             Item::File { rel } => {
                 let from = local_join(Path::new(src), rel).display().to_string();

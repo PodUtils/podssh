@@ -405,3 +405,68 @@ fn special_files_are_skipped_once_each_with_exit_0() {
     assert_eq!(rc, 66, "{err}");
     assert_eq!((err.matches("gone1").count(), err.matches("gone2").count()), (1, 1), "{err}");
 }
+
+/// The permission bits of directories, up and down. One that was there keeps
+/// its own, also the target itself (`cp -r SRC/.` into a home directory, which
+/// sshd refuses once its group can write it), but with `-p`; a new one gets the
+/// source's.
+#[cfg(unix)]
+#[test]
+fn a_directory_that_was_there_keeps_its_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("dirmode");
+    let (_runtime, port) = server(&home);
+    let set = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    let mode = |path: PathBuf| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for (name, flags, want) in [("plain", &["-r"][..], 0o755), ("kept", &["-r", "-p"], 0o775)] {
+        for up in [true, false] {
+            let (src, dst) = (home.join(format!("src-{name}-{up}")), home.join(format!("dst-{name}-{up}")));
+            std::fs::create_dir_all(src.join("both/new")).unwrap();
+            std::fs::write(src.join("both/new/f"), "x").unwrap();
+            std::fs::create_dir_all(dst.join("both")).unwrap();
+            // Its owner cannot write one: it is filled all the same.
+            std::fs::create_dir_all(src.join("shut")).unwrap();
+            std::fs::write(src.join("shut/f"), "y").unwrap();
+            for (path, bits) in [("", 0o775), ("both", 0o775), ("both/new", 0o710), ("shut", 0o500)] {
+                set(&src.join(path), bits);
+            }
+            set(&dst, 0o755);
+            set(&dst.join("both"), 0o755);
+            let (from, to) = (format!("{}/.", src.display()), dst.display().to_string());
+            let far = |path: String| format!("127.0.0.1:{path}");
+            let (from, to) = if up { (from, far(to)) } else { (far(from), to) };
+            let (code, _, err) = cp(&home, port, &[flags, &[&from, &to]].concat());
+            assert_eq!(code, 0, "{name} {up}: {err}");
+            assert_eq!(std::fs::read(dst.join("both/new/f")).unwrap(), b"x");
+            let got = [mode(dst.clone()), mode(dst.join("both")), mode(dst.join("both/new"))];
+            assert_eq!(got, [want, want, 0o710], "{name}, up {up}: {got:?}");
+            assert_eq!((std::fs::read(dst.join("shut/f")).unwrap(), mode(dst.join("shut"))), (b"y".to_vec(), 0o500));
+            for shut in [src.join("shut"), dst.join("shut")] {
+                set(&shut, 0o700);
+            }
+        }
+    }
+}
+
+/// A far directory that may be read and not entered is a failure, not an empty
+/// one: OpenSSH's sftp-server names nothing in it.
+#[cfg(unix)]
+#[test]
+fn a_far_directory_that_nobody_enters_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: geteuid cannot fail. Root enters each.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let home = scratch("locked");
+    let (_runtime, port) = server(&home);
+    let locked = home.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("f"), "x").unwrap();
+    let set = |mode| std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    set(0o644);
+    let from = format!("127.0.0.1:{}", locked.display());
+    let (code, _, err) = cp(&home, port, &["-r", &from, "down"]);
+    set(0o755);
+    assert!(code != 0 && err.contains("not entered"), "{code}: {err}");
+}

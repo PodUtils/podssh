@@ -385,10 +385,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The image's rust may lag the workspace's rust-version (macos-15-intel's
-      # and windows-11-arm's did): the newest stable, as the gate's image has.
-      - name: the newest stable rust
+      # and windows-11-arm's did). One version by its number, so that a run on
+      # another day builds with the compiler that was tested; a commit raises it.
+      - name: the pinned rust
         shell: bash
-        run: rustup update stable --no-self-update && rustup default stable && rustc -V
+        run: rustup toolchain install 1.101.0 --profile minimal --no-self-update && rustup default 1.101.0 && rustc -V
       - name: build
         run: cargo build --locked --release --target ${{ matrix.target }} -p podssh-cli --features "$RELEASE_FEATURES"
       # A Mac binary links libSystem at least; nothing outside the system.
@@ -461,10 +462,11 @@ jobs:
             echo "AWS_LC_SYS_PREBUILT_NASM=1" >> "$GITHUB_ENV"
           fi
       # The image's rust may lag the workspace's rust-version (macos-15-intel's
-      # and windows-11-arm's did): the newest stable, as the gate's image has.
-      - name: the newest stable rust
+      # and windows-11-arm's did). One version by its number, so that a run on
+      # another day builds with the compiler that was tested; a commit raises it.
+      - name: the pinned rust
         shell: bash
-        run: rustup update stable --no-self-update && rustup default stable && rustc -V
+        run: rustup toolchain install 1.101.0 --profile minimal --no-self-update && rustup default 1.101.0 && rustc -V
       - name: build
         shell: bash
         run: cargo build --locked --release -p podssh-cli --features "$RELEASE_FEATURES"
