@@ -6675,6 +6675,9 @@ connection says nothing more. podssh sees the silence, connects again, and ends 
 - Measured: with the end of the input held back until all output was there, none of 11 copies of Git's `ssh` and none of 10 of the mux stalled.
 - Not read: the place in the server. So it is a limit seen with that server, and no proven fault of its code.
 
+- Measured, 2026-12-29, the suite on `394e1cee6`: the mux stalled in 4 of 10, Git's `ssh` in 0 of 10. On the published file of
+  v1.1.0-beta.4: the mux 3 of 10, Git's 0 of 10. The same test against the `sshd` of Linux passed 10 of 10.
+
 ## Approach
 
 Trace what podssh sends around the end of the input on a direct road beside stock `ssh`: the end, the window's adjusts, the questions. Then look whether the mux can send the end of the input to a Windows server only once the output rests for some round trips, and what that costs
@@ -6809,6 +6812,13 @@ command for as long as its dial may take, three times.
 
 - Read: `docs/cli.md`, "Ways and dials": after three failures of a way the next `--fallback` is tried.
 
+- Measured, 2026-12-29, two Linux hosts, a real break (the first way silent for 12 minutes, then back): the second way after 75 s with
+  `--dial-limit 20s` and after 107 s with the default; a long command ended with 255 after 147 s and 214 s, and with no fallback 600 s after
+  the break. Back on the first way 5.5 and 5.8 minutes after its return. 1,176 commands: 1,173 ran once, 3 were lost with 255 and did not
+  run, none twice.
+- Measured by a user the same day: a first login over a good second way took 5.4 s. With `--dial-limit 10s` the first answer came 9.5 s after
+  a silent cut.
+
 ## Approach
 
 Any number of `--fallback` in the order given. While a command waits, the next way starts beside the first after some seconds with no
@@ -6817,6 +6827,12 @@ answer; the first login wins, and the others end. A way that was left is tried a
 ## Prove
 
 Four ways, of which the first is silent and the second refuses: a command works within 5 s and two round trips. Run with `cargo test -p podssh-cli`.
+
+## Correction
+
+2026-12-29: no fixed limit of a few seconds for a dial: it would cut a good way that is slow. The next way starts beside the first, and a
+way's limit counts until its first byte, or grows when each way fails. One user wished 5 s as the default with a fallback, another
+showed that 5 s is too short. The test of a real break above is the run for today's code.
 
 # T-1354: The first burst of commands and the first login of a mux are slower than they need to be
 
@@ -6835,6 +6851,9 @@ login with its command took 2.1 s at 276 ms.
 ## Premise
 
 - Measured by dot-bridge: 1.95 s in the lab, 3.4 s over a real way. The candidate of v1.1.0-beta.4 has one round trip less at the login.
+
+- Measured by dot-bridge, 2026-12-29, on a candidate of v1.1.0-beta.4: a first login 3.10 s at the median of 10, and the first round of 40 at
+  once 1.58 s, later rounds 0.57 s.
 
 ## Approach
 
@@ -7277,3 +7296,365 @@ by the login that fails.
 ## Prove
 
 A test with a relative `-i`, `CertificateFile` and `UserKnownHostsFile`, and one with a key that is not there: the line names the file.
+
+# T-1382: A mux over `node://` waits for the relay where `podssh ssh` changes roads
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A way of a node is away. A mux waits for the relay, and a plain `podssh ssh` to the same node is on another road much sooner.
+
+## Premise
+
+- Measured, 2026-12-29, by a user: the mux waited 154 s, `podssh ssh` changed roads after 30 s.
+- Read: the mux dials with `node_roads::reach_any` (`crates/podssh-cli/src/mux/engine/link/ssh.rs:213`). The cause is not known.
+
+## Approach
+
+Find where the time goes with a silent relay stand-in, then make the mux dial as `ssh` does.
+
+## Prove
+
+A node with a silent relay and a live DERP stand-in: a command through a mux works in the same time as through `podssh ssh`, within 2 s.
+
+# T-1383: `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that ends a lease must know what still runs. `remove` gives up at once, and on a slow line commands start on the machine after
+it.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: on a silent line 0 commands start after the end of a machine. On a slow line (0.4 s each way) 1 to 7
+  start up to 0.3 s late in 9 of 20 rounds, and at a take-over a median of 8, up to 1.4 s late.
+- Measured the same day: `mux stop --wait 3 NAME` gives 64, though `--help` names `--wait`. `mux check` takes no `--json`.
+
+## Approach
+
+`mux remove NAME --drain SECONDS`: take nothing new, give up what waits (69), and return when each sent command ended, or name those
+that did not, with an exit code of their own. Make `stop --wait` work, or take it out of the help. Give `check` a `--json`.
+
+## Prove
+
+On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no command starts, and each one under way is named.
+
+# T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** docs
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program relies on the order: when `remove` returned, each waiting command is given up with `sent` false. No text says so.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: it held in its tests. It is not promised.
+
+## Approach
+
+Write the promise for `remove` and `stop NAME` into the manual and `docs/cli.md`, and hold it with a test.
+
+## Prove
+
+A test: callers that wait at a held line, then `remove`; each ends with `sent` false before `remove` returns or right after it.
+
+# T-1385: A session that a mux opened ahead can take a command while the line is silent
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A command goes into a channel that was opened ahead, and starts on the machine when a silent line comes back.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: without its own `--ahead 0`, 2 to 3 commands for each silence were on their way. With it each warm
+  command costs one round trip more (0.85 s to 1.68 s at 0.8 s of round trip).
+
+## Approach
+
+At a `remove`, close the sessions ahead first. No session ahead takes a command while bytes to the server have no answer.
+
+## Prove
+
+A held line with sessions ahead: no command starts after `remove`, and a warm command on a good line still takes one round trip.
+
+# T-1386: `mux exec` starts the mux of a home that somebody ended on purpose
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program ends a mux to end its work. A waiting caller starts it again, and its command is sent.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: after the process was killed, waiting callers started it again and all 20 commands ran.
+
+## Approach
+
+A switch, for the home or for the call, that forbids `exec` to start a mux that was ended; else 69. Read T-1350 first.
+
+## Prove
+
+A home with the switch: after `stop` and after a kill, `exec` gives 69 and no mux starts.
+
+# T-1391: A server that closes without a word is dialed 21 times in five minutes
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podssh cannot tell such a close from a loss. A server that bans by count can ban the client.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29, a wrong key and a line that ends before the answer: 21 logins in 5 minutes, with pauses that grow from
+  5 s to about 30 s.
+
+## Approach
+
+After the third end during a login with no command sent, pause much longer, as after a refusal. Say it in the manual.
+
+## Prove
+
+A door that always ends the login: at most 6 logins in 5 minutes, and a door that opens again is used within its pause. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1395: `mux status` does not name the commit of the running mux
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After an update a caller cannot tell which build a mux still runs.
+
+## Premise
+
+- Asked by dot-bridge, 2026-12-29 (its F6).
+
+## Approach
+
+Put the commit beside the version in `mux status` and its JSON.
+
+## Prove
+
+A test reads both from a running mux. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1399: On Windows an `exec:` proxy program in a path with spaces needs quotes inside the words
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program under `Program Files` is hard to name, and the wrong form gives a line that does not help.
+
+## Premise
+
+- Measured, 2026-12-29, by a user, on Windows.
+- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6731`).
+
+## Approach
+
+Say the form in the manual with an example, and name the word that was not found.
+
+## Prove
+
+A test with a program in a path with a space, through `ProxyCommand=exec:` and `mux`.
+
+# T-1400: The line "the connection was lost:" can end with no reason
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A log says that the connection was lost and gives nothing after the colon.
+
+## Premise
+
+- Measured, 2026-12-29, by a user, after a `mux change` of a fallback alone, which ended an idle connection.
+- Read: the line takes the reason as it is (`crates/podssh-cli/src/mux/engine/told.rs:52`).
+
+## Approach
+
+Give each end a reason: a change of the machine, an end of the far side, a time limit.
+
+## Prove
+
+A test: each way to end a connection gives a line with words after the colon. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1401: On Windows a machine name that the home does not have gives 69, not 78
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program that reads 69 starts the home, asks again, and never learns that the name is wrong.
+
+## Premise
+
+- Measured, 2026-12-29, Windows: `mux exec --home H nobody` gives 69 `not_running` with the hint to start it.
+- Read: the check for an unknown name is for Unix alone (`crates/podssh-cli/src/mux/client.rs:78`).
+
+## Approach
+
+Make the check for Windows too.
+
+## Prove
+
+On Windows an unknown name gives 78 in a running home and with no machine. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1402: On Windows `mux add` refuses a host key or login key file that another account may write, as in `Downloads`
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The first step of a new user fails, and the line names a SID and not an account.
+
+## Premise
+
+- Measured, 2026-12-29, two users: `mux add --host-key FILE` with a public key file in a folder below `Downloads` is refused (78); a key
+  file there too. The key as text works.
+
+## Approach
+
+A public host key is no secret: read it, and warn where others may write it. Name the account. Test the `icacls` line that the message gives.
+
+## Prove
+
+On Windows, a public key file with a second writer is taken with a warning, and the `icacls` line of a refusal repairs the file.
+
+# T-1403: A command sent into a silent line is told as lost only after 36 to 40 s
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A caller waits long for the answer that its command may still run.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29, Windows: 10 of 10 commands sent within 1 s of a break ended with 255 after 35.9 to 40.4 s.
+
+## Approach
+
+Read which limits add up to that time, and shorten them where a live slow line is not cut.
+
+## Prove
+
+A held line: the 255 comes within 15 s, and 30 s of silence on a slow good line still end with 0. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1408: `mux status` has no `--quiet`, and `mux ssh-config` writes no way back with `--fallback`
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A user writes the `Match ... exec` block by hand, and on Windows must throw the output away.
+
+## Premise
+
+- Asked by a user, 2026-12-29: `mux status --quiet`, and `mux ssh-config --fallback` that writes the `Match originalhost X exec` form.
+- Measured: Win32-OpenSSH passes the output of such a command into its own.
+
+## Approach
+
+`ssh-config --fallback` writes the block with `mux check` (75 on a silent way) and the output thrown away, for each system.
+
+## Prove
+
+Stock `ssh` with the written block takes its old way while no mux runs, on Linux and Windows, and its output holds no line of the check.
+
+# T-1409: A way that is only full looks silent after 2 s, and the mux logs in a second time
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+40 commands at once over a slow way fill it. The mux takes the 2 s with no byte as silence and makes a second login.
+
+## Premise
+
+- Measured by a user, 2026-12-29, 40 commands at once to a far machine.
+
+## Approach
+
+Count bytes that leave as a sign of life, or wait in round trips of the way, without weakening T-1343.
+
+## Prove
+
+On a narrow shaped link, 40 commands at once make one login, and a really silent line still holds its commands back. A unit test with a stand-in: `cargo test -p podssh-cli`.

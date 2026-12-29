@@ -217,7 +217,7 @@ leave a short or wrong file under the destination's name.
     `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs` lines 92-93 at
     `6483366`) gets `cp`; update `crates/podssh-cli/tests/binary_streams.rs`
     lines 169-180 at `6483366`, the manual,
-    `docs/cli.md` and `docs/STATUS.md:180`.
+    `docs/cli.md` and `docs/STATUS.md:185`.
 
 ## Decision
 
@@ -332,8 +332,8 @@ a script expects, and its login shell may not be a POSIX shell.
 
 - Read: an exec with no pty carries bytes unchanged: 262144, 262145 and
   5,000,000 bytes up and back with equal digests on OpenSSH and Dropbear
-  (`docs/STATUS.md:262`, `scripts/interop.sh:128-143`), and 300 KB up and
-  5 MB down through the relay (`docs/STATUS.md:259`).
+  (`docs/STATUS.md:267`, `scripts/interop.sh:128-143`), and 300 KB up and
+  5 MB down through the relay (`docs/STATUS.md:264`).
 - Read: a command goes as one string, never as a shell request
   (`crates/podssh-ssh/src/options.rs:63-64`), with no pty when stdin is not
   a terminal (`crates/podssh-ssh/src/session.rs:93-103`).
@@ -480,7 +480,7 @@ GitHub #17 (talaria0101, 2026-10-08: drops that repeat on one target).
 A dropped relay session ends a copy, and a new run sends the whole file
 again. On a link that drops every few minutes, a large file never arrives.
 GitHub #17 measured one drop (`1011`) in 180 short sessions from one edge
-(`docs/STATUS.md:547`), and drops that came back 3 times of 3 on one target.
+(`docs/STATUS.md:552`), and drops that came back 3 times of 3 on one target.
 
 ## Premise
 
@@ -637,7 +637,7 @@ old writer can race the new one.
 
 - Read: the pinned contract gives the same caps
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:233-235`).
-- Measured in the KTM sandbox (`docs/STATUS.md:546`; the 99 s are in the
+- Measured in the KTM sandbox (`docs/STATUS.md:551`; the 99 s are in the
   report): `podssh proxy` received 67,107,943 bytes, then the relay closed
   with `1009 session byte cap`, 921 bytes short of 64 MiB on that side.
 - Read: `podssh-relay` has a constant for the idle cut only
@@ -678,7 +678,7 @@ old writer can race the new one.
 
 Recommendation: a budget of 60 MiB counted by podssh, as `podssh-core`
 uses for IRC: the relay counts bytes that podssh has not yet received, and
-can hold 2 MiB queued (`docs/relay.md:815`). Waiting for `1009` (T-136
+can hold 2 MiB queued (`docs/relay.md:818`). Waiting for `1009` (T-136
 alone) lost: each cut breaks a request in flight. Credentials stay in
 memory for the run, never on disk; asking again lost: a 200 MiB copy would
 ask four times, and with no terminal it could not ask at all.
@@ -800,7 +800,7 @@ user must know this before the move starts.
 6. Directories wait for T-143 (exit 64); two local paths exit 64 (T-134).
 7. Same commit: the `mv` row of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs` line 436 at `8848781`), the manual,
-   `docs/cli.md` and `docs/STATUS.md:223`.
+   `docs/cli.md` and `docs/STATUS.md:228`.
 
 ## Decision
 
@@ -1062,10 +1062,10 @@ trip is long, so such a copy uses a small part of what the path carries.
   (1 MiB queued, `1011`, a dropped frame;
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). T-024
   corrected it to the forward path's rule
-  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:826-838` gives
+  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:829-841` gives
   2 MiB, `1013` and no drop. The window can grow only after that is
   settled; T-062 measures the `1013`.
-- Measured in two sandboxes (`docs/STATUS.md:545`): 20 MiB through the
+- Measured in two sandboxes (`docs/STATUS.md:550`): 20 MiB through the
   relay with `podssh proxy` (no SSH window in the path) at 0.5 to 0.7 MB/s
   through a CONNECT proxy, and 1.8 to 6.9 MiB/s with no proxy. SFTP through
   the relay is not measured.
@@ -1273,7 +1273,7 @@ differ", and the destination was not changed. The measurement:
 
 A copy over an older version of the same file sends each byte again.
 Through the relay that costs a new session for each 60 MiB (T-137), at 0.5
-to 0.7 MB/s in the KTM sandbox (`docs/STATUS.md:545`).
+to 0.7 MB/s in the KTM sandbox (`docs/STATUS.md:550`).
 
 ## Premise
 
@@ -1546,7 +1546,7 @@ in the issues; the `-l limit` of OpenSSH's `scp` and `sftp` (T-139).
 ## Problem
 
 A copy through the relay can take minutes (0.5 to 0.7 MB/s in the KTM
-sandbox, `docs/STATUS.md:545`). podssh would show no progress, a Ctrl-C
+sandbox, `docs/STATUS.md:550`). podssh would show no progress, a Ctrl-C
 would leave a temporary file with no word, and one copy can take the whole
 uplink of a shared host.
 
@@ -3513,7 +3513,7 @@ waits minutes: 100 files of 2 bytes took 210 s with the default.
 - Read: T-141 and T-417 kept the default of 1 as their own call ("several channels are the user's
   choice"), after the operator's ruling Q23. Its row reads: several relay sessions for one copy
   when the user asks, a flag sets the number, the default is 1, and
-  `docs/decisions.md:100` says "Several channels in one connection come first". The files K at
+  `docs/decisions.md:101` says "Several channels in one connection come first". The files K at
   once are channels of one connection (T-297), not relay sessions. T-141's Approach kept K at 1
   "until a measurement shows a gain".
 - Read: a server that opens fewer sessions gets fewer files at once, with no failure, and through
@@ -6560,6 +6560,8 @@ minutes can end it. Nothing measures several streams against one.
   (`crates/podssh-cli/src/cp/resume.rs:79`).
 - `TRIES` is 5 (`crates/podssh-cli/src/cp/resume.rs:36`, `crates/podssh-cli/src/cp/session.rs:282`).
 
+- Asked by dot-bridge, 2026-12-29: `cp -r` copies several files at once by default.
+
 ## Approach
 
 Measure one stream against several through a delayed path. Choose the default from the numbers, and let the retry
@@ -6613,3 +6615,105 @@ twelve were wrong before (0700 became 0775). From a real Windows the same twelve
 a file over one of 0600 stayed 0600, and a new directory got the default of the server.
 The two tests need an `sftp-server`: they run in the gate's step `ssh`, which fails where one says that it did not, and on macOS. CI's
 step `ts` has none, and was red on `067e21101` as they lacked the guard of the others. On Windows only `cp::bits` runs by itself.
+
+# T-1387: A new file that `cp` or `scp` writes from Windows gets 0644, against a stricter umask of the server
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A file that the server's owner wants closed is readable by others. New folders are right.
+
+## Premise
+
+- Measured, 2026-12-29, by two users: with `sftp-server -u 077`, a new file from Windows is 0644, where stock `scp` makes 0600.
+- `scp --help` words the rights in a way that does not say this.
+
+## Approach
+
+Where the source system has no mode, send none or leave the mode to the server, for `cp`, `scp`, `-p` and `-r`. Correct the help.
+
+## Prove
+
+From Windows to an OpenSSH with umask 077: a new file is 0600; a file that was there keeps what stock `scp` keeps.
+
+# T-1388: `cp` and `scp` end with 69 when their first login is dropped, and do not dial again
+
+**Source:** dot-bridge's test of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A line that breaks during the first login ends the copy. A mux says 75 for the same break.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29, with a door that ends the login at piece 1, 2, 5 or 6: 8 of 8 ended with 69.
+
+## Approach
+
+One more try after a loss before anything was sent, or exit 75. Keep 77 for a refusal (T-1375).
+
+## Prove
+
+With the door: the copy works at the second try, or gives 75; a refused key stays 77 with one login. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1389: `cp` with no terminal asks for `--timeout`, where `scp` does not
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A script that copies gets 64 from `cp`, and the same copy with `scp` runs.
+
+## Premise
+
+- Measured, 2026-12-29, by a user: `cp` without a terminal ends with 64 and asks for `--timeout`.
+
+## Approach
+
+Read why `cp` asks. Give it a bound by default, as `scp`, or say in the manual why it cannot have one.
+
+## Prove
+
+`cp` with its stdin from no terminal and no `--timeout` copies, and a stalled copy still ends.
+
+# T-1405: podssh's own downloads begin slowly, and a small `scp` can take 15 s
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A short copy takes much longer than its size asks for.
+
+## Premise
+
+- Measured by a user, 2026-12-29: 40 MB in 108 to 214 s with podssh's own copy, `scp` 74 to 78 s.
+- Measured by a user the same day: 2.5 MB with `scp` in 7 and 15 s. No figure of stock `scp` on that way.
+
+## Approach
+
+Measure beside stock `scp` on a path with the same delay, with the window and the rate over time. Repair the start.
+
+## Prove
+
+The times of podssh and stock `scp` for 2.5 MB and 40 MB in `docs/STATUS.md`, with podssh no slower by more than a tenth.

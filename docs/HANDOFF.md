@@ -1,53 +1,90 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-26, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-29, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
-## The state of `main`
+## Where things stand
 
+- **`v1.1.0-beta.4` is out** (2026-12-29, `394e1cee6`, tag run 52554989111). Its notes say what was checked
+  (`docs/releases/v1.1.0-beta.4.md`). Three users said SHIP to its candidate. The image has no attestation (T-1393).
+- **Next:** the DERP home (T-1376), then `v1.1.0-beta.5` (`TODO/PROGRESS.md`, "Work order").
 - **The gate:** a push to `main` queues its gate behind the one before; off `main` a newer push cancels. To gate a
   commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R
   PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`).
 - **Releases:** a beta goes out whenever it is needed and waits for no migration (the owner, 2026-12-25), after its gate
-  and a black-box pass (T-809). `v1.1.0-beta.4` is the warm SSH of dot-bridge (T-1293 to T-1304, T-1312), `russh` 0.67.1
-  (T-1318), batch A of the twelfth pass and PodUtils/podcrates `v0.98.1`; its notes say what was checked
-  (`docs/releases/v1.1.0-beta.4.md`).
+  and a black-box pass (T-809).
 - **One process for a home** (the owner, 2026-12-25): one process holds all machines of a home; one for each machine
   stays as a setting. The full build unwinds, and its hook ends the process for each panic but one inside a machine's
   task or where `pod_netstack::panic_is_caught()` says so; the slim build aborts.
 - **A cross build for Windows** links with rustc's `lld` (`scripts/windows-gnu.sh`), and
   `scripts/check-pe-relocs.py` reads the file: GNU `ld` before 2.44 writes relocations that crash on a real Windows.
 - **Memory on a guest of user-mode Linux:** `/proc/PID/smaps` says 0 kB there (PodUtils/podos T-333); read `VmRSS` and
-  `RssAnon` of `/proc/PID/status`.- **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
-  (`show_output=yes` prints its lines), not in the gate. T-1227 (done, `a9e59c93`) was proven there.
-- **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
-  passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
+  `RssAnon` of `/proc/PID/status`.
+- **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
+  (`show_output=yes` prints its lines), not in the gate.
 - **The relay role is frozen** to fixes (the owner's ruling "Relays", `docs/decisions.md`): each fix of
   `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates.
-- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows its own work
-  order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
-## Local branches (2026-12-26)
+## Open branches and worktrees
 
-Held back from the beta, each on a local branch of the lead's machine:
+Read on 2026-12-29. A worktree is under `.claude/worktrees/`. Local branches are on the lead's machine alone.
 
-- `w-predict` (`d196d5314`, T-1299): `--predict` against a stock sshd. It is blocked on a security review and is in no
-  build.
-- `w-keep` (`216fbb69d`, T-1305 and T-1306): a command that survives a broken connection, not finished.
-- `w-batch-b` (`02cb4d6b6`): the relay's cap (T-1084) and the older drafts below.
+| Branch (worktree) | Holds |
+| --- | --- |
+| `w-beta` (`home2`) | The release commit `394e1cee6`, and this record |
+| `w-lock` (`lock`) | For beta.5: a mux whose home was deleted ends (T-1348), committed; the lock file (T-1349), WIP |
+| `w-connect` (`autostart`) | For beta.5: `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351), both WIP |
+| `w-exec` (`exec`) | A `ProxyCommand` of an ssh_config file after consent (T-1300), WIP, not built |
+| `w-t18` (`t18`) | Tests of the copy both ways, on Linux and Windows (T-1346) |
+| `w-bench` (`bench`) | A bench with a loss of segments, WIP |
+| `w-issuer` (`issuer`) | Tests of grants and bearers at a node of a net (T-1372) |
+| `w-record` (`record`) | An older draft of the record; its entries are on `main` |
+| `w-t1319` (`t1319`) | T-1319, parked: waits for a hook of podcrates |
+| `w-predict` (`predict`) | T-1299, waits for a security review; in no build |
+| `w-keep` (`keep`) | T-1305 and T-1306, not finished |
+| `w-batch-b` (`drafts`) | The relay's cap (T-1084) and older drafts |
+| `tmp-msvc` (`msvc`) | A cancelled trial, also `draft/msvc-variants`: leave the branch, remove the worktree |
+| `ra-gw-names` (beside the checkout, `podssh-wt/b3`) | A gateway test, three commits not on `main` |
+| `w-endpoint`, `w-fix`, `w-home`, `w-int-next`, `w-join`, `w-mux`, `w-pace`, `w-russh-next`, `w-take`, `w-tunfix`, `w-tunnels`, `w-win` | In `main` already; their worktrees can go |
+
+On a Linux guest, not yet here: `ways-rig` of podssh (the acceptance rig, T-1381), `node-start` of podssh (T-1377),
+and `derp-home` of podcrates (PodUtils/podcrates@T-4649, from `v0.99.0`).
+
+The main checkout is at `2d66b8a18`, behind `origin/main`, with uncommitted edits of this file and of
+`TODO/PROGRESS.md` that are older than the release.
+
 ## Older drafts that wait
-
-Backed up on GitHub on 2026-12-10; Batch A (`T-1286`, `T-1287`, `T-1291`, `T-1331`) is merged on `main` (`e62af39f3`).
-Remaining older drafts wait behind the warm-SSH beta:
 
 - **T-1290** on `draft/w-t1290` (`fba16fd0` for items 2, 6 and 7; `f3f3c5cf` for items 3 and 5): item 4 waits for the
   merge of T-1285's branch, which holds `crates/podssh-ws/src/ech.rs`; item 1 moved to T-1288.
 - **T-1285 and T-1288** on `draft/w-t1285` (`e7616ba2`).
-- **T-1289** (the DERP road's 6 s against the manual's 15; the role's "not here") has no draft as of 2026-12-26.
+- **T-1289** (the DERP road's 6 s against the manual's 15; the role's "not here") has no draft as of 2026-12-29.
+
+## What waits for whom
+
+| Who | What |
+| --- | --- |
+| The owner | The question of rule 2 (`TODO/PROGRESS.md`); the owner's word that podssh is stable (T-687) |
+| PodUtils/podcrates | Review of `derp-home` and its release `v0.100.0` (PodUtils/podcrates@T-4649); then podssh's part of T-1376 |
+| The lead | A second reader for `derp-home` before the review; then the workers' rig and node start |
+| dot-bridge | It builds podssh in, off by default. Write to it when work on its four wishes begins (T-1383 to T-1386) |
+| A user | Pins each node with `--derp-server` and tests it over DERP alone after a restart |
+
+## The machines, by role
+
+- **The owner's Windows PC** is a thin client: it reads, edits and uses git; it builds nothing.
+- **A real Windows Server** runs the Windows suite, when its owner gives a window.
+- **Linux guests:** one runs the record check; one holds the long renewal test; one runs the workers and their labs; a
+  second one for builds was asked for. A borrowed guest goes back when its work ends.
+- **The long renewal test:** a node `long` runs since 2026-12-29 with a pair that ends on 2027-01-01 about 12:30Z. It
+  renews by itself about 2026-12-31 12:30Z: read `node.log`. Then `podssh relay revoke long` with its own cache
+  folder, end the node, and remove its folder `~/long`.
 
 ## Open COORD issues
+
+Read on 2026-12-26, and not read again for this page.
 
 Each is an issue of this repository `(to podcrates)` unless it says otherwise. A direct message is
 never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers.

@@ -139,7 +139,7 @@ Read:
   (`crates/podssh-ssh/src/handler.rs` lines 31-59 at `80f20bf`), and the
   default of russh 0.64.1 drops the reason.
 - The relay's contract gives no close codes for the forward path;
-  `docs/relay.md:804-816` lists them, read from the relay's source.
+  `docs/relay.md:836-847` lists them, read from the relay's source.
   `1011 write failed: ...` means that the relay could not write to the
   target. The KTM report saw it with 0 bytes, on a target that the relay
   could dial but not use (read in the report, not verified here).
@@ -147,8 +147,8 @@ Read:
   MiB queued". That row is in the contract's table of reverse close codes
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:160-166`, row
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). On the
-  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:815`,
-  `docs/relay.md:826-838`). The comment on the SSH window
+  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:818`,
+  `docs/relay.md:829-841`). The comment on the SSH window
   (`crates/podssh-ssh/src/run.rs` lines 25-29 at `80f20bf`) also cites the
   reverse row.
 
@@ -157,7 +157,7 @@ Read:
 1. Classify a forward-path close in one place, next to
    `close_code_and_reason` (`crates/podssh-ws/src/close.rs:19-27`), which
    `podssh ssh` and `podssh proxy` both use. Map the code and the reason of
-   `docs/relay.md:809-816` to a hop. Relay to target: `1011` with
+   `docs/relay.md:841-847` to a hop. Relay to target: `1011` with
    `connect failed`, `write failed`, `target closed before sending anything`
    or `wrong target banner`, and `1013 target write backlog`. Client to
    relay: `1011` with `client send failed` or `client error`,
@@ -181,7 +181,7 @@ Read:
    `scripts/interop-faults.sh:265` looks for `1009 session byte cap`.
 6. Correct the comment on the window (`crates/podssh-ssh/src/run.rs` lines
    25-29 at `80f20bf`). The window of 512 KiB stays: it is below both limits.
-7. Update `docs/relay.md` (lines 155-158 at `80f20bf`) and `docs/STATUS.md:849`. T-025 uses the
+7. Update `docs/relay.md` (lines 155-158 at `80f20bf`) and `docs/STATUS.md:854`. T-025 uses the
    classification for its retry rule. T-227 is a different path
    (`--direct`).
 
@@ -194,7 +194,7 @@ cargo test -p podssh-ssh -- first_line
 sh scripts/dev.sh check
 ```
 
-The first test has one case for each row of `docs/relay.md:809-816`, and one
+The first test has one case for each row of `docs/relay.md:841-847`, and one
 for an unknown code. The second builds the first line from each kind of
 `RelayEnd`, from a server disconnect, and from a bare russh error. In the
 gate, a new stand-in relay in `scripts/interop-faults.sh` (mode
@@ -2990,7 +2990,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
    that podssh could not read, then russh's words; a connection lost while the forwards were asked
    for names russh's cause, as a lost session does (the reading of T-464).
 5. The patch offered to russh upstream. That is the operator's to send, as no session changes
-   another repository (`docs/decisions.md:102` says "no session changes another repository"); the
+   another repository (`docs/decisions.md:103` says "no session changes another repository"); the
    copy goes once a release of russh reads such replies.
 6. `docs/cli.md` (the keepalive, and `-R`'s refusal), `docs/STATUS.md`.
 
@@ -9455,6 +9455,8 @@ first question unanswered.
 - Measured, 2026-12-26: 3 red runs of 3 beside other programs, one test each; green in 4 of 4 alone.
 - Read: `crates/podssh-cli/tests/mux_home_windows.rs` takes `PODSSH_TEST_BINARY`; the two others do not.
 
+- Measured, 2026-12-29: `serve_predict_kept` failed once under load (the login shell's picture came in), and passed 8 of 8 alone.
+
 ## Approach
 
 See whether the limit is the test's or the carrier's: where a busy host makes a user wait too, the carrier's limit is what must
@@ -9520,6 +9522,10 @@ The cause is not known.
   MSVC file in each of six runs, also in the whole suite on a quiet host (3.4 s), and with the cross build in one of four. A start of the
   program is not it: 43 ms at worst beside the upload. In 80 s the `sshd` took 47 s of the processors, the mux 36 s, the upload's client 15 s.
 
+- Measured, 2026-12-29, the suite on the candidate of v1.1.0-beta.4 (`394e1cee6`): p50 414 ms, p95 1,943, worst 2,095; on the published file
+  p50 1,321, p95 2,493, worst 2,592 ms (limit 2 s). From Windows to Linux over the relay: alone 103 and 179 ms (p50, worst), beside a copy
+  of half the rate 102 and 435, beside a full one 295 and 658 at 7.32 MB/s.
+
 ## Approach
 
 50 fresh connections with a download each and 6 commands beside it, with the engine's window and rate in the log of each slow one.
@@ -9527,6 +9533,13 @@ The cause is not known.
 ## Prove
 
 The share of slow connections, with its number, in `docs/STATUS.md`; and a repair where it is over 1 of 50.
+
+## Correction
+
+2026-12-29: the cause of the slow command beside an upload to a Windows `sshd` is read from the server's log at `DEBUG3`, 60 commands. The
+`sshd` 10.4p1 runs the command at once and notices its end late, after up to 409 MB more of the upload (correlation 0.99 with the time of
+the command). It is not podssh's end. The mux with `--direct` has it too (12 of 60 over 2 s, a dial program 18 of 60). Only bulk on a
+connection of its own helps; that is the repair to try.
 
 # T-1341: A slow reader of a fast server held three windows of memory
 
@@ -9706,3 +9719,57 @@ front of an OpenSSH server ends the first connection at each piece of the login.
 
 2026-12-29: the ten cuts log in at the next try, and the two real refusals stay 77. Planted: an end read as a refusal, and a list with no
 method read as an end, each fail the test. Not repeated with the door on Windows yet: dot-bridge does that with the next candidate.
+
+2026-12-29, after it: dot-bridge ran its door on Windows with `394e1cee6`: 50 runs cut during the login, no 77; 136 random breaks, 4,095
+commands, none run twice, all 179 failures told as 255; a really refused key 77 at once, 3 logins in five minutes.
+
+# T-1390: A kept password that the server refuses only by a disconnect stays kept
+
+**Source:** the decision of T-1375, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A server that answers a wrong password with a disconnect alone gets the same kept password at each later login.
+
+## Premise
+
+- Read: a kept password is forgotten only after a refusal (`crates/podssh-ssh/src/auth.rs:453`, T-1375's Decision). The login ends with
+  77, so no quick repeat follows. `podssh agent` has to be told.
+
+## Approach
+
+After a disconnect right after a kept password, forget it where the end speaks of the login, or say the command that removes it.
+
+## Prove
+
+A stand-in server that disconnects on a wrong password: the second login does not send the kept one, or the line names the way to drop it. Run with `cargo test -p podssh-ssh`.
+
+# T-1404: A cut login is sometimes told as "public key authentication failed", which sounds like a refusal
+
+**Source:** a user's trial of the candidates of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The exit code is right (75). The words make a reader look at the key.
+
+## Premise
+
+- Measured, 2026-12-29, by a user: "public key authentication failed: Channel send error" for a cut line.
+
+## Approach
+
+Where the session ended, say that the connection ended during the login.
+
+## Prove
+
+A door that cuts the login: no line of a loss holds "authentication failed". A unit test with a stand-in: `cargo test -p podssh-cli`.

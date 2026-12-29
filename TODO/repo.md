@@ -1154,14 +1154,14 @@ sees it.
 
 Read:
 
-- `docs/STATUS.md:501-515`: the box, measured by hand on 2026-10-08.
+- `docs/STATUS.md:506-520`: the box, measured by hand on 2026-10-08.
 - `scripts/test_in_box.sh:313-316`: the box runs `probe.sh`, then
   `sandbox-check.sh` (or, with `BOX_RUN=tt`, the session of T-004), and the
   script exits with the code of the second.
   `scripts/sandbox-check.sh:85-332` prints the exit code of each step and does
   not fail on it (T-006). So today the box exits 0 when podssh fails in it.
 - `scripts/box/probe.sh:181-186` exits 1 when the box differs from the sandbox
-  in a required property (17 properties, `docs/STATUS.md:501`).
+  in a required property (17 properties, `docs/STATUS.md:506`).
 - The box needs a static binary; CI uploads one
   (`.github/workflows/build.yml:134-139`).
 - The box uses `--disable-dns` (`scripts/test_in_box.sh:224`) and a mask on
@@ -1188,7 +1188,7 @@ Read:
    that CI runs the box.
 
 Pitfall: the live path can drop a session (179 of 180 short sessions,
-`docs/STATUS.md:547`). Run a failure again by hand and record it. Never retry
+`docs/STATUS.md:552`). Run a failure again by hand and record it. Never retry
 inside the job.
 
 ## Decision
@@ -1206,7 +1206,7 @@ test "$(grep -c '^match ' box.log)" -eq 17                  # the box was faithf
 
 The run passed, with the job `box`, and its log has 17 `match` lines.
 Planted defect: run the job by hand with the seccomp option removed (an input
-of `workflow_dispatch`); the probe must exit 1, as in `docs/STATUS.md:502`,
+of `workflow_dispatch`); the probe must exit 1, as in `docs/STATUS.md:507`,
 and the job must fail.
 
 ## Correction
@@ -1272,7 +1272,7 @@ Read:
   test.
 - `docs/STATUS.md` line 230 at `9966ed4`: the default tests pass on Windows,
   run by hand.
-  `docs/STATUS.md:272`: `scripts/interop-conpty.py` passes 14 of 14 against a
+  `docs/STATUS.md:277`: `scripts/interop-conpty.py` passes 14 of 14 against a
   Tailscale SSH server, by hand.
 - `scripts/interop-conpty.py:219-275` needs a server with a POSIX shell,
   `stty`, `vi`, `less`, `top`, `seq`, `sed` and `/tmp`.
@@ -1290,7 +1290,7 @@ Read:
    deletes (see Decision). Run the script with `--direct`; 14 of 14 must pass.
 3. With T-199: score the output with the Windows part of the baseline.
 4. The plant: a podssh that does not restore the mode of the console must
-   fail the three restore checks (as measured by hand, `docs/STATUS.md:272`).
+   fail the three restore checks (as measured by hand, `docs/STATUS.md:277`).
    Run it once in CI, and record it.
 5. docs/STATUS.md cites the CI run for the rows of Windows;
    docs/development.md names the job.
@@ -2051,7 +2051,7 @@ Read, in the tree as it is now:
   build must fail at `/nonexistent`; the control, with `CC` alone, must not
   stop there.
 - `docs/development.md:348-350` states the rule with `CXX`, and
-  `docs/STATUS.md:969` records the measurement. Rule 4 of
+  `docs/STATUS.md:974` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
 - `.github/workflows/build.yml:149-157` runs the plant on each push.
@@ -2082,7 +2082,7 @@ the same script in its step "the no-C rule is load-bearing".
 (CXX=/nonexistent)"). Measured with `sh scripts/dev.sh plant` in
 `rust:1-alpine`: the C plant failed twice for the right reason, the C++ plant
 failed at `CXX=/nonexistent`, the control with `CC` alone was not stopped
-there, and the clean tree built (`docs/STATUS.md:969`). The CI run of
+there, and the clean tree built (`docs/STATUS.md:974`). The CI run of
 `eacd94e`, which contains `a378863`, passed, with its step "the no-C rule is
 load-bearing".
 
@@ -2346,7 +2346,7 @@ Read, wrong facts:
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`).
 - crates/podssh-transport/src/backpressure/mod.rs lines 4-22 at `e8bbd4d` gives the reverse
   path's backpressure (1011, 1 MiB, the frame dropped: line 185 of that copy)
-  as the forward path's. For the forward path, `docs/relay.md:826-838` says
+  as the forward path's. For the forward path, `docs/relay.md:829-841` says
   1013 at 2 MiB, with no frame dropped. The comment on the SSH window said
   the same as `backpressure/mod.rs` (`crates/podssh-ssh/src/run.rs` lines
   25-28 at `80f20bf`); T-024 corrected it.
@@ -2475,7 +2475,7 @@ Read:
 
 - `scripts/box/seccomp.json:11-18`: `bind` fails with EACCES for each socket,
   whatever its family.
-- `docs/STATUS.md:538`: in sandbox A, `bind` is refused for AF_INET and
+- `docs/STATUS.md:543`: in sandbox A, `bind` is refused for AF_INET and
   allowed for AF_UNIX. In the KTM report (read there), `doctor` printed
   `Permission denied (os error 13)` for AF_INET, and "bound" for an AF_UNIX
   path and for the abstract namespace.
@@ -4538,7 +4538,7 @@ Each can stop a release, or the gate, for a reason outside podssh.
   download must be checked; the pinned SHA-256 checks the exact bytes.
 - Read: the armv7 job installs Alpine's own `rust` and `cargo` (`.github/workflows/release.yml:258-266`),
   in Alpine 3.24 (`images/armv7/Dockerfile`); the CLI declares Rust 1.89
-  (`crates/podssh-cli/Cargo.toml:8`), and Q48 lets the minimum rise (`docs/decisions.md:87`).
+  (`crates/podssh-cli/Cargo.toml:8`), and Q48 lets the minimum rise (`docs/decisions.md:88`).
   Inferred: Alpine 3.24's rust is 1.89 or later, as the job built `v1.0.0-beta.2`.
 - Read: `pipx run check-jsonschema` names no version (`.github/workflows/build.yml` lines 175 and
   177 at `1a46970`).
@@ -4967,8 +4967,8 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
   `docs/design.md` gave "A reverse node and operator" first of what podssh "does not yet have",
   and said that "the real sandbox is not run yet"; `docs/irc.md` said "No command uses the IRC
   client yet", with T-097 and T-098 as its known defects; `docs/STATUS.md` said "Over IRC too
-  (T-252, partial)". Each part is built: the reverse road (`docs/STATUS.md:170`, `:179`), two runs
-  in real sandboxes (T-001; `docs/STATUS.md:513-538`), and `podssh chat --irc` (T-252, done, as
+  (T-252, partial)". Each part is built: the reverse road (its rows, `docs/STATUS.md:180`, `:184`), two runs
+  in real sandboxes (T-001; `docs/STATUS.md:518-543`), and `podssh chat --irc` (T-252, done, as
   T-097 and T-098 are). Of the same kind: `docs/design.md`'s summary and the head of its section
   4, and the row of `podssh-terminal` in `docs/architecture.md`. The triage's commit corrected
   each in place.
@@ -4995,7 +4995,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 3. A status written beside an id in those documents (`T-NNN, partial`, `(T-NNN, open)`) agrees
    with the index, unless its paragraph reads at a date or at a commit, as the record's readings
    do (`TODO/RULES.md:159-164`): "T-099, partial" of 2026-10-10 is such a reading
-   (`docs/STATUS.md:919`).
+   (`docs/STATUS.md:924`).
 4. `TODO/RULES.md` says it, beside the rules of citations.
 
 ## Decision
@@ -5180,7 +5180,7 @@ names no version and no way to a newer release. Docs.
 - Read: the page's head says that it "gives the measured state of podssh" (line 3 of
   `docs/STATUS.md` at `38f424c`), with no word of `main` or of a release; the README sends a
   reader to it for the measured state (lines 24-25 of `README.md` at `38f424c`).
-- Read: the exit's row (`docs/STATUS.md:173`) says "drafted and merged 2026-11-02" and **Works**.
+- Read: the exit's row (`docs/STATUS.md:178`) says "drafted and merged 2026-11-02" and **Works**.
   Measured: its commit `0b07025` is not in `v1.0.0` (`git merge-base --is-ancestor 0b07025
   35a0d19` exits 1). The notes of `v1.0.1` (T-584, partial) say that it carries the work of M10
   that `main` holds since `v1.0.0` (`docs/releases/v1.0.1.md:5-6`).
@@ -6646,7 +6646,7 @@ test runs each operator command there (`ssh`, `each`, `run`, `job`, `session`, `
 - `scripts/release-short.sh`: the check of a release's binary; it runs on Linux.
 - T-383 (done): `--detach` measured on Windows and macOS. T-678 (open): a node on Windows ends its sessions
   at its upgrade. T-214, T-218, T-282, T-288, T-294 are the Windows work already done.
-- `docs/STATUS.md:275`: only the console and the MSYS2 sshd are measured on Windows.
+- `docs/STATUS.md:280`: only the console and the MSYS2 sshd are measured on Windows.
 
 ## Approach
 
@@ -9759,3 +9759,56 @@ features that podssh waits for, then move the copy or the line "Upstream read".
 ## Prove
 
 `python3 scripts/check-upstream.py` and `python3 scripts/check-vendored.py` exit 0, and the run of the workflow is green.
+
+# T-1392: The eleven `link::ssh` tests skip with no word in each Linux gate
+
+**Source:** a read of the CI logs of `394e1cee6` (run 52531861093), 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tests of the mux against a real `sshd`, the login test of T-1375 among them, do not run in the gate, and nothing says so.
+
+## Premise
+
+- Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:339`).
+- Read: the test box returns nothing where no `sshd` is (`crates/podssh-cli/src/mux/engine/link/ssh/tests.rs:44`).
+- Measured, 2026-12-29: they passed 11 of 11 on a Linux guest, and two planted faults were caught.
+
+## Approach
+
+Add `--lib link::ssh::` with `PODSSH_TEST_SSHD=need` to `step_mux`, and make a skip loud.
+
+## Prove
+
+The log of `gate (mux)` names the eleven tests as run; with no `sshd` the step fails.
+
+# T-1411: `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked
+
+**Source:** a run of the lane on `8d7b5558b`, 2026-12-29, no issue
+**Category:** chore
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The lane cannot run on such a host.
+
+## Premise
+
+- Measured, 2026-12-29: 30 of 35 profiles passed. `no-loopback`, `no-proxy-no-dns` and `ipv6-only` had no way to a network in the lab;
+  `arm64-tcg` and `cgroup-v1` need podvm's machine tier.
+
+## Approach
+
+Log in as a user that the profile has.
+
+## Prove
+
+The lane runs on a host with a locked root. Run `scripts/pod-lab-serve-lane.sh` there.

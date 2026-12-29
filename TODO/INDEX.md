@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1306 entries: 62 open, 19 partial, 29 blocked, 1196 done.**
+**1342 entries: 99 open, 19 partial, 28 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 15 | 5 | 7 | 173 | 200 |
-| P2 | 39 | 11 | 11 | 460 | 521 |
-| P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 62 | 19 | 29 | 1196 | 1306 |
+| P1 | 28 | 5 | 7 | 173 | 213 |
+| P2 | 52 | 11 | 10 | 460 | 533 |
+| P3 | 19 | 3 | 11 | 557 | 590 |
+| **All** | 99 | 19 | 28 | 1196 | 1342 |
 
 ## Entries
 
@@ -1327,7 +1327,7 @@ repository and CI).
 | [T-1318](ssh.md) | P1 | M | M10 | defect | done | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |
 | [T-1319](mesh.md) | P1 | M | M10 | defect | blocked | A member that the owner removed keeps its open sessions, and resumes them |
 | [T-1320](mesh.md) | P1 | L | M10 | feature | open | Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair |
-| [T-1321](mesh.md) | P2 | M | M10 | feature | blocked | A pair ends after 72 h, and the default relay renews none |
+| [T-1321](mesh.md) | P2 | M | M10 | feature | open | A pair ends after 72 h, and the default relay renews none |
 | [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
 | [T-1323](mesh.md) | P2 | L | M10 | feature | open | The net prepares nothing for SSH: no host key, no ssh_config and no authorized_keys |
 | [T-1324](mesh.md) | P2 | L | M10 | defect | open | The net's list is not a crate of podcrates, and `net add` drops a member's unknown field |
@@ -1382,3 +1382,39 @@ repository and CI).
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
+| [T-1376](mesh.md) | P1 | M | M10 | defect | open | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
+| [T-1377](mesh.md) | P1 | S | M10 | defect | open | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
+| [T-1378](mesh.md) | P1 | S | M10 | defect | open | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
+| [T-1379](mesh.md) | P1 | M | M10 | feature | open | A node does not start three roads by default, and nothing says that fewer than three stand |
+| [T-1380](mesh.md) | P1 | M | M10 | measurement | open | No last resort is proven alone, and ZeroTier's road of a node ends and starts again every few seconds |
+| [T-1381](mesh.md) | P1 | M | M10 | measurement | open | No test takes the roads away one after another under running work |
+| [T-1382](multi.md) | P1 | M | M10 | defect | open | A mux over `node://` waits for the relay where `podssh ssh` changes roads |
+| [T-1383](multi.md) | P1 | M | M10 | feature | open | `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way |
+| [T-1384](multi.md) | P1 | S | M10 | docs | open | The manual does not promise that no waiting command is sent after `mux remove` returned |
+| [T-1385](multi.md) | P1 | S | M10 | feature | open | A session that a mux opened ahead can take a command while the line is silent |
+| [T-1386](multi.md) | P1 | S | M10 | feature | open | `mux exec` starts the mux of a home that somebody ended on purpose |
+| [T-1387](copy.md) | P2 | S | M10 | defect | open | A new file that `cp` or `scp` writes from Windows gets 0644, against a stricter umask of the server |
+| [T-1388](copy.md) | P2 | S | M10 | defect | open | `cp` and `scp` end with 69 when their first login is dropped, and do not dial again |
+| [T-1389](copy.md) | P3 | S | M10 | defect | open | `cp` with no terminal asks for `--timeout`, where `scp` does not |
+| [T-1390](ssh.md) | P3 | S | M10 | defect | open | A kept password that the server refuses only by a disconnect stays kept |
+| [T-1391](multi.md) | P2 | S | M10 | defect | open | A server that closes without a word is dialed 21 times in five minutes |
+| [T-1392](repo.md) | P1 | S | M10 | defect | open | The eleven `link::ssh` tests skip with no word in each Linux gate |
+| [T-1393](release.md) | P1 | S | none | defect | open | The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation |
+| [T-1394](release.md) | P2 | S | none | chore | open | The release files are built with two versions of Rust |
+| [T-1395](multi.md) | P3 | S | M10 | feature | open | `mux status` does not name the commit of the running mux |
+| [T-1396](mesh.md) | P3 | S | M10 | feature | open | `ping node://` takes no `--pair-file` |
+| [T-1397](mesh.md) | P3 | S | M10 | feature | open | `node --env-file` cannot be given with `--install` |
+| [T-1398](mesh.md) | P2 | S | M10 | defect | open | `node://NAME --derp-ticket` with no pair file fails where `PODSSH_RELAY` is set |
+| [T-1399](multi.md) | P3 | S | M10 | defect | open | On Windows an `exec:` proxy program in a path with spaces needs quotes inside the words |
+| [T-1400](multi.md) | P3 | S | M10 | defect | open | The line "the connection was lost:" can end with no reason |
+| [T-1401](multi.md) | P2 | S | M10 | defect | open | On Windows a machine name that the home does not have gives 69, not 78 |
+| [T-1402](multi.md) | P2 | S | M10 | defect | open | On Windows `mux add` refuses a host key or login key file that another account may write, as in `Downloads` |
+| [T-1403](multi.md) | P2 | S | M10 | defect | open | A command sent into a silent line is told as lost only after 36 to 40 s |
+| [T-1404](ssh.md) | P3 | S | M10 | defect | open | A cut login is sometimes told as "public key authentication failed", which sounds like a refusal |
+| [T-1405](copy.md) | P2 | M | M10 | measurement | open | podssh's own downloads begin slowly, and a small `scp` can take 15 s |
+| [T-1406](mesh.md) | P2 | M | M10 | feature | open | Nothing proves that a road of a node lets somebody in |
+| [T-1407](mesh.md) | P2 | S | M10 | docs | open | The manual and comments of the code still say that the default relay renews no pair |
+| [T-1408](multi.md) | P3 | S | M10 | feature | open | `mux status` has no `--quiet`, and `mux ssh-config` writes no way back with `--fallback` |
+| [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
+| [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
+| [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |

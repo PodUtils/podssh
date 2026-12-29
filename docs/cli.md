@@ -5096,14 +5096,14 @@ commands. The rules behind them:
   new one's first use; its lines say each rotation, and its renewal takes
   the token now. A pair of `--pair-file` keeps its stop token, and the node
   says so once. The next pair that the node goes on with at an expiry is rotated and renewed so too (T-620).
-- **A renewal, on podssh's relay role** (T-592, GitHub #117). `relay pair
+- **A renewal of a pair** (T-592, GitHub #117). `relay pair
   --renew NAME` renews the pair stored under NAME at the relay that made
   it (`crates/podssh-cli/src/relay_renew.rs`): `POST /v1/renew/<name>` with
   the stop token, 72 h from then with the same tokens, so that each
   operator's file holds and the node goes on with no next pair; one line on
-  stdout, `NAME: expires AT`, and the store keeps the new end. A relay that
-  renews none (`404` or `405` at the path; the default relay's contract has
-  no such request) is said so with the way of the next pair, exit 69; a
+  stdout, `NAME: expires AT`, and the store keeps the new end. The default
+  relay renews too (measured 2026-12-29). A relay that renews none (`404` or
+  `405` at the path) is said so with the way of the next pair, exit 69; a
   refused stop token (403) is a pair that was stopped or ended, 77; an
   expired stored pair, 77; `--operator-file` and `--relay-host` with it,
   64. A node renews its own pair the same way at the start of its last

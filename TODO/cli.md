@@ -2509,7 +2509,7 @@ nothing.
 ## Decision
 
 A refused bind stays `ok`, with the features named. `FAIL` lost: the hosts that podssh is built
-for refuse the bind (sandbox A for AF_INET, `docs/STATUS.md:540`; the measured cage by the
+for refuse the bind (sandbox A for AF_INET, `docs/STATUS.md:545`; the measured cage by the
 operator's report, `docs/target-environment.md:25`), and doctor exits 1 on a `FAIL`, so each run
 there would fail where each road works (`crates/podssh-cli/src/doctor/mod.rs:6-9`). A fourth
 status lost: the report and its JSON have three (`docs/cli.md:3301-3304`). The issue's grade by a
@@ -2581,11 +2581,11 @@ alone measures less than they use, so it cannot answer what a user asks it.
 - Read: `AGENTS.md` lines 248-250 at `48a8744` says "closes it without listening" of doctor's bind in rule 2;
   `SECURITY.md` lines 112-113 at `48a8744`, `docs/architecture.md` lines 133-134 at `48a8744` and `docs/cli.md` lines 1346-1347 at `48a8744` say the same.
   The ruling of 2026-10-08 lets a listener open when the user asks for it and a probe at run time
-  allows the bind (`docs/decisions.md:99`). A listen of doctor's is no listener that the user asks
+  allows the bind (`docs/decisions.md:100`). A listen of doctor's is no listener that the user asks
   for, so it waits for a ruling: Q53.
 - Read: the measured cage's listening was not measured, and stands on the operator's report
   (`docs/target-environment.md:25`); sandbox A's AF_UNIX bind was doctor's bind
-  (`docs/STATUS.md:540`), so whether it listens is not known. The box refuses each bind
+  (`docs/STATUS.md:545`), so whether it listens is not known. The box refuses each bind
   (`scripts/box/seccomp.json:11-18`): it has no case of a bind allowed and a listen refused.
 - Read, in the issue (measured by its reporter on a development host, not with podssh): a bind
   of an AF_INET stream socket refused, where an AF_INET datagram socket and an AF_UNIX socket
@@ -6945,3 +6945,28 @@ once, exit 69, `unix-connect:PATH: No such file or directory` (`funnel.rs`). 7. 
 and goes on, as `ssh -i` does (`keygen_mode.rs`; the Correction). `cargo test -p podssh-cli --lib` (1658 passed),
 `--test keygen --test keygen_known_hosts --test share --test non_interactive` and the `chat_*` and `funnel_opentunnel`
 targets (75 passed, 0 failed); clippy and fmt of the gate clean; the binary: items 2, 6 and 8 as written.
+
+# T-1410: podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs
+
+**Source:** a user's request of 2026-12-29, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A tool that runs `ssh`, `scp` or `sftp` by name cannot use podssh with no change of its own.
+
+## Premise
+
+- Asked 2026-12-29: podssh in the place of `ssh`, `scp`, `sftp` and `rsync`. The list of what such a caller needs is not drafted.
+
+## Approach
+
+Draft the list of needed behaviour first. Then take the verb from the name that started the program.
+
+## Prove
+
+Under each name, the calls of the list behave as OpenSSH's, against OpenSSH as the judge. A unit test with a stand-in: `cargo test -p podssh-cli`.

@@ -938,7 +938,7 @@ A binary that was copied into a sandbox is never updated (Q48): a fix such as ru
 
 - Read: the operator's decision of 2026-10-31: an explicit command that fetches the release for
   its own target through the proxy, checks the signed `SHA256SUMS` and the binary's sum, and
-  replaces itself at once; it never runs on its own (`docs/decisions.md:86`).
+  replaces itself at once; it never runs on its own (`docs/decisions.md:87`).
 - Inferred: the release publishes each binary with its provenance and a signed `SHA256SUMS`
   (T-210, T-211), which a client can check before it runs anything that it fetched.
 
@@ -1626,3 +1626,55 @@ Found by the gate after the push (`windows-arm`, `cab3f6b` to `d7ec6d8`): the op
 refusal of a release signed before the move (`v1.1.0-beta.3` or older), and fails each other 65
 (`scripts/smoke-operator.py`). The stub of `agent_relay.rs` re-exported `with_agent`, unused on Windows: allowed there.
 
+# T-1393: The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation
+
+**Source:** the tag run 52554989111 of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The image is pushed, and the job ends before it attests it and writes its digest into the release.
+
+## Premise
+
+- Measured, 2026-12-29: `cannot overwrite digest`. `docker create --platform` by the digest of the index fails on the runner for the second
+  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:777`).
+- Read from the registry: all four platforms hold the released files. A new run of the job takes the workflow of the tag and fails the same way.
+
+## Approach
+
+Check each platform by the digest of its own manifest, taken from the index. Attest after that.
+
+## Prove
+
+The job passes on a test tag or a dry run that reaches the check, and fails on a planted wrong file. The run of `.github/workflows/release.yml` shows it.
+
+# T-1394: The release files are built with two versions of Rust
+
+**Source:** a check of the compiler of each file of v1.1.0-beta.4, 2026-12-29, no issue
+**Category:** chore
+**Milestone:** none
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A fault of one compiler meets some files and not others, and a test on one says less about another.
+
+## Premise
+
+- Measured, 2026-12-29: Windows and macOS files carry Rust 1.101.0, which `release.yml` pins (`.github/workflows/release.yml:392`). Linux
+  files carry 1.99.1, from the build image that is pinned by its digest.
+
+## Approach
+
+One version for each target: move the build image, or give the Linux jobs the same toolchain.
+
+## Prove
+
+Each file of a dry run names the same compiler. Read with `rustc` marks of each file of `.github/workflows/release.yml`'s dry run.
