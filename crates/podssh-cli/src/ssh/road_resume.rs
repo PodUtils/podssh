@@ -43,7 +43,8 @@ pub(super) const RESUME_ATTEMPT: Duration = Duration::from_secs(6);
 pub(super) const SWEEP: Duration = Duration::from_secs(30);
 
 /// How long after a loss the last fallbacks join: two attempts of
-/// [`RESUME_ATTEMPT`], so a road of the session's own had two whole tries.
+/// [`RESUME_ATTEMPT`] in a silent cut, the first of which can wait 1 s for
+/// the word of the last leg.
 pub(super) const LAST_AFTER: Duration = Duration::from_secs(12);
 
 /// The bound of one last fallback at a resume: a login over the transit
