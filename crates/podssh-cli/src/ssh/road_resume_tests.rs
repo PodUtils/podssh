@@ -200,7 +200,7 @@ async fn a_blink_never_moves_a_session() {
 /// transit relay still connects takes the session.
 #[tokio::test(start_paused = true)]
 async fn an_own_road_that_is_back_wins_beside_a_last_fallback() {
-    let net = Net::new(Some(secs(20)), true, Some(secs(14)));
+    let net = Net::new(Some(secs(16)), true, Some(secs(14)));
     let (kind, after) = net.resumes(Kind::Pair, 1.0, secs(120)).await.expect("a road answered");
     assert!(!net.last.lock().unwrap().is_empty(), "the transit relay was dialed");
     assert!(kind == Kind::Pair && after < secs(24), "{} after {after:?}", kind.name());
@@ -227,7 +227,11 @@ async fn a_node_that_is_off_costs_the_third_parties_few_dials() {
         assert!(net.resumes(Kind::Pair, 1.0, secs(600)).await.is_none());
         let (own, last) = (net.own.lock().unwrap().clone(), net.last.lock().unwrap().clone());
         assert!((3..=4).contains(&last.len()), "refuses {refuses}: {last:?}");
-        assert!(own.len() >= 20, "refuses {refuses}: {own:?}");
+        assert!(own.len() >= 12, "refuses {refuses}: {own:?}");
+        // No more than 9 requests to the own relay in any minute, of 120 that
+        // it lets an address make: 6 of them are the layer's own tries.
+        let busiest = own.iter().map(|from| own.iter().filter(|at| **at >= *from && **at < *from + secs(60)).count());
+        assert!(busiest.max().unwrap() <= 9, "refuses {refuses}: {own:?}");
     }
     let net = Net::new(None, true, None);
     assert!(net.resumes(Kind::Pair, 1.0, secs(72 * 3600)).await.is_none());
@@ -350,4 +354,22 @@ async fn an_own_road_that_needs_7_s_is_not_shut_out() {
         }
         assert!(won, "refuses {refuses}: with no last fallback on");
     }
+}
+
+/// Two clients that lost their links together do not come back in step: the
+/// sweeps and the pauses differ, each within its band.
+#[tokio::test(start_paused = true)]
+async fn the_sweeps_and_the_pauses_of_two_clients_drift_apart() {
+    let now = Instant::now();
+    let next = || {
+        let mut carried = Carried { lost: Some(now), ..Carried::default() };
+        carried.swept_at(now);
+        carried.next.unwrap() - now
+    };
+    let gaps: Vec<Duration> = (0..20).map(|_| next()).collect();
+    assert!(gaps.iter().all(|gap| (secs(45)..secs(75)).contains(gap)), "{gaps:?}");
+    assert!(gaps.iter().any(|gap| *gap != gaps[0]), "{gaps:?}");
+    let pauses: Vec<Duration> = (0..20).map(|_| apart(OWN_PAUSE, 0.5)).collect();
+    assert!(pauses.iter().all(|pause| *pause >= OWN_PAUSE / 2 && *pause < OWN_PAUSE * 3 / 2), "{pauses:?}");
+    assert!(pauses.iter().any(|pause| *pause != pauses[0]), "{pauses:?}");
 }

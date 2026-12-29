@@ -59,8 +59,10 @@ const LAST_ATTEMPT: Duration = Duration::from_secs(15);
 /// than each of them needs once its path is back.
 const OWN_AHEAD: Duration = Duration::from_secs(2);
 
-/// The pause between two tries of the own roads beside the last fallbacks.
-const OWN_PAUSE: Duration = Duration::from_secs(3);
+/// The first pause between two tries of the own roads beside the last
+/// fallbacks; each next one is twice as long. A relay counts the requests of
+/// an address, and many clients of one address lose their links together.
+const OWN_PAUSE: Duration = Duration::from_secs(5);
 
 /// From one sweep of the last fallbacks to the next in one loss: this, then
 /// twice as long each time, up to [`SWEEP_GAP_MOST`].
@@ -110,7 +112,8 @@ impl Carried {
 
     /// A sweep starts at `now`: the next one waits twice as long as this did.
     fn swept_at(&mut self, now: Instant) {
-        self.next = Some(now + SWEEP_GAP.saturating_mul(1 << self.sweeps.min(8)).min(SWEEP_GAP_MOST));
+        let gap = SWEEP_GAP.saturating_mul(1 << self.sweeps.min(8)).min(SWEEP_GAP_MOST);
+        self.next = Some(now + apart(gap, 0.25));
         self.sweeps += 1;
     }
 
@@ -129,6 +132,12 @@ impl Carried {
             _ => None,
         }
     }
+}
+
+/// `wait`, longer or shorter by a random part of it, `most` at most, so that
+/// many clients that lost their links together do not stay in step.
+fn apart(wait: Duration, most: f64) -> Duration {
+    wait.mul_f64(1.0 - most + 2.0 * most * rand::random::<f64>())
 }
 
 fn lock(carried: &Mutex<Carried>) -> MutexGuard<'_, Carried> {
@@ -332,13 +341,15 @@ async fn attempt<'r>(
     }
     let (failed, why) = (tokio::sync::Notify::new(), Mutex::new(String::new()));
     let own = async {
+        let mut pause = OWN_PAUSE;
         loop {
             match raced(own(true)).await {
                 Ok(won) => return won,
                 Err(lost) => *why.lock().unwrap_or_else(PoisonError::into_inner) = lost,
             }
             failed.notify_one();
-            tokio::time::sleep(OWN_PAUSE).await;
+            tokio::time::sleep(apart(pause, 0.5)).await;
+            pause *= 2;
         }
     };
     let last = async {
