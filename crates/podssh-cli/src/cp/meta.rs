@@ -73,8 +73,11 @@ impl Stamp {
         };
         #[cfg(not(unix))]
         let (uid, gid) = (None, None);
+        // Windows has no such bits, and a directory with a file's made-up ones
+        // is one that nobody enters: the far side's own default stands.
+        let mode = (cfg!(unix) || !meta.is_dir()).then(|| transfer::local_mode(meta));
         Stamp {
-            mode: Some(transfer::local_mode(meta)),
+            mode,
             atime: meta.accessed().ok().and_then(seconds),
             mtime: meta.modified().ok().and_then(seconds),
             uid,

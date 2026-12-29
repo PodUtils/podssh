@@ -413,6 +413,14 @@ pub async fn walk_far(sftp: &Sftp, root: &str, tree: &Tree, windows: bool) -> (V
                 continue;
             }
         };
+        // OpenSSH's sftp-server leaves out each name that it cannot look at, so
+        // a directory that it may read and not enter looks empty (T-1373).
+        if entries.is_empty() {
+            if let Err(e) = sftp.lstat(&format!("{}/.", dir.trim_end_matches('/'))).await {
+                items.push(Item::Skip { rel, why: format!("not entered: {}", podssh_ws::text::said(&e)) });
+                continue;
+            }
+        }
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         let mut below = Vec::new();
         for entry in entries {
