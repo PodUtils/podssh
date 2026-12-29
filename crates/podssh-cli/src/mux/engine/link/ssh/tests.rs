@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 use podssh_ssh::russh::ChannelMsg;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -283,26 +283,29 @@ async fn each_refusal_of_the_server_and_of_the_key_has_its_word() {
     assert!(got.text.contains(&closed.to_string()), "the cause names the port: {}", got.text);
 }
 
-/// A door in front of the server `to`: its first connection ends as the
-/// client's piece `last` comes, each later one passes. Its port, and how many
-/// came.
-async fn door(to: u16, last: usize) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+/// A door in front of the server `to`: its first connection ends after the
+/// client's first `most` bytes, each later one passes. Its port, how many came,
+/// and the client's bytes. Bytes and not pieces: a loaded machine joins those.
+async fn door(to: u16, most: usize) -> (u16, Arc<AtomicUsize>, Arc<AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let came = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let count = came.clone();
+    let (came, sent) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (count, bytes) = (came.clone(), sent.clone());
     tokio::spawn(async move {
         while let Ok((mut client, _)) = listener.accept().await {
             let cut = count.fetch_add(1, SeqCst) == 0;
+            let bytes = bytes.clone();
             tokio::spawn(async move {
                 let mut server = tokio::net::TcpStream::connect(("127.0.0.1", to)).await.unwrap();
-                let (mut pieces, mut up, mut down) = (0, vec![0; 65536], vec![0; 65536]);
+                let (mut all, mut up, mut down) = (0, vec![0; 65536], vec![0; 65536]);
                 loop {
                     tokio::select! {
                         got = client.read(&mut up) => match got {
                             Ok(n @ 1..) => {
-                                pieces += 1;
-                                if cut && pieces == last || server.write_all(&up[..n]).await.is_err() {
+                                bytes.fetch_add(n, SeqCst);
+                                let pass = if cut { n.min(most - all) } else { n };
+                                all += pass;
+                                if server.write_all(&up[..pass]).await.is_err() || cut && all == most {
                                     return;
                                 }
                             }
@@ -317,26 +320,29 @@ async fn door(to: u16, last: usize) -> (u16, Arc<std::sync::atomic::AtomicUsize>
             });
         }
     });
-    (port, came)
+    (port, came, sent)
 }
 
-/// A line that ends at any piece of the login is a loss, and the next try
+/// A line that ends at any place of the login is a loss, and the next try
 /// logs in: never the refusal of a key, which nobody tries again for a minute
 /// (T-1375). A server that refuses by its disconnect alone still refuses.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_line_that_ends_during_the_login_is_no_refusal() {
     let Some(box1) = Box1::start("") else { return };
     let key = std::fs::read_to_string(box1.dir.join("host.pub")).unwrap();
-    let mut twice = 0;
-    for last in 1..=10 {
-        let (port, came) = door(box1.port, last).await;
+    // Once with no cut: the bytes of a whole login, or a few more.
+    let (mut whole, mut twice) = (usize::MAX, 0);
+    for part in 0..=12 {
+        let most = if part == 0 { usize::MAX } else { whole / 13 * part };
+        let (port, came, sent) = door(box1.port, most).await;
         std::fs::write(box1.dir.join("known"), format!("[127.0.0.1]:{port} {key}")).unwrap();
         let link = link(box1.resolved("user", |args| args.port = Some(port.to_string())));
         let got = link.current(Some(Instant::now() + secs(10)), Arc::new(|_| {})).await;
-        assert!(got.is_ok(), "piece {last}: {:?}", got.err().map(|e| (e.code, e.text)));
+        assert!(got.is_ok(), "part {part}: {:?}", got.err().map(|e| (e.code, e.text)));
+        whole = if part == 0 { sent.load(SeqCst) } else { whole };
         twice += usize::from(came.load(SeqCst) == 2);
     }
-    assert!(twice >= 5, "the door ended only {twice} logins");
+    assert!(twice >= 10, "the door ended only {twice} logins of {whole} bytes");
     // Refused by a disconnect alone, and by a list that names nothing: russh
     // ends its session at once after both.
     for more in ["MaxAuthTries 1", "PubkeyAuthentication no"] {

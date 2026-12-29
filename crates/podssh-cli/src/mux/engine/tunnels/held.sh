@@ -83,16 +83,17 @@ mark() {
 	fi
 }
 
-# UID:INODE of what listens on port $1.
+# UID:INODE of what listens on port $1. cat reads the table in large steps: in
+# the small ones of a shell's read a row is passed over as other sockets go.
 holders() {
 	hex=$(printf %04X "$1")
 	for table in /proc/net/tcp /proc/net/tcp6; do
 		[ -r "$table" ] || continue
-		while read -r n here there state queues timer again uid timeout inode rest; do
+		cat "$table" 2>/dev/null | while read -r n here there state queues timer again uid timeout inode rest; do
 			case $here in
 			*:"$hex") [ "$state" = 0A ] && echo "$uid:$inode" ;;
 			esac
-		done <"$table"
+		done
 	done
 }
 
@@ -109,10 +110,14 @@ owner() {
 # Whether the process of the mark $2 has one of the ports $1.
 has() {
 	runs "$2" || return 1
-	sockets=
-	for port in $(echo "$1" | tr , ' '); do
-		for one in $(holders "$port"); do
-			[ "${one%%:*}" = "$me" ] && sockets="$sockets ${one#*:}"
+	sockets= looks=0
+	# A row can be missing from one reading of the table, so three times.
+	while [ -z "$sockets" ] && [ $looks -lt 3 ]; do
+		looks=$((looks + 1))
+		for port in $(echo "$1" | tr , ' '); do
+			for one in $(holders "$port"); do
+				[ "${one%%:*}" = "$me" ] && sockets="$sockets ${one#*:}"
+			done
 		done
 	done
 	[ -n "$sockets" ] || return 1
