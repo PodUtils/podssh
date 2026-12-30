@@ -1940,3 +1940,8 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 
 2026-12-30. `cargo test -p podssh-cli --lib` exposed the change from four Tox relays to three.
 The test still checks every service entry. Member pairs request no placement and a refusal keeps its exit code (T-684).
+
+2026-12-30. `cargo test -p podssh-cli --lib stall_tests -- --nocapture` (T-1371). Before the take,
+SSH stopped at 65,536 and 32,768 bytes and the two pipe paths at 2,031,616 and 1,736,704.
+After it, all three carried 8 MiB each way with slow readers and with either reader paused for 45 s.
+A round trip after 45 s without payload passed on both builds. Ten repeats passed at rest and ten under load.

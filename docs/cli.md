@@ -965,6 +965,10 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   which ends it before it reads the others (64), nor when a signal kills
   podssh, as it kills OpenSSH's `ssh`: only a session on a terminal ends at
   SIGTERM or SIGHUP, as `terminated`, and writes it.
+- **Two busy directions on a relay WebSocket** (T-1371). When both ends send
+  faster than they read, answering a Ping no longer blocks the reader behind
+  a full writer. One updated end suffices. A write that makes no progress
+  for 60 s fails. Silence with nothing to write does not start that timer.
 - **A warning before the relay's idle cut** (T-463, GitHub #98): the relay
   ends a session after 180 s with no payload either way, which keepalives
   prevent and `-o ServerAliveInterval=0` allows. Through the relay, once

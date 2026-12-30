@@ -25,13 +25,13 @@ Read on 2026-12-29; the next session may resume on another host.
    `crates/podssh-cli/src/relay_serve/` change for fixes only, each told in COORD-169 (#405), until podssh takes
    `pod-relay-core` and `pod-relay-serve`; T-1135 waits for those tags. M5's `podssh serve` is on `main` (Q92); its
    entries stay `partial` for runs in the build image or the operator's real sandbox.
-4. **Partial entries** (18; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
+4. **Partial entries** (22; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
    wait for the owner's run on the next beta. Tests that failed at random: T-858, T-1109 (`-i KEY` once offered the plain key alone; a second
    sighting). M5's server: T-110 (its harness `servepty` runs in the build
    image) and T-248 (the doctor lines in the operator's two real sandboxes). The owner's request T-1076 (OpenRC and runit,
    PodUtils/podcrates#277). The migration and the release: T-684, T-446, T-847. Roads, pace and the mesh: T-106 (the
    operator's tailnet), T-666 (item 2 waits for podcrates), T-710, T-718 (a live Cloudflare Access account), T-876 (the
-   plant in pod-link waits for Q88), T-1119 (COORD-165's chunk). Chores: T-791, T-793, T-809, T-820 (the rest awaits
+   plant in pod-link waits for Q88), T-1119 (COORD-165's chunk), T-1371 (the relay role). Chores: T-791, T-793, T-809, T-820 (the rest awaits
    podcrates).
 5. **Blocked entries** (each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
    T-328 and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a
@@ -39,7 +39,7 @@ Read on 2026-12-29; the next session may resume on another host.
    T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
    #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
    (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
-   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1319 (podcrates' `ends::Door`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
+   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1319 (podcrates' `ends::Door`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
    is an RFC), T-1207 and T-1208, filed by T-1164's run (2026-12-09), are done.
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1342 entries: 97 open, 21 partial, 28 blocked, 1196 done.
+`TODO/INDEX.md` holds 1342 entries: 97 open, 22 partial, 27 blocked, 1196 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

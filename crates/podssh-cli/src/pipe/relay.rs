@@ -323,3 +323,7 @@ fn cut(ended: Option<&Ended>) -> bool {
 #[cfg(test)]
 #[path = "relay_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stall_tests.rs"]
+mod stall_tests;

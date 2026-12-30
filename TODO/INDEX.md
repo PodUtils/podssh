@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1342 entries: 97 open, 21 partial, 28 blocked, 1196 done.**
+**1342 entries: 97 open, 22 partial, 27 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 27 | 6 | 7 | 173 | 213 |
-| P2 | 51 | 12 | 10 | 460 | 533 |
+| P2 | 51 | 13 | 9 | 460 | 533 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 97 | 21 | 28 | 1196 | 1342 |
+| **All** | 97 | 22 | 27 | 1196 | 1342 |
 
 ## Entries
 
@@ -1377,7 +1377,7 @@ repository and CI).
 | [T-1368](multi.md) | P2 | S | M10 | measurement | open | The memory of a home with 60 machines on a small PC is not measured |
 | [T-1369](repo.md) | P2 | S | M10 | chore | open | The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1 |
 | [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
-| [T-1371](ws.md) | P2 | S | M10 | defect | blocked | A session through a relay can stand still when both ends send at full speed and read slowly |
+| [T-1371](ws.md) | P2 | S | M10 | defect | partial | A session through a relay can stand still when both ends send at full speed and read slowly |
 | [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
