@@ -7323,3 +7323,18 @@ Keep the two ordinary places and one dial at a time. Silent resumable connection
 Two places in all would strand new commands on the second outage. An unlimited list would let repeated cuts exhaust the home.
 A silence limit chosen by the user still applies. Older homes cannot distinguish the default from an explicit 600 s, so
 treat that value as the default until the user sets it again. The road keeps its own deadline even with a zero silence limit.
+
+A spare can lose its handshake before the normal resume window starts. Include the handshake timeout in the
+upper bound until that attempt ends, then report the revised deadline with the original time of loss.
+Record an idle wait or an explicit change of machine as a local end without counting a network failure.
+
+## Done
+
+2026-12-30, Linux x86_64. The link checks the session negotiated by its own road before considering another
+login as evidence of loss. A waiting session keeps its commands, including those inside another SSH channel.
+The status adds `waits_for_road` with the generation, two UTC times and the number of commands and streams.
+The log records the wait and its outcome. An opaque program still follows the plain rule.
+
+`cargo test -p podssh-cli --lib mux` passed 142 tests. With a static musl build, the full mux-ssh and mux-scp
+runs each gave 600 numbered lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs
+of each gave 60 lines and 5,000,000 bytes each, also equal. The longest full gaps were 431.880 s and 453.314 s.
