@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1347 entries: 95 open, 24 partial, 27 blocked, 1201 done.**
+**1348 entries: 96 open, 24 partial, 27 blocked, 1201 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 7 | 7 |
 | P1 | 25 | 6 | 7 | 177 | 215 |
-| P2 | 50 | 15 | 9 | 460 | 534 |
+| P2 | 51 | 15 | 9 | 460 | 535 |
 | P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 95 | 24 | 27 | 1201 | 1347 |
+| **All** | 96 | 24 | 27 | 1201 | 1348 |
 
 ## Entries
 
@@ -1423,3 +1423,4 @@ repository and CI).
 | [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |
 | [T-1416](resume.md) | P1 | S | M10 | defect | done | A layered operator waits for a spare after its session ended |
 | [T-1417](multi.md) | P0 | S | M10 | defect | done | A control master can report a command as unsent after losing its answer |
+| [T-1418](cli.md) | P2 | M | M10 | feature | open | podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name |

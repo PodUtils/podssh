@@ -6970,3 +6970,30 @@ Draft the list of needed behaviour first. Then take the verb from the name that 
 ## Prove
 
 Under each name, the calls of the list behave as OpenSSH's, against OpenSSH as the judge. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1418: podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name
+
+**Source:** the nine points of a user's agent on a drop-in for OpenSSH, 2026-12-29, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Programs and people type `ssh`, `scp` and `sftp`, and `rsync -e` and `GIT_SSH` start a program by one name. podssh needs its verb first, so
+it is no drop-in for them without a script.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/main.rs` and the dispatch look at no name of the program.
+
+## Approach
+
+A link or a copy named `ssh`, `scp` or `sftp` runs that verb. An option that podssh refuses names the real program, which is started only
+where the user asked for that way back. Never a loop where podssh finds itself as the real program.
+
+## Prove
+
+`rsync -e`, `git` and `scp` through links in a PATH of their own against `sshd`: the same exit codes and bytes as with OpenSSH.
