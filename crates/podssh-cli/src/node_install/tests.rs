@@ -331,14 +331,18 @@ fn the_file_of_variables_carries_the_proxy_and_never_a_token() {
 #[test]
 fn the_file_of_variables_carries_the_files_of_access_and_never_its_secret() {
     let pair = |n: &str, v: &str| (n.to_string(), v.to_string());
+    // A whole path of this system: the file holds each path whole, and on
+    // Windows `/etc` is not one, as it names no drive.
+    let dir = if cfg!(windows) { r"C:\podssh\" } else { "/etc/podssh/" };
+    let (id, secret) = (format!("{dir}access-id"), format!("{dir}access-secret"));
     let env = [
-        pair("PODSSH_CF_ACCESS_CLIENT_ID_FILE", "/etc/podssh/access-id"),
-        pair("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", "/etc/podssh/access-secret"),
+        pair("PODSSH_CF_ACCESS_CLIENT_ID_FILE", &id),
+        pair("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", &secret),
         pair("PODSSH_CF_ACCESS_CLIENT_SECRET", "the-secret-of-this-test"),
     ];
     let (text, left) = body_of(env.into_iter());
-    assert!(text.contains("\nPODSSH_CF_ACCESS_CLIENT_ID_FILE=/etc/podssh/access-id\n"), "{text}");
-    assert!(text.contains("\nPODSSH_CF_ACCESS_CLIENT_SECRET_FILE=/etc/podssh/access-secret\n"), "{text}");
+    assert!(text.contains(&format!("\nPODSSH_CF_ACCESS_CLIENT_ID_FILE={id}\n")), "{text}");
+    assert!(text.contains(&format!("\nPODSSH_CF_ACCESS_CLIENT_SECRET_FILE={secret}\n")), "{text}");
     assert!(!text.contains("the-secret-of-this-test"), "{text}");
     assert_eq!(left, ["PODSSH_CF_ACCESS_CLIENT_SECRET"]);
     assert_eq!(parse(&text).unwrap().len(), 2, "it reads the paths back");
