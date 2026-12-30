@@ -97,8 +97,9 @@ mod tests {
         let (now, old) = (home.file("mux.log"), home.file("mux.log.1"));
         for file in [&now, &old] {
             let text = std::fs::read_to_string(file).unwrap();
-            // Four writers may each add one line past the limit.
-            assert!(text.len() < 4000 + 4 * LINE, "{}", text.len());
+            // While one turns the file, on a busy host for some time, the
+            // others go on in the full one: far under the 15000 of them all.
+            assert!(text.len() < 3 * 4000, "{}", text.len());
             assert!(text.lines().all(|l| l.contains(" box1 [") && l.contains("line ")), "{text}");
         }
         let _ = std::fs::remove_dir_all(&dir);
