@@ -91,6 +91,8 @@ struct Net {
     lost: Instant,
     /// When its own road answers again, from the loss on.
     back: Option<Duration>,
+    /// It answers again as the transit relay is dialed, at a time by chance.
+    back_beside: bool,
     /// Until then a try is refused at once; else it hangs, as in a silent cut.
     refuses: bool,
     /// How long the transit relay takes to give a link; `None`: no node there.
@@ -105,14 +107,16 @@ struct Net {
 impl Net {
     fn new(back: Option<Duration>, refuses: bool, transit: Option<Duration>) -> Net {
         let takes = Duration::from_millis(200);
-        Net { lost: Instant::now(), back, refuses, transit, takes, own: Mutex::default(), last: Mutex::default() }
+        let (own, last) = (Mutex::default(), Mutex::default());
+        Net { lost: Instant::now(), back, back_beside: false, refuses, transit, takes, own, last }
     }
 
     fn own(&self, late: bool) -> Race<'_> {
         let road = async {
             let at = self.lost.elapsed();
             self.own.lock().unwrap().push(at);
-            match self.back {
+            let beside = self.last.lock().unwrap().first().copied().filter(|_| self.back_beside);
+            match self.back.or(beside) {
                 Some(back) if at >= back => link(self.takes).await,
                 _ if self.refuses => Err("refused".to_string()),
                 _ => std::future::pending().await,
@@ -200,10 +204,12 @@ async fn a_blink_never_moves_a_session() {
 /// transit relay still connects takes the session.
 #[tokio::test(start_paused = true)]
 async fn an_own_road_that_is_back_wins_beside_a_last_fallback() {
-    let net = Net::new(Some(secs(16)), true, Some(secs(14)));
+    let net = Net { back_beside: true, ..Net::new(None, true, Some(secs(14))) };
     let (kind, after) = net.resumes(Kind::Pair, 1.0, secs(120)).await.expect("a road answered");
     assert!(!net.last.lock().unwrap().is_empty(), "the transit relay was dialed");
-    assert!(kind == Kind::Pair && after < secs(24), "{} after {after:?}", kind.name());
+    // The layer's own pause can end at 31 s, and the own road's next try comes
+    // 7.5 s later at most.
+    assert!(kind == Kind::Pair && after < secs(39), "{} after {after:?}", kind.name());
 }
 
 /// A session on a last fallback: its own road takes it back at the next
