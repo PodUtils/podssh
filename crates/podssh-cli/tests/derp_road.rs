@@ -23,6 +23,8 @@ mod cleanup;
 // ConnectTimeout and the road's bound; `derp:derp:` (T-1278).
 mod derp_bound;
 mod derp_croc;
+// A removed member, and each other change of the door, while a session is open (T-1319).
+mod derp_door;
 mod derp_each;
 #[cfg(feature = "hyperdht")]
 mod derp_hyperdht;
@@ -46,6 +48,7 @@ mod derp_ygg;
 #[cfg(feature = "zerotier-test")]
 mod derp_zerotier;
 mod held_port;
+mod open_cat;
 mod ssh_harness;
 mod upgrade_support;
 // The TLS acceptor of the test's own CA.

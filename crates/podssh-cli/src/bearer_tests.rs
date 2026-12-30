@@ -86,7 +86,7 @@ fn door(node: PublicKey, issuer: PublicKey) -> Door {
             _ => Err("not an issuer for that".into()),
         }
     });
-    Door { node, issuers, spent: Spent::nowhere("no record in this test"), revoked: None }
+    Door { node, issuers, spent: Spent::nowhere("no record in this test"), revoked: None, longest: grant::LONGEST }
 }
 
 /// Who may sign a bearer: the node's key, an issuer for what it may reach,
@@ -130,7 +130,7 @@ fn the_node_takes_a_bearer_once_and_names_each_refusal() {
     let check = |blob: &[u8], binding: Option<&Binding>| {
         redeem_in(&bearers, binding, &gate, None, &operator, &Ask::Target, blob, NOW + 1)
     };
-    let line = check(&blob, Some(&here)).unwrap();
+    let line = check(&blob, Some(&here)).unwrap().to_string();
     assert!(line.contains(&node.public().to_string()), "the line names the signer: {line}");
     assert!(check(&blob, Some(&here)).unwrap_err().contains("(replayed)"));
     let there = Binding::from_bytes([8; 32]);

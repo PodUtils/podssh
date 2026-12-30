@@ -67,11 +67,11 @@ pub(super) const NODE: &[&str] = &[
      is missing; --ephemeral-key makes one for this run only. The node says its \
      fingerprint as it starts, and an operator pins it at the first sight. With --allow FILE, only the \
      operator keys of FILE come in, on each road: one key on each line, as podssh keygen -y prints it, or its \
-     fingerprint, read again for each session; a refused operator gets no byte of TARGET, and its key is said on stderr, as the \
-     line to add. The lines of FILE that are not keys are said by number as the node starts. A later read \
+     fingerprint, read again for each session. A key taken out of FILE loses its open sessions too, once FILE stood \
+     unchanged for 10 s. A FILE that is empty or gone ends none, and lets nobody new in. A refused operator gets no byte \
+     of TARGET, and its key is said on stderr, as the line to add. The lines of FILE that are not keys are said by number as the node starts. A later read \
      that finds other such lines says them once. With no allowlist, each operator with the pair's connect token \
-     comes in, and its key \
-     is said. A node that is a member of a net, with no allowlist, lets in the net's members alone, and says \
+     comes in, and its key is said. A node that is a member of a net, with no allowlist, lets in the net's members alone, and says \
      so. TARGET is dialled only once the operator's key is let in. --no-e2e carries the bytes with \
      no channel, to operators run with --no-e2e too: the relay then sees them.",
     "Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432 offers each TARGET under its route, \

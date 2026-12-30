@@ -10,9 +10,12 @@
 #![cfg(feature = "iroh-test")]
 
 mod cleanup;
+// A key taken off the allowlist while a session is open (T-1319).
+mod iroh_door;
 mod iroh_each;
 // `podssh ping`'s measures of feel over the road (T-660).
 mod iroh_ping;
+mod open_cat;
 mod ssh_harness;
 mod upgrade_support;
 // A TLS stand-in of the test's own CA, for a relay that refuses (T-348).

@@ -39,7 +39,7 @@ Read on 2026-12-29; the next session may resume on another host.
    T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
    #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
    (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
-   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1319 (podcrates' `ends::Door`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
+   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
    is an RFC), T-1207 and T-1208, filed by T-1164's run (2026-12-09), are done.
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1348 entries: 96 open, 25 partial, 27 blocked, 1200 done.
+`TODO/INDEX.md` holds 1354 entries: 99 open, 25 partial, 27 blocked, 1203 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -142,8 +142,7 @@ Behind it:
 
 2. `v1.1.0-beta.6`: `pod-dial` as one of the ways (T-1358); the same host key again, and another one stops (T-1360); profiles and two
    versions side by side (T-1361); the hand-over at an update (T-1362, T-1365).
-3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind `v1.1.0-beta.6`: T-1319 (a removed
-   member keeps its access; blocked on podcrates), T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
+3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind `v1.1.0-beta.6`: T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
    T-1324, T-1325 to T-1329, T-1330.
 4. Copies with resume and several streams (T-1309, T-1311), forwards that end alone (in beta.4; a further fault is an entry),
    the weight for 60 machines (T-1339, T-1330, T-1368), then T-1366 and T-1367.

@@ -71,8 +71,12 @@ pub(crate) fn install_serve(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         let account = check(&Probes::host(), user, &name, true)?;
         let spec = super::serve::spec(args, &name, super::system_text::env_path(Kind::Serve, &name))?;
         let cache = account.cache_dir();
-        let notes =
+        let mut notes =
             vec![format!("it reads the pair {name} and its keys from {}, the cache of {user}", cache.display())];
+        let node = crate::serve_node::node_of(args, &name);
+        let target = Target::System(account.clone());
+        super::door::sources(&node, &target, &mut notes)?;
+        super::door::of_serve(&node, &name, &target, &mut notes)?;
         Ok((spec, account, notes))
     });
     match made {

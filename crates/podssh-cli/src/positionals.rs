@@ -203,7 +203,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
                 Arg::new("args")
                     .value_name("NAME|KEY|FILE")
                     .num_args(0..)
-                    .help("init NAME, the net's; add NAME KEY, a member and its key or fingerprint; rm NAME; invite NAME, a code for a new device, which join takes; mint-token [NAME], a token for a new device, which join --token-file takes; take FILE, a document that its owner signed; policy check FROM TO, policy test FILE (its cases under the policy), policy diff POLICY (what POLICY changes), policy show, policy set FILE, policy clear; gateway set NAME FILE, a gateway's routes; gateway show NAME; gateway rm NAME"),
+                    .help("init NAME, the net's; add NAME KEY, a member and its key or fingerprint; rm NAME, or rm KEY, whose key no credential lets in then; invite NAME, a code for a new device, which join takes; mint-token [NAME], a token for a new device, which join --token-file takes; take FILE, a document that its owner signed; policy check FROM TO, policy test FILE (its cases under the policy), policy diff POLICY (what POLICY changes), policy show, policy set FILE, policy clear; gateway set NAME FILE, a gateway's routes; gateway show NAME; gateway rm NAME"),
             ),
         "funnel" => cmd.arg(
             Arg::new("target")

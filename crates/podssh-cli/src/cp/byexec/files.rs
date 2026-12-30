@@ -30,6 +30,10 @@ use crate::exitmap::Fault;
 /// A piece of a copy up: a multiple of 3, so that base64 pads only the last.
 const PIECE: usize = 24 * 1024;
 
+/// The part of a script that makes the empty `$1` private. A server with no
+/// `chmod`, or a file system with no modes, has what the umask gave.
+const PRIVATE: &str = "chmod 600 \"$1\" 2>/dev/null; ";
+
 /// Fill `buf` from `reader`, short only at the end.
 fn read_full(reader: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
     let mut n = 0;
@@ -125,15 +129,20 @@ impl Far {
         };
         // A new temporary file only (set -C); the destination itself is cut
         // where it is, so that its inode stays (T-147); a device is not cut.
-        let script = match (start, self.raw, inplace || device) {
-            (0, true, false) => "umask 077; set -C; exec cat > \"$1\"",
-            (0, false, false) => "umask 077; set -C; exec base64 -d > \"$1\"",
-            (0, true, true) => "umask 077; exec cat > \"$1\"",
-            (0, false, true) => "umask 077; exec base64 -d > \"$1\"",
-            (_, true, _) => "exec cat >> \"$1\"",
-            (_, false, _) => "exec base64 -d >> \"$1\"",
+        // A new file is private before its first byte: a default ACL of the
+        // directory goes before the umask.
+        let make = match (start, inplace || device) {
+            (0, false) => format!("umask 077; set -C; : > \"$1\" || exit 1; {PRIVATE}"),
+            (0, true) if progress.made => format!("umask 077; : > \"$1\" || exit 1; {PRIVATE}"),
+            _ => String::new(),
         };
-        let cmd = command(script, &[&temp]).map_err(|why| failed(Fault::Usage, why))?;
+        let fill = match (start == 0 && make.is_empty(), self.raw) {
+            (true, true) => "exec cat > \"$1\"",
+            (true, false) => "exec base64 -d > \"$1\"",
+            (false, true) => "exec cat >> \"$1\"",
+            (false, false) => "exec base64 -d >> \"$1\"",
+        };
+        let cmd = command(&format!("{make}{fill}"), &[&temp]).map_err(|why| failed(Fault::Usage, why))?;
         let copied = async {
             let mut file = std::fs::File::open(local).map_err(|e| failed(Fault::NoInput, format!("{source}: {e}")))?;
             let mut hasher = Sha256::new();

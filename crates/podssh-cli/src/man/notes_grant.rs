@@ -12,8 +12,9 @@ pub(super) const NODE: &str = "A node lets in an operator with a grant used once
      issuer's signature, a user certificate, the principal, the window (5 minutes of skew), each critical \
      option, and the serials of --revoked FILE. Then it records the grant as used, in grants-NAME of the cache, \
      synced, and only then lets the session in. A second use of it is thus refused, also after a restart, and a \
-     crash between the two spends it. A grant that leaks is worth nothing without its key. \
-     The resumable layer carries the session on with no new check. podssh node NAME --grant-to KEY prints \
+     crash between the two spends it. A grant that leaks is worth nothing without its key. The \
+     session outlives the window. It ends when a serial of --revoked, the holder's removal from the net or the issuer's \
+     loss of the right takes it back. A window of more than 30 days is refused. podssh node NAME --grant-to KEY prints \
      one on stdout and serves nothing: the node's key signs it for KEY (ssh-ed25519 BASE64, or its 64 hex \
      digits), for its TARGET or for --grant-route ROUTE. KEY may be a file of the line that podssh keygen -y \
      prints; a private key file is refused (exit 78). --grant-route +exit names the node's exit: its caller \

@@ -9,8 +9,8 @@ pub const NET: &[&str] = &[
      So ssh-keygen -Y verify -n podssh-net checks it too. The owner's key is an OpenSSH key, which podssh keygen \
      makes, and which can stay on one host.",
     "The owner's subcommands each sign a new document, its serial one higher: init NAME (the first, with --owner-key \
-     or ~/.ssh/id_ed25519); add NAME KEY (a member, or a change of one); rm NAME; and renew (the same members, a new \
-     end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and a node's --shares. Those are the \
+     or ~/.ssh/id_ed25519); add NAME KEY (a member, or a change of one); rm NAME (or rm KEY); and renew \
+     (the same members, a new end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and a node's --shares. Those are the \
      names of its shares, which podssh share --net lists with ls. add of a member that the net has changes only the \
      fields that it names; each other one stays. Its line says each change, and what stayed. An empty value takes a \
      field away, as --tunnel-host '' or --iroh-ticket ''. A new --roles drops each kept field of a role that it \
@@ -83,13 +83,26 @@ pub const NET: &[&str] = &[
      gives none (it holds none, or its podssh is older) goes on without it. Such a node lets it in by its own door, \
      and podssh ssh says so once among its verbose lines.",
     "A node whose key is a member lets in each member of the document held, beside the keys of podssh node --allow. It \
-     reads the document again for each session; a member removed by a newer document is refused at its next session. \
-     A grant that somebody gave to its key still lets it in, once, until the grant ends or podssh node --revoked FILE names its serial. A \
-     node of no net keeps its door as before. A document that ended, or one that is there and fails its check, lets \
-     nobody in by the net. So a node that must not be locked out keeps an allowlist too. A node of the DERP road \
+     reads the document again for each session. A member removed by a newer document is refused from then on, and its \
+     open sessions end within some seconds. It resumes none of them. The node says each with its key and the reason. The \
+     client sees a lost connection (255). \
+     No grant and no bearer lets its key in then, whoever signed it. A guest who never was a member still comes in by \
+     one. A line of podssh node --allow is the word of the node's own owner: it lets in a removed key too, and the \
+     node says so. A node of no net keeps its door as before. A node that its own net removed lets in \
+     nobody by the pair's token. A key of podssh node --allow still comes in, and so does a grant of the node's own \
+     key. podssh net add takes the node back. A document that ended, or one that is there and fails its \
+     check, lets nobody in by the net. Neither does a file that PODSSH_NET names and that is not there. A net that \
+     named the node and goes while it runs lets nobody in by a wider door. Its owner adds the node again, then \
+     connects. So a node that must not be locked out keeps an allowlist too. A node of the DERP road \
      (podssh node --derp, or unasked with no pair) whose key is a member needs no podssh node --allow: the net's \
      members are then its door alone, on each of its roads, as a DERP server lets any key send; its first line says \
      so.",
+    "podssh net rm keeps the key in the document, in its field removed, with the serial that removed it. So does a new \
+     KEY of a member, for the old one. podssh net add of the key takes it back. podssh net rm KEY also takes a key \
+     that is no member's: one that a podssh before v1.1.0-beta.5 removed, which kept no list. The list holds 256 keys. \
+     Past that the oldest goes, and the command names it: a grant for it that has not ended counts again. An earlier \
+     podssh keeps the list when it signs, but its own rm adds nothing to it. Its node does not read the list. Each \
+     node needs the new document, and v1.1.0-beta.5 or later, before it refuses such a grant.",
     "A member is the key of the end-to-end channel, never an SSH key. A client's is client.key in the cache, or the \
      file of --client-key. podssh ssh makes client.key at its first run, and podssh status --keys shows it. So the \
      owner adds a client with podssh net add NAME KEY, KEY that key or its fingerprint. add warns when KEY is an \

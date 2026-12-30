@@ -30,7 +30,6 @@ use std::sync::Arc;
 
 use podssh_relay::derp::far::{self, Node, Roam};
 use podssh_relay::derp::{self, dial, servers, Conn, Secret, Server, Ticket};
-use podssh_relay::e2e;
 use podssh_relay::identity::file::{self as key_file, Place};
 use podssh_relay::identity::Identity;
 use podssh_relay::pair::Pair;
@@ -123,7 +122,10 @@ pub(crate) fn door_of(flag: &str, why_open: &str, allow: Option<&Path>, place: &
     let why = match key_file::existing(place) {
         Ok(Some(identity)) => match crate::net::admit::member_door(&identity.public()) {
             Ok(net) => return Ok(Door::Net(net)),
-            Err(why) => why,
+            Err(why) => match crate::net::admit::door_net(&identity.public()) {
+                Some(net) => return Ok(Door::Net(net)),
+                None => why,
+            },
         },
         Ok(None) if matches!(place, Place::Ephemeral) => "a key for this run only is in no net".to_string(),
         Ok(None) => "the node has no key yet, so no net names it".to_string(),
@@ -417,12 +419,9 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         Door::Allow(path) => Some(path),
         Door::Net(_) => None,
     };
-    // Grants used once (T-226), signed by the node's key or by its door's.
-    let redeem = crate::grants::door(&label, public, allow.clone());
-    let (admit, grant) = crate::net::admit::doors(allow, public, true);
-    // The person of --ask (T-638), as on the node's other roads.
-    let gate = crate::node_ask::gate();
-    let channel = e2e::node(identity.clone(), admit, say.clone(), redeem, gate);
+    // The net's members or the allowlist, grants used once (T-226), and the
+    // person of --ask (T-638), as on the node's other roads.
+    let (channel, grant) = crate::net::door::end::of(&label, identity.clone(), allow, say.clone());
     let routes = crate::node::routes_of(&targets, grant, roost, Some(public));
     // Each session reaches TARGET, or serve in this process (T-1075).
     let opens = match crate::node_serve::serving() {

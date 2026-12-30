@@ -90,9 +90,9 @@ there is no server to trust and nothing to hold up (T-429).
   net join --token-file` takes on the device (T-1079, below).
 - **Leaving.** A member removed from a newer document is refused by each
   member that has that document; a member that a lost key held is removed
-  the same way. A grant that a member who stayed, or the node's own key, made
-  for its key still opens one session until it ends or its serial is revoked
-  ([reverse.md](reverse.md), "Grants used once"; T-1372).
+  the same way. The document keeps its key in the field `removed`, and no
+  grant and no bearer lets that key in, whoever signed it, until `podssh net
+  add` takes it back (T-1372; [cli.md](cli.md), "`podssh net`").
 - **Policy.** Who may reach which node, which share and which exit, as
   Tailscale's ACLs; checked by the node that is reached, never by a relay.
   The routes of a gateway in front of private hosts are signed in the same
@@ -290,7 +290,7 @@ What T-715 drafted (2026-11-17, unverified; cfb's ask A-S-08, Q105):
   each document is checked against `--net-owner`, then taken by the rule of
   `podssh net take` where each door reads the net
   (`crates/podssh-cli/src/net/remote.rs`).
-- One fetch before the node goes online (78 when it fails and no copy from
+- One fetch before the node goes online (69 when it fails and no copy from
   the URL is held), then one each TTL (300 s, never under 60 s), one at a
   time, one GET through the proxy with no redirect, 64 KiB at most: the
   ninth exception of rule 2. Past the TTL and the stale window (3600 s) the

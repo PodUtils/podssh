@@ -24,7 +24,7 @@
 
 // Its key and who may connect (`node_iroh_door.rs`).
 #[path = "node_iroh_door.rs"]
-mod admission;
+pub(crate) mod admission;
 
 use std::future::Future;
 use std::io::Write;
@@ -36,7 +36,6 @@ use iroh::{PublicKey, RelayUrl};
 use pod_iroh::keys::{self, Place};
 use pod_iroh::ticket;
 use pod_iroh::version::Offline;
-use podssh_relay::e2e::ends;
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::{Route, Routes};
 use podssh_relay::reverse::{self, Handler, Layered, NodeConfig, Wire};
@@ -361,18 +360,12 @@ where
     // the pair's road with no allowlist, each operator with the connect
     // token comes in.
     let channel = match e2e {
-        true => Some(ends::Node {
-            identity: Arc::new(podssh_relay::identity::Identity::from_seed(&key.identity.seed())),
-            admit: door,
-            events: podssh_relay::e2e::events(Arc::new(say.clone())),
+        true => {
+            let identity = Arc::new(podssh_relay::identity::Identity::from_seed(&key.identity.seed()));
             // Grants used once (T-226), and the person of --ask (T-638), as on the node's other roads.
-            redeem: crate::grants::door(&label, me, allow.clone()),
-            leases: Default::default(),
-            gate: crate::node_ask::gate(),
-            docs: podssh_relay::e2e::net::process(),
-            holds: podssh_relay::e2e::hold::holds(),
-            chunk: podssh_relay::e2e::MAX_DATA,
-        }),
+            let node = podssh_relay::e2e::node(identity, door, Arc::new(say.clone()), None, crate::node_ask::gate());
+            Some(crate::grants::with(node, &label, me, allow.clone()))
+        }
         false => {
             let _ = writeln!(err, "podssh {verb}: {label}: no end-to-end channel (--no-e2e): the relay sees each byte");
             None
@@ -390,9 +383,10 @@ where
         let _ = writeln!(err, "podssh {verb}: {label}: {words}");
     };
     let (_record, tell) = crate::node_record::keep(&endpoint, pkarr, &asked_trust, &asked_way, say.clone(), line);
+    let gate = Arc::new(admission::Gate::new(allow, me, e2e, say.clone()));
     let admit = {
-        let say = say.clone();
-        move |key: &PublicKey| admission::admits(allow.as_deref(), &me, key, &say)
+        let gate = gate.clone();
+        move |key: &PublicKey| gate.admits(key)
     };
     // Each session of either road is a pipe (T-164): with the channel, the
     // target is reached once the operator's key is let in.
@@ -400,7 +394,11 @@ where
         let (channel, routes) = (channel.clone(), routes.clone());
         move || {
             let (target, channel, routes) = (target.clone(), channel.clone(), routes.clone());
-            async move { crate::channel::piped_by(channel, routes, target).await }
+            let gate = gate.clone();
+            async move {
+                gate.opens()?;
+                crate::channel::piped_by(channel, routes, target).await
+            }
         }
     };
     // With `keep.v1` where serve NAME keeps shells (T-1075).
@@ -444,8 +442,9 @@ where
         }
     };
     let iroh_road = async {
+        let (door, keeper) = (podssh_relay::e2e::door(), keeper.clone());
         tokio::select! {
-            () = Box::pin(pod_iroh::far::serve_kept(endpoint.clone(), settings, budget, open, admit, keeper.clone())) => {}
+            () = Box::pin(pod_iroh::far::serve_kept(endpoint.clone(), settings, budget, open, admit, keeper, door)) => {}
             () = until_stopped(stopped.clone()) => {}
         }
     };

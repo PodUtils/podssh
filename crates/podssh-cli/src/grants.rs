@@ -18,13 +18,14 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use podssh_relay::cache;
-use podssh_relay::e2e::ends::{Redeem, Redemption};
+use podssh_relay::e2e::ends::{Issued, Node, Redeem, Redemption, Vouch, Vouched};
 use podssh_relay::e2e::Ask;
 use podssh_relay::grant::{self, Cert, Door, Mint, Spent};
 use podssh_relay::identity::{allow, file, Identity, PublicKey};
 use podssh_relay::reverse::exit_caller;
 use podssh_relay::session::{Entropy, OsEntropy};
 
+use crate::net::stays::Stays;
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
 
@@ -115,19 +116,57 @@ pub fn node(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
 /// `allow`: the node's own key issues them, and a key of `allow` or a
 /// member of the net may, for what it may reach itself.
 pub fn door(label: &str, me: PublicKey, allow: Option<PathBuf>) -> Option<Arc<Redeem>> {
-    let door = Door { node: me, issuers: issuers(me, allow), spent: spent_of(label), revoked: REVOKED.get().cloned() };
+    let (own, netted) = (allow.clone(), crate::net::admit::Netted::of(&me));
+    let (issuers, revoked) = (issuers(me, allow), REVOKED.get().cloned());
+    let door = Door { node: me, issuers, spent: spent_of(label), revoked, longest: grant::LONGEST };
     // An exit's grant (T-721): its own issuers, the same record of each use.
     let exit = crate::node_exit::asked().then(|| Door { issuers: exit_issuers(me), ..door.clone() });
     Some(Arc::new(move |peer: &PublicKey, ask: &Ask, blob: &[u8]| {
+        // A key that the net's owner removed, before its grant is spent
+        // (T-1372): it has here what a line of --allow gives it, no more.
+        let out = netted.kept_out(&me, peer).filter(|_| listed(own.as_deref(), peer, ask).is_err());
+        if let Some(why) = out {
+            let why = Err::<Issued, _>(why);
+            return match crate::bearer::is_bearer(blob) {
+                true => Redemption::bearer(why),
+                false => Redemption::grant(why),
+            };
+        }
         // A bearer (T-834): signed by an issuer of this same door, for this
         // channel alone, and taken once.
         if crate::bearer::is_bearer(blob) {
             return Redemption::bearer(crate::bearer::redeem(&door, exit.as_ref(), peer, ask, blob, now()));
         }
-        Redemption::grant(
-            exit_caller::redeem(&door, exit.as_ref(), peer, ask, blob, now()).map(|redeemed| redeemed.to_string()),
-        )
+        Redemption::grant(exit_caller::redeem(&door, exit.as_ref(), peer, ask, blob, now()))
     }))
+}
+
+/// `node`, whose key is `me`, with its door for grants ([`door`]).
+pub(crate) fn with(node: Node, label: &str, me: PublicKey, allow: Option<PathBuf>) -> Node {
+    if let Some(path) = REVOKED.get() {
+        crate::net::door::watch_revoked(path);
+    }
+    let vouched = vouched(me, allow.clone(), REVOKED.get().cloned());
+    Node { redeem: door(label, me, allow), vouched: Some(vouched), ..node }
+}
+
+/// Whether an open session of a grant or a bearer stays once a list of the
+/// door changed (T-1319): its serial is not revoked, the net's owner did not
+/// remove its holder, and its issuer still may what it gave.
+pub(crate) fn vouched(me: PublicKey, allow: Option<PathBuf>, revoked: Option<PathBuf>) -> Arc<Vouched> {
+    let (door, exit) = (Stays::new(me, allow), Stays::by_net(me));
+    Arc::new(move |vouch: &Vouch| {
+        if let (Some(path), Some(serial)) = (&revoked, vouch.serial) {
+            crate::net::door::serial(path, &vouch.issuer, serial)?;
+        }
+        door.holder(&vouch.holder, &vouch.ask)?;
+        match &vouch.ask {
+            _ if vouch.issuer == me => Ok(()),
+            // Never a key of --allow, which the exit does not let out either.
+            Ask::Exit { .. } => exit.asks(&vouch.issuer, &vouch.ask, false),
+            ask => door.asks(&vouch.issuer, ask, false),
+        }
+    })
 }
 
 /// Who may grant the exit of the node `me` beside its own key (T-721): a
@@ -169,15 +208,21 @@ fn issuers(me: PublicKey, allow: Option<PathBuf>) -> Arc<grant::Issuers> {
         if let Verdict::Member(_) = verdict(&me, issuer, Asks::of(ask)) {
             return Ok(());
         }
-        let Some(path) = &allow else {
-            return Err("this node has no --allow, and its net names no such issuer".into());
-        };
-        match ask {
-            Ask::Target => allow::reaches_target(path, issuer),
-            Ask::Route(route) => allow::grants(path, issuer, route),
-            Ask::Exit { .. } => Err("an exit's target takes no grant".into()),
-        }
+        listed(allow.as_deref(), issuer, ask)
     })
+}
+
+/// Whether the node's own list `allow` gives `key` what is asked: the target
+/// with no route, or a route that its line names.
+fn listed(allow: Option<&Path>, key: &PublicKey, ask: &Ask) -> Result<(), String> {
+    let Some(path) = allow else {
+        return Err("this node has no --allow, and its net names no such issuer".into());
+    };
+    match ask {
+        Ask::Target => allow::reaches_target(path, key),
+        Ask::Route(route) => allow::grants(path, key, route),
+        Ask::Exit { .. } => Err("an exit's target takes no grant".into()),
+    }
 }
 
 /// The record of the grants that the node of `label` let in: `grants-LABEL`

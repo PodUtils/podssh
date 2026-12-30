@@ -13,6 +13,7 @@
 //! opened (`--no-e2e`, `--stdio`, `--listen`) has none, and no login by
 //! the net.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use podssh_relay::identity::PublicKey;
@@ -32,6 +33,47 @@ pub fn by_channel() -> Option<ByChannel> {
     Some(Arc::new(move || verdict(&me, &peer, account())))
 }
 
+/// The end of a login by the net at `podssh serve NAME` (T-1319): once a list
+/// changed and no rule lets the login in more, with the last good document;
+/// never for a session that logged in by a key of its own.
+pub fn lost(login: ByChannel) -> Option<(ByChannel, impl std::future::Future<Output = String> + Send + 'static)> {
+    let opening = podssh_relay::e2e::ends::opening()?;
+    let (me, peer) = (opening.node, opening.peer);
+    // Before the login, so that a change after its answer is not lost.
+    let mut changes = podssh_relay::e2e::door().changes();
+    let granted = Arc::new(AtomicBool::new(false));
+    let noted = granted.clone();
+    let login: ByChannel = Arc::new(move || {
+        let answer = login();
+        noted.fetch_or(answer.is_ok(), Ordering::SeqCst);
+        answer
+    });
+    let lost = async move {
+        loop {
+            changes.next().await;
+            if !granted.load(Ordering::SeqCst) {
+                continue;
+            }
+            if let Err(why) = stays(&me, &peer, account()) {
+                return format!("ended a session of the key {peer}: its login by the net: {why}");
+            }
+        }
+    };
+    Some((login, lost))
+}
+
+/// Whether a login by the net stays, by the last good document: what only
+/// shuts the door for new logins (a document that ended, a copy too old)
+/// ends none.
+fn stays(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<(), String> {
+    let Some(held) = super::door::net_was() else { return Ok(()) };
+    match judge(Ok(Some(held.signed.doc.clone())), None, me, peer, account, i64::MIN) {
+        Ok(_) => Ok(()),
+        Err(Some(refusal)) => Err(refusal.why),
+        Err(None) => Err("the net does not name this node and that key together now".into()),
+    }
+}
+
 /// The account that runs serve, which each session runs as: read once.
 fn account() -> &'static Account {
     static ACCOUNT: OnceLock<Account> = OnceLock::new();
@@ -48,7 +90,11 @@ pub fn verdict(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<Gr
         return Err(None);
     }
     let closed = super::remote::door_closed();
-    let held = store::held().map(|held| held.map(|held| held.signed.doc));
+    let held = store::held();
+    if let Ok(Some(held)) = &held {
+        super::door::saw_net(held);
+    }
+    let held = held.map(|held| held.map(|held| held.signed.doc));
     judge(held, closed, me, peer, account, super::now())
 }
 

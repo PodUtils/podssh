@@ -102,13 +102,16 @@ pub(super) const SERVE_KEPT: &[&str] = &[
 ];
 
 /// The flags whose file the run may make: its directory must be writable.
-const MADE: &[&str] = &["--key", "--iroh-key", "--host-key"];
+pub(super) const MADE: &[&str] = &["--key", "--iroh-key", "--host-key", "--pairs"];
 
-/// The flags whose file the run reads alone.
-const READ: &[&str] = &[
+/// The flags whose file the run reads alone; the file of `--mint` too
+/// ([`super::text::mint_file`]).
+pub(super) const READ: &[&str] = &[
     "--ca-file",
     "--pair-file",
     "--allow",
+    "--revoked",
+    "--frp",
     "--iroh-allow",
     "--shares",
     "--gsr-secret-file",
@@ -220,18 +223,31 @@ fn paths(spec: &Spec, account: &Account, hardening: &mut pod_unit::Hardening) ->
             return Err(unit_path_refusal("the binary", exe));
         }
         hardening.bind_read.push(exe.clone());
+        // The settings beside it, which may name the net that is the door.
+        hardening.bind_read.extend(super::door::beside(exe));
     }
     // Each directory once: written when any of its files is made there.
     let mut dirs: BTreeMap<PathBuf, bool> = BTreeMap::new();
+    let mut files: Vec<(&str, &Path, bool)> = Vec::new();
     for pair in spec.args.windows(2) {
-        let (flag, value) = (pair[0].as_str(), Path::new(&pair[1]));
-        let made = MADE.contains(&flag);
-        if !made && !READ.contains(&flag) {
-            continue;
-        }
-        let Some(dir) = value.parent().filter(|dir| !dir.starts_with(&cache)) else { continue };
+        let (flag, value) = (pair[0].as_str(), pair[1].as_str());
+        let value = match super::text::mint_file(value).filter(|_| flag == "--mint") {
+            Some((_, file)) => file,
+            None if MADE.contains(&flag) || READ.contains(&flag) => value,
+            None => continue,
+        };
+        files.push((flag, Path::new(value), MADE.contains(&flag)));
+    }
+    // The files of its variables. The net's document is replaced by a newer
+    // one where its directory is the user's; elsewhere it is only read.
+    files.extend(spec.named.iter().map(|(name, path)| {
+        let own = path.parent().is_some_and(|dir| super::door::owns(account, dir));
+        (name.as_str(), path.as_path(), name == crate::net::store::ENV && own)
+    }));
+    for (what, file, made) in files {
+        let Some(dir) = file.parent().filter(|dir| !dir.starts_with(&cache)) else { continue };
         if !path_ok(dir) {
-            return Err(unit_path_refusal(flag, value));
+            return Err(unit_path_refusal(what, file));
         }
         *dirs.entry(dir.to_path_buf()).or_default() |= made;
     }

@@ -20,10 +20,11 @@
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::net::door::E2e;
 use podssh_relay::identity::file;
 use podssh_relay::pair::{self, Pair, PairContext, PairError};
 use podssh_relay::relay::{self, Relay};
-use podssh_relay::reverse::{self, E2e, Exit, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
+use podssh_relay::reverse::{self, Exit, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
 use podssh_relay::session::keep::Keeper;
 use podssh_ssh::server::remote_forward::{Asked, Forwarded, Opener, Publish, Published, Publisher, Publishing, Stop};
 use podssh_ws::Trust;

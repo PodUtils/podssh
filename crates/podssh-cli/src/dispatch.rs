@@ -170,7 +170,10 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         Parsed::Operator(args) if refusals("operator", &args.refused, s.err) => EXIT_USAGE,
         Parsed::Operator(args) => crate::operator::run_operator(args, s.err),
         Parsed::Pipe(args) if refusals("pipe", &args.refused, s.err) => EXIT_USAGE,
-        Parsed::Pipe(args) => crate::pipe::run_pipe(args, s.err),
+        Parsed::Pipe(args) => {
+            let code = crate::pipe::run_pipe(args, s.err);
+            crate::node_install::later::code("pipe", code, s.err)
+        }
         Parsed::Relay(args) if refusals("relay", &args.refused, s.err) => EXIT_USAGE,
         // `relay serve` writes its lines itself, as a server; each other answer is checked.
         Parsed::Relay(args) => answer("relay", s, |out, err| crate::relay_cmd::run_relay(args, out, err)),

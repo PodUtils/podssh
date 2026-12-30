@@ -97,8 +97,9 @@ fn prepare(args: &SshArgs, name: &str) -> Result<(Spec, Vec<String>), Refusal> {
         .collect::<Option<Vec<String>>>()
         .ok_or_else(|| Refusal::usage("--install: a word that is not UTF-8 cannot go in a service's command"))?;
     let mut notes = Vec::new();
+    super::env::fits()?;
     let exe = super::this_binary()?;
-    let env_file = super::env_file(Kind::Ssh, name, &mut notes)?;
+    let env_file = super::env_file(Kind::Ssh, name, None, &mut notes)?;
     let words = service_words(&words, &env_file);
     super::text::one_line(&words)?;
     let dir = std::env::current_dir().ok();
@@ -112,7 +113,16 @@ fn prepare(args: &SshArgs, name: &str) -> Result<(Spec, Vec<String>), Refusal> {
         SERVICE_OPTIONS.join(", ")
     ));
     // ssh takes no --unit-name (T-1175): its service has the neutral names.
-    let spec = Spec { kind: Kind::Ssh, name: name.to_string(), exe, args: words, dir, env_file, unit_name: None };
+    let spec = Spec {
+        kind: Kind::Ssh,
+        name: name.to_string(),
+        exe,
+        args: words,
+        dir,
+        env_file,
+        unit_name: None,
+        named: Vec::new(),
+    };
     Ok((spec, notes))
 }
 

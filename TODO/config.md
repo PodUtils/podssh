@@ -1,7 +1,7 @@
 This file holds the work on configuration files: OpenSSH's `ssh_config` (`-F`, `Host`,
 `Include`, `Match` and `-G`), host lists from other clients, and a settings file for podssh's
 own options. The rules of OpenSSH that podssh follows were measured with `ssh -G` and are in
-`docs/cli.md:8800-8918`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
+`docs/cli.md:8883-9001`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
 
 # T-043: Read `ssh_config`: `~/.ssh/config`, `-F FILE`, `Host` patterns, and `Match` refused by name (GitHub #14, #22)
 
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:8800-8927`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-427`) and the
+7. Change `docs/cli.md:8883-9010`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-427`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -627,7 +627,7 @@ output. Planted defect: copy the password field into a comment; the secret test 
 tables at `crates/podssh-cli/src/flags.rs:475-476`,
 `crates/podssh-cli/src/positionals.rs:294-299`,
 `crates/podssh-cli/src/tree.rs:370-376` and
-`crates/podssh-cli/src/dispatch.rs:210-211`.
+`crates/podssh-cli/src/dispatch.rs:213-214`.
 - `cargo test -p podssh-cli --test config_import`: 5 passed. The fixture
   `crates/podssh-cli/tests/fixtures/ansible/inventory.ini`, read by
   ansible-core 2.21.0 in the build image (`inventory.list.json` and
@@ -753,15 +753,15 @@ the file before the variable; the precedence test fails.
 
 ## Done
 
-2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-385`:
+2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-400`:
 its places at `crates/podssh-cli/src/settings.rs:150-173`, its checks at
-`crates/podssh-cli/src/settings.rs:196-220`, its lines at
-`crates/podssh-cli/src/settings.rs:222-369`; the relay hosts and the
+`crates/podssh-cli/src/settings.rs:211-235`, its lines at
+`crates/podssh-cli/src/settings.rs:237-384`; the relay hosts and the
 failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:79-108` and
 `crates/podssh-cli/src/relay_settings.rs:156-166`, the pins and the refusal
 of a bad file at `crates/podssh-cli/src/pins.rs:18-77`, the CA file at
-`crates/podssh-cli/src/settings.rs:371-381` and, for `podssh ssh`,
+`crates/podssh-cli/src/settings.rs:386-396` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
 `crates/podssh-cli/src/status.rs:83` and
 `crates/podssh-cli/src/status.rs:101`, `doctor` at
@@ -946,7 +946,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:374-382`
 - `scripts/interop.sh:325-335`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
-- `docs/cli.md:170-176` and `docs/cli.md:8845-8857`, and the manual's file `~/.ssh/config`, say what
+- `docs/cli.md:170-176` and `docs/cli.md:8928-8940`, and the manual's file `~/.ssh/config`, say what
   a hop takes.
 - `cargo test -p podssh-ssh`: 142 passed; `cargo test -p podssh-cli`: 565 passed, 0 failed,
   31 ignored; clippy; rustfmt.

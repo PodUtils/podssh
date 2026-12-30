@@ -19,9 +19,10 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::net::door::E2e;
 use podssh_relay::e2e::ends::Node;
 use podssh_relay::reverse::routes::Route;
-use podssh_relay::reverse::{self, E2e, End, Handler, Layered};
+use podssh_relay::reverse::{self, End, Handler, Layered};
 use podssh_relay::serve::reverse::carrier::{self, Link};
 use podssh_ws::session::RelaySession;
 use tokio::process::Child;

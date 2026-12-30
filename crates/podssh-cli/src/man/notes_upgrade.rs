@@ -45,6 +45,9 @@ pub(super) const UPDATE: &str = "Once the binary is replaced, each node of --det
      signal of an upgrade is sent SIGUSR2. On Windows, its event of an upgrade is set. Such a node is one of each \
      road but a carrier's, a temporary one and a quick tunnel's with the relay role behind it. It says so beside its \
      record in the cache's detached directory. The signal goes while its run's lock is held and its record names its \
-     pid. The node takes the new binary with its sessions (see the notes of podssh node); a line names each. A node \
+     pid. The node takes the new binary with its sessions (see the notes of podssh node); a line names each. The new \
+     binary first reads the settings and the net that the node's variables name, as a start does. Where one cannot be \
+     read, the node goes on with its own binary, and its line says which and that update --rollback goes back; a \
+     restart takes the new binary all the same, so put the file right before one. A node \
      that is no run of --detach, as a unit of systemd, takes it by the signal USR2. kill or systemctl kill sends it \
      to its process or its unit; until then, and after --rollback, a node goes on with its own binary.";

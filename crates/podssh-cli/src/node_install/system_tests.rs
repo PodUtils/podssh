@@ -18,7 +18,7 @@ use super::text::UNIT_MARK;
 use super::{Kind, Spec};
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_UNAVAILABLE, EX_USAGE};
 
-fn alice() -> Account {
+pub(super) fn alice() -> Account {
     Account {
         user: "alice".into(),
         uid: 1000,
@@ -28,13 +28,22 @@ fn alice() -> Account {
     }
 }
 
-fn node(args: &[&str]) -> Spec {
+pub(super) fn node(args: &[&str]) -> Spec {
     let env_file = env_path(Kind::Node, "lab");
     let mut words: Vec<String> = ["node", "lab", "127.0.0.1:22"].iter().map(|s| s.to_string()).collect();
     words.extend(args.iter().map(|s| s.to_string()));
     words.extend(["--env-file".to_string(), env_file.display().to_string()]);
     let exe = PathBuf::from("/usr/local/bin/podssh");
-    Spec { kind: Kind::Node, name: "lab".into(), exe, args: words, dir: None, env_file, unit_name: None }
+    Spec {
+        kind: Kind::Node,
+        name: "lab".into(),
+        exe,
+        args: words,
+        dir: None,
+        env_file,
+        unit_name: None,
+        named: Vec::new(),
+    }
 }
 
 fn serve(args: &[&str]) -> Spec {
@@ -42,7 +51,16 @@ fn serve(args: &[&str]) -> Spec {
     words.extend(args.iter().map(|s| s.to_string()));
     let exe = PathBuf::from("/usr/local/bin/podssh");
     let env_file = PathBuf::new();
-    Spec { kind: Kind::Serve, name: "lab".into(), exe, args: words, dir: None, env_file, unit_name: None }
+    Spec {
+        kind: Kind::Serve,
+        name: "lab".into(),
+        exe,
+        args: words,
+        dir: None,
+        env_file,
+        unit_name: None,
+        named: Vec::new(),
+    }
 }
 
 /// The lines of `text`'s section `name`.
@@ -257,7 +275,16 @@ fn a_system_unit_of_a_node_of_the_longest_name_renders_with_its_state_directory(
     let mut args: Vec<String> = ["node", &name, "127.0.0.1:22"].iter().map(|s| s.to_string()).collect();
     args.extend(["--env-file".to_string(), env_file.display().to_string()]);
     let exe = PathBuf::from("/usr/local/bin/podssh");
-    let long = Spec { kind: Kind::Node, name: name.clone(), exe, args, dir: None, env_file, unit_name: None };
+    let long = Spec {
+        kind: Kind::Node,
+        name: name.clone(),
+        exe,
+        args,
+        dir: None,
+        env_file,
+        unit_name: None,
+        named: Vec::new(),
+    };
     let text = unit(&long, &alice()).unwrap_or_else(|e| panic!("{}", e.message));
     let state = format!("pod-agent-node-{name}");
     assert!(state.len() <= pod_unit::Unit::NAME_MAX && state.len() > 64, "{}", state.len());

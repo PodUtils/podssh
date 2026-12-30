@@ -11,7 +11,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use podssh_relay::e2e::{self, ends, hold, Ask as Asking, Refusal as NodeRefusal};
-use podssh_relay::identity::{allow, file, pins, Identity, KeyName, PublicKey};
+use podssh_relay::identity::{allow, file, Identity, KeyName, PublicKey};
 use podssh_relay::reverse::routes::Routes;
 use podssh_relay::reverse::{Handler, Opening, SessionId};
 use podssh_relay::session::OsEntropy;
@@ -154,8 +154,7 @@ pub fn client_identity(named: Option<&str>, say: &dyn Fn(String)) -> Result<Arc<
 }
 
 /// The check of a node's key by `expect`; `say` gets the line of a new pin.
-/// A label that the net names is checked by the member's key, and pins
-/// nothing (T-429).
+/// A label that the net names is checked by its key, and pins nothing (T-429).
 pub fn check(
     expect: Expect,
     say: impl Fn(String) + Send + 'static,
@@ -165,27 +164,7 @@ pub fn check(
         Expect::Named(name) => Err(format!("the node has the key {key}, not {name}, which --node-key names")),
         Expect::Ticket(named) if named == *key => Ok(()),
         Expect::Ticket(named) => Err(format!("the node has the key {key}, not {named}, which its ticket names")),
-        Expect::Pinned(label) if crate::net::lookup::member(&label).is_some() => {
-            crate::net::lookup::check_key(&label, key).unwrap_or(Ok(()))
-        }
-        Expect::Pinned(label) => match pins::check(&label, key) {
-            Ok(pins::Seen::Known) => Ok(()),
-            Ok(pins::Seen::Pinned(path)) => {
-                say(format!("the node's key {key} is pinned at its first sight, in {}", path.display()));
-                Ok(())
-            }
-            Ok(pins::Seen::NotPinned(why)) => {
-                say(format!("the node's key {key} could not be pinned: {why}"));
-                Ok(())
-            }
-            Err(pins::PinError::Changed { pinned, path, line }) => Err(format!(
-                "the node {label} has the key {key}, but line {line} of {} pins {pinned}. If the node's key \
-                 changed on purpose, remove that line or add one for the new key; else something on the way \
-                 may stand in the middle",
-                path.display()
-            )),
-            Err(pins::PinError::Unreadable(why)) => Err(format!("the pins cannot be trusted: {why}")),
-        },
+        Expect::Pinned(label) => pinned::check(&label, key, say),
     }
 }
 
@@ -336,8 +315,8 @@ pub fn node(label: &str, key: file::Key, allow: Option<PathBuf>, err: &mut dyn W
         let _ = writeln!(err, "podssh node: {label}: {}", crate::node_serve::open_door(OPEN_DOOR));
     }
     let _ = writeln!(err, "podssh node: {label}: {}", crate::grants::line(label, allow.as_deref()));
-    let redeem = crate::grants::door(label, me, allow.clone());
-    ends::Node { redeem, ..node_end(label, key.identity, crate::net::admit::admit(allow, me)) }
+    let node = node_end(label, key.identity, crate::net::admit::admit(allow.clone(), me));
+    crate::grants::with(node, label, me, allow)
 }
 
 /// The warning of a node whose door is the pair's connect token alone.
@@ -352,18 +331,7 @@ pub fn node_end(label: &str, identity: Identity, admit: Arc<ends::Admit>) -> end
     let shown = label.to_string();
     let say = Arc::new(move |line: String| podssh_ssh::err_line!("podssh node: {shown}: {line}"));
     // The person of --ask (T-638), on each road whose channel this makes.
-    let gate = crate::node_ask::gate();
-    ends::Node {
-        identity: Arc::new(identity),
-        admit,
-        events: podssh_relay::e2e::events(say),
-        redeem: None,
-        leases: Default::default(),
-        gate,
-        docs: podssh_relay::e2e::net::process(),
-        holds: podssh_relay::e2e::hold::holds(),
-        chunk: podssh_relay::e2e::MAX_DATA,
-    }
+    podssh_relay::e2e::node(Arc::new(identity), admit, say, None, crate::node_ask::gate())
 }
 
 /// Who may come in through the channel: the keys of the allowlist at
@@ -372,12 +340,25 @@ pub fn node_end(label: &str, identity: Identity, admit: Arc<ends::Admit>) -> end
 /// exit's target: the members of the net do, as its policy lets (T-431).
 pub fn admit_of(allow: Option<PathBuf>) -> Arc<ends::Admit> {
     match allow {
-        Some(path) => Arc::new(move |key: &PublicKey, ask: &Asking| match ask {
-            Asking::Exit { .. } => Err(NO_KEY_EXIT.into()),
-            // A line of routes alone reaches no TARGET with no route (T-945).
-            Asking::Target => allow::reaches_target(&path, key),
-            _ => allow::admits(&path, key),
-        }),
+        Some(path) => {
+            crate::net::door::watch_allow(&path);
+            Arc::new(move |key: &PublicKey, ask: &Asking| {
+                // An open session, once the list changed (T-1319).
+                if crate::net::door::reads() != crate::net::door::Reads::Now {
+                    return crate::net::door::allows(&path, key, ask).unwrap_or(Ok(()));
+                }
+                let answer = match ask {
+                    Asking::Exit { .. } => Err(NO_KEY_EXIT.into()),
+                    // A line of routes alone reaches no TARGET with no route (T-945).
+                    Asking::Target => allow::reaches_target(&path, key),
+                    _ => allow::admits(&path, key),
+                };
+                if answer.is_ok() {
+                    crate::net::door::saw_allow(&path);
+                }
+                answer
+            })
+        }
         None => Arc::new(|_: &PublicKey, ask: &Asking| match ask {
             Asking::Exit { .. } => Err(NO_KEY_EXIT.into()),
             _ => Ok(()),
@@ -429,6 +410,8 @@ where
         });
         return Ok(ours);
     };
+    // Its own node, so that its later questions are those of an open session (T-1319).
+    let node = crate::net::door::seated(&node);
     let (ours, theirs) = tokio::io::duplex(PIPE);
     // A handover finds the channel by the layer's id of its session (T-668).
     tokio::spawn(hold::holding(async move { ends::serve_node(theirs, &node, open).await }));
@@ -448,6 +431,7 @@ where
     F: Future<Output = Result<A, String>> + Send + 'static,
 {
     let (Some(node), Some(routes)) = (channel.clone(), routes) else { return piped(channel, open).await };
+    let node = crate::net::door::seated(&node);
     let (ours, theirs) = tokio::io::duplex(PIPE);
     tokio::spawn(hold::holding(async move {
         // A route to a Unix socket beside the TCP ones (T-714).
@@ -495,6 +479,9 @@ impl<H: Handler> Handler for Piped<H> {
     }
 }
 
-// Which key of this client a node refused, and what adds it (T-1220).
+// The check of a node by its label, and which key of this client a node
+// refused, with what adds it (T-1220).
+#[path = "channel_pinned.rs"]
+mod pinned;
 #[path = "channel_said.rs"]
 pub mod said;

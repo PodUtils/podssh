@@ -80,11 +80,19 @@ impl Far {
         Ok(text.as_deref().and_then(parse_stamp))
     }
 
-    /// The mode of the far file `path` alone: from `stat`, else from `ls`;
-    /// `None` when it is missing, or nothing there tells it.
+    /// The mode of the far file `path` alone, for the copy that takes its
+    /// place: from `stat`, else from `ls`; `None` when it is missing, or
+    /// nothing there tells it. Of a link, the mode of its file, as SFTP's
+    /// `stat` gives it: the link's own is 0777, which opens a private file to
+    /// all. [`Far::stamp`] follows none, as `-p` and `--update` take it.
     pub(super) async fn mode_there(&self, handle: &Connection, path: &str) -> Result<Option<u32>, Failed> {
         if self.tools.contains("stat") {
-            return Ok(self.stamp(handle, path).await?.and_then(|far| far.mode));
+            let script = self
+                .marked("stat -L -c \"%a\" -- \"$1\" 2>/dev/null || stat -L -f \"%Lp\" -- \"$1\" 2>/dev/null; exit 0");
+            let cmd = command(&script, &[path]).map_err(|why| failed(Fault::Usage, why))?;
+            let got = exec::capture(handle, &cmd, STEP_WAIT, 4096).await.map_err(|e| step_failed(path, e))?;
+            let text = after_marker(&got.stdout, &self.marker).map(|at| String::from_utf8_lossy(&got.stdout[at..]));
+            return Ok(text.as_deref().and_then(parse_stamp).and_then(|far| far.mode));
         }
         match self.listing(handle, path).await {
             Ok(line) => Ok(crate::edit::far::mode_in_listing(&line)),
@@ -187,9 +195,7 @@ impl Far {
             note(log, "owner-far", &format!("{target}: the owner was not kept: only root may give a file away"));
         }
         if said.contains(MODE_REFUSED) {
-            log.verbose(&format!(
-                "{target}: the mode of a new file there could not be read or set, so it stays as it is"
-            ));
+            log.verbose(&format!("{target}: the mode of a new file there could not be read or set, so it stays 0600"));
         }
         let mut placed = Placed::default();
         if said.contains(THERE) {

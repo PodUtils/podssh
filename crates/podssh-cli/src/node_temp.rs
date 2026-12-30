@@ -13,12 +13,13 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use podssh_relay::e2e::{ends, Ask};
+use crate::net::door::E2e;
+use podssh_relay::e2e::Ask;
 use podssh_relay::identity::{allow, file, KeyName, PublicKey};
 use podssh_relay::pair;
 use podssh_relay::relay::{self, Relay};
 use podssh_relay::reverse::routes::Route;
-use podssh_relay::reverse::{self, E2e, Layered, NodeConfig, Wire};
+use podssh_relay::reverse::{self, Layered, NodeConfig, Wire};
 use podssh_relay::session::keep::Keeper;
 use podssh_ws::Trust;
 use tokio::io::DuplexStream;
@@ -179,18 +180,8 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         }
     };
     // One client key alone, and no grant (T-226): the offer is its door.
-    let node = ends::Node {
-        identity: Arc::new(key.identity),
-        admit: Arc::new(admit),
-        events: podssh_relay::e2e::events(say.clone()),
-        redeem: None,
-        leases: Default::default(),
-        // Nobody is at the far end of an upgrade to ask (T-638).
-        gate: None,
-        docs: podssh_relay::e2e::net::process(),
-        holds: podssh_relay::e2e::hold::holds(),
-        chunk: podssh_relay::e2e::MAX_DATA,
-    };
+    // Nobody is at the far end of an upgrade to ask (T-638).
+    let node = podssh_relay::e2e::node(Arc::new(key.identity), Arc::new(admit), say.clone(), None, None);
     let settings = crate::layered::settings();
     let keeper: Arc<Keeper<DuplexStream>> =
         Arc::new(Keeper::new(settings.resume_deadline).with_tell(podssh_relay::session::budget::told()));

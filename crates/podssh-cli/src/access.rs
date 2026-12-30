@@ -149,6 +149,13 @@ pub fn install() {
     }
 }
 
+/// [`install`] once more, after `--env-file` gave the service its settings
+/// and its credentials: what the first one took goes, also when the new
+/// settings name no host.
+pub(crate) fn again() {
+    podssh_ws::access::set_process(named(&[]).unwrap_or_default());
+}
+
 /// The hosts of `--access-host` of a command whose roads are pod-ws's
 /// (`ssh`, T-718), with their credentials, in the place of the settings';
 /// none given changes nothing. A host named with no credential is refused

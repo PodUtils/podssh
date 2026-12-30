@@ -20,7 +20,7 @@
 //! [`crate::snippets`]).
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use crate::relay_settings::Refusal;
 
@@ -172,10 +172,25 @@ pub fn locate(places: &Places) -> Result<Option<PathBuf>, String> {
     Ok(config.into_iter().chain(beside).find(|p| std::fs::symlink_metadata(p).is_ok()))
 }
 
-/// The settings of the process, found and read once.
+/// The settings that this process read last; none before the first read.
+static HERE: Mutex<Option<&'static Defaults>> = Mutex::new(None);
+
+/// The settings of the process, found and read once ([`again`] reads them
+/// again).
 pub fn here() -> &'static Defaults {
-    static HERE: OnceLock<Defaults> = OnceLock::new();
-    HERE.get_or_init(|| load(&Places::of_process()))
+    let mut here = HERE.lock().unwrap_or_else(|e| e.into_inner());
+    here.get_or_insert_with(read_now)
+}
+
+/// Find and read the settings again: `--env-file` just set the variables
+/// that say where they are, and something of the start read them before.
+pub(crate) fn again() {
+    *HERE.lock().unwrap_or_else(|e| e.into_inner()) = Some(read_now());
+}
+
+/// Kept for the life of the process: at most two are read.
+fn read_now() -> &'static Defaults {
+    Box::leak(Box::new(load(&Places::of_process())))
 }
 
 /// The settings from `places`: a file that cannot be read is a problem,

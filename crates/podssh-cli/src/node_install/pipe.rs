@@ -71,8 +71,9 @@ pub(crate) fn prepare(args: &PipeArgs, name: &str, words: &[String]) -> Result<(
     }
     let listening = a.listens() || b.listens();
     let mut notes = Vec::new();
+    super::env::fits()?;
     let exe = super::this_binary()?;
-    let env_file = super::env_file(Kind::Pipe, name, &mut notes)?;
+    let env_file = super::env_file(Kind::Pipe, name, None, &mut notes)?;
     let words = service_words(words, &env_file, listening && !args.keep_listening);
     super::text::one_line(&words)?;
     let dir = std::env::current_dir().ok();
@@ -81,7 +82,16 @@ pub(crate) fn prepare(args: &PipeArgs, name: &str, words: &[String]) -> Result<(
         notes.push(format!("it runs in {}, for the relative paths of its words", dir.display()));
     }
     // pipe takes no --unit-name (T-1175): its service has the neutral names.
-    let spec = Spec { kind: Kind::Pipe, name: name.to_string(), exe, args: words, dir, env_file, unit_name: None };
+    let spec = Spec {
+        kind: Kind::Pipe,
+        name: name.to_string(),
+        exe,
+        args: words,
+        dir,
+        env_file,
+        unit_name: None,
+        named: Vec::new(),
+    };
     Ok((spec, notes))
 }
 

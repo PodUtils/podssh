@@ -54,6 +54,9 @@ pub fn takes(said: &str) -> Result<String, String> {
     if !first.starts_with("podssh ") {
         return Err(format!("it said {:?}, not podssh VERSION", podssh_ws::text::one_line(&first)));
     }
+    if let Some(why) = lines.clone().find_map(|line| line.strip_prefix(super::fit::UNFIT_WORD)) {
+        return Err(why.to_string());
+    }
     let named: Vec<&str> = lines.filter_map(|line| line.strip_prefix(super::PROBE_WORD)).collect();
     match named.as_slice() {
         [] => Err(format!("{first} takes no node's sessions: a build of before this one's upgrade in place")),

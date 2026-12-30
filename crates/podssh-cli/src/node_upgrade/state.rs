@@ -22,7 +22,7 @@ const MAX_SESSION: usize = 128 << 20;
 /// The most parts of a run, the longest name of one, and its most bytes: a
 /// key, a tunnel's credentials.
 const MAX_PARTS: u32 = 16;
-const MAX_PART_NAME: usize = 64;
+pub(crate) const MAX_PART_NAME: usize = 64;
 const MAX_PART: usize = 64 << 10;
 
 /// A part of the run that a road keeps for the binary after (T-679), by its

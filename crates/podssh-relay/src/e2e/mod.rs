@@ -13,11 +13,18 @@ pub use pod_e2e::*;
 pub mod hold;
 pub mod net;
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// A node's lines, as the crate's events: the text of each to `say`.
 pub fn events(say: Arc<dyn Fn(String) + Send + Sync>) -> Arc<dyn Events> {
     Arc::new(move |event: Event| say(event.text))
+}
+
+/// The door of this process ([`ends::Door`]): each node and each road shares
+/// it, as one with a door of its own never hears that the answers changed.
+pub fn door() -> Arc<ends::Door> {
+    static DOOR: LazyLock<Arc<ends::Door>> = LazyLock::new(ends::Door::new);
+    DOOR.clone()
 }
 
 /// A node of this process: its lines go to `say`, and it reads the net's
@@ -31,7 +38,8 @@ pub fn node(
 ) -> ends::Node {
     let (events, docs, holds) = (events(say), net::process(), hold::holds());
     let chunk = pod_e2e::MAX_DATA;
-    ends::Node { identity, admit, events, redeem, leases: Default::default(), gate, docs, holds, chunk }
+    let (door, leases) = (door(), Default::default());
+    ends::Node { identity, admit, door, events, redeem, vouched: None, leases, gate, docs, holds, chunk }
 }
 
 /// The kind of the events of podssh's own lines through a node's sink.

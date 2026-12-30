@@ -26,6 +26,7 @@
 //! Each makes its own connection again in the new binary, as the same: the
 //! parts of the run that it needs for that (`parts`) go with the sessions.
 
+pub(crate) mod fit;
 pub mod mark;
 // What a road keeps of its run for the binary after (T-679).
 #[cfg(windows)]
@@ -44,6 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::net::door::older;
 use pod_core::Prefixed;
 use podssh_relay::e2e::{ends, hold};
 use podssh_relay::session::handover::{Handed, Movable, Moved};
@@ -334,6 +336,7 @@ pub(crate) async fn after() -> Option<i32> {
         Some(keeper) => keeper.hand_over().await,
         None => Vec::new(),
     };
+    crate::net::door::token::hand(handed.iter().map(|handed| handed.state.id));
     for why in handed.iter().filter_map(|h| h.target.as_ref().err()).filter(|why| !why.is_empty()) {
         say(format!("a session ends at its resume: {why}"));
     }
@@ -407,7 +410,8 @@ where
 {
     let keeper = Arc::new(Keeper::new(deadline).with_tell(podssh_relay::session::budget::told()));
     if let Some(handed) = lock(&TAKEN).take() {
-        for line in keeper.take_over(handed, restore) {
+        // The door says why it ended a session, once.
+        for line in keeper.take_over(handed, restore).into_iter().filter(|line| !line.ends_with(older::SHUT)) {
             say(line);
         }
         // The sessions that wait with no link are forgotten at their
@@ -426,11 +430,18 @@ fn connection(socket: std::net::TcpStream) -> Result<TcpStream, String> {
 
 /// The keeper of a node whose sessions run the end-to-end channel.
 pub(crate) fn channel_keeper(node: &ends::Node, deadline: Duration) -> Arc<Keeper<DuplexStream>> {
-    let node = node.clone();
-    keeper_with(deadline, move |id, moved: Moved| {
+    let (node, ended) = (node.clone(), Arc::new(older::Ended::default()));
+    let noted = ended.clone();
+    let keeper = keeper_with(deadline, move |id, moved: Moved| {
         let channel = moved.channel.ok_or("it ran no end-to-end channel, which this node runs")?;
-        hold::resume(id, &channel, connection(moved.socket)?, &node)
-    })
+        // A binary that did not say what let the session in (T-1319).
+        let channel = older::judged(channel, moved.socket.peer_addr().ok(), &node, id, &noted)?;
+        hold::resume(id, &channel, connection(moved.socket)?, &crate::net::door::moved(&node, id))
+    });
+    if let Some(line) = ended.line() {
+        say(line);
+    }
+    keeper
 }
 
 /// The keeper of a node of `--no-e2e`, whose sessions reach their target as

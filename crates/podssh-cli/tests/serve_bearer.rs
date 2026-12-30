@@ -49,6 +49,8 @@ fn node(me: Arc<Identity>) -> (Node, Lines) {
         admit,
         events: podssh_relay::e2e::events(say),
         redeem,
+        door: podssh_relay::e2e::door(),
+        vouched: None,
         leases: Default::default(),
         gate: None,
         docs: None,

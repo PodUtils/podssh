@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1348 entries: 96 open, 25 partial, 27 blocked, 1200 done.**
+**1354 entries: 99 open, 25 partial, 27 blocked, 1203 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 7 | 7 |
-| P1 | 25 | 7 | 7 | 176 | 215 |
-| P2 | 51 | 15 | 9 | 460 | 535 |
+| P0 | 0 | 0 | 0 | 8 | 8 |
+| P1 | 25 | 7 | 6 | 178 | 216 |
+| P2 | 54 | 15 | 10 | 460 | 539 |
 | P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 96 | 25 | 27 | 1200 | 1348 |
+| **All** | 99 | 25 | 27 | 1203 | 1354 |
 
 ## Entries
 
@@ -1325,7 +1325,7 @@ repository and CI).
 | [T-1316](repo.md) | P2 | S | M10 | chore | open | Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install |
 | [T-1317](relay.md) | P1 | S | M10 | defect | open | The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again |
 | [T-1318](ssh.md) | P1 | M | M10 | defect | done | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |
-| [T-1319](mesh.md) | P1 | M | M10 | defect | blocked | A member that the owner removed keeps its open sessions, and resumes them |
+| [T-1319](mesh.md) | P1 | M | M10 | defect | done | A member that the owner removed keeps its open sessions, and resumes them |
 | [T-1320](mesh.md) | P1 | L | M10 | feature | open | Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair |
 | [T-1321](mesh.md) | P2 | M | M10 | feature | open | A pair ends after 72 h, and the default relay renews none |
 | [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
@@ -1378,7 +1378,7 @@ repository and CI).
 | [T-1369](repo.md) | P2 | S | M10 | chore | open | The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1 |
 | [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
 | [T-1371](ws.md) | P2 | S | M10 | defect | partial | A session through a relay can stand still when both ends send at full speed and read slowly |
-| [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
+| [T-1372](mesh.md) | P1 | M | M10 | defect | done | A removed member comes in with a grant that somebody else gave it |
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
@@ -1418,6 +1418,7 @@ repository and CI).
 | [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
+| [T-1412](mesh.md) | P0 | M | M10 | defect | done | A service of a node leaves out flags that it was installed with, and does not find the net of its door |
 | [T-1413](multi.md) | P1 | M | M10 | defect | done | The mux ends a session that would come back, because a new connection answers over another road |
 | [T-1414](multi.md) | P2 | S | M10 | defect | partial | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
 | [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |

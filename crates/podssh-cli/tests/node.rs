@@ -81,7 +81,9 @@ fn a_quick_tunnel_of_a_member_needs_no_allow_and_one_of_no_net_is_refused() {
     let (rc, out, err) = podssh(&home, &node, &[("PODSSH_NET", held.as_str())]);
     assert_eq!(rc, 64, "{err}");
     assert!(err.contains("needs --allow FILE") && err.contains("a key that the net held here names"), "{err}");
-    assert!(err.contains("this host holds no net") && out.is_empty(), "{err}");
+    assert!(err.contains("no such file is here") && err.contains(&held) && out.is_empty(), "{err}");
+    let (rc, out, err) = podssh(&home, &node, &[]);
+    assert!(rc == 64 && err.contains("this host holds no net") && out.is_empty(), "{err}");
     // The owner names the node's key in a net, and the node's host takes it.
     let owner = path("owner");
     let (rc, _, err) = podssh(&home, &["keygen", "-q", "-t", "ed25519", "-N", "", "-f", owner.as_str()], &[]);

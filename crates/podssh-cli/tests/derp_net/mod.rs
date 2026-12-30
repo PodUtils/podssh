@@ -20,39 +20,39 @@ use crate::update_support::{Answer, Server};
 use crate::{command, run, ticket_in, wait_for, Lab};
 
 /// The byte of the node's key, so that the owner can name it first.
-const NODE_SEED: u8 = 0x21;
+pub(crate) const NODE_SEED: u8 = 0x21;
 
 /// `podssh ARGS` in `home` with the net's document `doc`.
-fn net(home: &Path, doc: &Path, args: &[&str]) -> (i32, String, String) {
+pub(crate) fn net(home: &Path, doc: &Path, args: &[&str]) -> (i32, String, String) {
     run(command(home, args).env("PODSSH_NET", doc))
 }
 
 /// A private key file at `path`, from one byte.
-fn key_file(path: &Path, seed: u8) {
+pub(crate) fn key_file(path: &Path, seed: u8) {
     let hex: String = [seed; 32].iter().map(|b| format!("{b:02x}")).collect();
     podssh_relay::cache::create_private(path, format!("{hex}\n").as_bytes()).unwrap();
 }
 
 /// The hex of the key in the file `path`, made when missing.
-fn key_hex(path: &str) -> String {
+pub(crate) fn key_hex(path: &str) -> String {
     file::load(&Place::File(PathBuf::from(path)), &mut OsEntropy).expect("the key").identity.public().hex()
 }
 
 /// The node's key, as `net add` takes it.
-fn node_hex() -> String {
+pub(crate) fn node_hex() -> String {
     Identity::from_seed(&[NODE_SEED; 32]).public().hex()
 }
 
 /// The owner of the net: its key, made by podssh keygen, and its document,
 /// in a private directory of the test.
-struct Owner {
+pub(crate) struct Owner {
     key: String,
     doc: PathBuf,
     dir: PathBuf,
 }
 
 impl Owner {
-    fn new(dir: &Path) -> Owner {
+    pub(crate) fn new(dir: &Path) -> Owner {
         podssh_relay::cache::private_dir(dir).unwrap();
         let key = dir.join("owner").to_string_lossy().into_owned();
         let (rc, _, err) = run(&mut command(dir, &["keygen", "-q", "-t", "ed25519", "-N", "", "-f", key.as_str()]));
@@ -61,7 +61,7 @@ impl Owner {
     }
 
     /// `podssh net ARGS --owner-key KEY`, which must pass.
-    fn says(&self, args: &[&str]) {
+    pub(crate) fn says(&self, args: &[&str]) {
         let mut words = vec!["net"];
         words.extend_from_slice(args);
         words.extend_from_slice(&["--owner-key", self.key.as_str()]);
@@ -70,7 +70,7 @@ impl Owner {
     }
 
     /// The document as it is now, taken by the end of `home` into `doc`.
-    fn give(&self, home: &Path, doc: &Path, name: &str) {
+    pub(crate) fn give(&self, home: &Path, doc: &Path, name: &str) {
         let copy = self.dir.join(name);
         std::fs::copy(&self.doc, &copy).unwrap();
         let copy = copy.to_string_lossy().into_owned();
@@ -81,7 +81,7 @@ impl Owner {
 
 /// `podssh ssh` from the client's home with the key in `key` and the net of
 /// `doc`, through the lab's DERP servers.
-fn ssh_as(lab: &Lab, key: &str, doc: &Path, words: &[&str]) -> (i32, String, String) {
+pub(crate) fn ssh_as(lab: &Lab, key: &str, doc: &Path, words: &[&str]) -> (i32, String, String) {
     let (known, servers) = (format!("UserKnownHostsFile={}", lab.known), lab.servers());
     let mut args = vec!["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", known.as_str()];
     args.extend_from_slice(&["--ca-file", lab.ca.as_str(), "--client-key", key, "--derp-server", servers.as_str()]);

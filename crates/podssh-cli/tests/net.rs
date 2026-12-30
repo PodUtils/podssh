@@ -22,6 +22,9 @@ mod net_policy_test;
 // A member that relays between two others (T-434).
 mod net_relay;
 mod net_status;
+// A session that stays open, and its end (T-1319).
+#[cfg(unix)]
+mod open_cat;
 mod ssh_harness;
 mod throughput_harness;
 

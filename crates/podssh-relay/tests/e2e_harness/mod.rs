@@ -54,6 +54,8 @@ pub fn node(
         admit,
         events,
         redeem: None,
+        door: podssh_relay::e2e::door(),
+        vouched: None,
         leases: Default::default(),
         gate: None,
         docs: None,

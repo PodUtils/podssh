@@ -22,7 +22,15 @@ pub(super) const NODE: &str = "--print-unit prints the unit that --install would
      sets SystemCallFilter to the set of a system service, LockPersonality and MemoryDenyWriteExecute. --exit, \
      --routes and --iroh add netlink sockets, by which the kernel gives this host's own addresses. A comment of \
      the unit names that line. A roost (--sshd) relaxes nothing. --uninstall --system, as root, removes the unit, \
-     stopped first, and the file of the variables with its lock.";
+     stopped first, and the file of the variables with its lock. The directory of each file that a flag or a \
+     variable names is let through to the unit. A variable that names a file in root's home is refused (78). The \
+     unit reads the settings of USER, never root's: a line says so, and root's NetUrl with no --net-url is \
+     refused (78). --install, with --system or without, checks who may come in, and a line says it. A road that \
+     needs --allow or a net, with neither, is refused (64). Settings that cannot be read, or a file of PODSSH_NET \
+     that is not there, are refused (78). A service that ends with 64 or 78 stays down. When a file that it names is not there, as \
+     on a disk not mounted yet, it ends with 69 instead. It is then started again. A file of \
+     PODSSH_NET is replaced by a newer document only where USER owns its directory. A service that an older podssh installed says so at each start, as it \
+     could leave out flags: run --install again with all of its flags.";
 
 /// serve's side: `--print-unit`, `--install` and `--uninstall` (T-1076).
 pub(super) const SERVE: &str = "serve NAME --install makes serve NAME, with these flags, a service of this user, \
@@ -30,6 +38,7 @@ pub(super) const SERVE: &str = "serve NAME --install makes serve NAME, with thes
      the crontab. Each file of a flag goes in by its absolute path. The variables that serve reads (the proxy, the \
      relay, the places of podssh's files) go into serve-NAME.env, a private file in the cache. The unit names it \
      by --env-file; no token goes in the unit. A pair that is not stored, where no other road serves NAME, gives 78. \
+     Another road (--derp, --quick-tunnel) with neither --allow nor a net gives 64. \
      With --system --run-as USER, as root, it writes /etc/systemd/system/pod-agent-serve-NAME.service, with the probes \
      and the codes of podssh node --install --system. The file of the variables is then \
      /var/lib/pod-agent-serve-NAME/serve-NAME.env, of mode 0600 and USER's. The unit runs as USER, with HOME and the \

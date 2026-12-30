@@ -32,7 +32,17 @@ pub enum Place {
 /// `PODSSH_NET`, read: unset, empty or `yes` is the cache; `no` is off; an
 /// absolute path is that file; anything else is a fault of the setting.
 pub fn place() -> Result<Place, String> {
+    #[cfg(test)]
+    if let Some(place) = TEST_PLACE.with(|place| place.borrow().clone()) {
+        return Ok(place);
+    }
     place_of(std::env::var_os(ENV).as_deref().map(|v| v.to_string_lossy().into_owned()).as_deref())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The place that a test gives to its own thread.
+    pub(super) static TEST_PLACE: std::cell::RefCell<Option<Place>> = const { std::cell::RefCell::new(None) };
 }
 
 fn place_of(value: Option<&str>) -> Result<Place, String> {
@@ -63,6 +73,20 @@ pub fn held() -> Result<Option<Held>, String> {
     held_at(&place()?)
 }
 
+/// The document that is the door of this host's node: as [`held`], but a
+/// file that `PODSSH_NET` names and that is not there is a fault: a user who
+/// names a file means its net (T-1412).
+pub fn door() -> Result<Option<Held>, String> {
+    door_at(&place()?)
+}
+
+fn door_at(place: &Place) -> Result<Option<Held>, String> {
+    match (held_at(place)?, place) {
+        (None, Place::File(path)) => Err(format!("{ENV} names {}, and no such file is here", path.display())),
+        (held, _) => Ok(held),
+    }
+}
+
 /// The document held at `place`: a node that reads its net from a URL
 /// (`super::remote`) names its place once, and a test names its own.
 pub fn held_at(place: &Place) -> Result<Option<Held>, String> {
@@ -76,6 +100,11 @@ pub fn held_at(place: &Place) -> Result<Option<Held>, String> {
 /// fault is the caller's to say, when it says anything.
 pub fn held_or_none() -> Option<Held> {
     held().ok().flatten()
+}
+
+/// Why the document's file could not be read now, apart from what it holds.
+pub(crate) fn unread() -> Option<String> {
+    read(&place().ok()?).err()
 }
 
 /// The text of the document's file, and its path.
@@ -102,15 +131,31 @@ fn read(place: &Place) -> Result<Option<(PathBuf, String)>, String> {
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// Keep `signed` in place of the document held: where, and the warning of a
-/// replace that is not proved on disk, for the caller to say.
+/// replace that is not proved on disk, for the caller to say. It is read back:
+/// a directory of the cache that takes no new file can still hold the document
+/// before, which every reader finds first, and a member that the new one
+/// removed would stay in.
 fn write(place: &Place, signed: &Signed) -> Result<(PathBuf, Option<String>), String> {
     let body = signed.to_bytes();
-    match place {
-        Place::Off => Err(format!("{ENV}=no: the net is off, and its document is kept nowhere")),
+    let (path, note) = match place {
+        Place::Off => return Err(format!("{ENV}=no: the net is off, and its document is kept nowhere")),
         // A file of the cache: a sync of its directory that failed is no
         // failure, as for each file of the cache.
-        Place::Cache => cache::store_file(FILE, &body).map(|path| (path, None)),
-        Place::File(path) => replace(path, &body),
+        Place::Cache => (cache::store_file(FILE, &body)?, None),
+        Place::File(path) => replace(path, &body)?,
+    };
+    match held_at(place) {
+        Ok(Some(held)) if held.signed.bytes == signed.bytes => Ok((path, note)),
+        Ok(Some(held)) => Err(format!(
+            "the new document (serial {}) went to {}, and {} with serial {} is read before it: make room there or \
+             remove that file, and take the new one again",
+            signed.doc.serial,
+            path.display(),
+            held.path.display(),
+            held.signed.doc.serial
+        )),
+        Ok(None) => Err(format!("{}: the new document is not there after its write", path.display())),
+        Err(why) => Err(format!("the new document went to {}, and does not read back: {why}", path.display())),
     }
 }
 
@@ -209,6 +254,7 @@ pub fn take_at(
         }
     };
     let (path, note) = write(place, signed).map_err(NotTaken::Bad)?;
+    crate::net::door::look_now();
     // The names that this document took out (T-1163), after it is kept.
     if let Some(old) = &held {
         super::gone::note(place, &old.signed.doc, offered);
@@ -256,6 +302,18 @@ mod tests {
         let absolute = if cfg!(windows) { "C:\\net\\doc" } else { "/net/doc" };
         assert_eq!(place_of(Some(absolute)), Ok(Place::File(PathBuf::from(absolute))));
         assert!(place_of(Some("relative/doc")).is_err(), "a relative path follows each run's directory");
+    }
+
+    /// The door reads a named file that is not there as a fault, never as no
+    /// net; `held`, which a first document comes through, reads none (T-1412).
+    #[test]
+    fn a_named_file_that_is_missing_is_a_fault_of_the_door() {
+        let path = std::env::temp_dir().join(format!("podssh-no-net-{}", std::process::id())).join("net.doc");
+        let place = Place::File(path.clone());
+        assert!(matches!(held_at(&place), Ok(None)));
+        let why = door_at(&place).expect_err("a fault");
+        assert!(why.contains(ENV) && why.contains(&path.display().to_string()), "{why}");
+        assert!(matches!(door_at(&Place::Off), Ok(None)), "the net turned off is no fault");
     }
 
     /// The file of `PODSSH_NET` is replaced whole and private, with no

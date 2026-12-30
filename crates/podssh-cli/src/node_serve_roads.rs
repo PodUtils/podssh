@@ -16,7 +16,6 @@ use std::io::Write;
 use std::sync::Arc;
 
 use podssh_relay::derp::{self, servers, Server};
-use podssh_relay::e2e;
 use podssh_relay::pair::Pair;
 use podssh_ws::Trust;
 
@@ -283,10 +282,9 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         Door::Allow(path) => Some(path),
         Door::Net(_) => None,
     };
-    // Grants used once (T-226), and the person of --ask (T-638).
-    let redeem = crate::grants::door(&label, public, allow.clone());
-    let (admit, _) = crate::net::admit::doors(allow, public, true);
-    let channel = e2e::node(identity.clone(), admit, say.clone(), redeem, crate::node_ask::gate());
+    // The net's members or the allowlist, grants used once (T-226), and the
+    // person of --ask (T-638), as on the node's other roads.
+    let (channel, _) = crate::net::door::end::of(&label, identity.clone(), allow, say.clone());
     let tunnel = Some(tunnel);
     let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, road, tell, tunnel };
     Box::pin(crate::node_derp_roads::run(both, crate::node_derp_roads::Opens::Serve)).await;

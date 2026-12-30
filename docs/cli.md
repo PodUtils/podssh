@@ -4787,7 +4787,7 @@ commands. The rules behind them:
 - **`relay serve --mint keys:https://URL` (T-646).** The list of keys may
   be a URL's, for a role whose image has no writable volume: fetched through
   the host's proxy with the trust of `--ca-file`, before the role takes a
-  connection (a fetch that fails stops the start, 78), then each
+  connection (a fetch that fails stops the start, 69), then each
   `--list-ttl SECONDS` (300); a copy older than that and `--list-stale
   SECONDS` (3600) lets no key mint. An `http://` URL, and `--list-ttl` or
   `--list-stale` with no list of a URL, are usage errors (64); each line
@@ -4845,6 +4845,27 @@ commands. The rules behind them:
   the crontab with their mark, or the task, and the files of variables, of
   the lock and of the log: what `--install` and its runs wrote, and nothing
   else. `podssh serve NAME --install` takes the same module.
+- **The service is the run that was asked for (T-1412).** Each flag of
+  `node` and `serve` reaches the service, or `--install` refuses it by its
+  name: a new field of the arguments does not compile until the installer
+  names it. `--install` checks what the run checks and refuses with the
+  run's code: a road that needs a door with neither `--allow` nor a net
+  (64), settings or a file of `PODSSH_NET` that cannot be read (78), a
+  variable that no line of the file can hold (78). A variable that names a
+  file goes in by its whole path. A note says the service's door, and each
+  thing that is left out. The service reads the file of its variables
+  first, and then finds its settings (`settings::again`), so `NetUrl` of
+  the settings that `PODSSH_SETTINGS` names is the service's net. Where the
+  settings name the net, the file names the settings (`PODSSH_SETTINGS`):
+  settings that go later stop the service. A run of `--env-file` that ends
+  with 64 or 78 while a file that it names, or the cache, cannot be found
+  ends with 69 (`later.rs`): a disk that is mounted later in the boot is no
+  wrong setting, and a service manager starts again after 69. A first fetch
+  of the net that fails is 69 for the same reason; another owner's document
+  is 78. The file's first lines say
+  which podssh wrote it. A service whose file has no such line was
+  installed by an older podssh, which could leave out flags: it says so at
+  each start, and `--install` with all of its flags again ends it.
 - **A service that always starts again (T-393).** A server that only the
   tunnel reaches is locked out while the tunnel is down, so each way starts
   the run again whenever it ends, with no limit of starts. The unit has
@@ -4898,9 +4919,12 @@ commands. The rules behind them:
   `LockPersonality`, `MemoryDenyWriteExecute`,
   `SystemCallArchitectures=native`, `SystemCallFilter=@system-service` with
   `EPERM`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` and
-  `UMask=0077`. The directory of each file that a flag names is bound in
-  where `ProtectHome` hides it, or made writable where the run makes the
-  file (`--key`). `--exit`, `--routes` and `--iroh` add `AF_NETLINK`, as the
+  `UMask=0077`. The directory of each file that a flag or a carried variable
+  names is bound in where `ProtectHome` hides it, or made writable where the
+  run writes the file (`--key`, `--pairs`, and `PODSSH_NET` in a directory
+  of USER's). A variable that
+  names a file in root's home is refused (78), and so are root's own
+  settings when their `NetUrl` names the net, as the unit reads USER's. `--exit`, `--routes` and `--iroh` add `AF_NETLINK`, as the
   host's own addresses come by netlink, and the unit's comment says so; a
   roost (`--sshd`) dials an sshd of this host and relaxes nothing. serve's
   system unit leaves out each line that would change what a session may do
@@ -6098,8 +6122,8 @@ that the owner's key signs, and that each end keeps.
   and a new end (`--days N`, 365 by default, at most 3650): `init NAME`,
   with `--owner-key FILE` or `~/.ssh/id_ed25519`; `add NAME KEY` with
   `--roles`, `--iroh-ticket` and `--derp-ticket`, which also changes a
-  member; `rm NAME`; `renew`. `add` of a member that the net has (T-1116)
-  changes the fields that it names and keeps each other one (roles, tickets,
+  member; `rm NAME` or `rm KEY`; `renew`. `add` of a member that the net has
+  (T-1116) changes the fields that it names and keeps each other one (roles, tickets,
   routes, relay host, shares, tunnel); an empty value (`--tunnel-host ''`)
   takes a field away, a new `--roles` drops a kept field of a role that it
   leaves out, and a new KEY drops a kept ticket that does not name it. Its
@@ -6208,12 +6232,71 @@ that the owner's key signs, and that each end keeps.
 - **A node whose key is a member** lets in each member of the document
   held, read again for each session, beside the keys of `--allow`; with no
   `--allow`, only the members. A member removed by a newer document is
-  refused at its next session, but for one with a grant that somebody gave
-  to its key (T-1372). A document that ended, or one that fails its
-  check, lets nobody in by the net. A node of no net keeps its door as
-  before. The node's first lines say its net. A node of the DERP road needs
+  refused from then on, with a grant or a bearer too, whoever signed
+  it (T-1372, below), and loses the session that is open (T-1319, below). A document that ended, or one that fails its
+  check, lets nobody in by the net, and so does a file that `PODSSH_NET`
+  names and that is not there, or a `PODSSH_NET` that names no place
+  (T-1412). Each fault refuses its own session alone. A node of no net keeps
+  its door as before; a node that a net named in this run, also in the
+  binary before an upgrade, lets nobody in by the wider door when that net
+  goes, until its owner adds it again. A document that ended keeps the node
+  online, as a member brings the newer one there. The node's first lines say its net. A node of the DERP road needs
   no `--allow` when its key is a member (T-452): the members are then its
   whole door, on each of its roads.
+- **An open session follows the lists** (T-1319). The node reads its net's
+  document, the file of `--allow` and that of `--revoked` each 2 s, and the
+  document at once when it takes a new one itself. When one changed, it asks
+  its door again for each open session, on each road: a key that the lists no
+  longer let in, a grant or a bearer whose serial is revoked, whose holder was
+  removed or whose issuer lost the right, ends. The node says each with its key
+  and the reason; the client sees a lost connection (255) and resumes nothing.
+  - The last good list counts for the sessions that are open. A list that is
+    gone, empty, damaged, or that cannot be read ends nobody, and lets nobody
+    new in by it; the node says it. A document that ended, or a copy of
+    `--net-url` that is too old, ends no open session either.
+  - A file of `--allow` or `--revoked` counts once it stood unchanged for
+    10 s, so that one that is written in parts ends nobody. A signed document
+    counts at once. To take a key away now, use `podssh net rm`.
+  - After an update in place from an older podssh the new binary asks for each
+    session that it took over. A removed key ends. A guest with a grant or a
+    bearer goes on only where no list changed since the node started; on
+    Windows and macOS each such guest ends once, as that start is not known.
+  - A login of `podssh serve` that came in by a rule `ssh` of the net ends
+    with its rule. The session of a client of an exit ends with its right to
+    the exit, not when a rule of one address changes.
+  - Not covered: with `--no-e2e` on the pair's road no key is proved, so no
+    list is asked; a login of the `sshd` behind the door is that server's own.
+- **A removed key** (T-1372). `rm NAME`, `rm KEY`, and a new KEY of a
+  member keep the key that left in the document's field `removed`: an object
+  of fingerprints, each with the serial that removed it. A node whose key is
+  a member refuses such a key on each road with every credential of somebody
+  else: a grant, a bearer, a rule of the policy. A guest who never was a
+  member still comes in by a grant. `add` of the key, `invite` or
+  `mint-token` takes it back; a key that is a member is never a removed one.
+  - A line of `--allow` stands: the owner of the node wrote it, and the net
+    rules the net's door, not that list. It gives a removed key what it
+    names and no more, and the node says so at each such session. The list
+    of the relay role's `--mint net,keys:FILE` stands in the same way.
+  - `rm KEY` also takes a key that is no member's, for one that a podssh
+    before `v1.1.0-beta.5` removed: that podssh kept no list.
+  - The list holds 256 keys. An entry has no end, as a node takes a grant of
+    any window that has one: `--grant-for` gives 30 days at most, and
+    `ssh-keygen -V` has no such bound. Past 256 the oldest go, and the
+    command names each: a grant for it that has not ended counts again.
+  - `requires` does not name the list, so that an earlier podssh takes the
+    document. A node of it refuses the key alone, as it did, and lets it in
+    with somebody's grant. An owner's earlier podssh keeps the list when it
+    signs, but its `rm` adds nothing to it: run `rm KEY` with this one after.
+  - A node in no net, or with `--no-e2e` (no key is proved), asks no list. A
+    document that fails its check, a file of `PODSSH_NET` that is not there,
+    and a net that went while the node ran let nobody in by a grant either,
+    as the list may name the key.
+  - A node whose own key is in the list says so as it starts, and lets nobody
+    in by the pair's token: only a key of `--allow`, or a grant of the node's
+    own key for a key that the list does not name. `add` takes the node back:
+    the next client that holds the newer document brings it, and it counts
+    for that session. `take` on the node's host does the same. A document of
+    before, with no list, changes nothing for a node that it does not name.
 - **The policy** (T-430), as Tailscale's ACLs: who may reach which node,
   route, exit and range. With none, each member reaches each other; once
   the document has one, only what a rule allows. It is the field `policy`:

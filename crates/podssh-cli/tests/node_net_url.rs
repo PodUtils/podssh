@@ -6,7 +6,8 @@
 //! member is taken in its place; a server that fails leaves the copy read;
 //! a document of another owner and a redirect are refused (78). No line
 //! shows the URL's path. The node runs on `--carrier stdio` with stdin at
-//! its end, so that it reaches no relay and no public road. The door that
+//! its end, so that it reaches no relay and no public road. A service, whose
+//! `--env-file` alone names its settings and its net, reads both (T-1412). The door that
 //! follows within the TTL, and closes past the stale window, is the paused
 //! clock's of `net::remote`'s tests. Unix, as the certificates' files are.
 
@@ -272,10 +273,12 @@ fn a_node_takes_its_net_from_a_url_by_its_owner_alone() {
     owner_net(h, &ca_file, &doc, &owner, &["add", "m31", &key_hex(0x31)]);
     owner_net(h, &ca_file, &doc, &owner, &["add", "m32", &key_hex(0x32)]);
 
-    // The first fetch fails, and no copy is held: no start (78).
+    // The first fetch fails, and no copy is held: no start. The code is 69,
+    // which a service manager starts again, and not 78: a machine that boots
+    // before its network, or its server, must come back by itself (T-1412).
     server.answer(503, b"", None);
     let (code, said) = node(h, &ca_file, &url, &public);
-    assert_eq!(code, Some(78), "{said}");
+    assert_eq!(code, Some(69), "{said}");
     assert!(said.contains(&format!("--net-url {shown}: HTTP 503")) && !said.contains("SECRET"), "{said}");
 
     // The document: taken, and each door reads it.
@@ -322,7 +325,8 @@ fn a_node_takes_its_net_from_a_url_by_its_owner_alone() {
     assert_ne!(code, Some(78), "{said}");
     assert!(said.contains("HTTP 503") && said.contains("its copy of"), "{said}");
 
-    // Another owner's document, on a host with no copy: refused (78).
+    // Another owner's document, on a host with no copy: refused (78), as no
+    // start makes it the owner's; so is one whose signature does not hold.
     let other_home = scratch("other");
     let o = &other_home.0;
     let (other, _) = owner_key(o, &ca_file, "other");
@@ -335,11 +339,160 @@ fn a_node_takes_its_net_from_a_url_by_its_owner_alone() {
     let (_, out, _) = ran(podssh(o, &ca_file).args(["net", "ls"]));
     assert!(out.is_empty(), "nothing is kept: {out}");
 
-    // A redirect is one GET more (Q105): refused, never followed.
+    let mut spoilt = std::fs::read(&doc).unwrap();
+    spoilt[20] ^= 1;
+    server.answer(200, &spoilt, None);
+    let (code, said) = node(o, &ca_file, &url, &public);
+    assert_eq!(code, Some(78), "{said}");
+
+    // A redirect is one GET more (Q105): refused, never followed. It is the
+    // server's answer of now, a fetch that failed.
     let before = server.asked();
     server.answer(302, b"", Some(&format!("https://{NAME}:{}/elsewhere", server.port)));
     let (code, said) = node(o, &ca_file, &url, &public);
-    assert_eq!(code, Some(78), "{said}");
+    assert_eq!(code, Some(69), "{said}");
     assert!(said.contains("does not follow"), "{said}");
     assert_eq!(server.asked(), before + 1, "one GET for the fetch");
+}
+
+/// A run as a service manager starts it: nothing of the user's shell, and
+/// each variable in the file of `--env-file`.
+fn service(home: &Path, vars: &str, target: &str, flags: &[&str], until: &str) -> (Option<i32>, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let file = home.join("node-lab.env");
+    std::fs::write(&file, vars).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let log = home.join(format!("service-{:08x}.log", rand::random::<u32>()));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_podssh"))
+        .env_clear()
+        .env("HOME", home)
+        .args(["node", "lab", target, "--carrier", "stdio", "--env-file"])
+        .arg(&file)
+        .args(flags)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + WAIT;
+    loop {
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        if let Some(status) = child.try_wait().unwrap() {
+            return (status.code(), std::fs::read_to_string(&log).unwrap());
+        }
+        if said.contains(until) || Instant::now() >= end {
+            let _ = child.kill();
+            let _ = child.wait();
+            return (None, said);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The door of a service is the net that its file of variables names, by
+/// the settings or by itself; one that cannot be read lets nobody in, and
+/// the service says so.
+#[test]
+fn a_service_has_the_net_that_its_file_of_variables_names() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("service");
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (ca, cert, key) = ca_and_leaf();
+    let h = &home.0;
+    let ca_file = h.join("ca.pem");
+    std::fs::write(&ca_file, &ca).unwrap();
+    let server = Server::start(&rt, &cert, &key);
+    let (owner, public) = owner_key(h, &ca_file, "owner");
+    let doc = h.join("owner.doc");
+    owner_net(h, &ca_file, &doc, &owner, &["init", "fleet"]);
+    owner_net(h, &ca_file, &doc, &owner, &["add", "m31", &key_hex(0x31)]);
+    let m31 = h.join("m31.key");
+    std::fs::write(&m31, format!("{}\n", "31".repeat(32))).unwrap();
+    std::fs::set_permissions(&m31, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    let open = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let target = open.local_addr().unwrap().to_string();
+    let base = format!(
+        "PODSSH_CACHE_DIR={}\nPODSSH_SSH_CONFIG=none\nPODSSH_RELAY_ADDR={NAME}=127.0.0.1\nSSL_CERT_FILE={}\n",
+        h.join("cache").display(),
+        ca_file.display()
+    );
+    let settings = h.join("settings");
+    let shown = format!("https://{NAME}:{}/...", server.port);
+    std::fs::write(&settings, format!("NetUrl https://{NAME}:{}/doc\nNetOwner {public}\n", server.port)).unwrap();
+    let key_flag = ["--key", m31.to_str().unwrap()];
+    let by_settings = format!("{base}PODSSH_SETTINGS={}\n", settings.display());
+    let member = "podssh node: lab: a member of the net fleet as m31";
+    let anyone = "each operator with the pair's connect token may come in";
+    let last = "grants used once";
+
+    // The server fails, and no copy is held: the service does not start yet.
+    let (code, said) = service(h, &by_settings, &target, &key_flag, last);
+    assert_eq!(code, Some(69), "{said}");
+    assert!(said.contains(&format!("--net-url {shown}")), "{said}");
+    server.answer(200, &std::fs::read(&doc).unwrap(), None);
+    let (_, said) = service(h, &by_settings, &target, &key_flag, last);
+    assert!(said.contains(member) && !said.contains(anyone), "{said}");
+
+    // Settings that cannot be read: a fault (78), never a node with no net.
+    std::fs::write(&settings, "NetUrl http://net-a.test/doc\n").unwrap();
+    let (code, said) = service(h, &by_settings, &target, &key_flag, last);
+    assert!(code == Some(78) && said.contains("NetUrl"), "{code:?}: {said}");
+    // A file that is not there, as on a disk that is not mounted yet, ends
+    // the start with 69, which a service manager starts again: the settings,
+    // the cache with the pair, a file of a flag, the file of the variables. A
+    // pair that is not in the cache is no fault of the disk: 78.
+    std::fs::remove_file(&settings).unwrap();
+    let away = h.join("away").join("cache").display().to_string();
+    let no_cache = base.replace(&h.join("cache").display().to_string(), &away);
+    let gone = h.join("gone").display().to_string();
+    let paired = |vars: &str, flags: &[&str]| {
+        let file = h.join("node-lab.env");
+        std::fs::write(&file, vars).unwrap();
+        let mut run = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        run.env_clear().env("HOME", h).env("PODSSH_OFFLINE", "1").stdin(Stdio::null());
+        ran(run.args(["node", "lab", &target, "--env-file"]).arg(&file).args(flags))
+    };
+    for (vars, flags, want) in [
+        (&by_settings, &[][..], 69),
+        (&no_cache, &[][..], 69),
+        (&base, &["--pair-file", &gone][..], 69),
+        (&base, &[][..], 78),
+    ] {
+        let (code, _, said) = paired(vars, flags);
+        assert_eq!(code, Some(want), "{flags:?}: {said}");
+        assert_eq!(said.contains("so that it is started again"), want == 69, "{flags:?}: {said}");
+    }
+    let none = podssh(h, &ca_file).args(["node", "lab", &target, "--env-file", &gone]).output().unwrap();
+    assert_eq!(none.status.code(), Some(69), "{none:?}");
+
+    // The net's own file, there and then gone.
+    let named = h.join("nets");
+    std::fs::create_dir(&named).unwrap();
+    std::fs::copy(&doc, named.join("net.doc")).unwrap();
+    let by_file = format!("{base}PODSSH_NET={}\n", named.join("net.doc").display());
+    let (_, said) = service(h, &by_file, &target, &key_flag, last);
+    assert!(said.contains(member) && !said.contains(anyone), "{said}");
+    std::fs::remove_file(named.join("net.doc")).unwrap();
+    for vars in [by_file, format!("{base}PODSSH_NET=nets/net.doc\n")] {
+        let (_, said) = service(h, &vars, &target, &key_flag, last);
+        assert!(said.contains("so it lets nobody in") && said.contains("PODSSH_NET"), "{said}");
+        assert!(!said.contains(anyone), "{said}");
+    }
+
+    // The credentials of Cloudflare Access come from the file too, before the
+    // hosts that they are for are read.
+    let id = h.join("access");
+    std::fs::write(&id, "test.access\n").unwrap();
+    std::fs::set_permissions(&id, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let access = ["ID", "SECRET"].map(|what| format!("PODSSH_CF_ACCESS_CLIENT_{what}_FILE={}\n", id.display()));
+    let flags = [&key_flag[..], &["--access-host", "edge.example"]].concat();
+    let (code, said) = service(h, &format!("{base}{}", access.concat()), &target, &flags, last);
+    // Past its start it can end by itself, as its stream is at its end.
+    assert!(code != Some(78) && said.contains(last), "{code:?}: {said}");
+
+    // A file that an older podssh wrote is said, and still read.
+    let head = "# The variables of a service of podssh: podssh --install wrote them.\n";
+    let (_, said) = service(h, &format!("{head}{base}"), &target, &key_flag, last);
+    assert!(said.contains("an older podssh installed this service") && said.contains(last), "{said}");
+    drop(open);
 }

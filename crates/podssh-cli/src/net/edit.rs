@@ -1,5 +1,5 @@
 //! The owner's commands of `podssh net` (T-429): `init NAME`, `add NAME
-//! KEY`, `rm NAME` and `renew`, the policy's `set FILE` and `clear`
+//! KEY`, `rm NAME` (or `rm KEY`, T-1372) and `renew`, the policy's `set FILE` and `clear`
 //! (T-430, `super::policy_cmd`), and a gateway's `set NAME FILE` and `rm
 //! NAME` (T-902, `super::gateway_cmd`). Each signs a new document with the owner's
 //! key, its serial one higher than the one held, and keeps it in place of
@@ -14,6 +14,7 @@ use podssh_relay::identity::KeyName;
 use serde_json::Value;
 
 use super::doc::{self, Doc, Member};
+use super::removed::{self, Removed};
 use super::sign;
 use super::{held, now, store, NetArgs};
 use crate::exitmap::sysexits;
@@ -69,7 +70,21 @@ pub(super) fn run(word: &str, args: &NetArgs, err: &mut dyn Write) -> Result<i32
         path.display()
     );
     warn(note, err);
+    for gone in removed::dropped(before, &next) {
+        let _ = writeln!(err, "podssh net: warning: {}", forgotten(&gone));
+    }
     Ok(0)
+}
+
+/// The words of a removed key that the full list lost.
+fn forgotten(gone: &Removed) -> String {
+    format!(
+        "the list of removed keys holds {} at most, and the oldest is off it now: {} (serial {}); a grant for it that \
+         has not ended counts again, so name its serial in the nodes' --revoked FILE",
+        removed::MOST,
+        gone.key,
+        gone.serial
+    )
 }
 
 /// The one warning of a replace that is not proved on disk (T-805).
@@ -277,11 +292,24 @@ pub(super) fn shares(text: Option<&str>, roles: &[String]) -> Result<Vec<String>
 }
 
 /// `rm NAME`: the member gone; each end that holds the new document
-/// refuses it at its next session.
-fn rm(before: &Doc, name: &str, issued: i64, expires: i64) -> Result<(Doc, String), Refusal> {
-    if before.member(name).is_none() {
-        return Err(Refusal::usage(format!("the net {} has no member {name}", before.name)));
-    }
+/// refuses its key at its next session, with each credential (T-1372). `rm
+/// KEY` removes the member of that key, or keeps a key that is no member's
+/// as removed: one that an earlier podssh took off, which kept no list.
+fn rm(before: &Doc, word: &str, issued: i64, expires: i64) -> Result<(Doc, String), Refusal> {
+    let key = podssh_relay::identity::allow::key_name(word);
+    let of_key = |m: &&Member| key.as_ref().is_some_and(|key| removed::one_key(&m.key, key));
+    let Some(member) = before.member(word).or_else(|| before.members.iter().find(of_key)) else {
+        let Some(key) = key else {
+            return Err(Refusal::usage(format!("the net {} has no member {word}", before.name)));
+        };
+        let mut list = before.removed.clone();
+        removed::put(&mut list, &key, before.serial + 1);
+        let next = before.next_whole(issued, expires, |whole| {
+            whole.insert(removed::FIELD.into(), removed::value(&list));
+        });
+        return Ok((next.map_err(data)?, format!("the key {key}, no member's now, is kept as removed")));
+    };
+    let name = member.name.as_str();
     let next = before.next(issued, expires, |list: &mut Vec<Value>| {
         list.retain(|m| m.get("name").and_then(Value::as_str) != Some(name));
     });

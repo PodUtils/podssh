@@ -7460,7 +7460,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   with `O_NOFOLLOW` and `create_new` and given `mode` whatever the umask; `Err` leaves the path as it was and no
   temporary file. pod-core's own cache write calls it with `0o600, false` and takes any `Ok` as written.
 - podssh's writes of a whole private file through a temporary one and a rename (five, not two):
-  - `crates/podssh-cli/src/net/store.rs:115` `fn replace` (the file of `PODSSH_NET`): `let tmp =
+  - `crates/podssh-cli/src/net/store.rs:160` `fn replace` (the file of `PODSSH_NET`): `let tmp =
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
   - `crates/podssh-cli/src/share/file.rs:309` `fn replace` (a node's share file): the same body, the rename at line
     315.
@@ -7474,7 +7474,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   None of the five syncs the directory after the rename.
 - The others that write through a new file, or sync a directory, are not such a replace (see `## Decision`):
   `crates/podssh-cli/src/keygen_cert.rs:153`, `crates/podssh-cli/src/keygen_change.rs:143`,
-  `crates/podssh-cli/src/node_install/system_install.rs:147` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
+  `crates/podssh-cli/src/node_install/system_install.rs:151` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
   with update/keep.rs:149 (in `pod-release` of podcrates since `v0.77.0`) (`pub fn sync_dir`), `crates/podssh-cli/src/chat/files.rs:81`,
   `crates/podssh-cli/src/cp/clobber.rs:328`, `crates/podssh-ssh/src/known_hosts/edit.rs:254`,
   `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs` line 97 at `d434da877` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
@@ -7540,7 +7540,7 @@ The same tests pass, and no copy of the replace is left (a search for the tempor
 
 ## Correction
 
-- The spent-grant record is not podssh's: `crates/podssh-cli/src/grants.rs:186` `spent_of` only names its place,
+- The spent-grant record is not podssh's: `crates/podssh-cli/src/grants.rs:231` `spent_of` only names its place,
   and `Spent::at` is `pod-relay`'s (`PodUtils/podcrates:crates/pod-relay/src/grant/spent.rs:110`, its `sync_dir`),
   which makes a new file for each grant (`create_new`) and fails when its directory's sync fails: not a replace, and
   not podssh's to change (Rule Q3). `cargo test -p podssh-cli --lib grants` stays in the Prove, untouched.
@@ -8982,7 +8982,7 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:421` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:425` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
@@ -9083,7 +9083,7 @@ Read at the code, 2026-12-10:
    user's trust; `tls_wrap.rs:24` and `ech.rs:206` know `trust` and called `connect_error` without it.
 4. `crates/podssh-cli/src/flags/session.rs`: no `pair-file` row, though `flags/mux.rs:50` and `ssh` have one; the
    child of `start` gets `args.argv` whole (`session/start.rs:61`), so the parser is the only gap.
-5. `crates/podssh-cli/src/channel.rs:255` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
+5. `crates/podssh-cli/src/channel.rs:234` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
    carries no reason, to `channel_said::not_allowed`, which always advised `net add`. The client knows its key and the
    net document that this process installed (`e2e::net::installed()`, `Docs::shares_with`).
 
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6307` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6390` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same

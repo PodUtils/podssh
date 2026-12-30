@@ -4267,7 +4267,7 @@ roots must be exactly three, and a refusal of the edge does not say which releas
 - Read: two fixed regions, port 7844 and the TLS name `h2.cftunnel.com`
   (`crates/podssh-relay/src/quick/edge.rs:22-29`); the roots must give 3 anchors and no invalid
   one (`:66-70`); the API's host is fixed (`crates/podssh-relay/src/quick/api.rs:28`). The node
-  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:374-375`),
+  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:378-379`),
   `1.0.0-beta.2` today (`Cargo.toml:48`).
 - Read: the three roots end on 2029-08-15, 2029-08-15 and 2029-11-01
   (`PodUtils/podssh:crates/podssh-relay/src/quick/cloudflare-roots.pem:6`, `:25`, `:51`).
@@ -4828,7 +4828,7 @@ podssh's own, which makes it M.
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
   DNS (`docs/design.md:1521`, `:1531`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
-  (`docs/reverse.md:655-659`).
+  (`docs/reverse.md:656-660`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
   publishes a signed packet to a DNS/Pkarr server over HTTP; n0's servers are free, rate-limited,
   with no guaranteed uptime, and "You're more than welcome to run production systems" on them,
@@ -7164,8 +7164,8 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:400-401`), and `podssh node` sends `--iroh` there
-  (`crates/podssh-cli/src/node.rs:129-131`).
+  (`crates/podssh-cli/src/node_iroh.rs:394-395`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node.rs:130-132`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
   (`crates/podssh-cli/src/ssh/transport_kind.rs:21-87`), in a file of 488 of its 500 lines.
 - Read: the race of T-164 orders two roads (`PodUtils/podssh:crates/podssh-relay/src/session/race.rs:59-61`), and
@@ -10608,7 +10608,7 @@ the service token on `cf://` only, and reads it from variables (the secret in th
 - Read: the relay client sends `X-Relay-Token` and no other credential header
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:183-205`, `crates/podssh-ws/src/handshake.rs:3`); `https_request` takes
   headers (`client.rs:343`).
-- Read: `--install` never carries a secret variable (`crates/podssh-cli/src/node_install/env.rs:38`); a
+- Read: `--install` never carries a secret variable (`crates/podssh-cli/src/node_install/env.rs:39`); a
   service needs the file form.
 - Read: a refusal by Access is exit 77 on `cf://` (`cloudflare.rs`, `refusal`).
 
@@ -10689,7 +10689,7 @@ crates/pod-ws/src/client.rs:355`, v0.67.0). `access.headers()` of `pod-egress` i
 the lines from the public fields and the header names. More: the relay's road, a pair's road and
 `operator` are not podssh's code any more (`pod-relay`, taken), so the headers there are podcrates' work
 (Decision, Blocker). The `--install` of a service carries each `PODSSH_` variable but those of
-`SECRET` already (`crates/podssh-cli/src/node_install/env.rs:36`), so the two `_FILE` names were carried
+`SECRET` already (`crates/podssh-cli/src/node_install/env.rs:37`), so the two `_FILE` names were carried
 before this entry: a test now holds it.
 
 ## Done
@@ -11221,7 +11221,7 @@ HTTP/2 in 7.4 s and a client in a strict 80/443 namespace got a shell through `c
 ## Premise
 
 - Read: the race of the roads to the edge is QUIC, HTTP/2, then WARP's (`crates/podssh-relay/src/quick/roads.rs:1`;
-  the list is built at `crates/podssh-cli/src/node_quick.rs:427`), staggered by 2 s as the relay hosts are
+  the list is built at `crates/podssh-cli/src/node_quick.rs:431`), staggered by 2 s as the relay hosts are
   (`crates/podssh-relay/src/failover.rs`), and the first registration is kept.
 - Read: the WARP leg is the pattern: the edge's TCP stream comes from another dial, and the client of T-300 runs on it
   as it is (`crates/podssh-relay/src/quick/edge_warp.rs:3`).
@@ -11375,9 +11375,9 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
 
 ## Premise
 
-- Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:307`, built at
-  `crates/podssh-cli/src/node_quick.rs:302`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
-  after it (`crates/podssh-cli/src/node_quick.rs:413`), with the words "a quick tunnel needs port 7844 of
+- Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:308`, built at
+  `crates/podssh-cli/src/node_quick.rs:303`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
+  after it (`crates/podssh-cli/src/node_quick.rs:417`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
   `crates/podssh-relay/src/quick/keep.rs:293`, and `shared.ready` runs there once.
 
@@ -11457,7 +11457,7 @@ URL already waits for the first registration.
 
 - Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:243`), and its stdout URL at the first
   `ready` (`crates/podssh-cli/src/funnel.rs:279`).
-- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:240`).
+- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:239`).
 
 ## Approach
 
@@ -11620,4 +11620,4 @@ A session over `--carrier dns:FILE` is whole and the client ends with 0. The nod
 
 ## Blocker
 
-PodUtils/podcrates: a version after `v0.100.0` with that change in `crates/pod-link/src/dns/`. The patch is made and tested.
+PodUtils/podcrates: a version after `v0.100.0` with that change in the DNS link of `pod-link`. The patch is made and tested.

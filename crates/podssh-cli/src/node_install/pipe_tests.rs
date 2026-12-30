@@ -65,6 +65,7 @@ fn the_unit_of_a_pipe_holds_its_words_and_no_credential() {
         dir: None,
         env_file: "/e/pipe-web.env".into(),
         unit_name: None,
+        named: Vec::new(),
     };
     let unit = super::super::text::unit(&spec).unwrap();
     assert!(unit.starts_with("# Written by podssh pipe.\n"), "{unit}");
