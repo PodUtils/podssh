@@ -59,7 +59,7 @@ server listens, and the client connects out for each connection.
 3. In the handler, accept a `forwarded-tcpip` channel only for an address and
    a port that podssh asked for, and reject the rest. Dial the spec's target
    with `podssh_ws::dial::dial` and `ProxyChoice::FromEnvironment`, as
-   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:374-380`), with the
+   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:373-379`), with the
    limit of 20 s (`PodUtils/podssh:crates/podssh-relay/src/open.rs:33-35`).
 4. Copy both ways. Pass EOF on in each direction, and close both ends on an
    error. The SSH window is the flow control.
@@ -900,7 +900,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 (`crates/podssh-ssh/src/options.rs:164-181`), opened by `open_target`
 (`crates/podssh-ssh/src/forward.rs:25-51`); through a control master
 (`crates/podssh-ssh/src/mux/client.rs:200-215`,
-`crates/podssh-ssh/src/mux/msession.rs:244-251`). The command line reads a
+`crates/podssh-ssh/src/mux/msession.rs:249-256`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
 - `cargo test -p podssh-cli --test ssh_stdio_socket`: 2 passed. The test of
@@ -1024,7 +1024,7 @@ and the lines of `-v` at `crates/podssh-ssh/src/run.rs:251`.
   repair: the session of a client of a control master lists the master's
   forwards with `~#`, as OpenSSH's `~#` lists the master's connections, and
   its `~?` names it (`crates/podssh-ssh/src/mux/msession.rs:39-41` and
-  `crates/podssh-ssh/src/mux/msession.rs:251-254`). In the build image
+  `crates/podssh-ssh/src/mux/msession.rs:256-259`). In the build image
   (`sh scripts/dev.sh run`), `cargo clippy --all-targets -p podssh-ssh -p
   podssh-cli -- -D warnings` passed.
 - Correction: at `f80e7f3` the gate failed both checks of this entry, each
@@ -1497,7 +1497,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
 - `~C` is an escape only where the caller gives a `Forwarder`
   (`podssh ssh`), and not in a session that a control master carries, as
   OpenSSH offers no `~C` to a client of its master: there `~C` goes to the
-  server as typed (`crates/podssh-ssh/src/mux/msession.rs:290`). Lost: a
+  server as typed (`crates/podssh-ssh/src/mux/msession.rs:295`). Lost: a
   `~C` of a client sent as `-O forward` to the master, which OpenSSH does
   not do.
 - `-R` and `-KR` wait for the server's answer, 20 s at most

@@ -530,7 +530,7 @@ Read: a session ends as `io::End` (`crates/podssh-ssh/src/io.rs:46-67`). The exi
 signal are read in `handle_msg` (`crates/podssh-ssh/src/io/msg.rs:57-75`). The output goes straight to the process's
 stdout and stderr in `write_out` (`:156-173`), so nothing counts bytes. `session::run` maps
 the end to the exit code (`crates/podssh-ssh/src/session.rs:47-57`). The relay host is known
-at `crates/podssh-cli/src/ssh/transport.rs:244`, and the relay's close reason is in `RelayStatus`
+at `crates/podssh-cli/src/ssh/transport.rs:243`, and the relay's close reason is in `RelayStatus`
 (`crates/podssh-ssh/src/relay_stream.rs:69-176`).
 
 ## Approach
@@ -621,12 +621,12 @@ failure at `crates/podssh-ssh/src/run.rs:157-168` and
 `crates/podssh-ssh/src/run.rs:82-89`; a control master at
 `crates/podssh-ssh/src/mux/client.rs:189`,
 `crates/podssh-ssh/src/mux/client.rs:225` and
-`crates/podssh-ssh/src/mux/client.rs:293-300`. The object in
+`crates/podssh-ssh/src/mux/client.rs:300-307`. The object in
 `crates/podssh-cli/src/ssh/result.rs:18-72`, the channel's verdict at
 `crates/podssh-cli/src/ssh/result.rs:159-169`, the file at
 `crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of
 `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:116-164`); the relay host at
-`crates/podssh-cli/src/ssh/transport.rs:245` and its close at
+`crates/podssh-cli/src/ssh/transport.rs:244` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:434`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:216`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:194-212`, and `docs/cli.md`.
@@ -674,7 +674,7 @@ stdin and stdout gives typed tools, with no shell quoting.
 
 Measured: `podssh mcp` exits 64 (unknown subcommand).
 
-Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8676-8706`),
+Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8697-8727`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
 its protocol. podssh never listens (`docs/architecture.md:301-318`), and stdio needs no listener.

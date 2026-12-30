@@ -151,6 +151,11 @@ pub(super) async fn session(
     };
     let started = sent.is_ok() && crate::session::wait_reply(&mut channel, &mut early).await.unwrap_or(false);
     if !started {
+        // A missing reply and a refusal look alike here. A podssh client
+        // treats EOF as unknown, but FAILURE would let it repeat the command.
+        if sent.is_ok() && told.lost {
+            return;
+        }
         return failure(stream, rid, "the server refused to start the session".into()).await;
     }
     if wire::write(stream, &Message::SessionOpened { rid, sid }).await.is_err() {

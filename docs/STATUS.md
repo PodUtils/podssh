@@ -1972,3 +1972,10 @@ fix the active leg gave a clean end in 20 of 20 runs. With the pending DNS
 ACK fix in pod-link, `cargo test -p podssh-cli --test carrier_dns an_operator_reaches`
 passed 20 times in groups of up to three and 20 times alone.
 `cargo test -p podssh-cli --test operator_cut` checked exit 69 on a cut.
+
+## Unix control master after v1.1.0-beta.4
+
+On 2026-12-30 for T-1417, `cargo test -p podssh-ssh --lib mux` passed 18 tests.
+An exec received without a reply and the ambiguous failure of an older master both recorded a lost session.
+The seven tests of `cargo test -p podssh-cli --test mux_master` passed on Linux with OpenSSH,
+including a channel refused before the command could go.

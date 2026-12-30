@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8803-8918`); they cannot define a group.
+  (`docs/cli.md:8824-8939`); they cannot define a group.
 
 ## Approach
 
@@ -2268,7 +2268,7 @@ a command.
 
 - Read: `run` leaves out the default excludes, and reads `.podsshignore` at the project's root
   when it is there (`crates/podssh-cli/src/run_cmd/mod.rs:44-48`, `:165-175`; lines 141-149 at
-  `b02d8c4`), as the manual's note says (`crates/podssh-cli/src/man/notes_run.rs:12-21`). So the
+  `b02d8c4`), as the manual's note says (`crates/podssh-cli/src/man/notes_run.rs:13-22`). So the
   issue's first ask, a `.podsshignore` read by default, is met, as its comment found.
 - Read, at `b02d8c4`: the rows of `run`, which `--help` shows, name neither the defaults nor the
   file, and hold no `--dry-run` and no way to turn the excludes off
@@ -3624,7 +3624,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
-  (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
+  (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
 - Read: `--persist` refuses the same three (`crates/podssh-cli/src/ssh/persist.rs:68`); it stays as it is.
 - Not measured: a node whose TARGET is not an sshd. `job` needs the host's own `sh`; a node whose TARGET is a
@@ -7521,7 +7521,7 @@ A log says that the connection was lost and gives nothing after the colon.
 ## Premise
 
 - Measured, 2026-12-29, by a user, after a `mux change` of a fallback alone, which ended an idle connection.
-- Read: the line takes the reason as it is (`crates/podssh-cli/src/mux/engine/told.rs:52`).
+- Read: the line takes the reason as it is (`crates/podssh-cli/src/mux/engine/told.rs:99`).
 
 ## Approach
 
@@ -7762,3 +7762,39 @@ Once a road wins, unused connections close. The winning socket retires with its 
 
 2026-12-30: The client half waits after a unanimous absence. The node half remains open:
 interrupt its reconnect pause when its network changes or another road reaches home.
+
+# T-1417: A control master can report a command as unsent after losing its answer
+
+**Source:** Review of the mux for programs, 2026-12-30
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** done
+
+## Problem
+
+An exec reaches the server. A missing reply looks like a refusal, so a caller could repeat the command.
+
+## Premise
+
+In `crates/podssh-ssh/src/mux/msession.rs`, the master sends FAILURE for both a missing answer and a refusal.
+In `crates/podssh-ssh/src/mux/client.rs`, neither records an end. The Unix client then writes sent false.
+
+## Approach
+
+End the control stream for a podssh client when a submitted request has no confirmed start.
+Recognize the ambiguous failure of an older master too. Keep a refusal to open the channel distinct.
+
+## Prove
+
+`cargo test -p podssh-ssh --lib mux` with a server that receives exec and closes without acknowledgment.
+`cargo test -p podssh-cli --test mux_master` with OpenSSH, including a refused channel.
+
+## Done
+
+2026-12-30, in the commit for T-1417. The Unix client records the uncertain start as lost, including
+the failure text of beta.4. A master closes the stream for clients that requested loss reporting if
+it submitted the request and cannot confirm the start. No new message is needed.
+The SSH library mux tests passed (18), including the unanswered exec and the older reply.
+All seven mux_master tests passed with OpenSSH, including the refusal before exec.

@@ -8447,7 +8447,10 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
   before it does, so `sent` is never false for a command that ran. A FILE
   that cannot be written is 73 before anything is sent. Where the disk fills up while the command runs, a command that gave 0
-  gives 74, with a line.
+  gives 74, with a line. A Unix control master that cannot confirm the start
+  after submission gives the client 255, `sent` true and `kind` `unknown`.
+  The remote command itself can exit with 69, 75 or 77. Inspect the result
+  before deciding what happened. Never retry with a missing or unknown result.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host

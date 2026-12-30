@@ -174,8 +174,9 @@ pub const MUX: &[&str] = &[
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind say why podssh failed. kind is retry (nothing ran, try again), refused (nothing ran, \
      and it will not until something changes), unknown (it was sent and may have run: do not send it again by \
-     yourself) or usage. A field with no value is null. With no FILE at the end, exec itself was killed, and the \
-     command may have run.",
+     yourself) or usage. A field with no value is null. With no FILE at the end, the result is unknown and the \
+     command may have run. A Unix master that loses the answer to exec gives 255 and kind unknown. The command \
+     itself can exit with 69, 75 or 77. Check the result before deciding whether anything ran.",
     "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
      PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
      bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \
