@@ -424,9 +424,9 @@ jobs:
     # Apple silicon and Intel, as the release has both: GitHub is short of the
     # first at times (2026-12-30), and the second's result does not wait for it.
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
-    # The build and the tests took 56 min on 2026-12-10, and one run ran out
-    # at 60 while its tests still moved: room for the suite as it grows.
-    timeout-minutes: 90
+    # On Intel the tests alone took 86 min (2026-12-30), and 90 cut the steps
+    # after them: room for those, and for the suite as it grows.
+    timeout-minutes: 150
     env:
       CARGO_BUILD_JOBS: 4
     steps:
