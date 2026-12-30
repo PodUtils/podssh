@@ -59,8 +59,8 @@ const HOME: &[&str] = &[
      restart just replaces too. It holds also for podssh mux stop HOST of a mux in a home or on Windows. A command that was sent before can still run, and on a slow line it can still \
      start. The document names each one whose end nobody saw. remaining has its id, its age_ms, its state and started. state \
      is running where the machine answers and took the command, else unknown. started false: the machine never said that it \
-     took the command, so it can start later. unnamed is the number of further ones that nobody can name, such as \
-     a lost process (one unknown group) or losses beyond the last 1000 per machine. Give each exec a unique --id NAME.",
+     took the command, so it can start later. unnamed is the number of further ones that nobody can name. A lost \
+     process counts as one, and so does each loss beyond the last 1000 of a machine. Give each exec a unique --id NAME.",
     "remove NAME --drain SECONDS, and stop NAME --drain SECONDS, wait for the commands that were sent, and take nothing new. They return \
      once each has ended, or at the end of the time, and then end the connection in any case. 0: each command ended, and \
      none starts any more. 79: remaining or unnamed says what may still run or start. reason_code is then \
