@@ -19776,7 +19776,7 @@ A node with `--iroh` and a stand-in relay that says nothing serves its pair, nam
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19796,6 +19796,15 @@ session goes back to a better road when it stands again. The design is in PodUti
 ## Prove
 
 With stand-ins: each own road is cut, and the session resumes on the transit road. With one own road standing, no last fallback is dialed. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+## Done
+
+2026-12-30: `crates/podssh-cli/src/ssh/road_resume.rs`. Where no own road answered for 12 to 17 s after a loss (a random part, as many clients lose
+their links together), the pair's last fallbacks join, the transit relay first, in sweeps with growing pauses; the own roads go on
+beside them with 15 s for each try, and the first that answers wins. Only fallbacks of the pair's own secret join. A refusal over a fallback never ends
+the session, as another process of the pair may wait there; three in a row on the road that carried it do. Tests on a paused clock,
+200 runs with none red, and end to end: 500 lines typed in the cut came back in order over the transit road, and then over DERP again
+(`cargo test -p podssh-cli --test derp_road derp_resume`). Not seen: the real transit relay in a silent cut.
 
 # T-1379: A node does not start three roads by default, and nothing says that fewer than three stand
 

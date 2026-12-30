@@ -1988,7 +1988,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:304-305`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:7015-7016`).
+  (`Cargo.lock:7017-7018`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2333,7 +2333,7 @@ and each other command print rustls's words alone. An error should tell what to 
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6965-6966`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6967-6968`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -5683,7 +5683,7 @@ Each line made true, or the manual moved to the code where the code is right; on
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -5707,6 +5707,14 @@ Take the version of PodUtils/podcrates that has the repair, PodUtils/podcrates@T
 Both ways at full speed with slow readers through podssh's own relay role, with and without the resumable layer, 10 runs each: none
 stands still for more than 5 s. Run with `cargo test -p podssh-cli`.
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: a version after `v0.99.0` with the repair of PodUtils/podcrates@T-4595.
+2026-12-30. The release notes of `v0.99.0` already include PodUtils/podcrates@T-4595. Keep the fix in pod-ws. The three
+copies in podssh can exercise the fault against a peer with the old lock without changing a production path.
+
+## Done
+
+2026-12-30. `cargo test -p podssh-cli --lib stall_tests -- --nocapture` on a paused clock, 8 MiB each way,
+32 KiB every 200 ms, with and without a reader stopping for 45 s. A separate round trip before and after
+45 s without payload distinguishes silence from a blocked write. The peer still answers control frames.
+The in-memory tests do not cover the full relay role with and without resume. That proof remains.

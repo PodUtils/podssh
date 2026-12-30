@@ -860,7 +860,7 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 5. In the same commit: "Liveness" and "Idle limit" in the manual
    (`crates/podssh-cli/src/man/facts.rs:408-423`,
    `crates/podssh-cli/src/man/facts.rs:444-453`), the note at
-   `crates/podssh-cli/src/man/notes_ssh_more.rs:166`, `docs/relay.md`, `README.md`.
+   `crates/podssh-cli/src/man/notes_ssh_more.rs:169`, `docs/relay.md`, `README.md`.
 
 ## Decision
 
@@ -4710,7 +4710,7 @@ Read while drafting, 2026-11-03:
   `crates/podssh-cli/src/layered.rs:289`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
-  session has 2 s in all (`crates/podssh-cli/src/hangup.rs:29`), the node's answer and the leg's
+  session has 2 s in all (`crates/podssh-cli/src/hangup.rs:30`), the node's answer and the leg's
   Close included; a session cut then is a clean end of a session that the node took, exit 0. A
   signal before the node took the session ends the wait at once, with the session's fault (70).
 - `ssh node://` takes SIGHUP and SIGTERM alone: its Ctrl-C is the remote command's. The same on
@@ -6115,7 +6115,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:335`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:113` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:123` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:470`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
@@ -6126,7 +6126,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 ## Approach
 
 1. `Roads::race` learns whether it is a resume, and the kind of the road that carries the session (the kind that
-   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:405`). On a resume of a session that is on a configured
+   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:415`). On a resume of a session that is on a configured
    road (the pair's, a ticket the user gave, a record's road, a relay member of the net, a tunnel the user named),
    the race holds the roads of that kind and the user's other configured roads. It leaves out the transit relay,
    croc, the Piping Server road when the user did not ask for it, Pinggy and each road of

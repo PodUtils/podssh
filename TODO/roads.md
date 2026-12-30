@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-225`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-497` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-228`).
 
 ## Decision
 
@@ -4420,7 +4420,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:94`).
   (`crates/podssh-cli/src/ssh/hop.rs:69-71`); `jump_hop` refuses a node only (`:96-102`).
 - Read: a `cf://` destination refuses `-J`:
   `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
-  through a -J hop yet", and `docs/cli.md:229-230` says so too.
+  through a -J hop yet", and `docs/cli.md:232-233` says so too.
 - Read: the road of a run is chosen for the first hop's host
   (`crates/podssh-cli/src/ssh/resolve.rs:279`), and each later hop runs in a `direct-tcpip`
   channel of the session before it (`crates/podssh-ssh/src/run.rs:183-195`;
@@ -4828,7 +4828,7 @@ podssh's own, which makes it M.
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
   DNS (`docs/design.md:1521`, `:1531`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
-  (`docs/reverse.md:616-620`).
+  (`docs/reverse.md:655-659`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
   publishes a signed packet to a DNS/Pkarr server over HTTP; n0's servers are free, rate-limited,
   with no guaranteed uptime, and "You're more than welcome to run production systems" on them,

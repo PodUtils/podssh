@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1344 entries: 98 open, 22 partial, 28 blocked, 1196 done.**
+**1344 entries: 97 open, 23 partial, 27 blocked, 1197 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 28 | 6 | 7 | 173 | 214 |
-| P2 | 51 | 13 | 10 | 460 | 534 |
+| P1 | 27 | 6 | 7 | 174 | 214 |
+| P2 | 51 | 14 | 9 | 460 | 534 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 98 | 22 | 28 | 1196 | 1344 |
+| **All** | 97 | 23 | 27 | 1197 | 1344 |
 
 ## Entries
 
@@ -1377,14 +1377,14 @@ repository and CI).
 | [T-1368](multi.md) | P2 | S | M10 | measurement | open | The memory of a home with 60 machines on a small PC is not measured |
 | [T-1369](repo.md) | P2 | S | M10 | chore | open | The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1 |
 | [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
-| [T-1371](ws.md) | P2 | S | M10 | defect | blocked | A session through a relay can stand still when both ends send at full speed and read slowly |
+| [T-1371](ws.md) | P2 | S | M10 | defect | partial | A session through a relay can stand still when both ends send at full speed and read slowly |
 | [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
 | [T-1376](mesh.md) | P1 | M | M10 | defect | open | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
 | [T-1377](mesh.md) | P1 | S | M10 | defect | open | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
-| [T-1378](mesh.md) | P1 | S | M10 | defect | open | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
+| [T-1378](mesh.md) | P1 | S | M10 | defect | done | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
 | [T-1379](mesh.md) | P1 | M | M10 | feature | open | A node does not start three roads by default, and nothing says that fewer than three stand |
 | [T-1380](mesh.md) | P1 | M | M10 | measurement | open | No last resort is proven alone, and ZeroTier's road of a node ends and starts again every few seconds |
 | [T-1381](mesh.md) | P1 | M | M10 | measurement | open | No test takes the roads away one after another under running work |

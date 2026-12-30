@@ -629,7 +629,7 @@ failure at `crates/podssh-ssh/src/run.rs:157-168` and
 `crates/podssh-cli/src/ssh/transport.rs:245` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:431`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:216`), its note at
-`crates/podssh-cli/src/man/notes_ssh_more.rs:191-209`, and `docs/cli.md`.
+`crates/podssh-cli/src/man/notes_ssh_more.rs:194-212`, and `docs/cli.md`.
 
 The test `crates/podssh-cli/tests/ssh_result.rs`, against the test server,
 whose `exit N` and `kill NAME` are in
@@ -674,7 +674,7 @@ stdin and stdout gives typed tools, with no shell quoting.
 
 Measured: `podssh mcp` exits 64 (unknown subcommand).
 
-Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8640-8670`),
+Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8648-8678`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
 its protocol. podssh never listens (`docs/architecture.md:301-318`), and stdio needs no listener.

@@ -163,6 +163,9 @@ pub(super) const MORE: &[&str] = &[
      came within it, or that closed with none, is named so too: the hop, and the target of its \
      channel, never a handshake of the destination. With -v, podssh says the open, and each 10 s while \
      nothing came.",
+    "When both ends of a relay WebSocket send faster than they read, answering a Ping no longer blocks the reader. \
+     One updated end suffices. A write that makes no progress for 60 s fails. An idle session with nothing to write \
+     does not start this timer.",
     "podssh sends keepalives (ServerAliveInterval), so the relay does not close an idle session. To a \
      node, the resumable layer keeps the link busy and finds a dead one, and SSH sends none unless \
      ServerAliveInterval is set: a keepalive with no answer would end a session that the layer carries \
