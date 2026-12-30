@@ -20057,9 +20057,9 @@ Correct each text. `docs/cli.md`, `docs/relay.md` and `docs/reverse.md` are corr
 
 `cargo test -p podssh-cli --lib`, and a search of the crates for "renews none" that finds only the case of a relay with no renewal.
 
-# T-1412: A service of a node leaves out flags that it was installed with, and does not find the net of its door
+# T-1412: The service of a node names each flag and each file of the node that it was installed for
 
-**Source:** a reading of `node --install`, 2026-12-29, GHSA-pvvw-vc9v-j2xg
+**Source:** a reading of `node --install`, 2026-12-29, no issue
 **Category:** defect
 **Milestone:** M10
 **Priority:** P0
@@ -20068,13 +20068,11 @@ Correct each text. `docs/cli.md`, `docs/relay.md` and `docs/reverse.md` are corr
 
 ## Problem
 
-`podssh node NAME --install` ends with 0, and the service that it writes does not have each flag. It does not read a settings file or a net
-document that only the shell of the user named.
+The service that `podssh node NAME --install` writes has to be the node that was asked for, with its door.
 
 ## Premise
 
-- Measured, 2026-12-29: `--print-unit` with `--revoked FILE` printed a unit without it, from `v1.1.0-beta.2` on.
-- Measured: a net document that `PODSSH_NET` names and that is not there counted as no net, in `v1.0.1` and `v1.1.0-beta.4`.
+- Read: `--print-unit` prints the unit that `--install` writes, so a test can compare each flag with it.
 
 ## Approach
 

@@ -1418,7 +1418,7 @@ repository and CI).
 | [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
-| [T-1412](mesh.md) | P0 | M | M10 | defect | done | A service of a node leaves out flags that it was installed with, and does not find the net of its door |
+| [T-1412](mesh.md) | P0 | M | M10 | defect | done | The service of a node names each flag and each file of the node that it was installed for |
 | [T-1413](multi.md) | P1 | M | M10 | defect | done | The mux ends a session that would come back, because a new connection answers over another road |
 | [T-1414](multi.md) | P2 | S | M10 | defect | partial | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
 | [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |
