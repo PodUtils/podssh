@@ -5,6 +5,8 @@
 //! with podssh's own relay role and a stock sshd; where a host cannot run them
 //! the test says so and passes.
 #![cfg(target_os = "linux")]
+// The kit of a home and that of a session have the same sshd.
+#![allow(clippy::duplicate_mod)]
 
 mod live_harness;
 #[path = "mux_home_kit/mod.rs"]

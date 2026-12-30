@@ -223,7 +223,7 @@ pub async fn carry<A>(
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
-    let legs = Mutex::new(Some(first));
+    let legs = crate::leg_end::Legs::new(first);
     let layer =
         crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
     // A signal that the command took (T-586) ends the session: at once
@@ -246,7 +246,7 @@ where
         Err(e) => {
             return Carried {
                 why: Some(podssh_ws::text::said(&e)),
-                leg: last(&legs).await,
+                leg: last(&legs.active).await,
                 channel: None,
                 cut: false,
                 signalled: false,
@@ -272,17 +272,16 @@ where
         None => client,
     };
     let client = carriage::begins(client, &layer);
-    let legs_ref = &legs;
     let connect = |ended: &Ended| {
-        // A move opens a new leg while the old one still carries the
-        // session: there is no end of it to wait for.
+        // The layer uses Moving for a spare too.
         let moving = matches!(ended.end, End::Moving);
-        let previous = if moving { None } else { lock(legs_ref).take() };
-        async move { crate::relay_layer::pair_offer::same(next_leg(config, legs_ref, previous).await, moving) }
+        let (slot, previous) = legs.opening(moving);
+        async move { crate::relay_layer::pair_offer::same(next_leg(config, slot, previous).await, moving) }
     };
     let silence = shell.map(|shell| shell.silence);
     let note = |note: Note| {
         carriage::noted(&note);
+        legs.note(&note);
         if !folded(&note, silence) {
             say(line_of(note));
         }
@@ -304,7 +303,7 @@ where
     if let Some(line) = crate::no_resume::ended(&outcome) {
         say(Line::Always(line));
     }
-    Carried { why: why_ended(outcome), leg: last(&legs).await, channel: None, cut: false, signalled: false }
+    Carried { why: why_ended(outcome), leg: last(&legs.active).await, channel: None, cut: false, signalled: false }
 }
 
 /// [`carry`], with the end-to-end channel of T-088 around `app` (none with

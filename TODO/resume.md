@@ -2324,8 +2324,8 @@ a full-screen program is written into its screen.
 
 ## Premise
 
-- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:418`) and a
-  resume (`crates/podssh-cli/src/layered.rs:429`). The heartbeat each 10 s, and a link dead after
+- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:417`) and a
+  resume (`crates/podssh-cli/src/layered.rs:428`). The heartbeat each 10 s, and a link dead after
   30 s with nothing from the far end (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:62`,
   `PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:65`). The forward road's checks
   (`docs/design.md:763`).
@@ -2434,8 +2434,8 @@ that gives `Line` to a terminal in raw mode; in the model, the control
 ## Correction
 
 The first item of the Premise cites the layer's lines at lines of `next_leg`, which opens a new
-leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layered.rs:470`) and a resume
-(`crates/podssh-cli/src/layered.rs:481`). What the item says of them holds.
+leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layered.rs:469`) and a resume
+(`crates/podssh-cli/src/layered.rs:480`). What the item says of them holds.
 
 ## Done
 
@@ -4707,7 +4707,7 @@ Read while drafting, 2026-11-03:
   channel above the layer, the end of stdin is the channel's `END`, a half-close
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs` at `cbaa806`, lines 127-129), and the layer's `CLOSE` follows only once
   the TARGET ends too. So a signal ends the layer's own input, the channel's ciphertext, in
-  `crates/podssh-cli/src/layered.rs:289`, and the `CLOSE` goes at once, whatever the TARGET does.
+  `crates/podssh-cli/src/layered.rs:288`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
   session has 2 s in all (`crates/podssh-cli/src/hangup.rs:30`), the node's answer and the leg's
@@ -6117,7 +6117,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
   `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
-- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:470`).
+- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:469`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
   (`docs/decisions.md`). None says that they carry an established session.
 - Not measured here (the owner's lab): the 284.3 s, the 18.1 s and the forward's 90 s. UNVERIFIED until the lab
@@ -6391,3 +6391,55 @@ server::` 212 passed (`agent_relay` among them), `--test serve_agent` 2 passed, 
 `cargo fmt --check`: passed. Follows: the case after a reboot comes with T-1165; a run of OpenSSH's `ssh-add` against an
 `ssh-agent` goes with the interop checks of the release (T-251).
 
+# T-1416: A layered operator waits for a spare after its session ended
+
+**Source:** The operator's test of the DNS carrier.
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A slow session gives back each byte, then the operator exits 69. It says
+that the node did not end the session in time.
+
+## Premise
+
+Measured on the DNS carrier. The layer exchanged its CLOSE records. The
+first leg got the Close of the role. A spare opened during a wait for bytes.
+Read in `crates/podssh-cli/src/layered.rs`. Each new leg takes the place
+of the last one before it carries the session.
+
+## Approach
+
+Keep the handle of the leg that carries the session until a new leg takes
+it. Check the end on a slow pipe with a spare and on the DNS carrier.
+
+## Decision
+
+Use the layer's notice of a move or a resume. A greeting alone says
+nothing about which leg will carry the session. A longer wait can give
+the end of the wrong leg.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --test carrier_layered
+cargo test --no-fail-fast -p podssh-cli --test carrier_dns --test carrier_dns_faults --test carrier_dns_https \
+    --test carrier_filehost --test carrier_layered --test carrier_s3 --test node --test node_ask \
+    --test node_carrier --test node_copy --test node_cut --test node_detach --test node_expiry --test node_install \
+    --test node_jump --test node_live --test node_months --test node_moves --test node_net_url --test node_piping \
+    --test node_plain --test node_quick_relay --test node_restart --test node_restart_service --test node_routes \
+    --test node_start --test node_unix_route --test node_upgrade_windows --test node_window --test operator \
+    --test operator_cut
+```
+
+## Done
+
+2026-12-30, this commit. The slow pipe test failed 20 times in 20 runs
+before the fix. It passed 20 times in 20 runs with the fix. The DNS test
+with the pending ACK fix in pod-link passed 20 times in groups of up to
+three and 20 times alone. The second command above passed 124 tests.
+It skipped four live tests. The operator reported a cut with exit 69.
