@@ -558,8 +558,47 @@ A node of the layer and the channel (no `--plain`, no `--no-e2e`) with a TCP
 TARGET keeps one connection waiting, opens the next at each meeting, and
 shares its keeper with the pair's road, so that a session resumes on either;
 a node of `--derp` with a pair does the same. `podssh ssh node://NAME` races
-the road last, only when each road before it failed, and again at each
-resume. Tests: `cargo test -p podssh-relay --test transit`, against
+the road last, only when each road before it failed.
+
+A resume chooses in this order (GitHub #390, T-1378):
+
+- The session's own roads first, each for 6 s at most, and for 15 s once the
+  loss lasts 12 s. A loss of less than 12 s ends on one of them, and no
+  third party hears of it.
+- Once none of them answered for 12 to 17 s since the loss, at random, the
+  last fallbacks join, the transit relay first, then croc's and the others of the pair's
+  secret, each for 15 s at most, and none starts later than 30 s after the
+  first. The own roads go on being tried beside them, start 2 s before
+  them, and win when they answer first. Two silent fallbacks use up a try,
+  so the transit relay is in each one, and the others take turns behind it.
+- A tunnel under a name of the node's (Pinggy, Serveo, ssh-j, `ssh -R`,
+  localtunnel, bore) does not join, unless it carried the session: another
+  process of the node may serve it, which does not know the session, and
+  its word would end it.
+- While nothing answers, the own roads are tried at each attempt, and the
+  last fallbacks again after 1 min, then after twice as long each time, up
+  to 15 min, each a quarter shorter or longer at random: at most 4 times in
+  the first ten minutes.
+- A session on a last fallback keeps that road at each resume of the first
+  ten minutes of a loss, behind its own roads, which take it back at the
+  next resume. A link that works is not left for a better road.
+- A refusal over a last fallback does not end the session at once. What
+  answers there may be another process of the pair, which waits up to an hour for
+  the pair's slot at the relay, a node in an upgrade or a cloned host. When
+  it does not take the session, a line says so with its reason, the session
+  waits on, and the last fallbacks are asked only with the sweeps, and no
+  more 90 minutes after the first such answer.
+- The road that carried the session is believed at its third refusal in a
+  row, some 3 to 4 minutes after the loss, and at the first one where each
+  own road ended for good: the node started again (`podssh ssh node://door
+  reboot`) and has forgotten the session, which ends with that line and 255.
+  A try that meets no node there breaks the row. A session that has ended
+  takes the first refusal as its clean end.
+- One line says that the session goes on over a last fallback and names it;
+  one says that it is back on a road of its own. A road that its variable
+  turns off is off here too.
+
+Tests: `cargo test -p podssh-relay --test transit`, against
 magic-wormhole's own relay on the loopback (5 passed, 2026-11-02), and with
 `--ignored` through Least Authority's relay (`transit-live.yml`).
 

@@ -17,7 +17,8 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -101,7 +102,7 @@ pub fn ending<A>(app: A, hangup: Option<&Hangup>) -> Ending<A> {
         Some(hangup) => Box::pin(async move { hangup.came().await }),
         None => Box::pin(std::future::pending::<()>()),
     };
-    Ending { app, stop, ended: false, whole: false }
+    Ending { app, stop, ended: false, whole: false, over: Arc::default() }
 }
 
 /// [`ending`], for a session whose layer ends one direction with `END`
@@ -141,6 +142,15 @@ pub struct Ending<A> {
     ended: bool,
     /// A signal fails the reads: the end of the whole session.
     whole: bool,
+    /// The reads gave the end of the input: the layer's `CLOSE` is due.
+    over: Arc<AtomicBool>,
+}
+
+impl<A> Ending<A> {
+    /// The same, which sets `over` once its reads gave the end of the input.
+    pub fn telling(self, over: Arc<AtomicBool>) -> Ending<A> {
+        Ending { over, ..self }
+    }
 }
 
 impl<A: AsyncRead + Unpin> AsyncRead for Ending<A> {
@@ -155,9 +165,15 @@ impl<A: AsyncRead + Unpin> AsyncRead for Ending<A> {
         }
         if this.ended {
             // The end of the input: nothing filled.
+            this.over.store(true, Ordering::SeqCst);
             return Poll::Ready(Ok(()));
         }
-        Pin::new(&mut this.app).poll_read(cx, buf)
+        let (before, room) = (buf.filled().len(), buf.remaining() > 0);
+        let read = Pin::new(&mut this.app).poll_read(cx, buf);
+        if room && matches!(read, Poll::Ready(Ok(()))) && buf.filled().len() == before {
+            this.over.store(true, Ordering::SeqCst);
+        }
+        read
     }
 }
 

@@ -4,6 +4,7 @@
 //! length of that file.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome};
 use podssh_relay::session::race::{Start, HEAD_START};
@@ -12,6 +13,11 @@ use tokio::task::JoinHandle;
 use super::{Going, Kind, Road, Roads, PIPE};
 use crate::layered;
 use crate::ssh::road_link::Unasked;
+
+/// How long a new leg waits to hear why the last one ended: little, as it
+/// comes out of the time of an attempt. A pair that ended for good refuses
+/// the new leg too.
+const LAST_LEG: Duration = Duration::from_secs(1);
 
 impl Roads<'_> {
     /// Close each road's dialer that keeps a connection between links.
@@ -56,12 +62,14 @@ impl Roads<'_> {
     /// there, and there is no DERP road, Piping Server road that the user
     /// asked for, tunnel of the net (T-1113) or shared secret, whose node may
     /// come back. The last fallbacks count only where one of them carried
-    /// the session, as a resume races them only then (GitHub #390).
+    /// the session, as a resume waits for them only then (GitHub #390), and
+    /// where that one has not refused it: its word stands once no own road is left.
     pub(super) async fn ended_for_good(&self) -> bool {
         let others = self.opentunnel.is_some() || self.record.is_some() || self.member.is_some() || self.frp.is_some();
         let others = others || self.tunnel.is_some() || self.last.gsr();
         let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.piping_on();
-        let last = last && self.carried_by_a_last_fallback();
+        let last = last || self.transit.is_some();
+        let last = last && self.carried_by_a_last_fallback() && !self.refused_on_its_road();
         let piping_asked = self.piping.as_ref().is_some_and(|(_, asked)| *asked);
         if self.derp.is_some() || others || last || piping_asked {
             return false;
@@ -80,6 +88,12 @@ impl Roads<'_> {
     }
 }
 
+/// Why no new leg can work, when the last one says so within [`LAST_LEG`].
+async fn last_leg_stops(previous: Option<JoinHandle<LegOutcome>>) -> Option<String> {
+    let outcome = tokio::time::timeout(LAST_LEG, previous?).await.ok()?.ok()?;
+    layered::stops(&outcome)
+}
+
 /// A new leg of the pair's road, unless the last one ended with a close
 /// that a new leg would only get again.
 pub(super) async fn pair_link(
@@ -87,13 +101,9 @@ pub(super) async fn pair_link(
     roads: &Roads<'_>,
     previous: Option<JoinHandle<LegOutcome>>,
 ) -> Result<Road, String> {
-    if let Some(handle) = previous {
-        if let Ok(Ok(outcome)) = tokio::time::timeout(layered::LEG_WAIT, handle).await {
-            if let Some(stop) = layered::stops(&outcome) {
-                roads.pair_final.store(true, Ordering::SeqCst);
-                return Err(stop);
-            }
-        }
+    if let Some(stop) = last_leg_stops(previous).await {
+        roads.pair_final.store(true, Ordering::SeqCst);
+        return Err(stop);
     }
     if roads.pair_final.load(Ordering::SeqCst) {
         return Err("the pair's road ended for good".to_string());
@@ -130,4 +140,20 @@ pub(super) async fn piping_link(
         return Err(format!("{}{why}", super::probe::NOT_TRIED));
     }
     dialer.link().await.map(Road::Piping)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A leg that does not end takes 1 s of an attempt, not most of it; one
+    /// that ended with the pair's end is heard.
+    #[tokio::test(start_paused = true)]
+    async fn the_last_leg_s_end_takes_at_most_1_s_of_an_attempt() {
+        let begun = tokio::time::Instant::now();
+        assert_eq!(last_leg_stops(Some(tokio::spawn(std::future::pending()))).await, None);
+        assert_eq!(begun.elapsed(), LAST_LEG);
+        let over = LegOutcome::Ended { code: 1001, reason: "pair expired".to_string() };
+        assert!(last_leg_stops(Some(tokio::spawn(async { over }))).await.is_some());
+    }
 }

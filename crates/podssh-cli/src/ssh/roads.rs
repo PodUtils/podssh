@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 use podssh_relay::derp::Dialer;
 use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::{in_turn, Start, HEAD_START};
-use podssh_relay::session::resume::{self, Next, Note};
+use podssh_relay::session::resume::{self, Note};
 use podssh_relay::session::{client, Ask, End, Ended, OsEntropy};
 use podssh_ssh::{Log, EXIT_FAILURE};
 use podssh_ws::{text::said, Trust};
@@ -142,7 +142,7 @@ struct Roads<'a> {
     /// The pair's road ended with a close that a new leg would only get again.
     pair_final: AtomicBool,
     /// The road that carried the session last, for a resume's race.
-    carried: Mutex<resumed::Carried>,
+    carried: Arc<Mutex<resumed::Carried>>,
 }
 
 impl<'a> Roads<'a> {
@@ -363,7 +363,7 @@ where
         label,
         legs,
         pair_final,
-        carried: Mutex::default(),
+        carried: Arc::default(),
     };
     let (list, kinds) = roads.first();
     log.verbose(&format!("connecting to {shown}: {}", order(&kinds, roads.unasked())));
@@ -414,23 +414,21 @@ where
         Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
     };
     let (roads_ref, shown_ref, log_ref) = (&roads, &shown, &log);
-    // Each resume races the session's own roads again, each attempt bounded (GitHub #390).
+    // Each resume races the session's own roads again, and the last fallbacks late (GitHub #390, T-1378).
+    // `over`: the application ended its bytes, so a far end that forgot the session had its `CLOSE`.
+    let over = Arc::new(AtomicBool::new(false));
     let connect = |ended: &Ended| {
-        let previous = if matches!(ended.end, End::Moving) { None } else { layered::lock(&roads_ref.legs).take() };
-        async move {
-            let (list, kinds) = roads_ref.resumed(previous, shown_ref, log_ref);
-            match in_turn(list).await {
-                Ok((won, took)) => Next::Link(roads_ref.winner(won, took, &kinds, shown_ref, log_ref)),
-                Err(lost) if roads_ref.ended_for_good().await => Next::Stop(lost_words(&kinds, &lost)),
-                Err(lost) => Next::Retry(lost_words(&kinds, &lost)),
-            }
-        }
+        let (moving, closing) = (matches!(ended.end, End::Moving), over.load(Ordering::SeqCst));
+        roads_ref.resume(moving, closing, shown_ref, log_ref)
     };
     let silence = rider.shell.map(|shell| shell.silence);
     let note = |note: Note| {
+        let on = matches!(note, Note::Resumed { .. } | Note::Moved { .. }).then(|| roads_ref.carried_on()).flatten();
         if !layered::folded(&note, silence) {
             say(layered::line_of(note));
         }
+        // At the failure, not at the next try, which can come 45 s later.
+        roads_ref.refused_line().into_iter().chain(on).for_each(|line| say(Line::Always(line)));
     };
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let me = channel.as_ref().map(|c| c.identity.clone());
@@ -457,7 +455,7 @@ where
         None => crate::hangup::taken(),
     };
     let carried = async {
-        let app = crate::hangup::ending(layer_app, hangup.as_ref());
+        let app = crate::hangup::ending(layer_app, hangup.as_ref()).telling(over.clone());
         let mut layer = Box::pin(resume::run(client, app, connect, note, &mut entropy));
         let run = async {
             tokio::select! {

@@ -333,10 +333,7 @@ const FIRST: &[&str] = &[
      Each goes 250 ms after the one before, for each road that no ticket gave; never with --no-e2e, as the end-to-end \
      channel checks the member's key on each (see iroh \
      record in THE RELAY). -v says what the record named, and which road carried the session.",
-    "node://NAME also races the transit road of its pair, last, and only once each road before \
-     it failed: the magic-wormhole transit relay where the node waits, Least Authority's by default. PODSSH_TRANSIT=no turns it off, a ws:// or wss:// URL there names another \
-     relay, and --no-e2e leaves it out, as the relay is a stranger's. A resume races the session's own roads alone, \
-     each attempt for 6 s at most; the last fallbacks come back only for a session that one of them carried.",
+    super::notes_croc::TRANSIT,
     super::notes_croc::SSH,
     super::notes_zerotier::SSH,
     super::notes_tox::SSH,

@@ -144,7 +144,10 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   replaced by a new one for as long as the node keeps the session (10
   minutes, or the node's `--resume-deadline`), and the SSH session goes on
   where it was, with one line on stderr for each loss and each resume
-  (T-153). `--resume-deadline TIME` waits at most TIME, never longer than
+  (T-153). A resume tries the session's own roads first, and the last
+  fallbacks of the pair once none answered for 12 s; one line says that the
+  session goes on over such a fallback, and one that it is back
+  ([reverse.md](reverse.md), "The transit road", T-1378). `--resume-deadline TIME` waits at most TIME, never longer than
   the node keeps the session; when the node forgot the session, as after a
   sleep of this host longer than its deadline, the line says so, with how
   long this side was away by the wall clock (T-306). `--no-resume` asks the
