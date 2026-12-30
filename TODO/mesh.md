@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:184` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:183` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:322-334`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:321-333`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:333-334`), and needs the net's role exit, signed by
-  its owner (`:328-329`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:332-333`), and needs the net's role exit, signed by
+  its owner (`:327-328`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:173`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -19239,7 +19239,7 @@ carry, which gives the reason of the end. podssh's part then asks the door again
 5. A change of the list asks the admission once for each open session, on the runtime, and each error is a no. So it answers from the
    last good list in memory: in that call it reads no file and checks no signature.
 6. Each `ends::Node` literal of the process shares one door: a node with its own default door is never asked. The iroh road with
-   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:392`), outside this door, and needs its
+   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:350`), outside this door, and needs its
    own answer.
 
 The member sees a cut session with no reason. The node's event has it: `e2e.ended`, or `e2e.refused` where the target was still
@@ -19679,3 +19679,56 @@ back. The list of removed keys has a bound, and an older podssh reads the docume
 
 A test with two nodes: after `net rm` a session is refused with a grant of a member who stayed, with one of the node's own key and with
 a bearer; a guest who never was a member still comes in; after `net add` the key comes in again.
+
+# T-1377: `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand
+
+**Source:** a user's trial of 2026-12-29 with a build of `394e1cee6`, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A node has its pair and its DERP road. With `--iroh`, and no answer from an iroh relay, the whole node ends.
+
+## Premise
+
+- Read: beta.4 ended the node after the iroh wait. The 30 s limit now belongs to the road
+  (`crates/podssh-cli/src/node_iroh_health.rs:24`).
+- Measured, 2026-12-29: the same on a second host, after 33 s, while `curl` to an iroh relay got 200. That host has proxy variables set.
+
+## Approach
+
+The node starts with each road that answers, says which did not, and tries that one again. Find why no iroh relay answers there; look at
+the proxy variables first.
+
+## Decision
+
+- Start the requested roads under one keeper. Waiting for the full list locked out a client that could already log in.
+  The first registration is readiness. Admission and host key checks stay where they were. An empty allowlist can
+  be filled while the node runs, so registration is no promise that a given client may log in.
+- Keep each transport's own reconnect loop and live sockets. Rebuilding an endpoint on each relay loss would also
+  lose direct paths. Back off failed acquisitions independently from 2 s to 300 s. Keep the pair-only runner's
+  conflict and service policy. A terminal pair refusal cannot cancel another road or make its outage permanent
+  for a supervisor. Stop retrying the refused credential. A temporary 409 can clear.
+- Use the existing protocol upgrade probe before committing to a ping responder where there is another choice.
+  An HTTP 200 can precede a 401. Only a connected endpoint earns the online line.
+
+## Prove
+
+A node with `--iroh` and a stand-in relay that says nothing serves its pair, names the road that is away, and takes it when it answers.
+
+## Done
+
+Measured 2026-12-30 with `cargo test -p podssh-cli --features iroh-test --test node_start --test iroh_road --test derp_road`.
+A pair carried SSH through a silent DERP sweep. DERP then took the same session after the pair was cut.
+An iroh relay held silent for a minute came online beside them. Ten DERP cuts each produced one loss, one
+new connection and one return. A 403 ended the pair alone. With no road the exit was 69, with a missing CA
+file 78. The upgrade test passed over a relay that gave the ping 200 and the upgrade 401.
+On a live node each road alone carried a login to a private loopback OpenSSH server. Revoke returned 0.
+The proxy environment of the reporting host remains unmeasured.
+The timed checks passed ten times in succession, then ten more with one busy loop per processor.
+The conflict test watches the first 409 timestamp across the window because the two-second status
+writer can miss the reason between two attempts. A paused clock also checked a day of retries.

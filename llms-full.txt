@@ -4824,17 +4824,17 @@ podssh node
   target over 65,507 bytes is dropped, and the node says how many when the flow
   ends.
 
-  The node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the
-  pair: stopped, expired, refused, or served by another node; each has its code
-  in EXIT STATUS. A pair lives 72 hours at most: the node says its expiry 24
-  hours, 6 hours and 1 hour before it, with the command that makes the next
-  pair. That command is podssh relay pair NAME (see podssh relay). At the
-  expiry the node goes on with the pair stored under NAME since, if one expires
-  later; else it exits 77. A node of --pair-file needs a new FILE and a new
-  start. Where its relay renews pairs (podssh relay serve), the node renews its
-  own at the start of its last 24 hours instead. Then it tries each hour until
-  a renewal took, with its tokens the same, and says each renewal; the store
-  keeps the new expiry, and the lines above are said only where the relay
+  A pair-only node runs until Ctrl-C or SIGTERM (exit 0), or until the relay
+  ends the pair: stopped, expired, refused, or served by another node; each has
+  its code in EXIT STATUS. A pair lives 72 hours at most: the node says its
+  expiry 24 hours, 6 hours and 1 hour before it, with the command that makes
+  the next pair. That command is podssh relay pair NAME (see podssh relay). At
+  the expiry the node goes on with the pair stored under NAME since, if one
+  expires later; else it exits 77. A node of --pair-file needs a new FILE and a
+  new start. Where its relay renews pairs (podssh relay serve), the node renews
+  its own at the start of its last 24 hours instead. Then it tries each hour
+  until a renewal took, with its tokens the same, and says each renewal; the
+  store keeps the new expiry, and the lines above are said only where the relay
   renews none. A stopped node deletes the stored pair only while it is the
   node's own. A broken connection to the relay is made again, and a line says
   how it ended: the relay is restarting (1012, as podssh relay serve closes
@@ -4914,23 +4914,37 @@ podssh node
   a person's) ends at once with 0. It says so only on a terminal. A lock that
   this file system cannot take is said, and the run goes on without one.
 
+  When podssh node or podssh serve NAME starts several roads, the first
+  registration makes it ready. The ready: line lists the pair, DERP, iroh or
+  serve's tunnel as online, connecting or ended, with a reason for each that is
+  down. Online means registered. The allowlist and login checks still apply.
+  The roads share one keeper, so a session can resume on a road that joined
+  later. A failed DERP sweep, iroh start or tunnel request is tried again after
+  2 s, doubling to 5 minutes. The pair and established transports keep their
+  own reconnect timers. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag or local
+  setting still ends the start at once (64 or 78).
+
   With --iroh, in a build with the feature iroh, as each release binary is, the
   node serves TARGET over the iroh road, with no pair: QUIC between keys,
   through an iroh relay and HTTPS_PROXY, and directly when UDP works. The
-  relays are n0's public ones, or those of --iroh-relay, and the first that
-  answers is the node's (see THE RELAY). The node's key is the same on both
-  roads (see above); --iroh-key and --iroh-ephemeral are --key and
+  relays are those of the built-in list, or of --iroh-relay. The first one that
+  answers and takes the node's session is the node's (see THE RELAY). A relay
+  that wants a token is passed over, with a line. The node's key is the same on
+  both roads (see above); --iroh-key and --iroh-ephemeral are --key and
   --ephemeral-key by their earlier names. When it starts, the node prints its
-  key's fingerprint and its ticket (iroh:...) on stderr, and a new ticket when
-  its home relay changes; a client dials the ticket with podssh ssh
-  iroh:TICKET. On n0's relays, the node also keeps a record of its roads at
-  n0's server of pkarr: its home relay and, with --derp, its DERP home. A
-  client with an older ticket, or with the node's key alone, finds them there
-  (see iroh record in THE RELAY). When the pair NAME is stored and good, or
-  --pair-file gives one, the node serves the pair's road too. One keeper of
-  sessions serves both: a session resumes on either road, and podssh ssh
-  node://NAME --iroh-ticket TICKET races them. When the pair's road ends, the
-  node says why, and the iroh road goes on.
+  key's fingerprint on stderr. Its ticket (iroh:...) follows once a relay took
+  the node, and a new one when its home relay changes; a client dials the
+  ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a
+  record of its roads at n0's server of pkarr: its home relay and, with --derp,
+  its DERP home. A client with an older ticket, or with the node's key alone,
+  finds them there (see iroh record in THE RELAY). When the pair NAME is stored
+  and good, or --pair-file gives one, the node serves the pair's road too. One
+  keeper of sessions serves both: a session resumes on either road, and podssh
+  ssh node://NAME --iroh-ticket TICKET races them. When the pair's road ends,
+  the node says why, and the iroh road goes on.
 
   A client of the iroh road gets in only when its key, or the key's
   fingerprint, is a line of the file of --allow. --iroh-allow is its earlier
@@ -10251,13 +10265,14 @@ podssh status
   at_ms, pid, stale (true when the node wrote nothing for 90 s, so it stopped
   without a word), and roads: each road, pair, derp, tunnel or iroh, with its
   state (online; connecting, as its loop connects again; or ended), since_ms,
-  why, the line of the road that put it in that state, or null, and via, the
-  road's path, or null. A road's reconnect, or null, holds 409_since_ms, when
-  the relay first answered 409 to the pair's road, until it is online. The iroh
-  road is online while its endpoint holds a connection to a home relay. Its via
-  names that relay, and whether direct paths may take UDP. A node writes it at
-  each change and each 30 s, and removes it when it stops. The list is empty
-  when no node runs here.
+  why, the road's last word on why it is not online, or null, and via, the
+  road's path, or null. last_failure is the last reason why the road was not
+  online. It stays once the road is online, and is null before the first. A
+  road's reconnect, or null, holds 409_since_ms, when the relay first answered
+  409 to the pair's road, until it is online. The iroh road is online while its
+  endpoint holds a connection to a home relay. Its via names that relay, and
+  whether direct paths may take UDP. A node writes it at each change and each
+  30 s, and removes it when it stops. The list is empty when no node runs here.
 
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
@@ -12933,6 +12948,19 @@ podssh serve
   end-to-end channel proved, so --no-e2e turns that login off. With a net held,
   serve NAME starts with no authorized key: the rules ssh are then its only way
   in.
+
+  When podssh node or podssh serve NAME starts several roads, the first
+  registration makes it ready. The ready: line lists the pair, DERP, iroh or
+  serve's tunnel as online, connecting or ended, with a reason for each that is
+  down. Online means registered. The allowlist and login checks still apply.
+  The roads share one keeper, so a session can resume on a road that joined
+  later. A failed DERP sweep, iroh start or tunnel request is tried again after
+  2 s, doubling to 5 minutes. The pair and established transports keep their
+  own reconnect timers. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag or local
+  setting still ends the start at once (64 or 78).
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each
