@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -78,8 +78,8 @@ struct Transit {
     /// The meetings so far.
     met: Arc<AtomicUsize>,
     meetings: Arc<Mutex<Vec<AbortHandle>>>,
-    /// The next `CLOSE` goes through, and the connection falls before its
-    /// answer; that takes the word back.
+    /// The client's next `CLOSE` goes through, and the connection falls before
+    /// the node's; that takes the word back.
     cuts_at_close: Arc<AtomicBool>,
 }
 
@@ -147,11 +147,12 @@ async fn visitor(mut tcp: TcpStream, waiting: Waiting, met: Arc<AtomicUsize>, cu
     Some(())
 }
 
-/// The frames of `from` to `to`; a `CLOSE` that `cuts` waits for mutes the
-/// other direction first, and ends both once the far end had time to take it.
+/// The frames of `from` to `to`. While `cuts` waits, the node's `CLOSE` goes
+/// nowhere, and the client's goes through and ends both ways once the node
+/// had time to take it: `mute` holds what the node still says.
 async fn copy(from: &Session, to: &Session, cuts: &AtomicBool, mute: &AtomicBool) -> Option<()> {
-    // The hello and the proof of the pair come before the layer's records.
-    let (mut before, mut records) = (2, Decoder::new());
+    // The hello, which names the part, and the proof come before the records.
+    let (mut before, mut client, mut records) = (2, false, Decoder::new());
     loop {
         let got = from.read_frame().await.ok()?;
         if mute.load(Ordering::SeqCst) {
@@ -159,21 +160,35 @@ async fn copy(from: &Session, to: &Session, cuts: &AtomicBool, mute: &AtomicBool
         }
         match got.opcode {
             frame::OPCODE_BINARY => {
-                if before > 0 {
-                    before -= 1;
-                } else {
-                    records.push(&got.payload);
+                let mut bytes = got.payload.to_vec();
+                match before {
+                    0 => records.push(&bytes),
+                    2 => client = bytes.get(1) == Some(&b'C'),
+                    _ => {}
                 }
-                let mut closes = false;
+                before -= before.min(1);
+                let mut close = None;
                 while let Ok(Some(record)) = records.next() {
-                    closes |= matches!(record, Record::Close { .. });
+                    close = matches!(record, Record::Close { .. }).then_some(record).or(close);
                 }
-                let cut = closes && cuts.swap(false, Ordering::SeqCst);
-                mute.store(cut, Ordering::SeqCst);
-                to.send_binary(&got.payload).await.ok()?;
-                if cut {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    return None;
+                let close = close.filter(|_| cuts.load(Ordering::SeqCst));
+                match close {
+                    Some(close) if !client => {
+                        let close = close.to_bytes().unwrap();
+                        assert!(bytes.ends_with(&close), "the CLOSE is the last record");
+                        bytes.truncate(bytes.len() - close.len());
+                    }
+                    Some(_) => {
+                        cuts.store(false, Ordering::SeqCst);
+                        mute.store(true, Ordering::SeqCst);
+                        to.send_binary(&bytes).await.ok()?;
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        return None;
+                    }
+                    None => {}
+                }
+                if !bytes.is_empty() {
+                    to.send_binary(&bytes).await.ok()?;
                 }
             }
             frame::OPCODE_CLOSE => return None,
@@ -206,7 +221,9 @@ struct Rig {
     back: mpsc::Receiver<String>,
     said: mpsc::Receiver<String>,
     sent: usize,
-    _nodes: Vec<Node>,
+    nodes: Vec<Node>,
+    /// The words that started the first node, to start it again.
+    node: Command,
     lab: Lab,
 }
 
@@ -228,9 +245,9 @@ impl Rig {
         let mut node = crate::command(&lab.node_home, &args);
         let there = if shape == Shape::Wrong { "no" } else { transit.url.as_str() };
         node.args(["--derp-server", &server]).env("PODSSH_TRANSIT", there);
-        let mut node = node.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
-        let lines = lines_of(&mut node);
-        let mut nodes = vec![Node(node)];
+        let mut first = node.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+        let lines = lines_of(&mut first);
+        let mut nodes = vec![Node(first)];
         let ticket = crate::ticket_in(&wait_for(&lines, "ticket derp:"), "ticket derp:");
         gate.node_in.store(true, Ordering::SeqCst);
         // The node's lines go on, so that it never waits for their reader.
@@ -286,7 +303,7 @@ impl Rig {
             BufReader::new(stdout).lines().map_while(Result::ok).all(|line| tx.send(line).is_ok())
         });
         let typed = client.stdin.take();
-        let mut rig = Rig { gate, transit, client: Node(client), typed, back, said, sent: 0, _nodes: nodes, lab };
+        let mut rig = Rig { gate, transit, client: Node(client), typed, back, said, sent: 0, nodes, node, lab };
         rig.echoes(100);
         rig
     }
@@ -442,4 +459,34 @@ fn a_session_that_ended_does_not_wait_for_the_answer_that_its_link_lost() {
     eprintln!("the client ended {:?} after its input", begun.elapsed());
     assert!(met.load(Ordering::SeqCst) >= 2, "the node was asked again: {said:#?}");
     assert!(!said.iter().any(|line| line.contains("does not take the session")), "{said:#?}");
+}
+
+/// A node that started again, met only over the transit relay: the session
+/// ends at its third refusal, with a true line and 255, and not at the end of
+/// the wait.
+#[test]
+#[ignore = "some 4 minutes: the pauses between the refusals"]
+fn a_node_that_started_again_ends_the_session_at_its_third_refusal() {
+    let mut rig = Rig::with("resume-restart", &[("PODSSH_DERP", "no")], &[], Shape::Transit);
+    rig.nodes.clear();
+    rig.transit.cut();
+    let mut again = rig.node.spawn().unwrap();
+    let lines = lines_of(&mut again);
+    rig.nodes.push(Node(again));
+    std::thread::spawn(move || lines.iter().for_each(drop));
+    let begun = Instant::now();
+    let code = loop {
+        if let Some(status) = rig.client.0.try_wait().unwrap() {
+            break status.code();
+        }
+        assert!(begun.elapsed() < Duration::from_secs(420), "{:#?}", rig.said.try_iter().collect::<Vec<_>>());
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let said: Vec<String> = rig.said.iter().collect();
+    eprintln!("the session ended {:?} after the restart: {said:#?}", begun.elapsed());
+    assert_eq!(code, Some(255));
+    assert!(begun.elapsed() > Duration::from_secs(120));
+    assert!(said.iter().any(|line| line.contains("does not take the session (unknown session")));
+    assert!(said.iter().any(|line| line.contains("could not go on") && line.contains("unknown session")));
+    drop(rig.lab.runtime);
 }
