@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1345 entries: 89 open, 25 partial, 27 blocked, 1204 done.
+`TODO/INDEX.md` holds 1346 entries: 88 open, 25 partial, 27 blocked, 1206 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -124,7 +124,7 @@ After a red gate and a test that fails at random:
 Then `v1.1.0-beta.5`, in this order (2026-12-29):
 
 2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
-   a mux over `node://` changes roads as `ssh` does (T-1382), and never ends a session that would come back (T-1413).
+   a mux over `node://` changes roads as `ssh` does (T-1382).
 3. The mux for programs, what is left of it: `mux connect` starts the mux also on Windows (T-1350), `KnownHostsCommand`
    (T-1351).
 4. All roads on by default, and "fewer than three stand" shown (T-1379).

@@ -2324,8 +2324,8 @@ a full-screen program is written into its screen.
 
 ## Premise
 
-- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:417`) and a
-  resume (`crates/podssh-cli/src/layered.rs:428`). The heartbeat each 10 s, and a link dead after
+- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:419`) and a
+  resume (`crates/podssh-cli/src/layered.rs:430`). The heartbeat each 10 s, and a link dead after
   30 s with nothing from the far end (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:62`,
   `PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:65`). The forward road's checks
   (`docs/design.md:763`).
@@ -2434,8 +2434,8 @@ that gives `Line` to a terminal in raw mode; in the model, the control
 ## Correction
 
 The first item of the Premise cites the layer's lines at lines of `next_leg`, which opens a new
-leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layered.rs:469`) and a resume
-(`crates/podssh-cli/src/layered.rs:480`). What the item says of them holds.
+leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layer_told.rs:146`) and a resume
+(`crates/podssh-cli/src/layer_told.rs:157`). What the item says of them holds.
 
 ## Done
 
@@ -4707,7 +4707,7 @@ Read while drafting, 2026-11-03:
   channel above the layer, the end of stdin is the channel's `END`, a half-close
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs` at `cbaa806`, lines 127-129), and the layer's `CLOSE` follows only once
   the TARGET ends too. So a signal ends the layer's own input, the channel's ciphertext, in
-  `crates/podssh-cli/src/layered.rs:288`, and the `CLOSE` goes at once, whatever the TARGET does.
+  `crates/podssh-cli/src/layered.rs:290`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
   session has 2 s in all (`crates/podssh-cli/src/hangup.rs:30`), the node's answer and the leg's
@@ -6115,9 +6115,9 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:336`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:460`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
-- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:469`).
+- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:146`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
   (`docs/decisions.md`). None says that they carry an established session.
 - Not measured here (the owner's lab): the 284.3 s, the 18.1 s and the forward's 90 s. UNVERIFIED until the lab

@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8898-9013`); they cannot define a group.
+  (`docs/cli.md:8916-9031`); they cannot define a group.
 
 ## Approach
 
@@ -2268,7 +2268,7 @@ a command.
 
 - Read: `run` leaves out the default excludes, and reads `.podsshignore` at the project's root
   when it is there (`crates/podssh-cli/src/run_cmd/mod.rs:44-48`, `:165-175`; lines 141-149 at
-  `b02d8c4`), as the manual's note says (`crates/podssh-cli/src/man/notes_run.rs:12-21`). So the
+  `b02d8c4`), as the manual's note says (`crates/podssh-cli/src/man/notes_run.rs:13-22`). So the
   issue's first ask, a `.podsshignore` read by default, is met, as its comment found.
 - Read, at `b02d8c4`: the rows of `run`, which `--help` shows, name neither the defaults nor the
   file, and hold no `--dry-run` and no way to turn the excludes off
@@ -3624,7 +3624,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
-  (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
+  (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
 - Read: `--persist` refuses the same three (`crates/podssh-cli/src/ssh/persist.rs:68`); it stays as it is.
 - Not measured: a node whose TARGET is not an sshd. `job` needs the host's own `sh`; a node whose TARGET is a
@@ -7577,7 +7577,7 @@ A log says that the connection was lost and gives nothing after the colon.
 ## Premise
 
 - Measured, 2026-12-29, by a user, after a `mux change` of a fallback alone, which ended an idle connection.
-- Read: the line takes the reason as it is (`crates/podssh-cli/src/mux/engine/told.rs:52`).
+- Read: the line takes the reason as it is (`crates/podssh-cli/src/mux/engine/told.rs:99`).
 
 ## Approach
 
@@ -7715,12 +7715,12 @@ Count bytes that leave as a sign of life, or wait in round trips of the way, wit
 
 On a narrow shaped link, 40 commands at once make one login, and a really silent line still holds its commands back. A unit test with a stand-in: `cargo test -p podssh-cli`.
 
-# T-1413: A mux gives up a session that waits for its road, once another connection answers
+# T-1413: The mux ends a session that would come back, because a new connection answers over another road
 
 **Source:** the acceptance rig of the roads of a node on v1.1.0-beta.4, 2026-12-29, no issue
 **Category:** defect
 **Milestone:** M10
-**Priority:** P0
+**Priority:** P1
 **Effort:** M
 **Status:** done
 
@@ -7743,13 +7743,6 @@ The task of a road tells who holds its connection that the link is lost, and unt
 place of the two, and holds eight in all. A way that cannot say so keeps the rule. The status, `mux.log` and the line of who waits say that a
 connection waits for its road.
 
-## Prove
-
-1. `cargo test -p podssh-cli --lib mux`: five minutes beside a connection that answers, its own deadline, a far side that does not know the
-   session, a plain connection, three generations, eight at most.
-2. `cargo test -p podssh-cli --test mux_road`: a node of the pair on the loopback, its road away for 55 s.
-3. The rig of the roads, `mux-ssh` in full: 600 of 600 lines, exit 7, 1 GB equal.
-
 ## Decision
 
 Use the same test as the resume loop, a completed layer handshake with resumes enabled. A lost-link notice can arrive
@@ -7764,6 +7757,13 @@ treat that value as the default until the user sets it again. The road keeps its
 A spare can lose its handshake before the normal resume window starts. Include the handshake timeout in the
 upper bound until that attempt ends, then report the revised deadline with the original time of loss.
 Record an idle wait or an explicit change of machine as a local end without counting a network failure.
+
+## Prove
+
+1. `cargo test -p podssh-cli --lib mux`: five minutes beside a connection that answers, its own deadline, a far side that does not know the
+   session, a plain connection, three generations, eight at most.
+2. `cargo test -p podssh-cli --test mux_road`: a node of the pair on the loopback, its road away for 55 s.
+3. The rig of the roads, `mux-ssh` in full: 600 of 600 lines, exit 7, 1 GB equal.
 
 ## Done
 

@@ -9071,7 +9071,7 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 
 Read at the code, 2026-12-10:
 
-1. `crates/podssh-cli/src/ssh/transport.rs:232` writes "the relay host H opened the session{road}" with `Opened::road()`
+1. `crates/podssh-cli/src/ssh/transport.rs:231` writes "the relay host H opened the session{road}" with `Opened::road()`
    of `pod-relay` (`h2_road.rs:83`): cleartext, HTTP/2 and QUIC are named, and `Road::Http1(NotChosen)` (the host's TLS
    chose http/1.1) gives `None`, so the common session names no road. Premise holds for the road; the "shape" of a
    session is `Road::words()` of a shaped or shared HTTP/2 stream, which `-v` shows already (`h2_road.rs:84`).
@@ -9205,8 +9205,8 @@ link and at a change; where the crate's dialer hides it, the ask goes to podcrat
   `carry`/`carry_or_road` open the later links where podssh cannot see them).
 - So `-v` names what is known: ", over a WebSocket" or ", on the HTTP road"
   (`crates/podssh-cli/src/ssh/road_words.rs:25`), at the first link on the line of the session
-  (`crates/podssh-cli/src/relay_layer/ssh.rs:187`), and at a resume or a move whose new link's road differs from the
-  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:207`). The rule is one type,
+  (`crates/podssh-cli/src/relay_layer/ssh.rs:182`), and at a resume or a move whose new link's road differs from the
+  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:203`). The rule is one type,
   `road_words::Said`, with a unit test. Lost: `road_words::of` for a link, as the contract's road takes it: its rule
   names an empty road "the upgrade of HTTP/1.1", which for a link would be false wherever HTTP/2 or QUIC carried it, as
   against podssh's relay role with `PODSSH_H2` unset; a guess from `PODSSH_H2`/`PODSSH_QUIC` and the proxy (the opener's
@@ -9234,7 +9234,7 @@ upgrade (as `crates/podssh-cli/tests/http_road_layer_cli.rs` sets one up), which
 
 ## Correction
 
-The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:222`, was the whole line at
+The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:218`, was the whole line at
 `d087d298`), and the Approach's dialer does not give the road of a link: `pod-relay` drops it (Decision). podssh names
 the road as far as it sees it, and the rest is the ask to podcrates.
 

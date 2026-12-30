@@ -610,7 +610,7 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8813-8815`). After the attach, send the window size again.
+   (`docs/cli.md:8831-8833`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
    (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-228`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
@@ -2798,7 +2798,7 @@ exits 69; one table of the close codes and both commands' codes; `--help` and th
   carry the cause in the contract's words, `target read failed: WORDS` and `write failed: WORDS`
   (`crates/podssh-relay/src/serve/forward.rs:336`), where it now carries none
   (PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs:243). A client already reads a `CLOSE` with a reason as
-  the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:36`,
+  the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:39`,
   `crates/podssh-cli/src/relay_layer.rs:311`); the role passes its target to the keeper as it is
   (`crates/podssh-relay/src/serve/layer.rs:278`), so the take needs no change of podssh's.
   - Lost: a wrapper of the role's target that tells the failure. The `CLOSE`'s words are pod-session's alone, with no
@@ -2831,7 +2831,7 @@ with `PODSSH_RELAY_LAYER` unset, a host that the user named has its offer read o
 (`crates/podssh-cli/src/relay_layer.rs:139`), and `podssh relay serve` offers it. `pipe` never takes the layer. In the
 layer the role's far end (pod-session) ends a session whose target's read failed with the same `CLOSE` with no reason
 as a target's clean end, so the client reads a clean end and exits 0
-(`crates/podssh-cli/src/layer_told.rs:32-50`). `PODSSH_H2` does not touch that road, as the testers found.
+(`crates/podssh-cli/src/layer_told.rs:35-53`). `PODSSH_H2` does not touch that road, as the testers found.
 
 The Prove becomes: `cargo test -p podssh-cli --lib -- pipe::relay::tests layer_told::tests`, and `cargo test -p
 podssh-cli --test relay_serve abnormal` (`pipe`, `proxy` on the contract's road and `proxy` in the layer, against
