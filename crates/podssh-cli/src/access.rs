@@ -284,7 +284,7 @@ pub(crate) async fn node_exit_why(
     proxy: &podssh_ws::ProxyChoice,
 ) -> Option<String> {
     match exit {
-        podssh_relay::reverse::Exit::Forbidden => node_forbidden_line(&pair.relay, &pair.name, trust, proxy).await,
+        podssh_relay::reverse::Exit::Forbidden(_) => node_forbidden_line(&pair.relay, &pair.name, trust, proxy).await,
         _ => None,
     }
 }
@@ -299,7 +299,7 @@ pub(crate) fn ended_with(
     access_why: Option<String>,
 ) -> Option<(crate::exitmap::Fault, String)> {
     match (exit, access_why) {
-        (podssh_relay::reverse::Exit::Forbidden, Some(why)) => Some((crate::exitmap::Fault::Auth, why)),
+        (podssh_relay::reverse::Exit::Forbidden(_), Some(why)) => Some((crate::exitmap::Fault::Auth, why)),
         (exit, _) => {
             let no_road = matches!(exit, podssh_relay::reverse::Exit::NoReverseRoad(_));
             let said = crate::node::ended(label, exit)?;
@@ -447,11 +447,12 @@ mod tests {
         assert!(unnamed_line.contains("HTTP 401)") && unnamed_line.contains(HOST_FLAG), "{unnamed_line}");
         assert!(unnamed_line.contains("AccessHost") && unnamed_line.contains(CLIENT_SECRET_FILE_ENV), "{unnamed_line}");
 
-        let (fault, why) = ended_with("box", "relay.test", Exit::Forbidden, Some(named_line.clone())).unwrap();
+        let (fault, why) =
+            ended_with("box", "relay.test", Exit::Forbidden(String::new()), Some(named_line.clone())).unwrap();
         assert_eq!((fault, fault.code(), why), (Fault::Auth, 77, named_line));
 
         // Without an Access diagnosis, Forbidden stays the pair's refusal (77).
-        let (fault, why) = ended_with("box", "relay.test", Exit::Forbidden, None).unwrap();
+        let (fault, why) = ended_with("box", "relay.test", Exit::Forbidden(String::new()), None).unwrap();
         assert_eq!((fault, fault.code()), (Fault::Auth, 77));
         assert!(why.contains("the relay refused the pair (403)"), "{why}");
 

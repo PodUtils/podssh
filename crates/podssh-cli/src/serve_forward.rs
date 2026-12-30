@@ -231,7 +231,7 @@ fn ended(exit: &Exit) -> Option<String> {
         Exit::NameInUse => format!("another node took the pair's name (409); {again}"),
         Exit::PairStopped => format!("the pair was stopped on the relay; {again}"),
         Exit::PairExpired => format!("the pair expired (72 h at most); {again}"),
-        Exit::Forbidden => format!("the relay refused the pair (403); {again}"),
+        Exit::Forbidden(_) => format!("the relay refused the pair (403); {again}"),
         Exit::Unusable(why) | Exit::NoReverseRoad(why) => why.clone(),
     })
 }
@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn a_node_that_ends_on_its_own_says_why() {
         assert_eq!(ended(&Exit::Stopped), None);
-        for exit in [Exit::NameInUse, Exit::PairStopped, Exit::PairExpired, Exit::Forbidden] {
+        for exit in [Exit::NameInUse, Exit::PairStopped, Exit::PairExpired, Exit::Forbidden(String::new())] {
             let why = ended(&exit).unwrap_or_default();
             assert!(why.contains("next -R"), "{exit:?}: {why}");
         }

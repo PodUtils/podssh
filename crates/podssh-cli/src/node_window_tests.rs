@@ -36,7 +36,7 @@ fn the_window_s_end_is_name_in_use_and_no_other_exit_changes() {
     assert!(matches!(end(Exit::Stopped), Exit::Stopped));
     EXPIRED.store(true, Ordering::SeqCst);
     assert!(matches!(end(Exit::Stopped), Exit::NameInUse));
-    assert!(matches!(end(Exit::Forbidden), Exit::Forbidden));
+    assert!(matches!(end(Exit::Forbidden("why".into())), Exit::Forbidden(why) if why == "why"));
     assert!(matches!(end(Exit::PairExpired), Exit::PairExpired));
     EXPIRED.store(false, Ordering::SeqCst);
 }
@@ -51,7 +51,7 @@ fn each_end_of_the_pair_s_road_has_its_line_and_code() {
         (Exit::NoReverseRoad(no_road.clone()), 69, "no reverse road"),
         (Exit::PairExpired, 77, "the pair expired"),
         (Exit::PairStopped, 69, "the pair was stopped"),
-        (Exit::Forbidden, 77, "refused the pair (403)"),
+        (Exit::Forbidden(String::new()), 77, "refused the pair (403)"),
         (Exit::NameInUse, 69, "another node serves this pair"),
         (Exit::Unusable("a bad pair".into()), 78, "a bad pair"),
     ];

@@ -134,14 +134,14 @@ fn only_a_new_pair_that_ends_at_once_goes_back() {
     let soon = Some(Duration::from_secs(5));
     let late = Some(FALLBACK + Duration::from_secs(1));
     let cases = [
-        (Exit::Forbidden, soon, false, true),
+        (Exit::Forbidden(String::new()), soon, false, true),
         (Exit::NameInUse, soon, false, true),
         (Exit::PairExpired, soon, false, true),
         (Exit::Unusable("why".into()), soon, false, true),
         (Exit::Stopped, soon, false, false),
-        (Exit::Forbidden, soon, true, false),
-        (Exit::Forbidden, None, false, false),
-        (Exit::Forbidden, late, false, false),
+        (Exit::Forbidden(String::new()), soon, true, false),
+        (Exit::Forbidden(String::new()), None, false, false),
+        (Exit::Forbidden(String::new()), late, false, false),
     ];
     for (exit, since, stopping, want) in cases {
         assert_eq!(falls_back(&exit, since, stopping), want, "{exit:?} {since:?} {stopping}");

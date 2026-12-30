@@ -474,7 +474,7 @@ pub(crate) fn ended(label: &str, exit: Exit) -> Option<(Fault, String)> {
         ),
         Exit::PairStopped => (Fault::Revoked, format!("the pair was stopped on the relay; {remedy}")),
         Exit::PairExpired => (Fault::PairExpired, format!("the pair expired; {remedy}")),
-        Exit::Forbidden => {
+        Exit::Forbidden(_) => {
             (Fault::Auth, format!("the relay refused the pair (403): it was stopped, or its token is wrong; {remedy}"))
         }
         Exit::Unusable(why) => (Fault::Config, why),

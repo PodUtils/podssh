@@ -29,7 +29,7 @@ pub(crate) fn exit_words(exit: &Exit) -> String {
         Exit::NameInUse => "another node holds its name (409)".to_string(),
         Exit::PairStopped => "it was stopped on its relay".to_string(),
         Exit::PairExpired => "it expired".to_string(),
-        Exit::Forbidden => "its relay refused its token (403)".to_string(),
+        Exit::Forbidden(_) => "its relay refused its token (403)".to_string(),
         Exit::Unusable(why) | Exit::NoReverseRoad(why) => why.clone(),
     }
 }
