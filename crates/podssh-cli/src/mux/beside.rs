@@ -35,7 +35,13 @@ impl Beside {
     }
 
     pub(super) fn is_stopped(&self) -> bool {
-        self.stopped.exists()
+        self.stopped.try_exists().unwrap_or(true)
+    }
+
+    /// An automatic start cannot revoke a stop that arrived while it waited.
+    pub(super) fn ready(&self) -> bool {
+        remove(&self.failed);
+        !self.is_stopped()
     }
 
     /// Somebody starts it, or it serves: neither file says anything any more.
@@ -58,5 +64,21 @@ impl Beside {
     pub(super) fn keep_failure(&self, code: i32, line: &str) {
         let id = format!("{:016x}", rand::random::<u64>());
         let _ = replace(&self.failed, json!({"id": id, "code": code, "line": line}).to_string().as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ready_after_stop_preserves_the_mark() {
+        let dir = std::env::temp_dir().join(format!("podssh-beside-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir(&dir).unwrap();
+        let beside = Beside::of(&dir.join("box.sock"));
+        beside.stop().unwrap();
+        assert!(!beside.ready());
+        assert!(beside.is_stopped());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

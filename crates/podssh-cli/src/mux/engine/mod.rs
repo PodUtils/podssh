@@ -60,6 +60,7 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 
 /// What the engine needs.
 pub(super) struct Plan {
+    pub beside: super::beside::Beside,
     pub resolved: Resolved,
     pub log: Arc<Log>,
     /// Where it listens: a socket or a pipe.
@@ -92,6 +93,7 @@ pub(super) struct Plan {
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let Plan {
+        beside,
         mut resolved,
         log,
         place,
@@ -115,6 +117,12 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
+    // Once bound, a later stop can reach this listener. An earlier stop
+    // wins here, before any connection or tunnel starts.
+    if beside.is_stopped() {
+        let _ = writeln!(err, "podssh mux: the mux of {host} was stopped");
+        return crate::exitmap::sysexits::EX_UNAVAILABLE;
+    }
     let (gateway_ports, unlink) = (resolved.gateway_ports, resolved.stream_local_unlink);
     let listening = match resolved.local.is_empty() {
         true => Ok(Vec::new()),

@@ -124,7 +124,12 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         Site::Home(home) => Some(super::super::home::deleted::Kept::of(home.dir())),
         Site::Own => None,
     };
+    let beside = match local::turn_place(&site, &key) {
+        Ok(place) => Beside::of(&place),
+        Err(why) => return Refusal::config(why).report("mux", err),
+    };
     let plan = engine::Plan {
+        beside,
         kept,
         resolved,
         log,

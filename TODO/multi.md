@@ -6794,6 +6794,8 @@ The `Host` block that `mux ssh-config` prints works only while a mux runs. An ed
 and never one that `mux stop` ended. `cargo test -p podssh-cli --test mux_autostart` passed ten times at rest and ten under load.
 Open: the same on Windows with the `ssh` of Git.
 
+2026-12-30, lease repair 5. Only a manual start clears the stop mark. Check it after binding the listener and before dialing.
+
 # T-1352: `mux exec -t` is refused in a home
 
 **Source:** dot-bridge's list of 2026-12-29 (9), measured with the build `2459ab570`, no issue
