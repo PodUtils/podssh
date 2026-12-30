@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1344 entries: 97 open, 23 partial, 27 blocked, 1197 done.**
+**1345 entries: 98 open, 23 partial, 27 blocked, 1197 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 27 | 6 | 7 | 174 | 214 |
 | P2 | 51 | 14 | 9 | 460 | 534 |
-| P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 97 | 23 | 27 | 1197 | 1344 |
+| P3 | 20 | 3 | 11 | 557 | 591 |
+| **All** | 98 | 23 | 27 | 1197 | 1345 |
 
 ## Entries
 
@@ -1383,7 +1383,7 @@ repository and CI).
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
 | [T-1376](mesh.md) | P1 | M | M10 | defect | open | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
-| [T-1377](mesh.md) | P1 | S | M10 | defect | open | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
+| [T-1377](mesh.md) | P1 | S | M10 | defect | done | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
 | [T-1378](mesh.md) | P1 | S | M10 | defect | done | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
 | [T-1379](mesh.md) | P1 | M | M10 | feature | open | A node does not start three roads by default, and nothing says that fewer than three stand |
 | [T-1380](mesh.md) | P1 | M | M10 | measurement | open | No last resort is proven alone, and ZeroTier's road of a node ends and starts again every few seconds |

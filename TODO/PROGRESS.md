@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1344 entries: 97 open, 23 partial, 27 blocked, 1197 done.
+`TODO/INDEX.md` holds 1345 entries: 98 open, 23 partial, 27 blocked, 1197 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -123,7 +123,6 @@ After a red gate and a test that fails at random:
 
 Then `v1.1.0-beta.5`, in this order (2026-12-29):
 
-1. A node starts with what answers (T-1377).
 2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382), and never ends a session that would come back (T-1413).
 3. The lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what is under way (T-1383), the
