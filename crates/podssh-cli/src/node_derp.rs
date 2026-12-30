@@ -227,13 +227,15 @@ impl Online {
         F: Future<Output = Result<A, String>> + Send + 'static,
     {
         let Online { node, say, first, ticket, servers, tell } = self;
-        let moved: far::Moved = Arc::new(move |server: &Server| {
-            let now = Ticket { server: server.clone(), ..ticket.clone() };
-            let note = servers::fleet_note(server);
-            say(format!("the home moved to the DERP server {server}{note}; the ticket is now {now}"));
+        let roam = Roam::reporting(servers, ticket.server.clone(), move |change| {
+            let server = change.server;
+            let note = servers::fleet_note(&server);
+            let now = Ticket { server, ..ticket.clone() };
+            let action = if change.home { "the node returned" } else { "the home moved" };
+            say(format!("{action} to the DERP server {}{note}; the ticket is now {now}", now.server));
             tell.derp(&now);
         });
-        far::serve_roaming(node, Roam { servers, moved }, Some(first), settings, budget, open, keeper).await;
+        far::serve_roaming(node, roam, Some(first), settings, budget, open, keeper).await;
     }
 }
 

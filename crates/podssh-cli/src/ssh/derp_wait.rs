@@ -1,14 +1,14 @@
-//! The bound of the node's answer on the DERP road (T-1208, T-1263). pod-derp
-//! gives a link 6 s at each server and then tries the next server of the
-//! list, so a node that is offline held a run for 6 s and a connection for
-//! each server of Tailscale's fleets. Each dialer of podssh is made with
-//! pod-derp's own bound of [`FIRST_ANSWER`] across its servers: then the road
-//! fails with pod-derp's line, and the order of `node://NAME` tries its next
-//! road; `derp:TICKET`, whose one road it is, ends. pod-derp says each server
-//! missed as an event, which goes to `-v`; a `NOT_HERE` of the ticket's own
-//! server ends the attempt at once. A link after a loss has the same bound,
-//! and the layer asks again after its backoff while the session lives at the
-//! node. `ConnectTimeout` takes the bound when it is the smaller (T-1278).
+//! The first answer on the DERP road (T-1376). The ticket can outlive a
+//! move. A NOT_HERE rules out only that server. pod-derp starts with the
+//! ticket server and any last winner, then staggers the other attempts.
+//! Their six-second waits overlap. With the default fleet an offline node
+//! typically takes 11 to 12 s. A short list can finish sooner.
+//!
+//! Each missed server reaches `-v`. The whole search has one limit,
+//! [`FIRST_ANSWER`] or a shorter `ConnectTimeout`. On failure `node://NAME`
+//! can try the next road and `derp:TICKET` ends. After a loss the layer
+//! uses the same bound per search and backs off between attempts while
+//! the session lives at the node.
 //! Apart from `derp.rs`, for the length of that file.
 
 use std::sync::Arc;
@@ -24,8 +24,8 @@ use podssh_ws::text::said;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 /// How long the DERP road waits for the node to answer a link, across the
-/// servers. A live node's whole login took under 1.5 s; this lets the home
-/// server have its full 6 s and a second server most of its own.
+/// servers. Leave time for the later servers to answer even through a
+/// proxy, including the handshake and the wait for a link.
 pub(crate) const FIRST_ANSWER: Duration = Duration::from_secs(15);
 
 /// The dialer of the node of `ticket` over `servers` by `dial`, each link
@@ -108,7 +108,7 @@ impl Bound {
 /// The first link of `dialer` to its node, which the node answered in the
 /// dialer's bound; else pod-derp's one line of why not: the bound ran out
 /// ("it may be offline", with the bound that ran out: `bound`), the node is
-/// not at its home server (`NOT_HERE`), or no server took the link. The
+/// absent from all servers asked (`NOT_HERE`), or no server took the link. The
 /// attempt that ran out is dropped, which resets its link and frees the
 /// dialer for the next.
 pub(crate) async fn first(dialer: &Dialer, bound: Bound) -> Result<Link, String> {

@@ -1382,7 +1382,7 @@ repository and CI).
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
-| [T-1376](mesh.md) | P1 | M | M10 | defect | open | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
+| [T-1376](mesh.md) | P1 | M | M10 | defect | partial | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
 | [T-1377](mesh.md) | P1 | S | M10 | defect | done | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
 | [T-1378](mesh.md) | P1 | S | M10 | defect | done | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
 | [T-1379](mesh.md) | P1 | M | M10 | feature | open | A node does not start three roads by default, and nothing says that fewer than three stand |

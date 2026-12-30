@@ -111,7 +111,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #415 (COORD-177) | six asks of the merge of 2026-12-09: `pod-dns`'s cache before the system resolver, a hint in `Unresolved`, a `Tried` for the cleartext road, the quick tunnel's `http2+relay`, a shared `Dial`, a route watcher (T-1161, T-1195, T-1158, T-1184) |
 | #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
 | #419 (COORD-181) | the second lead's: `pod-relay`'s `rank::order` is not transitive, and a host that lost the race is no failure (T-1216, T-1218) |
-| #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, `NOT_HERE` at the home ends it; podssh keeps its bound of 15 s until a tag has them |
+| #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, the original stop at the first `NOT_HERE` is superseded by T-1376 |
 | #423 (COORD-184) | `(to podssh)`, the second lead's report of `gate (ssh)` and `windows` red: fixed in `a1d525f`, `d2bfaf2` and `0365748`; closes when the `windows` job of the gate on `draft/gate-0365748` passes |
 | #424 (COORD-185) | `pod-e2e`'s `ends::opening()`: the keys of the session whose target a node opens, for a login by the net's policy; blocks T-1228 |
 | #425 (COORD-186) | `pod-manual`'s `show_with` says nothing for a `PAGER` that cannot start; podssh checks the program itself until a tag has the line |

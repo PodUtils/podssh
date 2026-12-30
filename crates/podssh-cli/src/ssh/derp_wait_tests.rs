@@ -28,7 +28,7 @@ type Heard = Arc<Mutex<Vec<String>>>;
 
 /// A dialer of a node that is not at the stand-in DERP server, made as
 /// podssh makes each with [`bounded`], with `bound`; three servers, which
-/// pod-derp alone would try 6 s each. The stand-in drops each packet to the
+/// each allow 6 s for an answer. The stand-in drops each packet to the
 /// node as derper drops one to a key it does not know, unless `not_here`.
 fn offline(bound: Duration, not_here: bool) -> (Arc<StandIn>, Dialer, Heard) {
     let standin = StandIn::new(0);
@@ -50,8 +50,7 @@ fn the_bound_lets_the_home_server_have_its_whole_wait() {
 }
 
 /// The road to an offline node ends at the bound, with pod-derp's line,
-/// while pod-derp with no bound would still be at the first of its three
-/// servers; `-v` heard the server that the bound cut.
+/// before the full wait for a silent server ends; `-v` heard the server that the bound cut.
 #[tokio::test]
 async fn an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound() {
     let (standin, dialer, heard) = offline(SHORT, false);
@@ -112,18 +111,20 @@ async fn an_offline_node_ends_the_derp_road_at_connect_timeout() {
     dialer.close().await;
 }
 
-/// A `NOT_HERE` of the ticket's own server ends the road at once, with one
-/// line that says the node is not at its home, and `-v` names the server.
+/// A node can have moved. Even an explicit miss at home must leave the
+/// other two servers a chance to find it.
 #[tokio::test]
-async fn not_here_at_the_home_server_ends_the_derp_road_at_once() {
+async fn not_here_at_home_still_asks_the_other_derp_servers() {
     let (standin, dialer, heard) = offline(FIRST_ANSWER, true);
     let started = tokio::time::Instant::now();
     let Err(why) = first(&dialer, Bound::OWN).await else { panic!("no node answers") };
     assert!(started.elapsed() < SHORT, "ended in {:?}", started.elapsed());
     assert!(why.contains("not connected to its DERP server derp.test") && why.contains("offline"), "{why}");
-    assert_eq!(standin.logins.load(Ordering::SeqCst), 1, "no other server was tried");
+    assert_eq!(standin.logins.load(Ordering::SeqCst), 3, "each server should be asked");
     let heard = heard.lock().unwrap().clone();
-    assert!(heard.iter().any(|line| line.contains("derp.test") && line.contains("NOT_HERE")), "-v: {heard:?}");
+    for server in ["derp.test", "derp2.test", "derp3.test"] {
+        assert!(heard.iter().any(|line| line.contains(server) && line.contains("NOT_HERE")), "-v: {heard:?}");
+    }
     dialer.close().await;
 }
 

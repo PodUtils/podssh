@@ -189,7 +189,7 @@ pub(super) const NODE: &[&str] = &[
      5 s and whose DERP handshake takes the node's key. Where a server closes after the handshake, the node goes \
      on to the next. Its key there is derived from the node's key. Its ticket (derp:...), which it prints on \
      stderr, thus stays while its home does. After 3 failed connections in a row to its home, the node calls the \
-     next server of its list home that takes a connection. It then prints the new ticket. A client dials the \
+     next server of its list home that takes a connection. It reports each move and return to the first home with a new ticket. A client dials the \
      ticket with podssh ssh derp:TICKET, or races it with podssh ssh node://NAME --derp-ticket TICKET. A DERP \
      server lets any key send, so the road needs the end-to-end channel and a door for it: --allow, or a node \
      key that is a member of the net held here and in force (see podssh net). The net's members are then the \

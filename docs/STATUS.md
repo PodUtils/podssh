@@ -1979,3 +1979,8 @@ On 2026-12-30 for T-1417, `cargo test -p podssh-ssh --lib mux` passed 18 tests.
 An exec received without a reply and the ambiguous failure of an older master both recorded a lost session.
 The seven tests of `cargo test -p podssh-cli --test mux_master` passed on Linux with OpenSSH,
 including a channel refused before the command could go.
+
+## A miss at the DERP home
+
+2026-12-30. `cargo test -p podssh-cli --lib not_here_at_home_still` (T-1376) with the previous
+dialer failed at one login instead of three. The test checks the miss from each server.

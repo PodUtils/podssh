@@ -5577,7 +5577,9 @@ commands. The rules behind them:
   node's line names the home's fleet; the node's key there is derived from its
   identity, so the ticket (`derp:...`, on stderr) stays while the home does.
   After 3 failed connections in a row to its home, the node calls the next
-  server of its list home that takes one, and prints the new ticket. A DERP
+  server of its list home that takes one, and prints the new ticket. It keeps
+  serving there while it tests its first home. When that server answers
+  again the node reports that it returned and prints its ticket. A DERP
   server lets any key send, so `--derp` needs the end-to-end channel and a
   door for it: `--no-e2e`, `--plain` and a `udp:` TARGET are refused (64),
   and so is `--derp` with `--quick-tunnel` or `--temporary`. With a pair,
@@ -5598,15 +5600,17 @@ commands. The rules behind them:
   (or an expired one), a door (an allowlist, or a net that names its key),
   and no `--iroh`, `--plain` or `--pair-file`, its first line says so.
   `PODSSH_DERP=no` turns that off, and the node refuses as before (78).
-- **`ssh derp:TICKET`** dials the node of the ticket: its server first,
-  then the rest of the list (`--derp-server`, else `PODSSH_DERP_SERVER`,
-  else the fleet) when the list holds that server. This client's key on
+- **`ssh derp:TICKET`** uses `--derp-server`, else `PODSSH_DERP_SERVER`,
+  else the fleet. It asks the ticket server first if listed, alongside the
+  last winner if known. The others start after 1.5 s or sooner on a miss,
+  then at 350 ms intervals. This client's key on
   the servers is new for each run; the node lets in the key that the
   end-to-end channel proves (`client.key`, or `--client-key`), so
   `--no-e2e` is refused (64). The host key is recorded under `derp:` and
-  the node's key in hex. A node silent for 15 s ends the run (255), and so
-  does at once a `NOT_HERE` of the ticket's server (T-1263): the node is
-  offline there. `-v` names each server missed, and why.
+  the node's key in hex. A `NOT_HERE` rules out just that server. The
+  node may have moved. Up to 12 servers get overlapping waits. An offline
+  node usually takes 11 to 12 s on the default fleet (exit 255). The limit
+  is 15 s or a shorter `ConnectTimeout`. `-v` names each miss and its cause.
 - **`ssh node://NAME --derp-ticket TICKET`** races the DERP road third:
   after the iroh road of `--iroh-ticket` and the pair's road, 250 ms after
   the one before it, or at once when the roads before it failed. The two
@@ -5615,8 +5619,8 @@ commands. The rules behind them:
   gives none dials it only once the roads before it failed, or alone when
   no pair is stored: the fallback of Q50, which `PODSSH_DERP=no` turns off.
   `--derp-ticket` with another destination, and `--derp-server` with a
-  destination that is no node, are usage errors (64). The road gives up at 15 s,
-  or at once at a `NOT_HERE` of the node's home server.
+  destination that is no node, are usage errors (64). The same search and time
+  limit apply even when the home server reports `NOT_HERE`.
 - **`node --opentunnel` serves the OpenTunnel road** (T-531, drafted
   2026-11-03), in each build: a blind TLS tunnel of `opentunnel.xyz` with
   no account, or of the service of `PODSSH_OPENTUNNEL`

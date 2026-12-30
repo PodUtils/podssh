@@ -19710,7 +19710,7 @@ a bearer; a guest who never was a member still comes in; after `net add` the key
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -19741,6 +19741,13 @@ The search over several servers is repaired once, in PodUtils/podcrates. Connect
 
 The node's way is gone for 80 s, and in a second run for 4 minutes. A client with the old ticket and no pair logs in within 15 s after
 the way is back. `podssh status` names the server.
+
+## Done
+
+2026-12-30, local PodUtils/podcrates@T-4649 preview. A NOT_HERE at home leaves the other servers in the search.
+The ordinary fleet search for a silent node takes about 11 to 12 s under the existing 15 s limit.
+The callback distinguishes a return to the original server from a move and updates the ticket on both.
+Still to prove on the release tag are the two outages above. The signed hint and status work remain open.
 
 # T-1377: `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand
 
