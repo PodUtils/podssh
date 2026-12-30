@@ -215,8 +215,10 @@ fn leftovers(dir: &Path) -> Vec<String> {
     names.filter(|name| name.ends_with(".part") || name.ends_with(".resume")).collect()
 }
 
-/// The side files in `home/cache` whose temporary file is still on the
-/// server, whose directory is `home`.
+/// The side files in `home/cache` that a later run goes on from: their
+/// temporary file is still on the server, whose directory is `home`. From a
+/// host with no permission bits, one cut before its first byte and before the
+/// server told its mode is made anew (T-1387).
 fn live_records(home: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(home.join("cache")) else { return 0 };
     entries
@@ -225,6 +227,7 @@ fn live_records(home: &Path) -> usize {
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
         .filter_map(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .filter(|record| record["temp"].as_str().is_some_and(|temp| home.join(temp).is_file()))
+        .filter(|record| cfg!(unix) || record["offset"].as_u64() > Some(0) || record["mode"].is_u64())
         .count()
 }
 
