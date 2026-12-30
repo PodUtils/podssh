@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wire};
+use podssh_relay::reverse::{OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_ssh::handshake::{Flow, Road};
 use podssh_ssh::{Log, Options, EXIT_FAILURE};
 use podssh_ws::{ProxyChoice, Trust};
@@ -20,6 +20,7 @@ use crate::layered::{carry_keeping, carry_through, Line, Shell};
 use crate::relay_settings::Refusal;
 
 use super::args::SshArgs;
+use super::login_wait::LoginWait;
 use super::resolve::{Env, Resolved, Transport};
 use super::transport::{NotReached, Reached};
 
@@ -27,7 +28,7 @@ use super::transport::{NotReached, Reached};
 pub const SCHEME: &str = "node://";
 
 /// Each direction of the pipe between the SSH client and the leg.
-const PIPE: usize = 256 * 1024;
+pub(super) const PIPE: usize = 256 * 1024;
 
 /// A node that a destination names: its user, the label of its pair, and
 /// the route of the node (T-089).
@@ -213,6 +214,7 @@ pub(super) async fn run(transport: &Transport, opts: &Options, log: Arc<Log>) ->
 /// SSH over the operator's leg to the node of the pair under `label`; over
 /// the Piping Server road of `piping` when the leg's upgrade is refused on
 /// the way (T-437, Q65).
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn connect(
     label: &str,
     pair_file: Option<&str>,
@@ -220,6 +222,7 @@ pub(super) async fn connect(
     piping: Option<&crate::piping_road::Race>,
     ask: &crate::channel::Ask,
     opts: &podssh_ssh::options::Options,
+    wait: LoginWait,
     log: Arc<Log>,
 ) -> i32 {
     let shown = format!("{SCHEME}{label}");
@@ -259,9 +262,9 @@ pub(super) async fn connect(
     log.verbose(&format!("connecting to {shown} through the relay {}", part.relay.host));
     // SSH <-> the resumable layer <-> the operator's leg, a new leg after
     // each lost one when the node offers the layer (T-153).
-    let (link_end, leg_end) = tokio::io::duplex(PIPE);
-    let began = crate::relay_layer::pair_offer::read(&part.relay, trust).await;
-    let leg = match operator::start(&config, leg_end).await {
+    let began = tokio::time::Instant::now();
+    wait.until(crate::relay_layer::pair_offer::read(&part.relay, trust)).await;
+    let (link_end, leg) = match super::login_pair::start(&config, wait, &shown, &log).await {
         Ok(leg) => {
             // The road that reached the node, for `podssh status --net` (T-435).
             crate::net::reached::reached(label, super::road_link::Kind::Pair.name(), began.elapsed());
@@ -280,7 +283,8 @@ pub(super) async fn connect(
                     piping,
                     record: None,
                 };
-                return Box::pin(super::node_roads::connect(label, pair_file, trust, raced, ask, opts, log)).await;
+                return Box::pin(super::node_roads::connect(label, pair_file, trust, raced, ask, opts, wait, log))
+                    .await;
             }
             log.error(&format!("{shown}: {why}"));
             crate::net::reached::missed(label, &why);
@@ -383,13 +387,11 @@ pub(super) async fn run_on(
     code
 }
 
-/// The stream to the node of the pair under `label`, for a copy (T-296) with
-/// no road beside the pair's (`super::node_roads::reach_in`, T-551): a task
-/// carries it over the operator's leg, in the resumable layer when the node
-/// offers it, a new leg after each lost one, as `connect` carries a session,
-/// and SSH runs on it as on the first hop of any road. When the carriage
-/// fails, the task says why, and SSH sees its stream end. A refusal says too
-/// whether the upgrade was refused on the way: the Piping Server road's cue.
+#[path = "node_reach.rs"]
+mod copy;
+pub(super) use copy::reach as reach_login;
+
+/// Open the pair's stream once for a caller that owns the connection schedule.
 pub async fn reach(
     label: &str,
     pair_file: Option<&str>,
@@ -397,82 +399,7 @@ pub async fn reach(
     ask: &crate::channel::Ask,
     log: &Arc<Log>,
 ) -> Result<Reached, (NotReached, bool)> {
-    let shown = format!("{SCHEME}{label}");
-    let refused =
-        |refusal: Refusal| NotReached { lines: vec![format!("{shown}: {}", refusal.message)], code: refusal.code };
-    // The pair, then the channel of T-088, as `pipe node:` takes them: a
-    // copy that cannot go makes no key of this client.
-    let part = crate::pairs::operator_part(label, pair_file)
-        .and_then(|part| {
-            crate::pairs::online()?;
-            Ok(part)
-        })
-        .map_err(|refusal| (refused(refusal), false))?;
-    let say_line = |line: String| log.info(&format!("{shown}: {line}"));
-    let channel = ask
-        .operator(crate::channel::Expect::Pinned(label.to_string()), &say_line)
-        .map_err(|why| (refused(Refusal::config(why)), false))?;
-    log.verbose(&format!("connecting to {shown} through the relay {}", part.relay.host));
-    let (ours, theirs) = tokio::io::duplex(PIPE);
-    let (started, has_started) = oneshot::channel();
-    let (ended, done) = oneshot::channel();
-    let (task_label, task_shown, task_trust, task_log) = (label.to_string(), shown.clone(), trust.clone(), log.clone());
-    tokio::spawn(async move {
-        let proxy = ProxyChoice::FromEnvironment;
-        let config = OperatorConfig {
-            relay: &part.relay,
-            name: &part.name,
-            connect_token: part.connect_token(),
-            trust: &task_trust,
-            ctx: &podssh_relay::context::of(&proxy),
-            timeout: podssh_relay::open::CONNECT_TIMEOUT,
-            limits: podssh_relay::reverse::limits(),
-            wire: Wire::Tls,
-        };
-        let (link, leg_end) = tokio::io::duplex(PIPE);
-        let began = crate::relay_layer::pair_offer::read(&part.relay, &task_trust).await;
-        let leg = match operator::start(&config, leg_end).await {
-            Ok(leg) => {
-                // The road that reached the node, for `podssh status --net` (T-435).
-                crate::net::reached::reached(&task_label, super::road_link::Kind::Pair.name(), began.elapsed());
-                let _ = started.send(Ok(()));
-                leg
-            }
-            Err(e) => {
-                // A refusal of the upgrade on the way is the cue of Q65.
-                let cue = podssh_relay::piping::probe::upgrade_refused(&e);
-                let refusal = crate::pairs::connect_refusal(&e, &task_label);
-                crate::net::reached::missed(&task_label, &refusal.message);
-                let _ = started.send(Err((refusal, cue)));
-                return;
-            }
-        };
-        let say = |line: Line| match line {
-            Line::Always(text) => task_log.info(&format!("{task_shown}: {text}")),
-            Line::Verbose(text) => task_log.verbose(&format!("{task_shown}: {text}")),
-        };
-        let pin_say = {
-            let (log, shown) = (task_log.clone(), task_shown.clone());
-            move |line: String| log.info(&format!("{shown}: {line}"))
-        };
-        let carried = carry_through(&config, link, leg, theirs, Some(part.expires_ms), &say, channel, pin_say).await;
-        // A clean end says nothing: the copy closed its connection.
-        if let Some((_, why)) = crate::operator::judged(&task_label, &carried) {
-            task_log.error(&format!("{task_shown}: {why}"));
-        }
-        let _ = ended.send(());
-    });
-    match has_started.await {
-        Ok(Ok(())) => Ok(Reached { layer: Some(done), ..Reached::plain(Box::new(ours)) }),
-        Ok(Err((refusal, cue))) => Err((refused(refusal), cue)),
-        Err(_) => Err((
-            NotReached {
-                lines: vec![format!("{shown}: the leg's task ended before it started")],
-                code: sysexits::EX_SOFTWARE,
-            },
-            false,
-        )),
-    }
+    reach_login(label, pair_file, trust, ask, LoginWait::ONCE, log).await
 }
 
 /// `opts` with the node's road under its handshake (T-588): its far end, the

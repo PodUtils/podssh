@@ -122,7 +122,7 @@ fn each_failure_with_no_relay_is_one_line_with_its_code() {
 /// node's cause once, with no line of the SSH client's own closed
 /// connection before it.
 #[test]
-fn a_node_that_is_not_online_is_one_line() {
+fn a_node_that_is_not_online_says_it_waits_then_gives_one_cause() {
     let s = Session::start("error-lines-node");
     let cell = match Cell::podssh_relay(&s, "podssh's relay role", &["--allow-private"]) {
         Ok(cell) => cell,
@@ -144,7 +144,7 @@ fn a_node_that_is_not_online_is_one_line() {
     off(&mut pair);
     let paired = pair.stdin(Stdio::null()).output().unwrap();
     assert_eq!(paired.status.code(), Some(0), "{}", String::from_utf8_lossy(&paired.stderr));
-    let mut args = words(&["ssh", "--relay-addr", &addr]);
+    let mut args = words(&["ssh", "-o", "ConnectTimeout=2", "--relay-addr", &addr]);
     args.extend(s.common());
     args.extend(words(&["node://tester@lines-off", "true"]));
     let mut ssh = s.stand_in(&args, &ca);
@@ -154,8 +154,9 @@ fn a_node_that_is_not_online_is_one_line() {
     let lines: Vec<&str> =
         err.lines().filter(|l| !l.trim().is_empty() && !l.contains("a new key for this client")).collect();
     assert_eq!(out.status.code(), Some(255), "{err}");
-    assert_eq!(lines.len(), 1, "one cause, one line: {err}");
-    assert!(lines[0].contains("node unavailable"), "{err}");
+    assert_eq!(lines.len(), 2, "{err}");
+    assert!(lines[0].contains("waiting up to 2 s"), "{err}");
+    assert!(lines[1].contains("node unavailable"), "{err}");
 }
 
 /// A relay that the user named, its layer's offer kept from a run before,

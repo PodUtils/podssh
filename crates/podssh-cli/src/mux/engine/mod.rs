@@ -113,8 +113,11 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
         settings.silent_limit = every * u32::try_from(resolved.options.keepalive_max).unwrap_or(0);
     }
     let port = resolved.options.destination.port;
+    if let (Some(limit), crate::ssh::resolve::Transport::Node { derp, .. }) = (wait, &mut resolved.transport) {
+        derp.connect = Some(derp.connect.map_or(limit, |connect| connect.min(limit)));
+    }
     let judge = Judge { once, home, ready: false, away: false };
-    let warm = Warm::start(vec![resolved], settings, ahead, slots, log.clone());
+    let warm = Warm::start(vec![resolved], settings, ahead, !home, slots, log.clone());
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }

@@ -1951,3 +1951,13 @@ The test still checks every service entry. Member pairs request no placement and
 SSH stopped at 65,536 and 32,768 bytes and the two pipe paths at 2,031,616 and 1,736,704.
 After it, all three carried 8 MiB each way with slow readers and with either reader paused for 45 s.
 A round trip after 45 s without payload passed on both builds. Ten repeats passed at rest and ten under load.
+
+## Cold node logins after v1.1.0-beta.4
+
+Measured on 2026-12-30 for T-1414 with the local relay and an offline pair.
+With `ConnectTimeout=2`, SSH reported the wait once and exited 255 with
+the relay's original `node unavailable` line. File transfers exited 69.
+`cargo test -p podssh-cli --lib ssh::roads::login::tests` counted 60 pair
+requests from 20 clients in 45 s. A DERP home answering NOT_HERE saw 20
+logins. With three silent servers, each saw 20. The node's reconnect pause
+is the open half of T-1414.

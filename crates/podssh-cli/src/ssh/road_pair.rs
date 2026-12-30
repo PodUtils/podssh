@@ -22,6 +22,9 @@ const LAST_LEG: Duration = Duration::from_secs(1);
 impl Roads<'_> {
     /// Close each road's dialer that keeps a connection between links.
     pub(super) async fn close(&self) {
+        if let Some(search) = &self.cold_derp {
+            search.close().await;
+        }
         if let Some((dialer, _)) = &self.derp {
             dialer.close().await;
         }

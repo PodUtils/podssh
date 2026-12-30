@@ -435,7 +435,7 @@ fn run_copy(
     let outcome = runtime.block_on(crate::ssh::transport::settled(async {
         let run = async {
             match deadline {
-                Some(limit) => tokio::time::timeout(limit, run).await.unwrap_or_else(|_| {
+                Some(limit) => crate::ssh::login_wait::command_timeout(limit, run).await.unwrap_or_else(|_| {
                     timed_out = true;
                     if let Some(held) = outcome::take_held() {
                         log.error(&held);

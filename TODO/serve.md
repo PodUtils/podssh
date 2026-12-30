@@ -8088,8 +8088,8 @@ Read, at `8b37636d5`:
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
   (`crates/podssh-cli/src/net/mod.rs:328`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:60`).
-- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
-  up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
+- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:232`) before it looks the pair
+  up (`crates/podssh-cli/src/ssh/node.rs:239`). `reach`, the copies' road, already takes the pair first, and so do
   `operator` and `proxy node://NAME` (`operator::prepare`).
 
 ## Approach
@@ -9374,7 +9374,7 @@ ticket's own server. podssh keeps a second copy of the bound and says no server 
 
 ## Premise
 
-`crates/podssh-cli/src/ssh/derp_wait.rs:29` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:106`
+`crates/podssh-cli/src/ssh/derp_wait.rs:29` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:117`
 (`first_link`, a `tokio::time::timeout` around `link`); the hand-off of `v0.93.0` names both.
 
 ## Approach

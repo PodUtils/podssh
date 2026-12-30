@@ -149,6 +149,7 @@ pub(crate) async fn measure(
         pair,
         derp,
         derp_bound,
+        cold_derp: None,
         opentunnel,
         transit,
         piping,

@@ -132,13 +132,20 @@ impl Roads<'_> {
 
     /// The attempts of a first connect: the race of `race`, each last
     /// fallback in the sweep of [`SWEEP`].
-    pub(super) fn first(&self) -> (Vec<(Start, Going<'_>)>, Vec<Kind>) {
+    pub(super) fn first(&self, retry_login: bool) -> (Vec<(Start, Going<'_>)>, Vec<Kind>) {
         let (list, kinds) = self.race(None);
         lock(&self.carried).sweep = None;
         let list = list.into_iter().zip(&kinds);
-        let list = list.map(|((start, going), kind)| match self.a_last(*kind) {
-            true => (start, swept(&self.carried, going)),
-            false => (start, going),
+        let list = list.map(|((start, going), kind)| {
+            if let (Kind::Derp, Some(search)) = (kind, &self.cold_derp) {
+                let going: Going<'_> = Box::pin(search.link(self.derp_bound, retry_login));
+                return (start, going);
+            }
+            if self.a_last(*kind) {
+                (start, swept(&self.carried, going))
+            } else {
+                (start, going)
+            }
         });
         (list.collect(), kinds)
     }

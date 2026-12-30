@@ -22,6 +22,7 @@ use tokio::io::DuplexStream;
 use tokio::sync::oneshot;
 
 use super::iroh::RecordAsk;
+use super::login_wait::LoginWait;
 use super::resolve::Transport;
 use super::road_link::{Handed, Rider};
 use super::roads::Raced;
@@ -206,6 +207,7 @@ fn chosen(dest: &Dest<'_>) -> Result<Chosen, Refusal> {
 /// when one is given, kept or on; else over the pair's road
 /// (`super::node::connect`).
 pub(super) async fn run(dest: Dest<'_>, opts: &Options, log: Arc<Log>) -> i32 {
+    let wait = LoginWait::new(dest.derp.connect);
     let chosen = match chosen(&dest) {
         Ok(chosen) => chosen,
         Err(refusal) => {
@@ -216,15 +218,16 @@ pub(super) async fn run(dest: Dest<'_>, opts: &Options, log: Arc<Log>) -> i32 {
     let Dest { label, pair_file, trust, race, channel, .. } = dest;
     if !chosen.races(&dest) {
         let piping = chosen.piping.as_ref();
-        return Box::pin(super::node::connect(label, pair_file, trust, piping, channel, opts, log)).await;
+        return Box::pin(super::node::connect(label, pair_file, trust, piping, channel, opts, wait, log)).await;
     }
     let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
     let raced = Raced { iroh: race, derp, opentunnel, transit, piping, record: record.as_ref() };
-    Box::pin(connect(label, pair_file, trust, raced, channel, opts, log)).await
+    Box::pin(connect(label, pair_file, trust, raced, channel, opts, wait, log)).await
 }
 
 /// SSH to the node of the pair under `label`, over the first of its roads
 /// that answers, again at each resume.
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn connect(
     label: &str,
     pair_file: Option<&str>,
@@ -232,6 +235,7 @@ pub(super) async fn connect(
     raced: Raced<'_>,
     ask: &crate::channel::Ask,
     opts: &Options,
+    wait: LoginWait,
     log: Arc<Log>,
 ) -> i32 {
     // What the layer and the channel carry, for the line of a handshake that
@@ -240,7 +244,7 @@ pub(super) async fn connect(
     // the pair's road alone; Ctrl-C stays the remote command's (T-586).
     let flow = Arc::new(Flow::default());
     let shell = Shell { offer: &opts.keep.offer, silence: &opts.silence, flow: Some(&flow) };
-    let rider = Rider { shell: Some(shell), take: Some(crate::hangup::Which::Ends) };
+    let rider = Rider { wait, shell: Some(shell), take: Some(crate::hangup::Which::Ends) };
     let (road_flow, ssh_log) = (&flow, log.clone());
     let ssh = move |handed: Result<Handed, NotReached>| async move {
         match handed {
@@ -268,8 +272,9 @@ pub(super) async fn connect(
 /// session's streams go in `lane` on an iroh connection that sessions of
 /// this process share (T-666): a copy's for each caller but `ping
 /// --load-apart`, which keeps its keys in a terminal's lane.
-pub(crate) async fn reach_in(
+async fn reach_in(
     transport: &Transport,
+    wait: LoginWait,
     lane: super::iroh::Lane,
     log: &Arc<Log>,
 ) -> Result<Reached, NotReached> {
@@ -288,7 +293,7 @@ pub(crate) async fn reach_in(
     // T-1077), goes through the race, which keeps that road alone.
     let alone = super::road_only::chosen().is_none_or(|id| id == "pair");
     if alone && !chosen.races(&dest) {
-        match super::node::reach(label, pair_file, trust, channel, log).await {
+        match super::node::reach_login(label, pair_file, trust, channel, wait, log).await {
             Ok(reached) => return Ok(reached),
             // The upgrade refused on the way: the Piping Server road, as
             // `podssh ssh` takes it then (T-437, Q65).
@@ -308,7 +313,7 @@ pub(crate) async fn reach_in(
     let (race, ask, log) = (race.cloned(), channel.clone(), log.clone());
     // The session's streams in its lane on a shared iroh connection: a
     // copy's below a terminal's (T-666).
-    tokio::spawn(super::iroh::in_lane(lane, async move {
+    let task = pod_core::abort::AbortOnDrop::new(tokio::spawn(super::iroh::in_lane(lane, async move {
         let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
         let raced = Raced { iroh: race.as_ref(), derp, opentunnel, transit, piping, record: record.as_ref() };
         // The copy's SSH runs at the other end of the stream: no code here.
@@ -316,11 +321,13 @@ pub(crate) async fn reach_in(
             let _ = give.send(handed.map(|handed| handed.stream));
             std::future::ready(None)
         };
-        let rider = Rider { shell: None, take: None };
+        let rider = Rider { wait, shell: None, take: None };
         Box::pin(super::roads::ride(&label, pair_file.as_deref(), &trust, raced, &ask, rider, log, hand)).await;
         let _ = ended.send(());
-    }));
-    match given.await {
+    })));
+    let handed = given.await;
+    drop(task.into_inner());
+    match handed {
         Ok(Ok(stream)) => {
             Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
         }
@@ -341,6 +348,14 @@ pub(crate) async fn reach_any(resolved: &super::resolve::Resolved, log: &Arc<Log
     reach_any_in(resolved, super::iroh::Lane::Bulk, log).await
 }
 
+/// A cold login owns the wait unless its caller schedules another dial.
+pub(crate) async fn login(resolved: &super::resolve::Resolved, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    if let Some(dest) = Dest::of(&resolved.transport) {
+        return reach_in(&resolved.transport, LoginWait::new(dest.derp.connect), super::iroh::Lane::Bulk, log).await;
+    }
+    reach_any(resolved, log).await
+}
+
 /// [`reach_any`], with a node's streams in `lane` on a shared iroh
 /// connection ([`reach_in`]); each other road has no lane.
 pub(crate) async fn reach_any_in(
@@ -352,7 +367,7 @@ pub(crate) async fn reach_any_in(
         Transport::Node { label, channel, carrier: Some(text), .. } => {
             super::carried::reach(label, text, channel, resolved.options.connect_timeout, log).await
         }
-        Transport::Node { .. } => reach_in(&resolved.transport, lane, log).await,
+        Transport::Node { .. } => reach_in(&resolved.transport, LoginWait::ONCE, lane, log).await,
         // The two roads of a ticket, each in a task of its own (T-782).
         Transport::Iroh { ticket, key, relays, trust, channel } => {
             super::iroh::reach(ticket, key.as_deref(), relays, trust, channel, log).await

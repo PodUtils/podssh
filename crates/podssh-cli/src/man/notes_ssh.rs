@@ -319,6 +319,9 @@ const FIRST: &[&str] = &[
      recorded under derp: and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6, HostName and \
      --direct cannot go with it. -v says each server tried or missed, and which carried the session. A node silent for \
      15 s may be offline, and its home server's answer that it is not there says it is: ssh exits 255 with a line that says so.",
+    "A first login to node://NAME waits up to 45 s if each road reports the node away. A line gives the seconds left. \
+     ConnectTimeout sets the total road wait, including dials. A shorter command timeout takes precedence. SSH, copies, run, job and a standalone mux use it. \
+     A mux that already schedules retries keeps its pauses and its own wait limit. A key or node-door refusal ends the login.",
     "node://NAME with --derp-ticket TICKET adds the DERP road to the race: the iroh road of --iroh-ticket first, the \
      pair's road 250 ms later, the DERP road 250 ms after that. Each starts at once when the roads before it failed. \
      The DERP road stops when the node does not answer in 15 s, or at once when its home server says it is not there; then the \

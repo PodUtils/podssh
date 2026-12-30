@@ -170,7 +170,7 @@ async fn hops(resolved: &Resolved, log: &Arc<Log>) -> Result<Hops, Failed> {
     // connection a leg of it (T-595); a node of a pair or a member of the
     // net goes over the roads that `ssh node://` races (T-296, T-551), with
     // no relay status: the layer moves it before the relay's limits (T-155).
-    let reached = crate::layer_told::claimed(crate::ssh::node_roads::reach_any(resolved, log)).await;
+    let reached = crate::layer_told::claimed(crate::ssh::node_roads::login(resolved, log)).await;
     let reached = match reached {
         Ok(reached) => reached,
         Err(not) => {

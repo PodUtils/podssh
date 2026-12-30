@@ -47,7 +47,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    flags), and `--parallel N` (default 8, 64 at most), `--fail-fast`,
    `--output-dir DIR`.
 2. One runtime, one task for each host, each on the existing path: the relay
-   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:353-447`,
+   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:356-450`,
    `crates/podssh-ssh/src/run.rs:44-94`). Invariant: no second SSH client.
 3. Sinks: give `crates/podssh-ssh/src/io.rs:213-468` (and `crates/podssh-ssh/src/io/msg.rs:11-173`) a sink for stdout and
    stderr in place of the streams of the process, and give `Log` a prefix
@@ -7695,7 +7695,7 @@ the one that answers.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7712,6 +7712,21 @@ A user types a command as soon as the network is back, and it ends with 255 afte
 The node ends a pause early when the host's network changes or another of its roads comes back. A client whose roads all said "no link to
 the node" tries them again within its time for the login.
 
+## Decision
+
+The client has 45 s for a cold road search unless ConnectTimeout sets the time. The
+11 s and 33 s attempts cover the measured returns and leave room for a greeting.
+Retries precede the stream handoff. Shorter budgets place the first retry halfway
+through the budget when that is sooner. A mux with its own backoff owns its dials.
+A cold DERP fleet search holds the home connection while it tries one fallback
+connection at a time. A node can then return home without another public login.
+Once a road wins, unused connections close. The winning socket retires with its link.
+
 ## Prove
 
 `python3 scripts/ways-rig/run.py --mode short --case ssh`: a login 1 s after the return works with one try, in ten rounds.
+
+## Done
+
+2026-12-30: The client half waits after a unanimous absence. The node half remains open:
+interrupt its reconnect pause when its network changes or another road reaches home.

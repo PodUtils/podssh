@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1345 entries: 98 open, 23 partial, 27 blocked, 1197 done.**
+**1345 entries: 96 open, 24 partial, 27 blocked, 1198 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 27 | 6 | 7 | 174 | 214 |
-| P2 | 51 | 14 | 9 | 460 | 534 |
+| P1 | 26 | 6 | 7 | 175 | 214 |
+| P2 | 50 | 15 | 9 | 460 | 534 |
 | P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 98 | 23 | 27 | 1197 | 1345 |
+| **All** | 96 | 24 | 27 | 1198 | 1345 |
 
 ## Entries
 
@@ -1419,5 +1419,5 @@ repository and CI).
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
 | [T-1413](multi.md) | P1 | M | M10 | defect | open | The mux ends a session that would come back, because a new connection answers over another road |
-| [T-1414](multi.md) | P2 | S | M10 | defect | open | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
+| [T-1414](multi.md) | P2 | S | M10 | defect | partial | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
 | [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |

@@ -9275,6 +9275,17 @@ nothing did), and why.
   `proxy` and `pipe`, whose `--timeout` is another name of
   `--ConnectTimeout`, it bounds the session's open alone, and is never
   required (T-613). A command that is not implemented exits 70 first.
+- A first login to `node://NAME` waits up to 45 s when every road tried
+  reports that the node is away. This covers the measured 7–30 s return to
+  a relay. A line on stderr gives the time left. Attempts start at about
+  0, 11 and 33 s when roads answer promptly. A configured `ConnectTimeout`
+  sets the whole road budget. It includes pauses and dials. A shorter command
+  timeout limits the notice and the wait, and reports its usual exit code.
+  This applies to SSH, file transfers, run, job and a standalone mux's first
+  login. A mux that already schedules dials keeps its backoff and `--wait`.
+  The wait ends before SSH or the command starts. Key and node-door refusals
+  retain their diagnostics and exit codes. The existing restrictions on `--persist` with a
+  node destination still apply.
 - `ConnectTimeout` (60 s by default) limits the SSH handshake, and each
   answer of the server while podssh logs in: a server that stalls after the
   key exchange ends the run with 255 and names the request that it did not
