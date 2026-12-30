@@ -230,7 +230,8 @@ impl Reader<'_> {
                         add_names(names, value);
                     }
                     let host = if self.pass == Pass::Final { self.final_host.as_str() } else { self.ctx.host };
-                    active = host_matches(value, host);
+                    active =
+                        host_matches(value, host) && !(self.ctx.given.past_mux && leads_to_a_mux(text.lines().skip(n)));
                 }
                 "match" => active = self.matched(value).map_err(|why| at(&why))?,
                 // An `Include` of a block that does not apply is not read: a
@@ -395,6 +396,14 @@ pub(crate) fn uncomment(value: &str) -> &str {
         word_start = !quoted && c.is_whitespace();
     }
     value
+}
+
+/// Whether the block that `rest` begins with is one of `podssh mux
+/// ssh-config`: its lines are for the programs that go through the mux.
+fn leads_to_a_mux<'a>(rest: impl Iterator<Item = &'a str>) -> bool {
+    let mut lines = rest.map(|line| split(line.trim())).map(|(keyword, value)| (keyword.to_ascii_lowercase(), value));
+    let own = lines.by_ref().take_while(|(keyword, _)| !matches!(keyword.as_str(), "host" | "match"));
+    own.filter(|(keyword, _)| keyword == "proxycommand").any(|(_, value)| value.contains(" mux connect "))
 }
 
 /// The literal names of a `Host` line into `names`, each once: a pattern

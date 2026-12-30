@@ -32,6 +32,8 @@ const TEMP: usize = 9;
 pub struct Home {
     pub dir: PathBuf,
     digest: String,
+    /// `--no-start`: whoever has this one starts nothing in the home.
+    no_start: bool,
 }
 
 /// Who holds a name.
@@ -76,7 +78,16 @@ impl Home {
         // A path of `\\?\` is no working directory for each program.
         #[cfg(not(unix))]
         let dir = full;
-        Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())) })
+        Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())), no_start: false })
+    }
+
+    /// The same home for a client that starts nothing in it, or that may.
+    pub fn started_by_others(self, no_start: bool) -> Home {
+        Home { no_start, ..self }
+    }
+
+    pub fn may_start(&self) -> bool {
+        !self.no_start
     }
 
     /// 77 where `dir` is there and is another user's; nothing is passed that

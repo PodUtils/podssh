@@ -106,8 +106,8 @@ fn the_master_is_podssh_ssh_with_its_socket() {
     assert!(ssh.command.is_empty());
 }
 
-/// The node's flags are taken by `start` only, as the other connection flags
-/// are (T-1156): `exec`, `check` and `stop` refuse each.
+/// The node's flags are taken by `start`, and by `ssh-config` for a start, as
+/// the other connection flags are (T-1156): `exec`, `check` and `stop` refuse each.
 #[test]
 fn the_node_flags_are_for_start_alone() {
     #[rustfmt::skip]
@@ -119,7 +119,7 @@ fn the_node_flags_are_for_start_alone() {
             words.extend_from_slice(flag);
             words.push("user@h");
             let refused = asked(&words).unwrap_err();
-            assert_eq!(refused, "a connection flag is for start", "{words:?}");
+            assert_eq!(refused, "a connection flag is for start and ssh-config", "{words:?}");
         }
         let mut words = vec!["start"];
         words.extend_from_slice(flag);

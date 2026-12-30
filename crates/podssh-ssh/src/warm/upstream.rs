@@ -8,12 +8,20 @@ use futures_util::future::BoxFuture;
 use russh::client::{ChannelOpenHandle, Msg};
 use russh::{Channel, ChannelOpenFailure};
 
+use super::hang_up::{hang_up, Runs};
+
 /// The place of a session on its connection: given back when it drops.
 pub trait Place: Send + Sync {
     /// How long the connection of this session has answered nothing, for the
     /// line of who waits; None while it answers.
     fn silence(&self) -> Option<Duration> {
         None
+    }
+
+    /// Whether something may go out on it, asked right before it does
+    /// ([`Lease::take`]).
+    fn allows(&self) -> Result<(), Refused> {
+        Ok(())
     }
 }
 
@@ -24,8 +32,38 @@ impl Place for () {}
 /// session, or a stream to another host. Who takes it closes the channel,
 /// then drops the place; until then the connection has work and stays.
 pub struct Lease {
-    pub channel: Channel<Msg>,
-    pub place: Box<dyn Place>,
+    channel: Channel<Msg>,
+    place: Box<dyn Place>,
+}
+
+impl Lease {
+    pub fn new(channel: Channel<Msg>, place: impl Place + 'static) -> Lease {
+        Lease { channel, place: Box::new(place) }
+    }
+
+    /// The channel, for what goes out on it at once. There is no other way to
+    /// it, so whoever sends a command or the bytes of a stream has asked the
+    /// place in that moment, however long the lease was waited for. Refused,
+    /// nothing went, and nothing is left at the server.
+    pub fn take(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.allows() {
+            Ok(()) => Ok((self.channel, self.place)),
+            Err(why) => {
+                self.leave();
+                Err(why)
+            }
+        }
+    }
+
+    /// Give it back with nothing sent: the channel closes, then the place is
+    /// free.
+    pub fn leave(self) {
+        tokio::spawn(async move {
+            let (mut reader, writer) = self.channel.split();
+            hang_up(&writer, &mut reader, Runs::Nothing).await;
+            drop(self.place);
+        });
+    }
 }
 
 /// What a refusal means for who asked.

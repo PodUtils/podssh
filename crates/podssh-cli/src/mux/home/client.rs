@@ -23,10 +23,15 @@ const STEP: Duration = Duration::from_millis(25);
 const LOOK_AGAIN: Duration = Duration::from_millis(500);
 
 /// See that a guard runs; whether this call started it. Two calls at once
-/// start one.
+/// start one. No client starts a mux in another way, so `--no-start` holds
+/// here.
 pub async fn ensure_guard(home: &Home) -> Done<bool> {
     if home.guard_serves() {
         return Ok(false);
+    }
+    if !home.may_start() {
+        let text = "no mux runs in this home, and --no-start starts none; podssh mux start starts it";
+        return Err(Fail::not_running(text));
     }
     crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
     let until = Instant::now() + GUARD_STARTS;
@@ -65,7 +70,8 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
 /// one that was stopped stays so.
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
-    let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
+    let entry = registry.find(name).ok_or_else(|| Fail::no_machine(name))?;
+    let name = entry.name.clone();
     let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
     let mut look = Instant::now();
     loop {
@@ -90,7 +96,14 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         // Again and again: a guard that was killed just now can still look
         // alive at the first look.
         if Instant::now() >= look {
-            ensure_guard(home).await?;
+            // A locked machine is no reason to start its home and dial it.
+            if let Some(why) = entry.locked().filter(|_| !home.held(Who::Guard)) {
+                return Err(Fail::locked(&why));
+            }
+            // Without a guard, a process that lives serves in a moment.
+            if home.may_start() || !(home.held(Who::Guard) || home.held(registry.who(&name))) {
+                ensure_guard(home).await?;
+            }
             look = Instant::now() + LOOK_AGAIN;
         }
         if Instant::now() >= until {

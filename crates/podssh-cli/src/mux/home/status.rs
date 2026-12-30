@@ -54,6 +54,11 @@ pub struct MachineStatus {
     pub retiring: bool,
     /// A new process takes over just now.
     pub taking_over: bool,
+    /// Its lock file, whether that is there, and its first line then: no new
+    /// command goes out.
+    pub lock_file: Option<String>,
+    pub locked: bool,
+    pub lock_reason: Option<String>,
 }
 
 /// One tunnel, as `mux tunnel list --json` gives it.
@@ -81,12 +86,16 @@ pub struct TunnelStatus {
 impl MachineStatus {
     /// What is known of a machine without its process.
     pub fn of(machine: &Machine) -> MachineStatus {
+        let lock_reason = machine.locked();
         MachineStatus {
             name: machine.name.clone(),
             state: "down".into(),
             silent_limit_s: machine.settings.silent_limit_s,
             dial_limit_s: machine.settings.dial_limit_s,
             host_key: machine.fingerprint(),
+            lock_file: machine.settings.lock_file.clone(),
+            locked: lock_reason.is_some(),
+            lock_reason,
             ..MachineStatus::default()
         }
     }

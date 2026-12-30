@@ -220,7 +220,10 @@ async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting
     for _ in 0..TRIES {
         let Some((ready, lease)) = waiting.lease(&*upstream, settings.session_limit).await else { return };
         waiting = ready;
-        let Lease { channel: up, place } = lease;
+        let (up, place) = match lease.take() {
+            Ok(taken) => taken,
+            Err(refused) => return waiting.refuse(&refused.text).await,
+        };
         let pty = waiting.early.pty.clone();
         match beside(send(&up, pty.as_ref(), &ask), &mut waiting.read, &mut waiting.early).await {
             Some(Ok(())) => return carry(waiting, &settings, &ask, pty, up, place).await,

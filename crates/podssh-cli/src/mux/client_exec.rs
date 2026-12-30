@@ -130,7 +130,8 @@ async fn unread_for(gone: &Notify, wait: Duration) -> End {
 ///
 /// A process of a home may end or change under a command that was not sent
 /// yet: nothing ran, so the command is asked again, with the input that the
-/// first one had. A command that was sent is never asked again.
+/// first one had; not with `--no-start`, where the end of the mux ends what
+/// waits. A command that was sent is never asked again.
 async fn carry(
     at: &Found,
     mut patience: Patience,
@@ -145,10 +146,11 @@ async fn carry(
         first.extend(frame::encode(Kind::StdinEof, &[]));
     }
     let mut kept = Some(first);
+    let again = matches!(at, Found::Machine(home, _) if home.may_start());
     loop {
         match attempt(at, &mut patience, host, &mut input, &mut kept, tell).await {
             Ok(end) => return end,
-            Err(_) if matches!(at, Found::Machine(..)) && kept.is_some() && patience.lasts() => {
+            Err(_) if again && kept.is_some() && patience.lasts() => {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             Err(end) => return *end,

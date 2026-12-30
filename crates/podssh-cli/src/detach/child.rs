@@ -202,6 +202,45 @@ pub fn start(cmd: &mut Command, note: &mut dyn FnMut(&str)) -> std::io::Result<(
     Ok((read, end))
 }
 
+/// [`start`] for a starter whose streams are not the run's: no stdin, and a
+/// pipe for each of stdout and stderr, in this order. It is in no session, no
+/// group and no console of the starter from its first step on, so it can ask
+/// nobody anything.
+pub fn start_apart(
+    cmd: &mut Command,
+    note: &mut dyn FnMut(&str),
+) -> std::io::Result<(std::io::PipeReader, std::io::PipeReader, End)> {
+    let ((read, write), (read_err, write_err)) = (std::io::pipe()?, std::io::pipe()?);
+    #[cfg(windows)]
+    let end: End = {
+        use super::outside::{self, Stream};
+        use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
+        let streams = [Stream::Null, Stream::Given(write.into()), Stream::Given(write_err.into())];
+        let away = outside::start(cmd, streams, DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, note)?;
+        Box::new(move || away.wait())
+    };
+    #[cfg(not(windows))]
+    let end: End = {
+        cmd.stdin(Stdio::null()).stdout(write).stderr(write_err);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // SAFETY: setsid is one system call, which is safe after a fork.
+            unsafe {
+                cmd.pre_exec(|| {
+                    libc::setsid();
+                    Ok(())
+                })
+            };
+        }
+        let mut child = spawn(cmd, note)?;
+        // The command holds the writing ends, whose end the readers wait for.
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+        Box::new(move || child.wait())
+    };
+    Ok((read, read_err, end))
+}
+
 /// Start the run of a supervisor, which is out of the caller's job itself
 /// where it can be. On Windows out of the job where the job allows
 /// it; where it does not, again in the job, said by `note`, as the run then

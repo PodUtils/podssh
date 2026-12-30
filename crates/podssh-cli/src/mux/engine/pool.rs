@@ -21,14 +21,16 @@ use podssh_ssh::russh::client::Msg;
 use podssh_ssh::russh::Channel;
 use podssh_ssh::warm::hang_up::{hang_up, Runs};
 use podssh_ssh::warm::listeners::At;
-use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
+use podssh_ssh::warm::sessions::{NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::{Connection, Log};
 use tokio::time::Instant;
 
-use super::inner::{Far, Inners, Used};
+use super::gate::Gate;
+use super::inner::{Far, Inners};
 use super::link::ssh::{SshConn, SshDialer, Work};
 use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
+use super::places::{Held, Stream};
 use super::tunnels::side::Side;
 use super::tunnels::Tunnels;
 
@@ -41,9 +43,6 @@ const DIRECT_LIMIT: Duration = Duration::from_secs(60);
 /// How long the link may take to see that a connection ended whose session
 /// broke.
 const MOVE_LIMIT: Duration = Duration::from_secs(2);
-/// A connection with work is asked every 3 s: with no byte for this long it
-/// does not answer.
-const SILENT: Duration = Duration::from_secs(5);
 
 /// The destination's connection, for those that need no more than that.
 #[derive(Clone)]
@@ -150,6 +149,8 @@ impl Dialer for Warmer {
 
 pub(super) struct Pool {
     pub link: Link<Warmer>,
+    /// Refuses new work while the lock file is there.
+    pub(super) gate: Arc<Gate>,
     known: Known,
     /// Clients that wait for a session.
     waiting: AtomicUsize,
@@ -178,7 +179,7 @@ impl Drop for Counted<'_> {
 impl Pool {
     pub(super) fn new(link: Link<Warmer>, host: &str, log: &Arc<Log>) -> Pool {
         let (known, waiting, tunnels) = (Known::default(), AtomicUsize::new(0), OnceLock::new());
-        Pool { link, known, waiting, host: host.to_string(), log: log.clone(), tunnels }
+        Pool { link, gate: Arc::default(), known, waiting, host: host.to_string(), log: log.clone(), tunnels }
     }
 
     /// The machine's name.
@@ -221,8 +222,20 @@ impl Pool {
         self.link.fresh(deadline, say).await.map(drop).map_err(refusal)
     }
 
-    /// The connection for new work.
+    /// The connection for new work: none while the machine is locked, which
+    /// ends the wait too, and no wish for a dial goes out then.
     pub(super) async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
+        let conn = tokio::select! {
+            biased;
+            why = self.gate.shuts() => return Err(why),
+            got = self.connected(deadline, say) => got?,
+        };
+        self.gate.check().map(|()| conn)
+    }
+
+    /// The connection, locked or not: for what is no new work, such as the end
+    /// of a tunnel.
+    pub(super) async fn connected(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
         let conn = self.link.current(deadline, say).await.map_err(refusal)?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if !known.iter().any(|k| k.as_ptr() == Arc::as_ptr(&conn)) {
@@ -234,12 +247,21 @@ impl Pool {
     }
 
     /// A session for a command that is not sent yet, waited for until
-    /// `deadline`; `say` hears why it waits.
+    /// `deadline`, or until the machine is locked; `say` hears why it waits.
+    /// Its place says once more whether the command may go.
     pub(super) async fn lease(&self, deadline: Option<Instant>, say: Say) -> Result<Lease, Refused> {
+        tokio::select! {
+            biased;
+            why = self.gate.shuts() => Err(why),
+            got = self.leased(deadline, say) => got,
+        }
+    }
+
+    async fn leased(&self, deadline: Option<Instant>, say: Say) -> Result<Lease, Refused> {
         let _waits = Counted::in_(&self.waiting);
         let asked = Instant::now();
         loop {
-            let conn = self.current(deadline, say.clone()).await?;
+            let conn = self.connected(deadline, say.clone()).await?;
             // Before it takes one: a client that finds a session open is
             // demand as well.
             conn.demand(self.waiting.load(Ordering::SeqCst), &self.log);
@@ -261,11 +283,12 @@ impl Pool {
                     // one more on a server that is only slow.
                     let still = match self.link.takes(&conn) {
                         true => Ok(true),
-                        false => self.current(deadline, say.clone()).await.map(|now| Arc::ptr_eq(&now, &conn)),
+                        false => self.connected(deadline, say.clone()).await.map(|now| Arc::ptr_eq(&now, &conn)),
                     };
                     if let Ok(true) = still {
                         conn.worked.store(true, Ordering::SeqCst);
-                        return Ok(Lease { channel, place: Box::new(Held { _place: place, _inner: inner, conn }) });
+                        let held = Held { _place: place, _inner: inner, conn, gate: self.gate.clone() };
+                        return Ok(Lease::new(channel, held));
                     }
                     Russh::<Ssh>::close(channel);
                     still?;
@@ -331,36 +354,6 @@ async fn until(at: Option<Instant>) {
     }
 }
 
-/// How long `conn` answers nothing, with work on it.
-fn silence(conn: &WarmConn) -> Option<Duration> {
-    Some(conn.last_heard().elapsed()).filter(|quiet| *quiet > SILENT)
-}
-
-/// The place of a session, as its client holds it, and its connection.
-struct Held {
-    _place: sessions::Place<Russh<Ssh>>,
-    _inner: Option<Used>,
-    conn: Arc<WarmConn>,
-}
-
-impl upstream::Place for Held {
-    fn silence(&self) -> Option<Duration> {
-        silence(&self.conn)
-    }
-}
-
-/// The place of a stream, which the connection counts as work.
-struct Stream {
-    _work: Work,
-    conn: Arc<WarmConn>,
-}
-
-impl upstream::Place for Stream {
-    fn silence(&self) -> Option<Duration> {
-        silence(&self.conn)
-    }
-}
-
 /// The word of the JSON contract for `kind`.
 pub(super) fn word(kind: Kind) -> &'static str {
     match kind {
@@ -416,6 +409,7 @@ type Opening = BoxFuture<'static, Result<Channel<Msg>, russh::Error>>;
 impl Pool {
     async fn lent(&self, at: At, sink: Sink) -> Result<Listening, Refused> {
         self.log.verbose(&format!("mux: a client asked the far side to listen on {at}"));
+        self.gate.check()?;
         match self.tunnels.get().and_then(Weak::upgrade) {
             Some(tunnels) => tunnels.lend(at, sink).await,
             None => Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
@@ -432,11 +426,12 @@ impl Pool {
         from: (String, u32),
     ) -> Result<Lease, Refused> {
         let conn = self.current(None, Arc::new(|_| {})).await?;
-        let place = Stream { _work: conn.work(), conn: conn.clone() };
+        let place = Stream { _work: conn.work(), conn: conn.clone(), gate: self.gate.clone() };
         let helper = conn.side.helper(tunnels.marks()).await?;
+        self.gate.check()?;
         let opening = helper.handle().channel_open_direct_tcpip(to.0.as_str(), to.1, from.0.as_str(), from.1);
         let (opened, said) = podssh_ssh::refusal::open(opening).await;
-        opened.map(|channel| Lease { channel, place: Box::new(place) }).map_err(|e| {
+        opened.map(|channel| Lease::new(channel, place)).map_err(|e| {
             let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
             let open = if let russh::Error::ChannelOpenFailure(reason) = e { Some(reason) } else { None };
             Refused { open, ..Refused::new("forward_target_down", Kind::Retry, text) }
@@ -448,10 +443,10 @@ impl Pool {
     async fn stream(&self, shown: String, open: impl Fn(Ssh) -> Opening + Send + Sync) -> Result<Lease, Refused> {
         loop {
             let conn = self.current(None, Arc::new(|_| {})).await?;
-            let place = Stream { _work: conn.work(), conn: conn.clone() };
+            let place = Stream { _work: conn.work(), conn: conn.clone(), gate: self.gate.clone() };
             let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(open(conn.ssh.clone()))).await;
             let (e, said) = match opened {
-                Ok((Ok(channel), _)) => return Ok(Lease { channel, place: Box::new(place) }),
+                Ok((Ok(channel), _)) => return Ok(Lease::new(channel, place)),
                 Ok((Err(e), said)) => (e, said),
                 Err(_) => {
                     let text = format!("{shown}: no answer from the server within {} s", DIRECT_LIMIT.as_secs());

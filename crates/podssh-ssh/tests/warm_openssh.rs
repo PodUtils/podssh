@@ -12,12 +12,13 @@ mod lab;
 mod warm_kit;
 
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
 use lab::{pattern, text, until, Lab};
-use podssh_ssh::warm::upstream::{Lease, Listening, Place, Refused, Say, Sink, Upstream};
+use podssh_ssh::warm::upstream::{Kind, Lease, Listening, Place, Refused, Say, Sink, Upstream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Not a test: the `ProxyCommand` of the others.
@@ -409,8 +410,8 @@ impl Place for SilentPlace {
 impl<U: Upstream> Upstream for Silent<U> {
     fn session(&self, say: Say) -> BoxFuture<'_, Result<Lease, Refused>> {
         Box::pin(async move {
-            let Lease { channel, place } = self.0.session(say).await?;
-            Ok(Lease { channel, place: Box::new(SilentPlace { _held: place, since: Instant::now() }) })
+            let (channel, place) = self.0.session(say).await?.take()?;
+            Ok(Lease::new(channel, SilentPlace { _held: place, since: Instant::now() }))
         })
     }
 
@@ -441,4 +442,51 @@ async fn silence_and_a_loss_are_told_on_stderr_alone() {
     let out = tokio::time::timeout(lab::LIMIT, ssh.wait_with_output()).await.unwrap().unwrap();
     assert_eq!(out.status.code(), Some(255));
     assert!(text(&out.stderr).contains("the connection to box1 was lost") && out.stdout.is_empty(), "{out:?}");
+}
+
+/// Gives each session, and its place refuses at the last look: the lock that
+/// came once the session was there, whoever asked before it.
+struct Shut<U>(Arc<U>, Arc<AtomicBool>);
+
+struct ShutPlace(Box<dyn Place>, Arc<AtomicBool>);
+
+impl Place for ShutPlace {
+    fn allows(&self) -> Result<(), Refused> {
+        self.0.allows()?;
+        match self.1.load(Ordering::SeqCst) {
+            true => Err(Refused::new("locked", Kind::Refused, "locked: it is over")),
+            false => Ok(()),
+        }
+    }
+}
+
+impl<U: Upstream> Upstream for Shut<U> {
+    fn session(&self, say: Say) -> BoxFuture<'_, Result<Lease, Refused>> {
+        Box::pin(async move {
+            let (channel, place) = self.0.session(say).await?.take()?;
+            Ok(Lease::new(channel, ShutPlace(place, self.1.clone())))
+        })
+    }
+
+    fn direct(&self, to: (String, u32), from: (String, u32)) -> BoxFuture<'_, Result<Lease, Refused>> {
+        self.0.direct(to, from)
+    }
+
+    fn listen(&self, address: String, port: u32, sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
+        self.0.listen(address, port, sink)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_that_refuses_at_the_last_look_sends_nothing() {
+    let shut = Arc::new(AtomicBool::new(true));
+    let own = shut.clone();
+    let Some(lab) = Lab::with("shut", 9, None, |warm| Arc::new(Shut(warm.over.clone(), own))).await else { return };
+    let free = lab.warm.over.free();
+    let ran = lab.path("ran").display().to_string();
+    let out = lab.run("ssh", &["box1", &format!("touch '{ran}'")]).await;
+    assert_eq!((out.status.code(), &*text(&out.stderr)), (Some(255), "podssh: locked: it is over\n"), "{out:?}");
+    until("its place is free again", || lab.warm.over.free() == free).await;
+    shut.store(false, Ordering::SeqCst);
+    assert_eq!(text(&lab.ok("ssh", &["box1", &format!("ls '{ran}' 2>/dev/null; echo ran")]).await.stdout), "ran\n");
 }

@@ -222,6 +222,7 @@ impl Chain<'_> {
             user: target.user.as_deref(),
             local_user: env.user.as_deref(),
             session: Some("none"),
+            past_mux: self.args.past_mux,
             ..Default::default()
         };
         let ctx = super::config::Context {

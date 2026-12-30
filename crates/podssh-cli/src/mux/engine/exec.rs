@@ -13,7 +13,8 @@
 //! (`Channel::window_on_read`), and what comes until then is kept here.
 //!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
-//! goes to the server: a client that did not hear it knows that nothing ran.
+//! goes to the server: a client that did not hear it knows that nothing ran,
+//! and so does one that gets a refusal after it.
 //! A command that was not sent waits for a connection as long as its client
 //! lets it, and goes to the next one where this one broke. One that was sent
 //! is never sent again: a connection that is lost then ends it with 255 and a
@@ -110,17 +111,19 @@ where
         let lease = match inbox.beside(session).await.and_then(std::convert::identity) {
             Err(Gone) => return,
             Ok(Ok(lease)) => lease,
-            Ok(Err(why)) => {
-                let (code, why) = (code_of(&why), Why::new(why.text, why.code, pool::word(why.kind)));
-                let _ = frame::write(wr, Kind::Reply, &frame::refused(code, &why)).await;
-                return;
-            }
+            Ok(Err(why)) => return no(wr, why).await,
         };
-        let taken = lease.channel.window_on_read();
-        let (reader, writer) = lease.channel.split();
         if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
-            return pool::leave(writer, reader, lease.place, Runs::Nothing);
+            return lease.leave();
         }
+        // The last look, with nothing between it and the request. The reply
+        // takes the word before it back.
+        let (channel, place) = match lease.take() {
+            Ok(taken) => taken,
+            Err(why) => return no(wr, why).await,
+        };
+        let taken = channel.window_on_read();
+        let (reader, writer) = channel.split();
         let mut sent = Ok(());
         if let Some(pty) = &ask.pty {
             let modes: Vec<(Mode, u32)> =
@@ -133,7 +136,7 @@ where
         }
         // The connection took no request any more, so none went: the next.
         if sent.is_ok() {
-            break (reader, writer, taken, lease.place);
+            break (reader, writer, taken, place);
         }
     };
     // Its client may go from here on.
@@ -190,6 +193,16 @@ where
             pool::leave(writer, reader, place, runs);
         }
     }
+}
+
+/// Tell the client why its command was not sent.
+async fn no<W: AsyncWrite + Unpin>(wr: &mut W, why: Refused) {
+    let _ = frame::write(wr, Kind::Reply, &refusal(why)).await;
+}
+
+/// The reply that says why nothing was sent.
+pub(super) fn refusal(why: Refused) -> Vec<u8> {
+    frame::refused(code_of(&why), &Why::new(why.text, why.code, pool::word(why.kind)))
 }
 
 /// The exit code of a command that was not sent. A server that opens no

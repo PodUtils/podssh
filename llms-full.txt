@@ -12273,16 +12273,29 @@ podssh mux
   where a command goes out now. A mux of a home, and each on Windows, that is
   not connected has its state in place of running: connecting, silent or down
   (75), or refused (77, or 78 for a bad setting), and the reason is on stderr.
-  podssh mux list writes a line of four fields for each mux of this user: its
-  host as start named it, running and the pid, and its place. A mux that does
-  not answer has no-answer and - in the middle. With no mux, stdout stays empty
-  and one line on stderr says so.
+  A lock file that is there gives locked (77). podssh mux list writes a line of
+  four fields for each mux of this user: its host as start named it, running
+  and the pid, and its place. A mux that does not answer has no-answer and - in
+  the middle. With no mux, stdout stays empty and one line on stderr says so.
 
   A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on
   Windows, can stand still: it is stopped, or this host is very busy. start,
   exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS,
   and say so each 5 s. Then they give 75, and exec's reason_code is no_answer:
   nothing ran. They never say that no mux runs, and start makes no second one.
+
+  A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows,
+  and add and change of a machine. While FILE exists, each new command, forward
+  and stream is refused, and nothing is sent. exec gives 77 with the first line
+  of FILE, and its reason_code is locked. At most 200 characters of it are
+  given. A FILE that is empty or cannot be read locks too, and the reason says
+  so. Stock ssh through the mux shows the line on its stderr and gives 255. A
+  command that waits is refused within a second of FILE. What runs goes on, and
+  the connection stays. Once FILE is gone the next command runs, with no
+  restart. The path is made whole when start, add or change runs; none is no
+  file. check says locked and gives 77, and status has lock_file, locked and
+  lock_reason. A start that finds a mux without FILE gives 78. Write FILE under
+  another name first, then rename it.
 
   THE HOST: each subcommand names the host as start named it: the mux of
   example.org and the mux of user@example.org are two. A host of at most 64
@@ -12329,10 +12342,22 @@ podssh mux
   value that it reads. Then ssh NAME uses the connection of the mux, with a
   terminal and with no login at HOST. So do scp, sftp, rsync, git and an editor
   that calls ssh. -L, -D and -W work too. NAME is HOST with no login name where
-  none is given. The mux must run. With none, ssh says so and gives 255. A
-  command waits for a machine that is away as long as it takes: the
-  ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS writes a
-  limit into the block, and ssh gives 255 past it.
+  none is given. A command waits for a machine that is away as long as it
+  takes: the ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS
+  writes a limit into the block, and ssh gives 255 past it.
+
+  A BLOCK THAT STARTS ITS MUX: give ssh-config the flags of start, as in podssh
+  mux ssh-config -i KEY -p PORT HOST. Its block has them behind --start. Then
+  an ssh or an editor that finds no mux starts one, and many at once start one.
+  That start asks nothing. A password, a passphrase or a new host key needs a
+  podssh mux start by hand. It ends after --wait SECONDS, or after 60 s with
+  none. Then ssh shows the reason in one line and gives 255. A mux that podssh
+  mux stop HOST ended stays so until podssh mux start HOST. Without --start in
+  the block, ssh says that no mux runs. ssh-config --no-start writes such a
+  block. With --lock-file FILE in the block no mux starts while FILE is there.
+  Paths are written whole. A URL with a password is refused (64), as is -o
+  SetEnv. A start passes over each Host block of ssh_config that leads to a
+  mux. So your own block of the same host can stand below.
 
   The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
   and stdout to the mux, which is an SSH server there. No key is asked, as the
@@ -12417,11 +12442,15 @@ podssh mux
 
   podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME
   take a machine by its name or by an alias. exec and connect start a home that
-  was not stopped and does not run. A name that no machine has gives 78.
-  --fallback WORDS is a further way. After three failures of a way the next one
-  is tried. While a further way serves, the first is tried again after 2
-  minutes, then ever less often, up to 30 minutes. status says first or
-  fallback. A home dials four machines at a time.
+  was not stopped and does not run. With --no-start they start nothing. Where
+  nothing of the home runs, exec then gives 69 and connect says so. A command
+  that still waits when its process ends gives 69 too, and is not sent by the
+  next process. sent is false in its result. ssh-config --no-start writes the
+  flag into its block. A name that no machine has gives 78. --fallback WORDS is
+  a further way. After three failures of a way the next one is tried. While a
+  further way serves, the first is tried again after 2 minutes, then ever less
+  often, up to 30 minutes. status says first or fallback. A home dials four
+  machines at a time.
 
   podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L
   and -D the local ones. It is there again after each break and each start.
@@ -12460,11 +12489,11 @@ podssh mux
   ok is false also error, reason_code and kind: retry, refused or usage. The
   exit codes of a home: 0 done; 64 usage; 69 nothing runs, also from status and
   tunnel list, whose document is whole then; 75 try again; 77 a host that
-  refuses, or a home or a name of another user; 78 a configuration, such as a
-  missing host key. DIR/mux.log has the events of each process, 2 MiB at most
-  with one older file. It has the reasons of failures, which can name a host,
-  and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a
-  command on a machine by its name.
+  refuses, a machine that is locked, or a home or a name of another user; 78 a
+  configuration, such as a missing host key. DIR/mux.log has the events of each
+  process, 2 MiB at most with one older file. It has the reasons of failures,
+  which can name a host, and no option of a machine. podssh mux exec --home DIR
+  NAME COMMAND runs a command on a machine by its name.
 
   Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm | remove | list] [HOST
       [COMMAND...] | NAME [-- WORDS...]]
@@ -12494,6 +12523,14 @@ podssh mux
     --no-reconnect
         start: the mux ends with its connection; without it a mux of a home,
         and each on Windows, makes a lost connection again.
+    --start
+        connect: where no mux of HOST runs, start one with the flags of start
+        given here, ask nothing, and give up after --wait SECONDS (default 60);
+        one that was stopped stays so; ssh-config writes it into its block.
+    --no-start
+        exec, connect and ssh-config: start no mux; where none of HOST runs, or
+        it ends while the command waits, exec gives 69 and nothing was sent;
+        ssh-config writes it into its block.
     --home DIR
         the muxes of the installation at DIR, in place of this user's own:
         start makes the directory, and no two installations meet; also env
@@ -12502,6 +12539,11 @@ podssh mux
         start, and add and change of a home: how many sessions the mux keeps
         open for the next commands, from 0 to 8 (default 3): a command that
         finds one open takes one round trip in place of two.
+    --lock-file FILE
+        start with --home or on Windows, ssh-config for such a start, and add
+        and change of a home: while FILE exists, each new command, forward and
+        stream is refused with 77 before anything is sent, and the first line
+        of FILE says why; none: no such file.
     --wait SECONDS
         start: give up with 75 when the machine is not connected by then, and
         leave nothing (a home of machines goes on); exec: how long the command
