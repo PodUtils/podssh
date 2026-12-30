@@ -322,6 +322,14 @@ fn a_resumed_copy_interrupted_at_once_names_its_part() {
     // Past the first step, so that a record is kept.
     let out = interrupt(6 << 20);
     assert_eq!(out.status.code(), Some(130), "{}", String::from_utf8_lossy(&out.stderr));
+    // The first run's server writes what it still holds: its end is awaited,
+    // as the second run would else be past the mark before it begins.
+    let (mut size, mut still) = (part(), 0);
+    while still < 10 {
+        std::thread::sleep(Duration::from_millis(100));
+        still = if part() == size { still + 1 } else { 0 };
+        size = part();
+    }
     // The second run cuts the part to its record's offset; 512 KiB past
     // that is before its next step.
     let out = interrupt(part() + (512 << 10));
