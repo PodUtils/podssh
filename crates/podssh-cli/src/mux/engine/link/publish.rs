@@ -6,10 +6,25 @@ use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
 
 use super::super::state::{Phase, State};
-use super::super::{Dialer, Kind, Offer, Offered, Refused};
-use super::{Actor, Step};
+use super::super::{Conn, Dialer, Kind, Offer, Offered, Refused};
+use super::{Actor, Ended, Held, Step, ALL};
 
 impl<D: Dialer> Actor<D> {
+    /// A wait that ends on purpose needs a reason in the log too. It is
+    /// neither a drop nor a failure of the next dial.
+    pub(super) fn release(&mut self, held: Held<D::Conn>, why: &str) {
+        if held.away.is_some() {
+            self.record(held.generation, held.conn.busy(), why.into());
+        }
+        held.end();
+    }
+
+    pub(super) fn record(&mut self, connection: u64, work: usize, why: String) {
+        self.ended += 1;
+        self.ends.truncate(ALL - 1);
+        self.ends.insert(0, Ended { connection, work, why });
+    }
+
     pub(super) fn publish(&mut self, now: Instant) {
         let state = self.state(now);
         let refused = (state.phase == Phase::Refused).then(|| Refused {

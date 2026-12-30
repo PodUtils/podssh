@@ -200,7 +200,9 @@ impl<D: Dialer> Actor<D> {
                     held.stale = true;
                 }
                 if drop_now {
-                    self.held.drain(..).for_each(Held::end);
+                    for held in std::mem::take(&mut self.held) {
+                        self.release(held, "the machine changed");
+                    }
                 }
             }
             Ask::Set(settings) => self.settings = settings,
@@ -264,9 +266,7 @@ impl<D: Dialer> Actor<D> {
                 Some(DialFailed { code: "connection_lost", kind: Kind::Retry, text: why.clone(), exit_code: None });
         }
         if !last || held.away.is_some() {
-            self.ended += 1;
-            self.ends.truncate(ALL - 1);
-            self.ends.insert(0, Ended { connection: held.generation, work: held.work(), why });
+            self.record(held.generation, held.work(), why);
         }
         held.end();
     }
@@ -425,7 +425,8 @@ impl<D: Dialer> Actor<D> {
             let gives_room = room && held.silence.is_some() && (!held.conn.resumes() || self.held.len() >= ALL);
             if (held.stale || self.retiring || spare || gives_room) && held.leaves(now) {
                 room &= !gives_room;
-                self.held.remove(at).end();
+                let idle = self.held.remove(at);
+                self.release(idle, "no work remains");
             } else {
                 at += 1;
             }

@@ -12159,27 +12159,28 @@ podssh mux
   comes after 2 s with no byte from the host is held back until the host
   answers a question. The silent connection ends after 10 min with no answer,
   or once the second one answers for 30 s and it does not. After a long break
-  that time is longer. A connection over node:// comes back by itself, as each
-  road with the resumable layer. It stays with its commands while its road is
-  away, whoever else answers. It ends once the node's --resume-deadline (10
-  min) is over, or once the node does not know the session. mux status and
-  mux.log say that it waits for its road, since when and until when. A way
-  through a program (exec:) cannot say so, and the 30 s hold there. Where start
-  gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the
-  limit in place of the 10 min; an interval of 0 is no limit. -R, -L and -D
-  serve on through all this. With no --home, a login that is refused later ends
-  the mux, as it may need a person. A mux of a home stays, tries each minute,
-  and gives 77 to each command, or 78 for a bad setting. A command or a start
-  that comes over 5 s after the last try is a try of its own. So a new sign-in
-  is enough, and no stop is needed. A login that the SSH server itself refuses
-  is tried after 1, 2, 4, 8 and then each 15 minutes. A server can ban an
-  address that comes more often. There a command is no try: only a start or a
-  changed key file is. The first start waits for a host that is away, for
-  --wait SECONDS where that is given: then it gives 75 and the reason. It gives
-  77 for a login or a host key that is refused, and 78 for a bad setting. A
-  start that fails, or that is killed before the connection is up, leaves no
-  mux and no program. start --no-reconnect ends the mux with its first
-  connection (255).
+  that time is longer. A session with the resumable layer, as on node://, can
+  come back by itself. It stays with its commands while its road is away,
+  whoever else answers. It ends once the node's --resume-deadline (default 10
+  min) is over, or once the node does not know the session. An explicit silence
+  limit can end it sooner. Up to eight connections can stay while roads are
+  away. mux status and mux.log show how many commands wait, since when and
+  until when. A way through a program (exec:) cannot say so, and the 30 s hold
+  there. Where start gets ServerAliveInterval, that number times
+  ServerAliveCountMax (3) is the limit in place of the 10 min; an interval of 0
+  is no limit. -R, -L and -D serve on through all this. With no --home, a login
+  that is refused later ends the mux, as it may need a person. A mux of a home
+  stays, tries each minute, and gives 77 to each command, or 78 for a bad
+  setting. A command or a start that comes over 5 s after the last try is a try
+  of its own. So a new sign-in is enough, and no stop is needed. A login that
+  the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15
+  minutes. A server can ban an address that comes more often. There a command
+  is no try: only a start or a changed key file is. The first start waits for a
+  host that is away, for --wait SECONDS where that is given: then it gives 75
+  and the reason. It gives 77 for a login or a host key that is refused, and 78
+  for a bad setting. A start that fails, or that is killed before the
+  connection is up, leaves no mux and no program. start --no-reconnect ends the
+  mux with its first connection (255).
 
   A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
   once, where that mux is connected. Else it asks that mux to connect and waits
@@ -12575,9 +12576,8 @@ podssh mux
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
     --silent-limit TIME
-        add and change: how long a machine that does not answer keeps its
-        connection and its commands (default 10m; longer where a session of
-        node:// waits for its road; 0: for ever).
+        add and change: how long a silent machine keeps its commands (default
+        10m, longer while a session waits for its road, 0 for ever).
     --dial-limit TIME
         add and change: how long one try to reach the machine may take (default
         4m; 0: no limit).

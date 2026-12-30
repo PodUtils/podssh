@@ -58,8 +58,9 @@ impl Teller {
         self.ended = state.ended;
         lines.extend(self.line(state));
         let before = std::mem::replace(&mut self.waits, state.waits.clone());
-        let is_in =
-            |all: &[Waits], one: &Waits| all.iter().any(|w| (w.connection, w.since) == (one.connection, one.since));
+        let is_in = |all: &[Waits], one: &Waits| {
+            all.iter().any(|w| (w.connection, w.since, w.until) == (one.connection, one.since, one.until))
+        };
         for now in state.waits.iter().filter(|now| !is_in(&before, now)) {
             let until = now.until.map(text_of);
             lines.push(waits(now.connection, &text_of(now.since), until.as_deref(), now.work));
@@ -138,6 +139,9 @@ mod tests {
                     with 2 commands and streams on it";
         assert_eq!(said(State { waits: vec![waits(2)], ..up.clone() }), [line]);
         assert_eq!(said(State { waits: vec![waits(1)], ..up.clone() }), [""; 0]);
+        let revised = Waits { until: Some(at(1_760_000_610)), ..waits(1) };
+        let lines = said(State { waits: vec![revised], ..up.clone() });
+        assert!(lines[0].contains("until 2025-10-09T09:03:30Z"));
         assert_eq!(said(up.clone()), ["connection 1 has its road again, with 1 command or stream on it"]);
         let two = State { generations: vec![2], ends: vec![ended(3), ended(1)], ended: 2, ..up };
         let line = |n| format!("connection {n} ended, with nothing on it: gone");

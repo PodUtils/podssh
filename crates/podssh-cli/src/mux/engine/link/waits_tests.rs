@@ -252,6 +252,29 @@ async fn an_idle_one_goes_and_the_limit_of_the_user_holds() {
     }
 }
 
+/// An idle wait can end without a failure, and a change of machine can
+/// explicitly drop work. Neither should vanish silently from the log.
+#[tokio::test(start_paused = true)]
+async fn a_wait_ended_here_has_a_reason_too() {
+    for (change, why) in [(false, "no work remains"), (true, "the machine changed")] {
+        let rig = Rig::new(Machine::new(vec![UP]));
+        let said = Said::by(&rig);
+        let old = rig.current().await;
+        old.begin();
+        old.leave(KEEPS);
+        tokio::time::sleep(FOUND + secs(10)).await;
+        assert!(said.has("connection 1 waits"));
+        if change {
+            rig.link.change(rig.machine.dialer("another"), true);
+        } else {
+            old.finish();
+        }
+        tokio::time::sleep(secs(6)).await;
+        assert!(said.all().iter().any(|line| line.starts_with("connection 1 ended") && line.ends_with(why)));
+        assert_eq!(rig.state().drops, 0);
+    }
+}
+
 /// The hand-over to another process, and other settings: it is one with work.
 #[tokio::test(start_paused = true)]
 async fn a_retired_link_and_a_change_keep_one_that_waits() {

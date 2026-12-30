@@ -204,7 +204,7 @@ impl Wire {
     /// up `keeps` later, as a node does that keeps a session so long.
     pub(super) fn leave(self: &Arc<Self>, keeps: Duration) {
         self.answer(false);
-        self.resumes.store(true, Ordering::SeqCst);
+        self.resumes.store(true, SeqCst);
         let wire = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(FOUND).await;
@@ -315,7 +315,7 @@ impl Conn for Wired {
     }
 
     fn resumes(&self) -> bool {
-        self.0.resumes.load(Ordering::SeqCst)
+        self.0.resumes.load(SeqCst)
     }
 
     fn away(&self) -> Option<Away> {

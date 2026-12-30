@@ -37,6 +37,9 @@ struct Facts {
     /// How long the session waits for a new link.
     keeps: Option<Duration>,
     lost: Option<Instant>,
+    /// A spare that takes over tries its handshake before the resume loop.
+    spare: bool,
+    window: Option<Instant>,
 }
 
 impl Link {
@@ -52,7 +55,7 @@ impl Link {
     pub(crate) fn away(&self) -> Option<Away> {
         let facts = self.facts();
         let lost = facts.lost?;
-        Some(Away { lost, until: lost + facts.keeps? })
+        Some(Away { lost, until: facts.window.unwrap_or(lost) + facts.keeps? })
     }
 }
 
@@ -80,8 +83,25 @@ where
 /// A step of the session across its links.
 pub(crate) fn noted(note: &Note) {
     match note {
-        Note::Lost { .. } => here(|facts| facts.lost = facts.lost.or_else(|| Some(Instant::now()))),
-        Note::Resumed { .. } | Note::Moved { .. } => here(|facts| facts.lost = None),
+        Note::Spare { .. } => here(|facts| facts.spare = true),
+        Note::SpareClosed { .. } => here(|facts| facts.spare = false),
+        Note::Lost { .. } => here(|facts| {
+            let now = Instant::now();
+            facts.lost = Some(now);
+            facts.window = facts.spare.then(|| now + podssh_relay::session::client::HANDSHAKE_LIMIT);
+        }),
+        // In resume::run the failed takeover goes straight to the resume
+        // loop. Its deadline starts here, not at the start of the handshake.
+        Note::Retry { wait, .. } if wait.is_zero() => here(|facts| {
+            if facts.spare {
+                facts.window = Some(Instant::now());
+                facts.spare = false;
+            }
+        }),
+        Note::Resumed { .. } | Note::Moved { .. } => here(|facts| {
+            facts.lost = None;
+            facts.spare = false;
+        }),
         _ => {}
     }
 }
@@ -147,5 +167,36 @@ impl Future for Carriage {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         Pin::new(&mut self.done).poll(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A spare has its own handshake timeout. A failure starts the usual
+    /// window, with the original time of loss still visible to the user.
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_spare_starts_the_resume_window() {
+        let (task, carrying) = Carriage::new();
+        let link = task.link();
+        let keeps = Duration::from_secs(600);
+        link.facts().keeps = Some(keeps);
+        carrying
+            .run(async {
+                noted(&Note::Spare { quiet: Duration::from_secs(10) });
+                assert_eq!(link.away(), None);
+                let lost = Instant::now();
+                noted(&Note::Lost { why: String::new() });
+                let bound = podssh_relay::session::client::HANDSHAKE_LIMIT;
+                assert_eq!(link.away().unwrap().until, lost + bound + keeps);
+                tokio::time::sleep(Duration::from_secs(12)).await;
+                noted(&Note::Retry { why: String::new(), wait: Duration::ZERO });
+                let until = Instant::now() + keeps;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                noted(&Note::Retry { why: String::new(), wait: Duration::from_secs(2) });
+                assert_eq!(link.away(), Some(Away { lost, until }));
+            })
+            .await;
     }
 }
