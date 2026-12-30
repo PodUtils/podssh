@@ -582,13 +582,18 @@ A resume chooses in this order (GitHub #390, T-1378):
 - A session on a last fallback keeps that road at each resume of the first
   ten minutes of a loss, behind its own roads, which take it back at the
   next resume. A link that works is not left for a better road.
-- Only a road of the session's own can end it. What answers on a last
-  fallback may be another process of the pair, which waits up to an hour for
+- A refusal over a last fallback does not end the session at once. What
+  answers there may be another process of the pair, which waits up to an hour for
   the pair's slot at the relay, a node in an upgrade or a cloned host. When
   it does not take the session, a line says so with its reason, the session
-  waits on, and that road, also the one that carried it, is asked only with
-  the sweeps, and no more 90 minutes after the first such answer. Where each
-  own road ended for good, its word ends the session.
+  waits on, and the last fallbacks are asked only with the sweeps, and no
+  more 90 minutes after the first such answer.
+- The road that carried the session is believed at its third refusal in a
+  row, some 3 to 4 minutes after the loss, and at the first one where each
+  own road ended for good: the node started again (`podssh ssh node://door
+  reboot`) and has forgotten the session, which ends with that line and 255.
+  A try that meets no node there breaks the row. A session that has ended
+  takes the first refusal as its clean end.
 - One line says that the session goes on over a last fallback and names it;
   one says that it is back on a road of its own. A road that its variable
   turns off is off here too.

@@ -5,7 +5,8 @@
 //! host. Its refusal would end a session that the node on the session's own
 //! road still keeps, as `pod-session` takes each refusal for the node's word.
 //! So here a refusal, or an answer that is no greeting, is an error of the
-//! link: the session goes on waiting, and only a road of its own ends it.
+//! link, and the session goes on waiting. The one who hears the refusals can
+//! let one through, which then ends the session as the node's word.
 
 use std::io;
 use std::pin::Pin;
@@ -17,8 +18,9 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::Road;
 
-/// Hears why the far end does not take the session.
-pub type Refused = Box<dyn Fn(&str) + Send>;
+/// Hears why the far end does not take the session, and says whether that
+/// word passes and ends the session.
+pub type Refused = Box<dyn Fn(&str) -> bool + Send>;
 
 /// The link, and its ear until the far end took the session.
 pub struct Judged {
@@ -68,9 +70,9 @@ impl AsyncRead for Judged {
         match hears.took(&buf.filled()[before..]) {
             Ok(false) => {}
             Ok(true) => *ear = None,
+            Err(why) if (hears.refused)(&why) => *ear = None,
             Err(why) => {
                 buf.set_filled(before);
-                (hears.refused)(&why);
                 let why = format!("the far end of a last fallback does not take the session ({why})");
                 return Poll::Ready(Err(io::Error::other(why)));
             }
@@ -104,12 +106,15 @@ mod tests {
 
     /// What a client reads of a far end that sends `bytes`, one at a time,
     /// and what the ear heard.
-    async fn read(bytes: Vec<u8>) -> (io::Result<usize>, Vec<u8>, Vec<String>) {
+    async fn read(bytes: Vec<u8>, passes: bool) -> (io::Result<usize>, Vec<u8>, Vec<String>) {
         let (near, mut far) = tokio::io::duplex(1);
         tokio::spawn(async move { far.write_all(&bytes).await });
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hears = heard.clone();
-        let mut road = Road::Pair(near).judged(Box::new(move |why| hears.lock().unwrap().push(why.to_string())));
+        let mut road = Road::Pair(near).judged(Box::new(move |why| {
+            hears.lock().unwrap().push(why.to_string());
+            passes
+        }));
         let mut got = Vec::new();
         let ended = road.read_to_end(&mut got).await;
         let heard = heard.lock().unwrap().clone();
@@ -125,18 +130,23 @@ mod tests {
         let accept = Record::Accept(Acceptance::Resume { offset: 7, proof: Proof([1; 32]) });
         let accept = accept.to_bytes().unwrap();
 
-        let (ended, got, heard) = read([greeting.clone(), refuse.to_bytes().unwrap()].concat()).await;
+        let (ended, got, heard) = read([greeting.clone(), refuse.to_bytes().unwrap()].concat(), false).await;
         assert!(ended.unwrap_err().to_string().contains("does not take the session (unknown session: not here)"));
         assert!(got.starts_with(&greeting) && heard == ["unknown session: not here"], "{heard:?}");
 
+        // The refusal that ends the session passes, whole.
+        let all = [greeting.clone(), refuse.to_bytes().unwrap()].concat();
+        let (ended, got, heard) = read(all.clone(), true).await;
+        assert!(ended.is_ok() && got == all && heard.len() == 1, "{heard:?}");
+
         for other in [b"SSH-2.0-other\r\n".to_vec(), accept.clone()] {
-            let (ended, _, heard) = read(other).await;
+            let (ended, _, heard) = read(other, false).await;
             assert!(ended.is_err() && heard == ["it does not speak the resumable layer"], "{heard:?}");
         }
 
         // What follows an ACCEPT is the session's, a REFUSE of its own too.
         let all = [greeting, accept, refuse.to_bytes().unwrap(), b"any bytes".to_vec()].concat();
-        let (ended, got, heard) = read(all.clone()).await;
+        let (ended, got, heard) = read(all.clone(), false).await;
         assert!(ended.is_ok() && got == all && heard.is_empty(), "{heard:?}");
     }
 }

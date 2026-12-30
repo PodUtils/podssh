@@ -254,23 +254,6 @@ async fn no_last_fallback_joins_beside_a_link_that_stands() {
     assert!(Carried::default().joins(now, true) == Some((now, false)));
 }
 
-/// One line when the session goes onto a last fallback, one when it is back,
-/// and none for a resume on the same road or on another of its own.
-#[test]
-fn a_line_says_each_change_to_a_last_fallback_and_back() {
-    let mut carried = Carried { on: Some(Kind::Pair), ..Carried::default() };
-    let mut on = |won: Kind| {
-        carried.won = Some(won);
-        carried.carried_on(|kind| kind.a_last_fallback(false)).unwrap_or_default()
-    };
-    assert_eq!(on(Kind::Derp), "");
-    assert!(on(Kind::Transit).starts_with("the session goes on over the transit road, a last fallback"));
-    assert_eq!(on(Kind::Transit), "");
-    assert!(on(Kind::Croc).starts_with("the session goes on over croc's relay road, a last fallback"));
-    assert_eq!(on(Kind::Pair), "the session is back on a road of its own, the pair's road");
-    assert_eq!(on(Kind::Pair), "");
-}
-
 /// An own road whose far end never greets, as a relay that waits for a node
 /// that is cut off (30 s): the last fallbacks do not wait for its end.
 #[tokio::test(start_paused = true)]
@@ -407,40 +390,71 @@ fn each_last_fallback_has_its_turn_behind_the_transit_relay() {
     assert_eq!(order(Smee, 0), names([Smee, Transit, Croc, Tox]));
     assert_eq!(order(Smee, 1), names([Transit, Tox, Smee, Croc]));
     assert!(turns(vec![((), Transit)], None, 5, &[]).len() == 1);
-    // One that refused answers at once each time: it takes turns too.
-    let last = [Transit, Croc, Tox].map(|kind| ((), kind)).to_vec();
-    let after = turns(last, Some(Transit), 1, &[Transit]);
-    assert!(after.iter().map(|(_, kind)| *kind).eq([Croc, Tox, Transit]));
+    // One that refused answers at once each time: it takes turns too, but the
+    // road that carried the session is second in each sweep.
+    let after = |on: Kind, sweeps: u32| -> Vec<&str> {
+        let last = [Transit, Croc, Tox].map(|kind| ((), kind)).to_vec();
+        turns(last, Some(on), sweeps, &[Transit]).into_iter().map(|(_, kind)| kind.name()).collect()
+    };
+    let names = |kinds: [Kind; 3]| kinds.map(|kind| kind.name()).to_vec();
+    assert_eq!(after(Pair, 1), names([Croc, Tox, Transit]));
+    assert_eq!(after(Transit, 1), names([Tox, Transit, Croc]));
+    assert_eq!(after(Transit, 2), names([Croc, Transit, Tox]));
 }
 
-/// A far end on the last fallback that does not take the session: that road,
-/// also the one that carried it, rests with the sweeps, and after 90 minutes
-/// for the rest of the loss; one line says why, and a resume forgets it.
+/// A node that started again and is met only over the road that carried the
+/// session: its third refusal in a row passes and ends the session, some 3 to
+/// 4 minutes after the loss. A try that meets no node breaks the row.
 #[tokio::test(start_paused = true)]
-async fn a_last_fallback_that_refused_rests_and_is_not_asked_for_hours() {
-    let now = Instant::now();
-    let mut carried = Carried { on: Some(Kind::Transit), ..Carried::default() };
-    carried.lost_at(now);
-    assert!(carried.joins(now, true) == Some((now, false)), "the road that carried it, at each attempt");
-    carried.refused_on(Kind::Transit, "unknown session: gone");
-    carried.refused_on(Kind::Croc, "unknown session: gone");
-    let line = carried.refused_line.take().unwrap();
-    assert!(line.starts_with("what answers on the transit road does not take the session (unknown session: gone)"));
-    assert!(carried.joins(now, true).is_some_and(|(at, each)| each && at >= now + LAST_AFTER), "with the sweeps now");
-
-    // 72 h of a wait whose sweeps each meet the same refusal.
-    let (mut at, mut asked) = (now, 0);
-    while let Some((next, _)) = carried.joins(at, true) {
-        at = next;
-        carried.swept_at(at);
-        carried.refused_on(Kind::Transit, "unknown session: gone");
-        asked += 1;
+async fn the_third_refusal_in_a_row_on_its_own_road_ends_a_session() {
+    use podssh_relay::session::{Hello, Nonce, OsEntropy, Record, RefuseCode, Role};
+    let nonce = Nonce::fresh(&mut OsEntropy).unwrap();
+    let hello = Record::Greeting(Hello { version: 1, role: Role::NODE, nonce, features: Vec::new() });
+    let refuse = Record::Refuse { code: RefuseCode::UNKNOWN_SESSION, reason: "gone".into() };
+    let bytes = [hello.to_bytes().unwrap(), refuse.to_bytes().unwrap()].concat();
+    for refuses in [false, true] {
+        for factor in FACTORS {
+            let net = Net::new(None, refuses, None);
+            let on = Some(Kind::Transit);
+            let carried = Arc::new(Mutex::new(Carried { won: on, on, ..Carried::default() }));
+            let tries = std::sync::atomic::AtomicU32::new(0);
+            let transit = || -> Race<'_> {
+                let (bytes, tries) = (bytes.clone(), &tries);
+                let road = async move {
+                    tries.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let (near, mut far) = tokio::io::duplex(4096);
+                    far.write_all(&bytes).await.unwrap();
+                    Ok(Road::Pair(near))
+                };
+                let road = judged(&carried, Kind::Transit, bounded(Box::pin(road), LAST_ATTEMPT));
+                (vec![(Start::WhenAllFailed, road)], vec![Kind::Transit])
+            };
+            let mut pause = 1.0;
+            loop {
+                if let Ok((won, ..)) =
+                    resumed(&carried, false, true, |late| net.own(late), |_, _| transit(), |_| {}).await
+                {
+                    let mut got = Vec::new();
+                    if tokio::io::AsyncReadExt::read_to_end(&mut won.link.rewound(), &mut got).await.is_ok() {
+                        assert!(got == bytes, "the refusal itself passes");
+                        break;
+                    }
+                }
+                assert!(net.lost.elapsed() < secs(600), "the session never ended");
+                tokio::time::sleep(Duration::from_secs_f64(pause * factor)).await;
+                pause = f64::min(pause * 2.0, 30.0);
+            }
+            let (after, tries) = (net.lost.elapsed(), tries.into_inner());
+            assert!(tries == 3 && (secs(130)..secs(330)).contains(&after), "{tries} tries, {after:?}");
+        }
     }
-    assert!((6..=11).contains(&asked), "{asked} times");
-    assert!(at - now < secs(2 * 3600), "{:?}", at - now);
-    assert!(carried.refused_line.is_none(), "one line in a loss");
-
-    carried.won = Some(Kind::Pair);
-    carried.carried_on(|kind| kind.a_last_fallback(false));
-    assert!(carried.refused.is_empty() && carried.refused_since.is_none());
+    let mut carried = Carried { on: Some(Kind::Transit), ..Carried::default() };
+    let mut refused = |missed: bool| {
+        if missed {
+            carried.missed_on(Kind::Transit);
+        }
+        carried.refused_on(Kind::Transit, "unknown session: gone")
+    };
+    assert_eq!([false, false, true, false, false].map(&mut refused), [false, false, false, false, true]);
+    assert!(carried.refused_line.unwrap().contains("ends at the third such answer in a row there"));
 }
