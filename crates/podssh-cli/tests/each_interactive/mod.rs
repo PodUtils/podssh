@@ -276,22 +276,23 @@ fn interactive_a_full_queue_takes_its_host_out_of_the_selection() {
     run.type_in("echo go\n");
     run.shows(&format!("{a}: go"));
     run.shows(&format!("{slow}: go"));
-    // As a person types, a few lines at a time: the other host's session
-    // drains its queue between them. One write of 120 KiB at once would
-    // fill each queue of 64 KiB, as the queue is meant to (T-185).
-    for _ in 0..15 {
-        run.type_in(&padding(8));
-        std::thread::sleep(Duration::from_millis(50));
+    // A few lines at a time, and the next ones once the other host answered
+    // the last: its queue is empty then, on a loaded machine too. One write of
+    // 120 KiB at once would fill each queue of 64 KiB, as the queue is meant
+    // to (T-185).
+    for turn in 0..15 {
+        run.type_in(&format!("{}echo turn-{turn}.\n", padding(8)));
+        run.shows(&format!("{a}: turn-{turn}."));
     }
     run.shows(&format!("{slow}: its queue is full"));
     run.close();
     let code = run.end();
     let (out, err) = (run.stdout(), run.stderr());
     assert_eq!(code, 0, "{err}");
-    assert!(out.lines().any(|l| l == format!("{a}: 121 lines")), "the other host took each line: {out}");
+    assert!(out.lines().any(|l| l == format!("{a}: 136 lines")), "the other host took each line: {out}");
     let count: Option<usize> =
         out.lines().find_map(|l| l.strip_prefix(&format!("{slow}: "))?.strip_suffix(" lines")?.parse().ok());
-    assert!(count.is_some_and(|n| n < 121), "{count:?}: {out}");
+    assert!(count.is_some_and(|n| n < 136), "{count:?}: {out}");
     assert!(err.contains(&format!("{slow}: lines that did not reach it because its queue was full: 1")), "{err}");
     assert!(!err.contains(&format!("{a}: its queue is full")), "{err}");
 }
