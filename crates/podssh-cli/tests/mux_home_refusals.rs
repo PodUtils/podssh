@@ -65,10 +65,11 @@ fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
 fn a_tunnel_that_listens_here_is_refused_where_listeners_are_off() {
     let Some(lab) = Lab::new(1) else { return };
     lab.start();
+    let spec = format!("{}:localhost:{}", lab.forward_port(), lab.port());
     for (words, code) in [
         (["tunnel", "add", "m1", "-L", "1:h:1"], 78),
         (["tunnel", "add", "m1", "-D", "1080"], 78),
-        (["tunnel", "add", "m1", "-R", "8022:localhost:22"], 0),
+        (["tunnel", "add", "m1", "-R", spec.as_str()], 0),
     ] {
         let (got, value) = read(&lab.command(&words).env("PODSSH_LISTEN", "no").output().unwrap());
         assert_eq!(got, code, "{words:?}: {value}");

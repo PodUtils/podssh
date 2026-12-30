@@ -3,7 +3,7 @@
 //! from this one, so that a reader of stdout that stops never keeps this
 //! program from sending stdin.
 
-use std::io::{ErrorKind, Read, Write};
+use std::io::{Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use podssh_ssh::EXIT_FAILURE;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, Notify};
 
-use super::client::{code_of, find, no_protocol, reach, request, said_no, Failed, Found, Patience};
+use super::client::{ask_before, code_of, find, no_protocol, reach, request, said_no, Failed, Found, Patience};
 use super::frame::{self, Ended, Exec, Frames, Kind, Op, Why};
 use super::{outcome, runtime, MuxArgs, NO_RUNTIME};
 
@@ -41,8 +41,10 @@ struct End {
 
 /// `exec`: COMMAND through the engine; its exit status, or 255.
 pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // The one name of the command here, in the mux and in what a drain says.
+    let id = args.id.clone().unwrap_or_else(|| format!("{:016x}", rand::random::<u64>()));
     let mut end = match find(args) {
-        Ok(at) => through(args, at, command, out, err),
+        Ok(at) => through(args, at, command, &id, out, err),
         Err(failed) => End::failed(failed, false),
     };
     if let Some(line) = &end.line {
@@ -52,7 +54,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
         end.ended.code = code_of(args, why, end.ended.code);
     }
     match &args.result {
-        Some(file) => outcome::write(file, &end.ended, end.sent, err),
+        Some(file) => outcome::write(file, Some(&id), &end.ended, end.sent, err),
         None => end.ended.code,
     }
 }
@@ -65,20 +67,31 @@ impl End {
 }
 
 /// `command` through the engine at `at`, with this process's streams.
-fn through(args: &MuxArgs, at: Found, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> End {
+fn through(args: &MuxArgs, at: Found, command: &str, id: &str, out: &mut dyn Write, err: &mut dyn Write) -> End {
     let none = |why: &str| End::failed(Failed::of(why.to_string(), NO_RUNTIME), false);
     let Some(runtime) = runtime(err) else { return none("no async runtime") };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
-    let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
+    let ask =
+        Exec { command: command.to_string(), told: true, pty: None, within: args.within, id: Some(id.to_string()) };
     let ask = request(args, &Op::Exec(ask));
     let within = args.within.map(Duration::from_secs);
+    let check = within.map(|_| request(args, &Op::Check));
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();
     let carrying = move || {
         let end = runtime.block_on(async {
+            let mut patience = Patience::new(&host, within);
+            // A bounded exec can still report definite non-delivery when its local
+            // mux is frozen. This question uses only IPC and shares the exec deadline.
+            if let Some(check) = check {
+                let mut say = |line| drop(tell.try_send(Event::Said(line)));
+                if let Err(failed) = ask_before(&at, &host, &check, &mut patience, &mut say).await {
+                    return End::failed(failed, false);
+                }
+            }
             tokio::select! {
-                end = carry(&at, Patience::new(&host, within), &host, ask, stdin, &tell) => end,
+                end = carry(&at, patience, &host, ask, stdin, &tell) => end,
                 end = unread_for(&nobody_reads, UNREAD_WAIT) => end,
             }
         });
@@ -190,7 +203,9 @@ async fn attempt(
     // A command can end before its input is written, and the stream with it:
     // what the engine said before decides whether it ran, never a write.
     let unwritten = std::cell::RefCell::new(None);
+    let submitted = std::cell::Cell::new(false);
     let up = async {
+        submitted.set(true);
         if let Err(e) = wr.write_all(&first).await {
             *unwritten.borrow_mut() = Some(e);
             return std::future::pending::<()>().await;
@@ -226,25 +241,19 @@ async fn attempt(
             () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
-        // The mux went, and said nothing that is not of its protocol.
-        let ended = match &got {
-            Ok(Ok(got)) => got.is_none(),
-            Ok(Err(e)) => matches!(e.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset),
-            Err(()) => false,
-        };
         let event = match got {
             Err(()) => match patience.due() {
                 Ok(Some(line)) => Event::Said(line),
                 Ok(None) => continue,
-                Err(failed) if sent => {
+                Err(failed) if sent || submitted.get() => {
                     let line = format!("{}; the command may have run", failed.line);
                     let why = Why::new(line.clone(), "no_answer", outcome::UNKNOWN);
                     return Ok(End::failed(Failed { code: EXIT_FAILURE, line, why }, true));
                 }
                 Err(failed) => return Ok(End::failed(failed, false)),
             },
-            Ok(Ok(Some((Kind::Stdout, data)))) => Event::Stdout(data),
-            Ok(Ok(Some((Kind::Stderr, data)))) => Event::Stderr(data),
+            Ok(Ok(Some((Kind::Stdout, data)))) if replied => Event::Stdout(data),
+            Ok(Ok(Some((Kind::Stderr, data)))) if replied => Event::Stderr(data),
             Ok(Ok(Some((Kind::Message, data)))) => {
                 Event::Said(podssh_ws::text::one_line(&String::from_utf8_lossy(&data)))
             }
@@ -259,8 +268,13 @@ async fn attempt(
                     **kept.borrow_mut() = None;
                     continue;
                 }
-                // A refusal: nothing went.
-                Err((code, why)) => return Ok(End::failed(said_no(&body, host, code, &why), false)),
+                // Only an explicit refusal establishes that nothing went.
+                Err((code, why))
+                    if serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|reply| reply["ok"] == false) =>
+                {
+                    return Ok(End::failed(said_no(&body, host, code, &why), false));
+                }
+                Err(_) => return Ok(uncertain(host, at)),
             },
             Ok(Ok(Some((Kind::Exit, data)))) if replied => match Ended::parse(&data) {
                 Some(ended) => {
@@ -270,13 +284,13 @@ async fn attempt(
                     let sent = ended.why.as_ref().is_none_or(|why| why.code != "command_refused");
                     return Ok(End { ended, line, sent });
                 }
-                None => return Ok(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent)),
+                None => return Ok(uncertain(host, at)),
             },
-            Ok(_) if !replied && !sent => {
+            // Only a clean EOF before the send marker can establish non-delivery.
+            Ok(Ok(None)) if !replied && !sent && (cfg!(unix) || !submitted.get()) => {
                 let failed = match unwritten.borrow_mut().take() {
                     Some(e) => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))),
-                    None if ended => Failed::ended(host),
-                    None => Failed::of(no_protocol(host, at), EXIT_FAILURE),
+                    None => Failed::ended(host),
                 };
                 return Err(Box::new(End::failed(failed, false)));
             }
@@ -296,6 +310,14 @@ async fn attempt(
             _ = &mut telling => {}
         }
     }
+}
+
+/// A malformed answer proves neither refusal nor completion. In particular
+/// it must not take the retry path for a stream closed before Sent.
+fn uncertain(host: &str, at: &Found) -> End {
+    let line = no_protocol(host, at);
+    let why = Why::new(line.clone(), "connection_lost", outcome::UNKNOWN);
+    End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
 /// stdin, read on a thread of its own, as a console, a pipe of Windows or a
@@ -356,5 +378,54 @@ mod tests {
         assert_eq!((end.ended.code, end.sent, kept.is_none()), (7, true, true), "{:?}", end.line);
         assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// Output is evidence of execution even if the peer omitted its send marker.
+    #[tokio::test]
+    async fn output_before_the_reply_never_allows_replay() {
+        let dir = std::env::temp_dir().join(format!("podssh-mux-output-{:016x}", rand::random::<u64>()));
+        podssh_relay::cache::private_dir(&dir).unwrap();
+        let path = dir.join("s");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let peer = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            Frames::default().next(&mut stream).await.unwrap().unwrap();
+            frame::write(&mut stream, Kind::Stdout, b"done").await.unwrap();
+        });
+        let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+        let (tell, _events) = mpsc::channel(4);
+        let at = Found::At(path.to_str().unwrap().into());
+        let mut patience = Patience::new("box", Some(Duration::from_secs(2)));
+        let result = attempt(&at, &mut patience, "box", &mut None, &mut kept, &tell).await;
+        peer.await.unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        let end = result.map_err(|retry| retry.line).expect("an uncertain result is final");
+        assert!(end.sent && end.ended.lost);
+        assert_eq!(end.ended.why.unwrap().kind, outcome::UNKNOWN);
+    }
+    /// The request reached the mux. Its send marker could be in flight when
+    /// the deadline expires, so the caller cannot certify non-delivery.
+    #[tokio::test]
+    async fn silence_after_submission_is_unknown() {
+        let dir = std::env::temp_dir().join(format!("podssh-mux-late-{:016x}", rand::random::<u64>()));
+        podssh_relay::cache::private_dir(&dir).unwrap();
+        let path = dir.join("s");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let peer = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            assert!(Frames::default().next(&mut stream).await.unwrap().is_some());
+            stream.read(&mut [0]).await.unwrap()
+        };
+        let at = Found::At(path.to_str().unwrap().into());
+        let (tell, _events) = mpsc::channel(4);
+        let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+        let mut patience = Patience::new("box", Some(Duration::ZERO));
+        let mut input = None;
+        let ask = attempt(&at, &mut patience, "box", &mut input, &mut kept, &tell);
+        let (result, eof) = tokio::join!(ask, peer);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(eof, 0);
+        let end = result.map_err(|retry| retry.line).expect("no replay after submission");
+        assert!(end.sent);
+        assert_eq!(end.ended.why.unwrap().kind, outcome::UNKNOWN);
     }
 }

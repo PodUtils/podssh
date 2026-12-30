@@ -330,7 +330,9 @@ fn end<O: Open>(shared: &Shared<O>, why: &str) {
     for waiter in waiters {
         let _ = waiter.give.send(Err(NotOpened::Ended(why.to_string())));
     }
-    drop(spares);
+    // Each is closed there too: with the connection still up they count for
+    // the server's limit.
+    spares.into_iter().for_each(|(_, channel)| O::close(channel));
 }
 
 #[path = "sessions_opener.rs"]

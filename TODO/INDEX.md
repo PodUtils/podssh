@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1344 entries: 98 open, 22 partial, 28 blocked, 1196 done.**
+**1344 entries: 94 open, 22 partial, 28 blocked, 1200 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 28 | 6 | 7 | 173 | 214 |
-| P2 | 51 | 13 | 10 | 460 | 534 |
+| P1 | 25 | 6 | 7 | 176 | 214 |
+| P2 | 50 | 13 | 10 | 461 | 534 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 98 | 22 | 28 | 1196 | 1344 |
+| **All** | 94 | 22 | 28 | 1200 | 1344 |
 
 ## Entries
 
@@ -1354,7 +1354,7 @@ repository and CI).
 | [T-1345](multi.md) | P1 | S | M10 | defect | done | A detached start whose first word nobody reads never ends |
 | [T-1346](multi.md) | P3 | M | M10 | defect | open | A stock Windows `sshd` stands still when a command's input ends while its output still comes |
 | [T-1347](ssh.md) | P3 | S | M10 | defect | done | Five interop checks of `ssh -G` fail against OpenSSH 10.6, which prints `tcpkeepalive true` |
-| [T-1348](multi.md) | P2 | S | M10 | defect | open | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
+| [T-1348](multi.md) | P2 | S | M10 | defect | done | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
 | [T-1349](multi.md) | P1 | M | M10 | feature | open | A program cannot lock a mux: a machine whose time is over still takes commands |
 | [T-1350](multi.md) | P1 | M | M10 | feature | open | `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does |
 | [T-1351](ssh.md) | P2 | M | M10 | feature | open | `KnownHostsCommand` is refused, so podssh cannot read a file that pins its host keys that way |
@@ -1389,9 +1389,9 @@ repository and CI).
 | [T-1380](mesh.md) | P1 | M | M10 | measurement | open | No last resort is proven alone, and ZeroTier's road of a node ends and starts again every few seconds |
 | [T-1381](mesh.md) | P1 | M | M10 | measurement | open | No test takes the roads away one after another under running work |
 | [T-1382](multi.md) | P1 | M | M10 | defect | open | A mux over `node://` waits for the relay where `podssh ssh` changes roads |
-| [T-1383](multi.md) | P1 | M | M10 | feature | open | `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way |
-| [T-1384](multi.md) | P1 | S | M10 | docs | open | The manual does not promise that no waiting command is sent after `mux remove` returned |
-| [T-1385](multi.md) | P1 | S | M10 | feature | open | A session that a mux opened ahead can take a command while the line is silent |
+| [T-1383](multi.md) | P1 | M | M10 | feature | done | `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way |
+| [T-1384](multi.md) | P1 | S | M10 | docs | done | The manual does not promise that no waiting command is sent after `mux remove` returned |
+| [T-1385](multi.md) | P1 | S | M10 | feature | done | A session that a mux opened ahead can take a command while the line is silent |
 | [T-1386](multi.md) | P1 | S | M10 | feature | open | `mux exec` starts the mux of a home that somebody ended on purpose |
 | [T-1387](copy.md) | P2 | S | M10 | defect | partial | A new file that `cp` or `scp` writes from Windows gets 0644, against a stricter umask of the server |
 | [T-1388](copy.md) | P2 | S | M10 | defect | open | `cp` and `scp` end with 69 when their first login is dropped, and do not dial again |

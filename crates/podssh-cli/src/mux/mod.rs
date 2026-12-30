@@ -23,12 +23,12 @@
 #[cfg(any(unix, windows))]
 mod beside;
 pub(crate) mod binding;
+mod given;
 pub mod home;
 mod place;
 mod took;
 
 pub mod frame;
-mod given;
 mod outcome;
 mod turn;
 
@@ -124,6 +124,8 @@ pub struct MuxArgs {
     pub lock_file: Option<String>,
     /// `--result FILE` of `exec`.
     pub result: Option<String>,
+    /// `--id NAME` of `exec`: what a drain calls the command.
+    pub id: Option<String>,
     /// The caller-resolved name of the mux, shared by aliases of one destination.
     pub mux_key: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
@@ -160,6 +162,7 @@ impl MuxArgs {
             ahead: ahead.as_ref().and_then(number),
             lock_file: one("lock-file"),
             result: one("result"),
+            id: one("id"),
             mux_key: one("mux-key"),
             refused,
         }
@@ -235,6 +238,10 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     let ask = match check(&mut args) {
         Ok(ask) => ask,
         Err(refusal) => {
+            if args.subcommand.as_deref() == Some("check") && args.machines.json {
+                let fields = serde_json::json!({"error": refusal.message, "reason_code": "usage", "kind": "usage"});
+                return client::checked(fields, refusal.code, out);
+            }
             if let Some(file) = &result {
                 outcome::refused(file, refusal.code, &refusal.message, err);
             }
@@ -338,6 +345,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.no_reconnect, "--no-reconnect", starts),
         (args.no_start, "--no-start", &["exec", "connect", "ssh-config"][..]),
         (args.lock_file.is_some(), "--lock-file", starts),
+        (args.id.is_some(), "--id", &["exec"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
@@ -364,6 +372,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         }
         args.lock_file = given::lock_file(text)?;
     }
+    given::command_id(args.id.as_deref(), args.engine())?;
     if !args.engine() && args.wait.is_some() {
         return Err("--wait is for a mux of a home on this system: give --home DIR".into());
     }

@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1344 entries: 98 open, 22 partial, 28 blocked, 1196 done.
+`TODO/INDEX.md` holds 1344 entries: 94 open, 22 partial, 28 blocked, 1200 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -126,9 +126,7 @@ Then `v1.1.0-beta.5`, in this order (2026-12-29):
 1. A node starts with what answers (T-1377).
 2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a resume may take each road that stands (T-1378); a mux over `node://` changes roads as `ssh` does (T-1382).
-3. The lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what is under way (T-1383), the
-   promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody ended
-   (T-1386). `mux connect` starts the mux (T-1350), `KnownHostsCommand` (T-1351), and #466 (T-1348).
+3. The lock file (T-1349), starting stock ssh (T-1350), stopping automatic starts (T-1386), and KnownHostsCommand (T-1351).
 4. All roads on by default, and "fewer than three stand" shown (T-1379).
 5. Each last resort proven alone (T-1380).
 6. Speed: bulk beside commands (T-1340), commands with no pause between them and the first login below 2 s (T-1354), the

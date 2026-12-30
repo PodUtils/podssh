@@ -1,12 +1,12 @@
-//! The commands that change or show a home: `add`, `change`, `remove`,
-//! `status`, `start`, `stop` and `restart`.
+//! The commands that change or show a home: `add`, `change`, `status`,
+//! `start` and `restart`; `remove` and `stop` are in `cmd_end.rs`.
 
 use serde_json::{json, Map};
 
 use super::answer::{Done, Fail, Said};
 use super::client;
-use super::place::{self, Home, Who};
-use super::registry::{check_key, same, Machine, Processes, Registry, Settings};
+use super::place::{self, Home};
+use super::registry::{check_key, Machine, Processes, Registry, Settings};
 use super::status::{self, MachineStatus};
 use super::HomeFlags;
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
@@ -212,32 +212,6 @@ async fn knows_lock(home: &Home, registry: &Registry, name: &str, more: &More, r
     }
 }
 
-pub async fn remove(home: &Home, name: &str, said: &mut Said<'_>) -> Done<i32> {
-    let (name, registry) = Registry::change(home, |registry| {
-        let at = registry.at(name)?;
-        let machine = registry.machines.remove(at);
-        registry.tunnels.retain(|t| !same(&t.machine, &machine.name));
-        Ok((machine.name, registry.clone()))
-    })?;
-    let ran = client::tell(home, &registry).await?;
-    stop_own(home, &name).await?;
-    for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
-        place::remove(&file);
-    }
-    home.forget_failure(Who::Machine(&name));
-    Ok(said.done(json!({"applied": ran}), &format!("{name} is removed")))
-}
-
-/// Wait for the end of the machine's own process, where it has one.
-async fn stop_own(home: &Home, name: &str) -> Done<()> {
-    let left = super::guard::stop_all(home, &[Some(name.to_string())], || 0).await;
-    if left.is_empty() {
-        Ok(())
-    } else {
-        Err(Fail::busy(format!("the process of {name} did not end")))
-    }
-}
-
 /// `start --all [--processes one|each]`, or `start NAME`. It returns once the
 /// home runs, and with `wait` once each machine that it names is connected.
 pub async fn start(
@@ -300,26 +274,6 @@ async fn connected(home: &Home, names: &[String], wait: u64, said: &mut Said<'_>
         }
         _ => Ok(()),
     }
-}
-
-/// `stop --all`, or `stop NAME`.
-pub async fn stop(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<i32> {
-    // A damaged registry must not keep a home running.
-    let registry = Registry::load(home);
-    let Some(name) = name else {
-        let ran = client::stop(home, &registry.map(|r| r.names()).unwrap_or_default()).await?;
-        let line = if ran { "stopped" } else { "nothing ran" };
-        return Ok(said.done(json!({"was_running": ran}), line));
-    };
-    let registry = registry?;
-    let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
-    let ran = !home.off(&name).exists() && home.held(registry.who(&name));
-    place::mark(&home.off(&name))
-        .map_err(|e| Fail::config(format!("{}: {}", home.off(&name).display(), place::said(&e))))?;
-    client::tell(home, &registry).await?;
-    stop_own(home, &name).await?;
-    let line = if ran { format!("{name} is stopped") } else { format!("{name} did not run") };
-    Ok(said.done(json!({"was_running": ran}), &line))
 }
 
 /// `restart`: this program in the place of the one that runs.

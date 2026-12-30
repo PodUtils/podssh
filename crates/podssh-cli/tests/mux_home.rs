@@ -121,13 +121,16 @@ fn a_change_of_one_machine_does_not_touch_the_others() {
 fn a_tunnel_is_added_and_removed_while_the_home_runs() {
     let Some(lab) = Lab::new(1) else { return };
     lab.start();
-    let added = lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
+    let port = lab.forward_port();
+    let spec = format!("{port}:localhost:{}", lab.port());
+    let other = format!("{port}:localhost:1");
+    let added = lab.good(&["tunnel", "add", "m1", "-R", &spec]);
     assert_eq!(added["applied"], true, "{added}");
-    lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
-    let (code, twice) = lab.ask(&["tunnel", "add", "m1", "-R", "8022:localhost:23"]);
+    lab.good(&["tunnel", "add", "m1", "-R", &spec]);
+    let (code, twice) = lab.ask(&["tunnel", "add", "m1", "-R", &other]);
     assert_eq!((code, &twice["reason_code"]), (78, &"port_held".into()), "{twice}");
     assert_eq!(lab.good(&["tunnel", "list", "m1"])["tunnels"].as_array().unwrap().len(), 1);
-    lab.good(&["tunnel", "remove", "m1", "-R", "8022"]);
+    lab.good(&["tunnel", "remove", "m1", "-R", &port.to_string()]);
     assert_eq!(lab.good(&["tunnel", "list", "m1"])["tunnels"].as_array().unwrap().len(), 0);
 }
 
@@ -313,7 +316,8 @@ fn a_status_comes_within_a_second_also_when_processes_hang() {
         let Some(lab) = Lab::new(40) else { return };
         lab.good(&["start", "--all", "--processes", each]);
         lab.all_up();
-        lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
+        let spec = format!("{}:localhost:{}", lab.forward_port(), lab.port());
+        lab.good(&["tunnel", "add", "m1", "-R", &spec]);
         let names: Vec<String> = (1..=10).map(|n| format!("m{n}")).collect();
         let hung: Vec<i32> = match each {
             "one" => vec![lab.pid(Who::All)],

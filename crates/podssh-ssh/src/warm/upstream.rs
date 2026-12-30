@@ -23,6 +23,19 @@ pub trait Place: Send + Sync {
     fn allows(&self) -> Result<(), Refused> {
         Ok(())
     }
+
+    /// Record the work that is about to go out, if admission is still open.
+    fn admit(&mut self) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    /// The server took the command of this session.
+    fn started(&self) {}
+
+    /// Nothing of this session's command runs there any more, or ever did:
+    /// the server gave its status or closed the session, or no byte of it
+    /// went.
+    fn over(&self) {}
 }
 
 /// A place that nothing counts.
@@ -45,8 +58,8 @@ impl Lease {
     /// it, so whoever sends a command or the bytes of a stream has asked the
     /// place in that moment, however long the lease was waited for. Refused,
     /// nothing went, and nothing is left at the server.
-    pub fn take(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
-        match self.place.allows() {
+    pub fn take(mut self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.allows().and_then(|()| self.place.admit()) {
             Ok(()) => Ok((self.channel, self.place)),
             Err(why) => {
                 self.leave();

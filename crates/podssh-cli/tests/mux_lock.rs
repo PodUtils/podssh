@@ -107,13 +107,19 @@ fn a_locked_mux_refuses_each_new_work_and_keeps_what_runs() {
     let mark = k.dir.join("runs");
     let long = format!("touch {}; sleep 6; echo whole", mark.display());
     let runs = k.mux(&["exec", "-n", &k.host, &long]).spawn().unwrap();
-    let stock_runs = stock(&k, &["mybox", "echo in; sleep 6; echo whole"]).spawn().unwrap();
-    until("both run", || mark.exists() && k.row()["sessions_open"] == 2);
+    let stock_mark = k.dir.join("stock-runs");
+    let stock_command = format!("touch {}; echo in; sleep 6; echo whole", stock_mark.display());
+    let stock_runs = stock(&k, &["mybox", &stock_command]).spawn().unwrap();
+    // An open session can still be waiting for its command's final lock check.
+    until("both commands started at the server", || mark.exists() && stock_mark.exists());
 
     lock(&file);
     refused(&k, &[]);
     refused(&k, &["--wait", "30"]);
-    let out = waited(stock(&k, &["mybox", "touch ran-by-stock; echo no"]).spawn().unwrap(), "stock ssh");
+    let refused_mark = k.dir.join("ran-by-stock");
+    let new_command = format!("touch {}; echo no", refused_mark.display());
+    let out = waited(stock(&k, &["mybox", &new_command]).spawn().unwrap(), "stock ssh");
+    assert!(!refused_mark.exists(), "stock ssh ran the refused command");
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(255), String::new()), "{}", text(&out.stderr));
     assert!(text(&out.stderr).contains(WHY), "{}", text(&out.stderr));
     let to = format!("127.0.0.1:{}", k.port);
@@ -137,7 +143,12 @@ fn a_locked_mux_refuses_each_new_work_and_keeps_what_runs() {
     assert_eq!(row["lock_file"], path, "{row}");
     for (child, first) in [(runs, ""), (stock_runs, "in\n")] {
         let out = waited(child, "what ran before");
-        assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), format!("{first}whole\n")));
+        assert_eq!(
+            (out.status.code(), text(&out.stdout)),
+            (Some(0), format!("{first}whole\n")),
+            "{}",
+            text(&out.stderr)
+        );
     }
     // Another start says nothing of the file that the mux has.
     let out = k.start(&["--lock-file", "sub/lock"]);

@@ -93,7 +93,8 @@ pub(super) fn session_after(
 /// Carry a session channel of a warm connection's endpoint (#459), whose
 /// requests went to `up` in one flight: `answers` hears each reply to them,
 /// `lost` gives the line of a session that ended with no status, `runs` is
-/// what they started. The two tasks end once both sides did.
+/// what they started. The two tasks end once both sides did; the second one
+/// says whether the upstream told that the command ended.
 pub(crate) fn session_warm(
     down: (ChannelReadHalf, Arc<ChannelWriteHalf<Down>>),
     up: Channel<client::Msg>,
@@ -102,7 +103,7 @@ pub(crate) fn session_warm(
     answers: Box<dyn Answers>,
     lost: Lost,
     runs: Runs,
-) -> (JoinHandle<()>, JoinHandle<()>) {
+) -> (JoinHandle<()>, JoinHandle<bool>) {
     let early = Early { lost: Some(lost), msgs: early, requests: true, runs, grace: Some(STEP) };
     let (_, from_client, from_upstream) =
         start_split(down, up, handle, Replies::Client(answers), Arc::default(), early);
@@ -173,7 +174,7 @@ pub(crate) async fn forward(down: Channel<Down>, up: Channel<client::Msg>, handl
     let _ = from_upstream.await;
 }
 
-type Ends = (Arc<ChannelWriteHalf<client::Msg>>, JoinHandle<()>, JoinHandle<()>);
+type Ends = (Arc<ChannelWriteHalf<client::Msg>>, JoinHandle<()>, JoinHandle<bool>);
 
 fn start(
     down: Channel<Down>,
@@ -226,11 +227,12 @@ fn start_split(
             let _ended = upstream_ended;
             tokio::select! {
                 biased;
-                () = carry => {}
+                over = carry => over,
                 // An upstream that failed is no end of the client's: what it
                 // sent before still goes, and the line of the loss.
                 Ok(()) = client_end => {
                     let _ = down.close().await;
+                    false
                 }
             }
         })
@@ -356,7 +358,7 @@ async fn passed_on(up: &ChannelWriteHalf<client::Msg>, request: ChannelMsg) -> R
 
 /// The upstream's side: its data, its stderr, its EOF, its exit status or
 /// signal and its close to the client, in the order they came; its replies
-/// to the handler's queue.
+/// to the handler's queue. Whether it said that what ran there ended.
 async fn from_upstream(
     (mut read, taken): (ChannelReadHalf, WindowReader),
     down: Arc<ChannelWriteHalf<Down>>,
@@ -364,7 +366,7 @@ async fn from_upstream(
     mut replies: Replies,
     tally: Arc<Tally>,
     (lost, marks): (Option<Lost>, Arc<Marks>),
-) {
+) -> bool {
     let id = down.id();
     let mut closed = false;
     let mut aside = Backlog::with_most(ASIDE);
@@ -434,6 +436,7 @@ async fn from_upstream(
         let _ = beside(down.extended_data_bytes(1, line), &mut read, &mut aside, &|| {}).await;
     }
     let _ = beside(down.close(), &mut read, &mut aside, &|| {}).await;
+    closed || marks.ended.load(Ordering::SeqCst)
 }
 
 /// Pass `heard` to the client; false once the channel is over: the client

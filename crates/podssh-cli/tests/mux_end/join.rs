@@ -1,0 +1,102 @@
+//! Admission at the boundaries between a start, a lock and a drain.
+use super::{exec, ran, runtime, wait, writes, Heard, Lab, Line, SeqCst, LIMIT};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+#[test]
+fn check_json_keeps_the_machine_and_its_lock_reason() {
+    let Some(lab) = Lab::new(1) else { return };
+    let file = lab.dir.join("lock");
+    lab.add("guarded", &["--lock-file", file.to_str().unwrap()]);
+    lab.start();
+    std::fs::write(&file, "maintenance\nprivate second line").unwrap();
+    let (code, reply) = lab.ask(&["check", "guarded"]);
+    assert_eq!(code, 77, "{reply}");
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["kind"], "refused");
+    assert_eq!(reply["reason_code"], "locked");
+    assert_eq!(reply["lock_reason"], "maintenance");
+    assert_eq!(reply["locked"], true);
+    assert_eq!(reply["connected"], true);
+    assert_eq!(reply["state"], "up");
+    assert!(reply["pid"].is_u64() && reply["place"].is_string());
+}
+
+#[test]
+fn a_lock_during_drain_keeps_the_admitted_command() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let lock = lab.dir.join("lock");
+    lab.add("guarded", &["--lock-file", lock.to_str().unwrap()]);
+    lab.start();
+    let done = lab.dir.join("done");
+    let command = writes(&lab, "first", &format!("while [ ! -f {} ]; do sleep 0.1; done", done.display()));
+    let first = rt.spawn(exec(lab.home.clone(), "guarded", "first".into(), command));
+    wait("the first command began", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    // Refusal before the drain must leave no receipt for the drain to report.
+    std::fs::write(&lock, "busy").unwrap();
+    let next = rt.block_on(exec(lab.home.clone(), "guarded", "second".into(), writes(&lab, "second", "true")));
+    assert_eq!(next, Heard::NotSent(77, "locked".into()));
+    std::fs::remove_file(&lock).unwrap();
+    let drain = lab.command(&["stop", "guarded", "--drain", "4"]).spawn().unwrap();
+    wait("the drain closed admission", LIMIT, || lab.log().contains("guarded: takes nothing any more").then_some(()));
+    std::fs::write(&lock, "busy again").unwrap();
+    let (code, reply) = super::mux_home_kit::read(&drain.wait_with_output().unwrap());
+    std::fs::write(done, "").unwrap();
+    assert_eq!(code, 79, "{reply}");
+    assert_eq!(reply["unnamed"], 0);
+    assert_eq!(super::named(&reply), vec!["first"]);
+    assert_eq!(ran(&lab), vec!["first"]);
+    assert_eq!(rt.block_on(first).unwrap(), Heard::Unknown);
+}
+
+#[test]
+fn drain_during_stock_ssh_start_refuses_the_waiting_command() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let (line, _) = Line::of(&lab, "m1", &rt);
+    line.held.store(true, SeqCst);
+    let block = lab.typed(&["ssh-config", "m1", "box"], b"");
+    assert!(block.status.success());
+    let config = lab.dir.join("ssh_config");
+    std::fs::write(&config, block.stdout).unwrap();
+    let mut child = Command::new("ssh")
+        .arg("-F")
+        .arg(config)
+        .arg("box")
+        .arg(writes(&lab, "stock", "true"))
+        .env("HOME", &lab.dir)
+        .env_remove("SSH_AUTH_SOCK")
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait("stock ssh is waiting for its upstream session", LIMIT, || {
+        (lab.machine("m1")["sessions_waiting"] == 1).then_some(())
+    });
+    let reply = lab.good(&["stop", "m1", "--drain", "5"]);
+    line.held.store(false, SeqCst);
+    assert_eq!(reply["remaining"], serde_json::json!([]));
+    assert_eq!(reply["unnamed"], 0);
+    let end = wait("ssh receives its refusal", LIMIT, || child.try_wait().unwrap());
+    assert_eq!(end.code(), Some(255));
+    assert!(ran(&lab).is_empty());
+}
+
+#[test]
+fn removing_a_machine_waiting_for_its_line_names_the_uncertain_command() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let (line, _) = Line::of(&lab, "m1", &rt);
+    lab.start();
+    let run = rt.spawn(exec(lab.home.clone(), "m1", "once".into(), writes(&lab, "once", "sleep 25")));
+    wait("the server started the command", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    line.held.store(true, SeqCst);
+    wait("the mux saw silence", Duration::from_secs(20), || (lab.machine("m1")["state"] == "silent").then_some(()));
+    let (code, reply) = lab.ask(&["remove", "m1", "--drain", "0"]);
+    line.held.store(false, SeqCst);
+    assert_eq!(code, 79, "{reply}");
+    assert_eq!(reply["remaining"][0]["state"], "unknown");
+    assert_eq!(super::named(&reply), vec!["once"]);
+    assert_eq!(rt.block_on(run).unwrap(), Heard::Unknown);
+    assert_eq!(ran(&lab), vec!["once"]);
+}

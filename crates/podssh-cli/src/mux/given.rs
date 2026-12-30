@@ -48,6 +48,17 @@ pub(super) fn connection_flags(ssh: &SshArgs) -> bool {
     given != SshArgs::default()
 }
 
+/// Validate an optional command ID before contacting the mux.
+pub(super) fn command_id(id: Option<&str>, engine: bool) -> Result<(), String> {
+    if !engine && id.is_some() {
+        return Err("--id is for a mux of a home on this system: give --home DIR".into());
+    }
+    if let Some(id) = id.filter(|id| !super::frame::good_id(id)) {
+        return Err(format!("--id {id:?}: 1 to 64 letters, digits, dots, underscores and hyphens"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -195,6 +195,11 @@ impl Home {
         with(&self.base(who), ".json")
     }
 
+    /// Held by each process that gave this name away, until it ends.
+    pub fn leaving(&self, who: Who) -> PathBuf {
+        with(&self.base(who), ".old")
+    }
+
     /// There while `stop NAME` holds.
     pub fn off(&self, name: &str) -> PathBuf {
         with(&self.base(Who::Machine(name)), ".off")

@@ -12,8 +12,8 @@ mod live_harness;
 #[path = "mux_engine/way.rs"]
 mod way;
 
-use kit::{kit, ran, text, until};
-use way::{lives, pids, row, start, start_words, way};
+use kit::{kit, lives, ran, text, until};
+use way::{pids, row, start, start_words, way};
 
 #[test]
 fn a_command_runs_over_a_program_that_copies_bytes() {

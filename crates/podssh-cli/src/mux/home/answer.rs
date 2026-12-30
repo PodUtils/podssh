@@ -18,6 +18,8 @@ pub enum Kind {
     Retry,
     Refused,
     Usage,
+    /// Something was sent and nobody knows its end: no later try tells it.
+    Unknown,
 }
 
 impl Kind {
@@ -26,6 +28,7 @@ impl Kind {
             Kind::Retry => "retry",
             Kind::Refused => "refused",
             Kind::Usage => "usage",
+            Kind::Unknown => "unknown",
         }
     }
 }

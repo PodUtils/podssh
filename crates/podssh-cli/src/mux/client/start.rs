@@ -120,7 +120,12 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
         Site::Own => Arc::new(engine::warm::Alone),
         Site::Home(home) => Arc::new(super::super::home::slots::Slots::of(home.dir())),
     };
+    let kept = match &site {
+        Site::Home(home) => Some(super::super::home::deleted::Kept::of(home.dir())),
+        Site::Own => None,
+    };
     let plan = engine::Plan {
+        kept,
         resolved,
         log,
         place: at,

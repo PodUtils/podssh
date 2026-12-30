@@ -83,8 +83,9 @@ impl New<'_> {
     }
 
     /// The name's lock, with the address published and the record written;
-    /// the stream to the old process where it still lives; and when.
-    pub async fn take_name(&self, door: &mut Door, address: &Path) -> Done<(FileLock, Option<Talk>, u64)> {
+    /// the stream to the old process where it still lives, and whether that one
+    /// reads requests there; and when.
+    pub async fn take_name(&self, door: &mut Door, address: &Path) -> Done<(FileLock, Option<(Talk, bool)>, u64)> {
         let (lock, mut before) = match self.ready().await? {
             Some(lock) => (lock, None),
             None => self.ask_old(address).await?,
@@ -99,7 +100,7 @@ impl New<'_> {
             .write_record(self.who, taken)
             .map_err(|e| Fail::config(format!("the record of the new process: {}", place::said(&e))))?;
         crash_at("new:recorded");
-        if let Some(old) = &mut before {
+        if let Some((old, _)) = &mut before {
             let _ = old.send(Kind::Request, &wire::request("taken", Value::Null)).await;
         }
         crash_at("new:taken");
@@ -158,7 +159,7 @@ impl New<'_> {
     }
 
     /// Ask the old process for the name.
-    async fn ask_old(&self, address: &Path) -> Done<(FileLock, Option<Talk>)> {
+    async fn ask_old(&self, address: &Path) -> Done<(FileLock, Option<(Talk, bool)>)> {
         let mut request = wire::request("retire", json!({"version": super::version()}));
         request["takeover"] = json!(version());
         let until = Instant::now() + LEAVES;
@@ -201,7 +202,7 @@ impl New<'_> {
             return Err(Fail::busy(format!("the old process does not retire: {}", answer["error"])));
         }
         match self.wait_lock(Duration::from_secs(5)).await {
-            Some(lock) => Ok((lock, Some(talk))),
+            Some(lock) => Ok((lock, Some((talk, answer["drains"] == true)))),
             None => Err(Fail::busy("the old process took its name back")),
         }
     }
@@ -221,15 +222,6 @@ impl New<'_> {
             .await
             .ok_or_else(|| Fail::busy("the running process has another version and did not stop"))
     }
-}
-
-/// In the new process: the old one is there until its stream ends.
-pub(super) fn watch_before(host: Arc<Host>, mut before: Talk) {
-    host.before_ends.store(true, Ordering::SeqCst);
-    tokio::spawn(async move {
-        while let Ok(Some(_)) = before.next(Kind::Request).await {}
-        host.before_ends.store(false, Ordering::SeqCst);
-    });
 }
 
 /// In the old process: the request of a new one for the name.
@@ -254,7 +246,7 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
     crash_at("old:held");
     host.set_lock(None);
     crash_at("old:released");
-    talk.reply(&json!({"ok": true, "pid": std::process::id()})).await;
+    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true})).await;
     crash_at("old:answered");
     let said = timeout(TAKEN, talk.next(Kind::Request)).await;
     let taken = matches!(&said, Ok(Ok(Some(v))) if v["op"] == "taken");
@@ -265,7 +257,7 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
             return;
         }
     } else {
-        *host.to_new.lock().unwrap_or_else(|e| e.into_inner()) = Some(talk);
+        super::drain::answer_new(&host, talk);
     }
     crash_at("old:taken");
     let _ = host.ctl.send(Ctl::Leave).await;

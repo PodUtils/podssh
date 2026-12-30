@@ -5945,7 +5945,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:181` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:182` says "-p {p}: not a port").
 
 ## Approach
 
