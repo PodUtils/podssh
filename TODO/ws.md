@@ -5707,6 +5707,14 @@ Take the version of PodUtils/podcrates that has the repair, PodUtils/podcrates@T
 Both ways at full speed with slow readers through podssh's own relay role, with and without the resumable layer, 10 runs each: none
 stands still for more than 5 s. Run with `cargo test -p podssh-cli`.
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: a version after `v0.99.0` with the repair of PodUtils/podcrates@T-4595.
+2026-12-30. The release notes of `v0.99.0` already include PodUtils/podcrates@T-4595. Keep the fix in pod-ws. The three
+copies in podssh can exercise the fault against a peer with the old lock without changing a production path.
+
+## Done
+
+2026-12-30. `cargo test -p podssh-cli --lib stall_tests -- --nocapture` on a paused clock, 8 MiB each way,
+32 KiB every 200 ms, with and without a reader stopping for 45 s. A separate round trip before and after
+45 s without payload distinguishes silence from a blocked write. The peer still answers control frames.
+The in-memory tests do not cover the full relay role with and without resume. That proof remains.

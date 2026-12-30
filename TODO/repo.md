@@ -6197,6 +6197,12 @@ store, the DNS zone); T-1228 is unblocked (`pod_e2e::ends::opening`). The relay 
 (`serve/meet_iroh.rs`'s `admits` and `Door`, `serve/reverse/carrier.rs`) stay: the role is podcrates' to port
 (T-1135, COORD-169).
 
+2026-12-30, `v0.99.0` at `33fb09fc5`. The workspace and fuzz locks follow the tag, including
+the fork of iroh-relay in the workspace. The member's pair requests no placement. Node and serve match the
+reason carried by Forbidden and keep their existing diagnostics and exit codes. No direct keyed post, exhaustive
+SessionAction match or literal of the changed statistics needs a change. The russh patches stay local. The new
+smoltcp patches come through the tag. Measure pod-alloc before switching allocators. Buffer recycling is optional.
+
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,
