@@ -44,7 +44,12 @@ pub const MUX: &[&str] = &[
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
      takes the new ones. A command that comes after 2 s with no byte from the host is held back until the host answers a question. The silent connection ends after 10 min with no \
-     answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. Where \
+     answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. \
+     A session with the resumable layer, as on node://, can come back by itself. It stays with its \
+     commands while its road is away, whoever else answers. It ends once the node's --resume-deadline (default 10 min) is \
+     over, or once the node does not know the session. An explicit silence limit can end it sooner. \
+     Up to eight connections can stay while roads are away. mux status and mux.log show how many commands wait, since \
+     when and until when. A way through a program (exec:) cannot say so, and the 30 s hold there. Where \
      start gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit in place of the 10 min; an \
      interval of 0 is no limit. -R, -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \

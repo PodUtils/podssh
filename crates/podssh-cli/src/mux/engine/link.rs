@@ -12,10 +12,15 @@
 //!   replacement beside it takes the new work. Where the replacement answers
 //!   for [`Settings::gone_after`] and it does not, the machine lives and the
 //!   connection is gone.
+//! - A connection that comes back by itself is not gone ([`Conn::away`]): the
+//!   far side of a resumable session keeps it while its road is away. It stays
+//!   with its work, whoever else answers, until it is back or its own road
+//!   gives it up.
 //! - New work is held back, and not sent, while an answer of the connection is
 //!   late, and where no byte came for some seconds until it answered a
 //!   question: it goes on once the answer comes, else on the next connection.
-//! - One dial at a time, and two connections at most.
+//! - One dial at a time, and two connections at most, with those that wait for
+//!   their road eight.
 //! - A dial that runs is thrown away only by [`Link::change`] and
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.
 
@@ -34,6 +39,8 @@ mod silence_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod waits_tests;
+#[cfg(test)]
 mod way_tests;
 
 use std::future::Future;
@@ -45,7 +52,11 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
-pub(crate) use state::{Phase, State};
+#[cfg(test)]
+pub(crate) use state::Ended;
+pub(crate) use state::{Phase, State, Waits};
+
+pub(crate) use crate::ssh::transport::carriage::Away;
 
 pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -128,6 +139,18 @@ pub(crate) trait Conn: Send + Sync + 'static {
     fn awaited(&self) -> bool {
         self.busy() > 0
     }
+    /// A second login says nothing about a session that can change links.
+    /// A transport without this information keeps the plain rule.
+    fn resumes(&self) -> bool {
+        false
+    }
+    /// Its link is away and comes back by itself, as the road under it says:
+    /// a session of the resumable layer, which ends by itself at its own
+    /// deadline or once the far side does not know it. `None` for a transport
+    /// that ends with its link, and for one that cannot say.
+    fn away(&self) -> Option<Away> {
+        None
+    }
     /// End it now, whether or not the far side answers.
     fn end(&self);
     fn took(&self) -> Took {
@@ -151,6 +174,8 @@ pub(crate) struct Settings {
     pub dial_limit: Duration,
     /// How long a connection may give no answer before it is ended.
     pub silent_limit: Duration,
+    /// The user said how long: then it ends one that waits for its road too.
+    pub silent_given: bool,
     /// How long another connection must answer before a silent one counts as
     /// gone; it is longer after a long silence.
     pub gone_after: Duration,
@@ -168,6 +193,7 @@ impl Settings {
             name: name.into(),
             dial_limit: Duration::from_secs(240),
             silent_limit: Duration::from_secs(600),
+            silent_given: false,
             gone_after: Duration::from_secs(30),
             once: false,
             seed: rand::random(),

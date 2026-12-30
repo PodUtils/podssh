@@ -12204,7 +12204,14 @@ podssh mux
   comes after 2 s with no byte from the host is held back until the host
   answers a question. The silent connection ends after 10 min with no answer,
   or once the second one answers for 30 s and it does not. After a long break
-  that time is longer. Where start gets ServerAliveInterval, that number times
+  that time is longer. A session with the resumable layer, as on node://, can
+  come back by itself. It stays with its commands while its road is away,
+  whoever else answers. It ends once the node's --resume-deadline (default 10
+  min) is over, or once the node does not know the session. An explicit silence
+  limit can end it sooner. Up to eight connections can stay while roads are
+  away. mux status and mux.log show how many commands wait, since when and
+  until when. A way through a program (exec:) cannot say so, and the 30 s hold
+  there. Where start gets ServerAliveInterval, that number times
   ServerAliveCountMax (3) is the limit in place of the 10 min; an interval of 0
   is no limit. -R, -L and -D serve on through all this. With no --home, a login
   that is refused later ends the mux, as it may need a person. A mux of a home
@@ -12614,8 +12621,8 @@ podssh mux
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
     --silent-limit TIME
-        add and change: how long a machine that does not answer keeps its
-        connection and its commands (default 10m; 0: for ever).
+        add and change: how long a silent machine keeps its commands (default
+        10m, longer while a session waits for its road, 0 for ever).
     --dial-limit TIME
         add and change: how long one try to reach the machine may take (default
         4m; 0: no limit).

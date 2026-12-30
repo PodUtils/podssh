@@ -223,7 +223,7 @@ pub async fn carry<A>(
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
-    let legs = Mutex::new(Some(first));
+    let legs = crate::leg_end::Legs::new(first);
     let layer =
         crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
     // A signal that the command took (T-586) ends the session: at once
@@ -246,7 +246,7 @@ where
         Err(e) => {
             return Carried {
                 why: Some(podssh_ws::text::said(&e)),
-                leg: last(&legs).await,
+                leg: last(&legs.active).await,
                 channel: None,
                 cut: false,
                 signalled: false,
@@ -271,16 +271,17 @@ where
         }
         None => client,
     };
-    let legs_ref = &legs;
+    let client = carriage::begins(client, &layer);
     let connect = |ended: &Ended| {
-        // A move opens a new leg while the old one still carries the
-        // session: there is no end of it to wait for.
+        // The layer uses Moving for a spare too.
         let moving = matches!(ended.end, End::Moving);
-        let previous = if moving { None } else { lock(legs_ref).take() };
-        async move { crate::relay_layer::pair_offer::same(next_leg(config, legs_ref, previous).await, moving) }
+        let (slot, previous) = legs.opening(moving);
+        async move { crate::relay_layer::pair_offer::same(next_leg(config, slot, previous).await, moving) }
     };
     let silence = shell.map(|shell| shell.silence);
     let note = |note: Note| {
+        carriage::noted(&note);
+        legs.note(&note);
         if !folded(&note, silence) {
             say(line_of(note));
         }
@@ -302,7 +303,7 @@ where
     if let Some(line) = crate::no_resume::ended(&outcome) {
         say(Line::Always(line));
     }
-    Carried { why: why_ended(outcome), leg: last(&legs).await, channel: None, cut: false, signalled: false }
+    Carried { why: why_ended(outcome), leg: last(&legs.active).await, channel: None, cut: false, signalled: false }
 }
 
 /// [`carry`], with the end-to-end channel of T-088 around `app` (none with
@@ -372,8 +373,8 @@ where
     .await
 }
 
-use crate::layer_told::amount;
-pub(crate) use crate::layer_told::{unless_cut, why_ended};
+pub(crate) use crate::layer_told::{line_of, unless_cut, why_ended};
+use crate::ssh::transport::carriage;
 
 /// How long to wait before the warning of a pair that expires at
 /// `expires_ms`, at `now_ms`: none once the pair expired, as the relay then
@@ -461,36 +462,6 @@ pub(crate) fn is_final(e: &ConnectError) -> bool {
         ConnectError::Refused { status: 401 | 403 | 404 | 410 | 426, .. } | ConnectError::Ended(_) => true,
         ConnectError::Refused { status: 503, body, .. } => podssh_relay::pair::halt::is_halt(body),
         _ => false,
-    }
-}
-
-/// The line of a step of the session across links.
-pub(crate) fn line_of(note: Note) -> Line {
-    match note {
-        Note::Lost { why } => Line::Always(format!("{why}; resuming the session")),
-        Note::Retry { why, wait } => {
-            Line::Verbose(format!("no new link yet ({why}); trying again in {:.1} s", wait.as_secs_f64()))
-        }
-        Note::Moved { bytes, age, resent } => Line::Verbose(format!(
-            "the session moved to a new link before the relay's limits, after {} in {} s ({resent} bytes \
-             sent again)",
-            amount(bytes),
-            age.as_secs()
-        )),
-        Note::MoveFailed { why } => Line::Verbose(format!("a move to a new link failed ({why}); the link goes on")),
-        Note::Resumed { resent, after } => Line::Always(format!(
-            "the session resumed after {:.1} s{}",
-            after.as_secs_f64(),
-            if resent > 0 { format!(", {resent} bytes sent again") } else { String::new() }
-        )),
-        Note::Spare { quiet } => Line::Verbose(format!(
-            "the link said nothing for {:.1} s: a spare link opens beside it",
-            quiet.as_secs_f64()
-        )),
-        Note::SpareClosed { why } => Line::Verbose(format!("the spare link closed ({why}); the link goes on")),
-        // A wait of the link that held 20 s, with the offsets each way: what
-        // a hang names at -v (T-780).
-        Note::Stall { words } => Line::Verbose(words),
     }
 }
 

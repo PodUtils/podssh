@@ -33,12 +33,13 @@ fn plan(rng: &mut StdRng) -> Plan {
 
 /// What must hold now; the work on a connection is never ended by the link
 /// but for the silence limit, a change that drops it, and a proof that it is
-/// gone.
-fn check(rig: &Rig, jobs: &[Job], at: &str) {
+/// gone; and where its road is away, only by a change. `most` connections
+/// live at once.
+fn check(rig: &Rig, jobs: &[Job], most: usize, at: &str) {
     let machine = &rig.machine;
     assert!(machine.dialing_most.load(SeqCst) <= 1, "{at}: two dials at once");
     let open = machine.open();
-    assert!(open <= 2, "{at}: {open} connections");
+    assert!(open <= most, "{at}: {open} connections");
     let state = rig.state();
     assert_eq!(state.silent_since.is_some(), state.phase == Phase::Silent, "{at}: {state:?}");
     assert_eq!(state.since.is_some(), state.connected(), "{at}: {state:?}");
@@ -47,6 +48,7 @@ fn check(rig: &Rig, jobs: &[Job], at: &str) {
         match job.wire.ended() {
             Some(End::Link { quiet, .. }) if !job.dropped => {
                 assert!(quiet >= GONE && !job.wire.answering(), "{at}: work was ended after {quiet:?} of silence");
+                assert!(!job.wire.is_away(), "{at}: work was ended that waited for its road");
             }
             _ => {}
         }
@@ -56,6 +58,9 @@ fn check(rig: &Rig, jobs: &[Job], at: &str) {
 async fn run(seed: u64) {
     let rng = &mut StdRng::seed_from_u64(seed);
     let ways = rng.random_range(1..=3);
+    // Whether a connection comes back by itself when its road went.
+    let returns = seed % 2 == 1;
+    let most = if returns { 8 } else { 2 };
     let machine = Machine::new(vec![Plan::Up(millis(500)); ways]);
     let rig = Rig::with(machine.clone(), places(1), |s| {
         s.silent_limit = LIMIT;
@@ -84,7 +89,7 @@ async fn run(seed: u64) {
                 job.wire.finish();
             }
             (50..58, Some(wire)) => wire.answer(false),
-            (58..70, _) => live.iter().for_each(|wire| wire.answer(true)),
+            (58..70, _) => live.iter().filter(|wire| !wire.is_away()).for_each(|wire| wire.answer(true)),
             (70..75, Some(wire)) => wire.cut(),
             (75..83, _) => machine.then([plan(rng)]),
             (83..86, Some(wire)) => wire.hear(),
@@ -98,18 +103,26 @@ async fn run(seed: u64) {
                 }
                 rig.link.change(machine.dialer("another"), drop_now);
             }
+            (92..95, Some(wire)) if returns => wire.leave(secs(rng.random_range(40..2000))),
+            (95..97, _) if returns => live.iter().for_each(|wire| {
+                wire.has_road();
+                wire.answer(true);
+            }),
             _ => {}
         }
         // Mostly moments, now and then a long quiet time.
-        let most = if rng.random_range(0..20) == 0 { 60_000 } else { 2500 };
-        tokio::time::sleep(millis(rng.random_range(1..most))).await;
-        check(&rig, &jobs, &at);
+        let longest = if rng.random_range(0..20) == 0 { 60_000 } else { 2500 };
+        tokio::time::sleep(millis(rng.random_range(1..longest))).await;
+        check(&rig, &jobs, most, &at);
     }
     assert!(given > STEPS / 20, "seed {seed}: only {given} commands ran");
 
     // The machine is well again: whatever happened before, it comes up.
     machine.lock().next.clear();
-    machine.lock().conns.iter().for_each(|wire| wire.answer(true));
+    machine.lock().conns.iter().for_each(|wire| {
+        wire.has_road();
+        wire.answer(true);
+    });
     jobs.drain(..).for_each(|job| job.wire.finish());
     let took = rig.until("up again", |s| s.phase == Phase::Up && s.connections == 1).await;
     assert!(took < secs(430), "seed {seed}: {took:?}");

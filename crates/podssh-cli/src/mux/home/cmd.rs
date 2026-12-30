@@ -30,6 +30,7 @@ fn time(flag: &str, text: &str) -> Done<u64> {
 /// The settings of the command line over `settings`.
 fn settings(flags: &HomeFlags, ahead: Option<u32>, mut settings: Settings) -> Done<Settings> {
     if let Some(text) = &flags.silent_limit {
+        settings.silent_given = true;
         settings.silent_limit_s = time("--silent-limit", text)?;
     }
     if let Some(text) = &flags.dial_limit {
@@ -345,6 +346,28 @@ fn line(m: &MachineStatus) -> String {
         (m.way.as_deref() == Some("fallback"), "over a fallback way"),
     ];
     let more = more.into_iter().filter(|(is, _)| *is).map(|(_, text)| text.to_string());
-    let notes: Vec<String> = m.waiting_reason.clone().into_iter().chain(more).collect();
+    let waits = m.waits_for_road.iter().map(|w| {
+        let since = w.since.as_deref().unwrap_or("-");
+        crate::mux::engine::told::waits(w.connection, since, w.until.as_deref(), w.commands as usize)
+    });
+    let notes: Vec<String> = m.waiting_reason.clone().into_iter().chain(waits).chain(more).collect();
     format!("{}\t{}\t{since}\t{trip}\t{}", m.name, m.state, notes.join("; ")).trim_end().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A user can choose ten minutes even though that is also the default.
+    #[test]
+    fn an_explicit_default_silence_limit_survives_a_change() {
+        let flags = HomeFlags { silent_limit: Some("10m".into()), ..HomeFlags::default() };
+        let chosen = settings(&flags, None, Settings::default()).unwrap();
+        let saved = serde_json::to_vec(&chosen).unwrap();
+        let read = serde_json::from_slice(&saved).unwrap();
+        let changed = settings(&HomeFlags::default(), Some(2), read).unwrap();
+        assert_eq!(changed.silent_limit_s, 600);
+        assert!(changed.silent_given);
+        assert!(!Settings::default().silent_given);
+    }
 }

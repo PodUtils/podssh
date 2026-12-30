@@ -22,6 +22,7 @@ mod inner_way;
 pub(in crate::mux) mod link;
 mod pool;
 mod replayed;
+mod silent;
 mod status;
 pub(in crate::mux) mod told;
 mod tunnels;
@@ -110,6 +111,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     // the user said how long, or where no other connection follows.
     if once || !resolved.alive_default {
         let every = resolved.options.keepalive_interval.unwrap_or_default();
+        settings.silent_given = !resolved.alive_default;
         settings.silent_limit = every * u32::try_from(resolved.options.keepalive_max).unwrap_or(0);
     }
     let port = resolved.options.destination.port;

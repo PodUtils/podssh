@@ -1942,6 +1942,7 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 | `v1.1.0-beta.4`: a command beside a copy waits behind no queue (T-1294, T-1312, 2026-12-26, the same run, 100 Mbit/s): `true` in 322 ms beside a download and 305 ms beside an upload, 48 MB down in 6.1 s and up in 7.6 s; `cargo test -p podssh-ssh` for a reader that stops | **Pass** |
 | `v1.1.0-beta.4`: `russh` 0.67.1 and `ssh-key` 0.7.1 with podssh's patches made again (T-1318, 2026-12-26, Linux x86_64, `cargo test -p podssh-ssh`: 61 programs, 782 tests in the library's) | **Pass** |
 | `v1.1.0-beta.4`: batch A of the twelfth pass: a proxy's page said as a page, a failed run's last line, eleven smaller lines, the plant of a moved line (T-1286, T-1287, T-1291, T-1331, 2026-12-26, `cargo test --workspace`, `python scripts/check-relay-spec.py --plant-moved-line`) | **Pass** |
+| `unreleased` — A mux keeps a resumable session while another connection answers (T-1413, 2026-12-30, Linux x86_64, static musl with iroh and warp). `cargo test -p podssh-cli --lib mux` passed 142 tests. The roads rig (`run.py --case mux-ssh` and `--case mux-scp`) cut the pair, DERP and transit, then restored DERP. | **Pass** in each full run with 600 lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs of each also passed with 60 lines and 5,000,000 bytes each. |
 ## Checks for beta.5
 
 2026-12-30. `cargo test -p podssh-cli --lib` exposed the change from four Tox relays to three.
@@ -1961,3 +1962,13 @@ the relay's original `node unavailable` line. File transfers exited 69.
 requests from 20 clients in 45 s. A DERP home answering NOT_HERE saw 20
 logins. With three silent servers, each saw 20. The node's reconnect pause
 is the open half of T-1414.
+
+## A slow operator with a spare link
+
+Measured on 2026-12-30 for T-1416. With a pipe that gives the node at most
+1 KiB each 2 s, `cargo test -p podssh-cli --test carrier_layered` gave the
+whole reply but no leg outcome in 20 of 20 runs before the fix. After the
+fix the active leg gave a clean end in 20 of 20 runs. With the pending DNS
+ACK fix in pod-link, `cargo test -p podssh-cli --test carrier_dns an_operator_reaches`
+passed 20 times in groups of up to three and 20 times alone.
+`cargo test -p podssh-cli --test operator_cut` checked exit 69 on a cut.

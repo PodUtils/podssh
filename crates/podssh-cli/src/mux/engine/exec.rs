@@ -258,7 +258,8 @@ impl Down<'_> {
                 () = tokio::time::sleep_until(tell) => {
                     tell = Instant::now() + SILENT_EVERY;
                     if let (true, Some(quiet)) = (told, self.place.silence()) {
-                        let line = format!("no answer from {host} for {} s, still waiting", quiet.as_secs());
+                        let kept = self.place.kept().map(|why| format!("; {why}")).unwrap_or_default();
+                        let line = format!("no answer from {host} for {} s, still waiting{kept}", quiet.as_secs());
                         self.give(wr, Kind::Message, line.as_bytes()).await?;
                     }
                     continue;

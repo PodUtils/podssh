@@ -6391,3 +6391,55 @@ server::` 212 passed (`agent_relay` among them), `--test serve_agent` 2 passed, 
 `cargo fmt --check`: passed. Follows: the case after a reboot comes with T-1165; a run of OpenSSH's `ssh-add` against an
 `ssh-agent` goes with the interop checks of the release (T-251).
 
+# T-1416: A layered operator waits for a spare after its session ended
+
+**Source:** The operator's test of the DNS carrier.
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A slow session gives back each byte, then the operator exits 69. It says
+that the node did not end the session in time.
+
+## Premise
+
+Measured on the DNS carrier. The layer exchanged its CLOSE records. The
+first leg got the Close of the role. A spare opened during a wait for bytes.
+Read in `crates/podssh-cli/src/layered.rs`. Each new leg takes the place
+of the last one before it carries the session.
+
+## Approach
+
+Keep the handle of the leg that carries the session until a new leg takes
+it. Check the end on a slow pipe with a spare and on the DNS carrier.
+
+## Decision
+
+Use the layer's notice of a move or a resume. A greeting alone says
+nothing about which leg will carry the session. A longer wait can give
+the end of the wrong leg.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --test carrier_layered
+cargo test --no-fail-fast -p podssh-cli --test carrier_dns --test carrier_dns_faults --test carrier_dns_https \
+    --test carrier_filehost --test carrier_layered --test carrier_s3 --test node --test node_ask \
+    --test node_carrier --test node_copy --test node_cut --test node_detach --test node_expiry --test node_install \
+    --test node_jump --test node_live --test node_months --test node_moves --test node_net_url --test node_piping \
+    --test node_plain --test node_quick_relay --test node_restart --test node_restart_service --test node_routes \
+    --test node_start --test node_unix_route --test node_upgrade_windows --test node_window --test operator \
+    --test operator_cut
+```
+
+## Done
+
+2026-12-30, this commit. The slow pipe test failed 20 times in 20 runs
+before the fix. It passed 20 times in 20 runs with the fix. The DNS test
+with the pending ACK fix in pod-link passed 20 times in groups of up to
+three and 20 times alone. The second command above passed 124 tests.
+It skipped four live tests. The operator reported a cut with exit 69.

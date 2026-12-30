@@ -7661,32 +7661,64 @@ On a narrow shaped link, 40 commands at once make one login, and a really silent
 
 # T-1413: The mux ends a session that would come back, because a new connection answers over another road
 
-**Source:** the road test of v1.1.0-beta.4 (`scripts/ways-rig`), 2026-12-29, no issue
+**Source:** the acceptance rig of the roads of a node on v1.1.0-beta.4, 2026-12-29, no issue
 **Category:** defect
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
-Commands and copies through `podssh mux` to a `node://` address end with 255 about 90 s after their road was cut, when a new connection gets in
-over another road. `podssh ssh` keeps the same session until its road is back.
+A command through `podssh mux` is lost (255) where the same command through `podssh ssh` is kept. A session over `node://` waits for its
+road, a new connection gets in over another one, and 30 s later the mux ends the old one with all that runs on it. `mux.log` says nothing.
 
 ## Premise
 
-- Measured with `v1.1.0-beta.4`, two full runs: 178 and 179 of 600 lines, about 190 MB of 1 GB, both connections ended 265 to 268 s after the start.
-- Read: `bury` in `crates/podssh-cli/src/mux/engine/link/actor.rs`: a silent connection is ended once another one answers for as long. That is right for
-  TCP, not for a session that resumes.
+- Measured twice, 2026-12-29: the pair cut at 60 s, DERP at 180 s, the transit relay at 300 s, DERP back at 598 s. The commands of the mux
+  were lost 267 s after their start; `podssh ssh` kept the same session through 420 s with no road.
+- Read: the rule that a silent connection is gone once another one answers for 30 s is right for a transport that ends with its link. A
+  session of the resumable layer is kept by the far side for its `--resume-deadline`.
 
 ## Approach
 
-A connection whose session can come back stays until its own deadline ends it or the far side does not know it any more. New work goes to
-the one that answers.
+The task of a road tells who holds its connection that the link is lost, and until when the session is kept
+(`crates/podssh-cli/src/ssh/transport/carriage.rs`). The link of a mux ends no such connection because another one answers, counts it in no
+place of the two, and holds eight in all. A way that cannot say so keeps the rule. The status, `mux.log` and the line of who waits say that a
+connection waits for its road.
+
+## Decision
+
+Use the same test as the resume loop, a completed layer handshake with resumes enabled. A lost-link notice can arrive
+after SSH stopped answering. Waiting for the notice before protecting the connection leaves a race. An address can lead to
+a plain stream and a program can hide the road, so neither its name nor its scheme proves that a session can resume.
+
+Keep the two ordinary places and one dial at a time. Silent resumable connections count only toward a total of eight.
+Two places in all would strand new commands on the second outage. An unlimited list would let repeated cuts exhaust the home.
+A silence limit chosen by the user still applies. Older homes cannot distinguish the default from an explicit 600 s, so
+treat that value as the default until the user sets it again. The road keeps its own deadline even with a zero silence limit.
+
+A spare can lose its handshake before the normal resume window starts. Include the handshake timeout in the
+upper bound until that attempt ends, then report the revised deadline with the original time of loss.
+Record an idle wait or an explicit change of machine as a local end without counting a network failure.
 
 ## Prove
 
-`python3 scripts/ways-rig/run.py --case mux-ssh`: 600 of 600 lines, exit code 7, 1 GB equal.
+1. `cargo test -p podssh-cli --lib mux`: five minutes beside a connection that answers, its own deadline, a far side that does not know the
+   session, a plain connection, three generations, eight at most.
+2. `cargo test -p podssh-cli --test mux_road`: a node of the pair on the loopback, its road away for 55 s.
+3. The rig of the roads, `mux-ssh` in full: 600 of 600 lines, exit 7, 1 GB equal.
+
+## Done
+
+2026-12-30, Linux x86_64. The link checks the session negotiated by its own road before considering another
+login as evidence of loss. A waiting session keeps its commands, including those inside another SSH channel.
+The status adds `waits_for_road` with the generation, two UTC times and the number of commands and streams.
+The log records the wait and its outcome. An opaque program still follows the plain rule.
+
+`cargo test -p podssh-cli --lib mux` passed 142 tests. With a static musl build, the full mux-ssh and mux-scp
+runs each gave 600 numbered lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs
+of each gave 60 lines and 5,000,000 bytes each, also equal. The longest full gaps were 431.880 s and 453.314 s.
 
 # T-1414: A login in the first seconds after a road came back fails at once, where a wait of seconds would do
 

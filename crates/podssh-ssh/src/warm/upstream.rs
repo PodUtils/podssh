@@ -15,6 +15,12 @@ pub trait Place: Send + Sync {
     fn silence(&self) -> Option<Duration> {
         None
     }
+
+    /// Why that silence is no end of it, where its road says so, for the same
+    /// line.
+    fn kept(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A place that nothing counts.
