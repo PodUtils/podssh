@@ -54,9 +54,9 @@ pub const ENV: &str = "PODSSH_HOSTC";
 /// its own until that list names one (`AGENTS.md`: no host of another party
 /// in podssh's code).
 pub const SERVICE_ID: &str = "hostc";
-/// The version of the protocol where `pod-services` names none: hostc's 6
+/// The newest version of the protocol that this road speaks: hostc's 6
 /// (`packages/protocol/src/constants.ts` at `7ea9401`). The server's must
-/// match it exactly.
+/// match what is sent exactly; its 7 has other messages (T-1415).
 pub const PROTOCOL_VERSION: u32 = 6;
 /// The fact of `pod-services` that names the hosted server's version.
 pub const VERSION_FACT: &str = "protocol-version";
@@ -154,15 +154,18 @@ impl std::fmt::Display for Service {
 
 /// The version that the node sends: the fact `protocol-version` of
 /// `pod-services`, which follows the hosted server in each take of that list,
-/// else [`PROTOCOL_VERSION`].
+/// up to [`PROTOCOL_VERSION`].
 pub fn protocol_version() -> u32 {
     version_of(pod_services::get(SERVICE_ID).and_then(|service| service.int(VERSION_FACT)))
 }
 
-/// `fact` where it is a version that the header can carry (1 or more, in a
-/// `u32`), else [`PROTOCOL_VERSION`]: a fact out of range is no version.
+/// `fact` where it is a version that this road can speak, else
+/// [`PROTOCOL_VERSION`]: a fact out of range is no version, and to a newer
+/// one the server's 426 is the true answer, not messages that nobody reads.
 pub fn version_of(fact: Option<i64>) -> u32 {
-    fact.and_then(|value| u32::try_from(value).ok()).filter(|value| *value > 0).unwrap_or(PROTOCOL_VERSION)
+    fact.and_then(|value| u32::try_from(value).ok())
+        .filter(|v| (1..=PROTOCOL_VERSION).contains(v))
+        .unwrap_or(PROTOCOL_VERSION)
 }
 
 /// Whether `host` is this host's loopback.
@@ -317,20 +320,20 @@ mod tests {
         assert!(unnamed_words().contains("PODSSH_HOSTC=https://HOST"));
     }
 
-    /// The version comes from `pod-services`; the literal stands in only
-    /// where the list holds no fact, or one that no header can carry.
+    /// The version comes from `pod-services`, up to the one that this road
+    /// speaks; that one stands in where the list holds no fact, or no version.
     #[test]
-    fn the_version_is_the_list_s_fact_and_the_literal_only_in_its_absence() {
-        for (fact, sent) in [(Some(6), 6), (Some(7), 7), (None, PROTOCOL_VERSION), (Some(0), PROTOCOL_VERSION)] {
+    fn the_version_is_the_list_s_fact_up_to_the_one_that_this_road_speaks() {
+        for (fact, sent) in [(Some(5), 5), (Some(6), 6), (Some(7), 6), (None, 6), (Some(0), 6)] {
             assert_eq!(version_of(fact), sent, "{fact:?}");
         }
         for out_of_range in [-1, i64::from(u32::MAX) + 1, i64::MIN] {
             assert_eq!(version_of(Some(out_of_range)), PROTOCOL_VERSION, "{out_of_range}");
         }
-        // The list of this build names the hosted server's version, 6 since
-        // `7ea9401`; the node sends it, to the hosted server or to one named.
+        // The list of this build names the hosted server's version; the node
+        // sends its own, to the hosted server or to one named.
         let listed = pod_services::get(SERVICE_ID).and_then(|service| service.int(VERSION_FACT));
-        assert_eq!(listed, Some(6), "pod-services' fact {VERSION_FACT} of {SERVICE_ID}");
+        assert!(listed.is_some_and(|listed| listed >= 6), "pod-services' fact {VERSION_FACT} of {SERVICE_ID}");
         assert_eq!(protocol_version(), 6);
         assert_eq!(Service::parse("http://127.0.0.1:8787").unwrap().version, 6);
         assert_eq!(Service::hosted().map(|hosted| hosted.version), Some(6));

@@ -175,7 +175,7 @@ fn kept(service: Service, lines: Arc<Mutex<Vec<String>>>) -> Keep {
 #[tokio::test]
 async fn a_server_of_version_6_alone_gives_a_tunnel_to_6_and_the_426_line_to_5() {
     let server = hostc_stand_in::start(6, None).await;
-    assert_eq!(server.service.version, 6, "the version of pod-services' fact protocol-version");
+    assert_eq!(server.service.version, 6, "the newest version that this road speaks");
     let tunnel = keep::first(&kept(server.service.clone(), Arc::default())).await.expect("a tunnel of version 6");
     assert_eq!(tunnel.id, hostc_stand_in::ID, "an id of 16 characters");
     assert_eq!(tunnel.url(), format!("https://{}.hostc.test", hostc_stand_in::ID));

@@ -11562,3 +11562,31 @@ stand-in of the relay, and one through the real one by dot-bridge. Run with `car
 ## Blocker
 
 PodUtils/podcrates: a version after `v0.99.0` that holds `pod-dial`.
+
+# T-1415: hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails
+
+**Source:** the take of podcrates v0.99.0, whose list names version 7 (2026-12-30), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The hosted server of hostc speaks version 7 of its protocol and answers 426 to 6. The road, a last fallback, ends there with a
+line that says so, and the session goes to its next road.
+
+## Premise
+
+- Read in PodUtils/podcrates `crates/pod-services/services/hostc.toml` at v0.99.0: `PROTOCOL_VERSION = 7` since `4cd0ca0` of hostc, with
+  Protocol Buffers messages (its `docs/protocol.md`).
+- Read: `crates/podssh-relay/src/hostc/wire.rs` writes the binary frames of version 6. podssh sends at most the version that it speaks.
+
+## Approach
+
+Read hostc's version 7 as T-1093 read 6, and write its messages beside those of 6, for a server of one's own that still speaks 6.
+
+## Prove
+
+`cargo test -p podssh-cli --test hostc_road` with the stand-in of version 7, and the live run of the road.

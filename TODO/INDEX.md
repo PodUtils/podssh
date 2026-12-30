@@ -1420,3 +1420,4 @@ repository and CI).
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
 | [T-1413](multi.md) | P1 | M | M10 | defect | open | The mux ends a session that would come back, because a new connection answers over another road |
 | [T-1414](multi.md) | P2 | S | M10 | defect | open | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
+| [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |
