@@ -387,7 +387,7 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let ready = Box::new(move || {
         let _ = registered.send(());
     });
-    let told = crate::node_health::tunnel_say(say.clone(), None);
+    let told = crate::node_health::tunnel_say(say.clone());
     let keep = Keep { connector, visit, roads, say: told, ready, connections: CONNECTIONS };
     let keeping = keep::keep(keep, stopped);
     tokio::pin!(keeping);

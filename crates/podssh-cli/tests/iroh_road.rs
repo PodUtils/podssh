@@ -416,33 +416,3 @@ fn doctor_says_the_ping_of_each_iroh_relay_and_the_home_relay() {
     assert!(out.starts_with("ok") && out.contains("relay carries each byte"), "{text}");
     drop(relay);
 }
-
-/// A relay may serve the public ping and require authorization to upgrade.
-#[test]
-fn a_public_ping_does_not_hide_a_refused_upgrade() {
-    let home = scratch("upgrade-choice");
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-    let front = runtime.block_on(update_support::Server::start(&home));
-    front.body("/ping", Vec::new());
-    front.route("/relay", update_support::Answer::Refuse(401, "authorization required".into()));
-    let good = runtime.block_on(pod_iroh::test_relay::spawn(&home)).unwrap();
-    let bundle = home.join("bundle.pem");
-    let certs = [&front.ca_file, &good.cert].map(|p| std::fs::read_to_string(p).unwrap());
-    std::fs::write(&bundle, certs.join("\n")).unwrap();
-    let list = format!("{},{}", front.url(), good.url);
-    let target = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = target.local_addr().unwrap().to_string();
-    let mut child =
-        command(&home, &["node", "lab", &addr, "--iroh", "--iroh-relay", &list, "--ca-file", bundle.to_str().unwrap()])
-            .env("PODSSH_IROH_UDP", "off")
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-    let lines = lines_of(&mut child);
-    let _node = Node(child);
-    let at = Instant::now();
-    let seen = wait_for(&lines, "online at the iroh relay");
-    assert!(at.elapsed() < Duration::from_secs(20));
-    assert!(front.was_asked("/relay"));
-    assert!(seen.last().unwrap().contains(good.url.as_str()));
-}

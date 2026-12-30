@@ -304,7 +304,7 @@ pub(super) async fn reach(
             let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
                 Ok(client) => carriage::begins(client, &settings),
                 Err(_) if dialer.refused().await => return Err(Failure::Refused),
-                Err(e) => return Err(Failure::Failed(e.to_string())),
+                Err(e) => return Err(Failure::Failed(podssh_ws::text::said(&e))),
             };
             let connect = |_: &Ended| async {
                 match dialer.link().await {

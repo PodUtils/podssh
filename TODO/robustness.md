@@ -857,7 +857,7 @@ Read:
   names and answers a status (`scripts/fake-proxy.py:1-32`). Neither shapes
   the traffic.
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
-  checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:851-871`, 14 of 14 since T-236).
+  checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:845-865`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
   (`crates/podssh-ssh/src/options.rs:415`, enforced at
   `crates/podssh-ssh/src/run.rs:398-401`); a reply, 30 s
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:267`, `docs/STATUS.md:273`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:8137-8138` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:8109-8110` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:8137-8138`). A difference that the table does not name fails,
+   `docs/cli.md:8109-8110`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8137-8138` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8109-8110` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6742-6743` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6714-6715` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6742-6743`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6714-6715`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -5787,7 +5787,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
    the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:336-338`).
 5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
-   (`crates/podssh-cli/src/node_health.rs:222`), for the node's stderr and the health file of `podssh status`.
+   (`crates/podssh-cli/src/node_health.rs:189`), for the node's stderr and the health file of `podssh status`.
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there

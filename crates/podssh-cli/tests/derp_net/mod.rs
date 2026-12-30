@@ -106,10 +106,9 @@ fn a_member_reaches_a_derp_node_of_no_allow_by_its_name_and_a_stranger_is_refuse
     let door = "with no --allow, the members of the net home are its door";
     let first = started.first().expect("a first line");
     assert!(first.contains("serving") && first.contains(door), "{started:#?}");
-    // Who may come in is said at the start, whenever the road stands (T-1377).
-    let member = started.iter().find(|l| l.contains("a member of the net home as lab")).expect("the node says its net");
-    assert!(member.contains("its 1 other members may come in"), "{started:#?}");
-    assert!(!started.iter().any(|l| l.contains("connect token")), "a word of the pair's door: {started:#?}");
+    let seen = wait_for(&lines, "a member of the net home as lab");
+    assert!(seen.last().unwrap().contains("its 1 other members may come in"), "{seen:#?}");
+    assert!(!seen.iter().any(|l| l.contains("connect token")), "a word of the pair's door: {seen:#?}");
     // The owner names the node's ticket in the net; the member reaches the
     // node by its name alone, with no ticket and no pair of its own.
     let ticket = ticket_in(&started, "ticket derp:");
