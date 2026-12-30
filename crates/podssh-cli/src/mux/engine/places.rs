@@ -68,7 +68,12 @@ impl upstream::Place for Held {
 }
 
 /// The place of a stream, which the connection counts as work.
+pub(super) fn ending() -> Refused {
+    Refused::new("not_running", upstream::Kind::Refused, "the mux is ending")
+}
+
 pub(super) struct Stream {
+    pub sent: Arc<Sent>,
     pub _work: Work,
     pub conn: Arc<WarmConn>,
     pub gate: Arc<Gate>,
@@ -84,6 +89,9 @@ impl upstream::Place for Stream {
     }
 
     fn allows(&self) -> Result<(), Refused> {
+        if self.sent.is_shut() {
+            return Err(ending());
+        }
         self.gate.check()
     }
 }
