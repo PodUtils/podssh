@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1354 entries: 99 open, 25 partial, 27 blocked, 1203 done.**
+**1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
 | P1 | 25 | 7 | 6 | 178 | 216 |
-| P2 | 54 | 15 | 10 | 460 | 539 |
+| P2 | 55 | 15 | 10 | 460 | 540 |
 | P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 99 | 25 | 27 | 1203 | 1354 |
+| **All** | 100 | 25 | 27 | 1203 | 1355 |
 
 ## Entries
 
@@ -1430,3 +1430,4 @@ repository and CI).
 | [T-1421](multi.md) | P2 | M | M10 | defect | open | A road that a mux gave up goes on dialing until its session ends |
 | [T-1422](resume.md) | P2 | S | M10 | defect | open | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
 | [T-1423](resume.md) | P2 | S | M10 | defect | open | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |
+| [T-1424](release.md) | P2 | S | M10 | chore | open | Two files of a release are not in `SHA256SUMS` |

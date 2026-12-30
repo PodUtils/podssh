@@ -1661,6 +1661,9 @@ to the end of the check. Tried on a Linux host with four small files: right file
 2026-12-30: the dry run 52752522351 took the whole way of the check on a runner, and so did the tag run 52831282456, where the images equal
 the files. Then the attestation failed with "No credentials found for registry ghcr.io": the step before it had logged out. A dry run leaves
 that step out. The early logout is gone. Next: the tag run of the next release stores the attestation and checks it.
+A new run of the tag's job cannot repair the images of `v1.1.0-beta.5`, as it takes the workflow of the tag. A workflow of its own on `main`
+could: it compares the images with the published files, as `scripts/check-image.sh` does, and then attests their digest. Its signer is then
+that workflow and not `release.yml`, which the release page would have to say.
 
 # T-1394: The release files are built with two versions of Rust
 
@@ -1687,3 +1690,32 @@ One version for each target: move the build image, or give the Linux jobs the sa
 ## Prove
 
 Each file of a dry run names the same compiler. Read with `rustc` marks of each file of `.github/workflows/release.yml`'s dry run.
+
+# T-1424: Two files of a release are not in `SHA256SUMS`
+
+**Source:** podcrates' check of the files of v1.1.0-beta.5, 2026-12-30, no issue
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Who checks a download by `SHA256SUMS` learns nothing about `THIRD-PARTY-LICENSES.md` and `provenance.sigstore.json`.
+
+## Premise
+
+- Measured, 2026-12-30: `v1.1.0-beta.5` has 17 files and 13 lines in `SHA256SUMS`. Without a line are these two, `SHA256SUMS` itself and its
+  signature. The line that writes it names `podssh-*` and `release-index.json` alone (`.github/workflows/release.yml:635`).
+- podcrates says that the same is true for podnet.
+
+## Approach
+
+One form for podssh and podnet, agreed with podnet's session: a line for each file but `SHA256SUMS` and its signature. The provenance is made
+before the sums then, or the notes say why it has no line.
+
+## Prove
+
+A dry run of `.github/workflows/release.yml` compares the names in `SHA256SUMS` with the files that it would publish, and fails for one that
+is missing and not on the list of two.

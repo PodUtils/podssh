@@ -108,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1354 entries: 99 open, 25 partial, 27 blocked, 1203 done.
+`TODO/INDEX.md` holds 1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -121,7 +121,7 @@ operator interrupts it.
 After a red gate and a test that fails at random:
 
 **First what `v1.1.0-beta.5` left**: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
-(T-1419; then its ignored test of `carrier_dns` runs again); the image's attestation (T-1393); the finds of the last
+(T-1419; then its ignored test of `carrier_dns` runs again); the image's attestation (T-1393) and the sums (T-1424); the finds of the last
 readers (T-1420 to T-1423); a node that starts on the roads that answer (T-1377).
 
 Then `v1.1.0-beta.6`, in this order (2026-12-30):
