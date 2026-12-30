@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:183` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:184` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:321-333`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:322-334`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:332-333`), and needs the net's role exit, signed by
-  its owner (`:327-328`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:333-334`), and needs the net's role exit, signed by
+  its owner (`:328-329`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:178`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -19749,7 +19749,7 @@ the way is back. `podssh status` names the server.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** done
+**Status:** open
 
 ## Problem
 
@@ -19768,16 +19768,6 @@ the proxy variables first.
 ## Prove
 
 A node with `--iroh` and a stand-in relay that says nothing serves its pair, names the road that is away, and takes it when it answers.
-
-## Done
-
-2026-12-30: `podssh node` and `serve NAME` start their pair, DERP, iroh and tunnel together under one keeper of sessions, and are ready with the first
-road that stands; the first line says which stand and why the others do not yet. Each missing road is tried again by itself, 2 s to 5
-minutes apart, with one line for a loss and one for a return. The run ends with 69 only when no road stood within the time of before, and
-with 64, 77 or 78 at once for a wrong setting. The iroh road takes a relay that lets the node in: podssh's own relays answered the ping and refused
-the node (401), so the road looked dead. Tests with stand-ins (`cargo test -p podssh-cli --test node_start`): a silent iroh, a silent DERP, a
-refused pair, no road at all, a road that comes after a minute, ten cuts. Live, with the pair, `tc301a.ipn.dev` and iroh: ready after 1.1 s, 1.7 s and 5.7 s,
-and a login over each road alone. Not run: systemd, a proxy, Windows.
 
 # T-1378: A resume races no last fallback that did not carry the session, so the transit relay does not take over
 

@@ -54,16 +54,6 @@ impl Front {
     /// The server goes away: it takes no new connection, and each one ends.
     pub fn stop(&self) {
         self.accepting.abort();
-        self.disconnect();
-    }
-
-    /// Include the probe and every connection until the next cut.
-    pub fn dials(&self) -> usize {
-        self.bridges.lock().unwrap().len()
-    }
-
-    /// Cut the current links while accepting the next dial.
-    pub fn disconnect(&self) {
         for bridge in self.bridges.lock().unwrap().drain(..) {
             bridge.abort();
         }

@@ -5522,34 +5522,6 @@ commands. The rules behind them:
   session for its deadline; a line says so too, and the client still does
   not resume. `ssh` and the copies refuse the flag with a destination that
   is no node (64), and so does a `pipe` with no side of a node.
-- **A node starts with the roads that answer** (T-1377). `node` and
-  `serve NAME` start the following roads together when combined: the pair's, `--derp`, `--iroh`,
-  and serve's tunnel. The first one that stands readies the node, and one
-  line `ready:` names each road, `online`, `connecting` or `ended`, with a reason
-  for each that is down. Online means the relay registered the node. The
-  door and SSH login checks still apply. A failed DERP sweep, iroh start
-  or tunnel request is tried again after 2 s, doubling to 5 minutes. The
-  pair and established transports keep their own reconnect timers. One
-  keeper holds the sessions of all, so a session goes on over a road that
-  came up later. A road gives one line at its first failure or its loss
-  (`derp lost: ...`) and its own line `online ...` when it stands; its tries
-  say nothing, and `last_failure` of `podssh status` has the last reason,
-  also once the road stands again. The node ends at its start only when the
-  first attempt of each road failed: `no road came online`, with each
-  reason. A first attempt is 30 s for the pair, one sweep of the list for
-  DERP, relay selection and a 30 s online wait plus a version check for
-  iroh, and the tunnel API request plus up to 25 s for registration at
-  the edge. If none registers, the exit is 69 even when the pair was
-  refused, so a supervisor can retry the other roads. A temporary API
-  refusal for a tunnel alone gives 75. A bad local setting ends the
-  start at once (64 or 78). A detached
-  `--restart` run returns its first failure to the caller before readiness.
-  After the first registration, even losing all roads leaves the node
-  running. A stopped, expired or refused pair ends its road with one line.
-  The node retries a pair held by another node (`409`).
-  For iroh, the home relay is the first of the list that answers `/ping` and
-  takes the endpoint's upgrade: a relay that wants a token answers the ping
-  alone, and a line names it as passed over.
 - **`node --iroh` needs no pair** (T-163, a build with the feature
   `iroh`). Its key is the node's key of each road (`--iroh-key` and
   `--iroh-ephemeral` are `--key` and `--ephemeral-key` by their earlier

@@ -3,17 +3,6 @@
 //! token, the health of each road in `podssh status`, and the variable of a
 //! test's stand-in of the edge.
 
-/// How the roads of a node start (T-1377), for the notes of `podssh node`.
-pub(super) const START: &str = "When podssh node or podssh serve NAME starts several roads, the first registration \
-     makes it ready. The ready: line lists the pair, DERP, iroh or serve's tunnel as online, connecting or ended, \
-     with a reason for each that is down. Online means registered. The allowlist and login checks still apply. \
-     The roads share one keeper, so a session can resume on a road that joined later. A failed DERP sweep, iroh \
-     start or tunnel request is tried again after 2 s, doubling to 5 minutes. The pair and established transports \
-     keep their own reconnect timers. A loss and a return each give one line. A stopped, expired or refused pair \
-     ends its own road. A held pair (409) is tried again. If every first attempt failed, the node \
-     says no road came online and why (69). A temporary refusal of a tunnel alone gives 75. A bad flag or local \
-     setting still ends the start at once (64 or 78).";
-
 pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that its node uses, as the rows of \
      node's own table: --relay-addr, --ca-file, --pair-file, --plain, --resume-deadline, --spares, --key, \
      --ephemeral-key, --allow, --no-e2e, --derp, --derp-server, --iroh, --iroh-relay, --quick-tunnel, --warp, \
@@ -38,9 +27,8 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
 pub const STATUS_ROADS: &str = "roads lists each node of this host by its label, as the node last wrote it: at_ms, \
      pid, stale (true when the node wrote nothing for 90 s, so it stopped without a word), and roads: each road, \
      pair, derp, tunnel or iroh, with its state (online; connecting, as its loop connects again; or ended), since_ms, \
-     why, the road's last word on why it is not online, or null, and via, the road's path, or null. \
-     last_failure is the last reason why the road was not online. It stays once the road is online, and is null \
-     before the first. A road's reconnect, or null, holds 409_since_ms, when the relay first answered 409 to the pair's road, until \
+     why, the line of the road that put it in that state, or null, and via, the road's path, or null. \
+     A road's reconnect, or null, holds 409_since_ms, when the relay first answered 409 to the pair's road, until \
      it is online. The iroh road \
      is online while its endpoint holds a connection to a home relay. Its via names that relay, and whether direct \
      paths may take UDP. A node writes it at each change and each 30 s, \

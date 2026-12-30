@@ -524,12 +524,6 @@ gate's static x86_64 binary of `4bf0c26` (CI run 37783671123), 2026-10-08:
 
 ## The reverse road, measured
 
-2026-12-30 (T-1377), `cargo test -p podssh-cli --features iroh-test --test node_start --test iroh_road --test derp_road`.
-The pair served while DERP and iroh were silent. A late DERP road resumed the session after a cut.
-A live `podssh node NAME TARGET --derp --derp-server tc301a.ipn.dev --iroh` registered the pair at 1.13 s,
-DERP at 1.69 s and iroh at 5.72 s. Three separate `podssh ssh` logins, one per road to the same private
-loopback sshd, returned the expected output and exit 0. The node stopped and `podssh relay revoke NAME` returned 0.
-
 M4's exit (T-085), 2026-11-13: `sh scripts/reverse-in-boxes.sh target/x86_64-unknown-linux-musl/release/podssh`
 (`BOX_RUN=reverse` of `scripts/test_in_box.sh`; the binary of `scripts/box/build-podssh.sh`), exit 0. Two
 boxes like the target sandbox, on one network, each with the profile `sandbox-a` and the box's CONNECT

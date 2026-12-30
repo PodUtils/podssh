@@ -50,13 +50,7 @@ fn roads_in_status(lab: &Lab) -> (String, String) {
         if let Some(node) = node {
             assert_eq!(node["stale"], false, "{node}");
             if let (Some(derp), Some(pair)) = (state(&node, "derp"), state(&node, "pair")) {
-                if derp == "online"
-                    && node["roads"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|r| r["road"] == "pair" && r["last_failure"].is_string() && r["since_ms"].is_i64())
-                {
+                if derp == "online" {
                     return (derp, pair);
                 }
             }

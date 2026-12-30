@@ -1188,7 +1188,7 @@ Read:
    that CI runs the box.
 
 Pitfall: the live path can drop a session (179 of 180 short sessions,
-`docs/STATUS.md:558`). Run a failure again by hand and record it. Never retry
+`docs/STATUS.md:552`). Run a failure again by hand and record it. Never retry
 inside the job.
 
 ## Decision
@@ -2051,7 +2051,7 @@ Read, in the tree as it is now:
   build must fail at `/nonexistent`; the control, with `CC` alone, must not
   stop there.
 - `docs/development.md:348-350` states the rule with `CXX`, and
-  `docs/STATUS.md:980` records the measurement. Rule 4 of
+  `docs/STATUS.md:974` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
 - `.github/workflows/build.yml:149-157` runs the plant on each push.
@@ -2082,7 +2082,7 @@ the same script in its step "the no-C rule is load-bearing".
 (CXX=/nonexistent)"). Measured with `sh scripts/dev.sh plant` in
 `rust:1-alpine`: the C plant failed twice for the right reason, the C++ plant
 failed at `CXX=/nonexistent`, the control with `CC` alone was not stopped
-there, and the clean tree built (`docs/STATUS.md:980`). The CI run of
+there, and the clean tree built (`docs/STATUS.md:974`). The CI run of
 `eacd94e`, which contains `a378863`, passed, with its step "the no-C rule is
 load-bearing".
 
@@ -2475,7 +2475,7 @@ Read:
 
 - `scripts/box/seccomp.json:11-18`: `bind` fails with EACCES for each socket,
   whatever its family.
-- `docs/STATUS.md:549`: in sandbox A, `bind` is refused for AF_INET and
+- `docs/STATUS.md:543`: in sandbox A, `bind` is refused for AF_INET and
   allowed for AF_UNIX. In the KTM report (read there), `doctor` printed
   `Permission denied (os error 13)` for AF_INET, and "bound" for an AF_UNIX
   path and for the abstract namespace.
@@ -4968,7 +4968,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
   and said that "the real sandbox is not run yet"; `docs/irc.md` said "No command uses the IRC
   client yet", with T-097 and T-098 as its known defects; `docs/STATUS.md` said "Over IRC too
   (T-252, partial)". Each part is built: the reverse road (its rows, `docs/STATUS.md:180`, `:184`), two runs
-  in real sandboxes (T-001; `docs/STATUS.md:518-549`), and `podssh chat --irc` (T-252, done, as
+  in real sandboxes (T-001; `docs/STATUS.md:518-543`), and `podssh chat --irc` (T-252, done, as
   T-097 and T-098 are). Of the same kind: `docs/design.md`'s summary and the head of its section
   4, and the row of `podssh-terminal` in `docs/architecture.md`. The triage's commit corrected
   each in place.
@@ -4995,7 +4995,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 3. A status written beside an id in those documents (`T-NNN, partial`, `(T-NNN, open)`) agrees
    with the index, unless its paragraph reads at a date or at a commit, as the record's readings
    do (`TODO/RULES.md:159-164`): "T-099, partial" of 2026-10-10 is such a reading
-   (`docs/STATUS.md:930`).
+   (`docs/STATUS.md:924`).
 4. `TODO/RULES.md` says it, beside the rules of citations.
 
 ## Decision
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6331` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6303` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same

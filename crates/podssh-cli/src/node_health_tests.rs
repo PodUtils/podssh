@@ -40,37 +40,13 @@ fn the_file_reads_back_with_each_road_and_whether_it_is_stale() {
     let refused = Some("refused; again in 1 s".to_string());
     roads.insert(
         PAIR,
-        Road {
-            last_failure: None,
-            state: State::Connecting,
-            since_ms: 7,
-            why: refused,
-            via: None,
-            conflict_since_ms: Some(5),
-        },
+        Road { state: State::Connecting, since_ms: 7, why: refused, via: None, conflict_since_ms: Some(5) },
     );
-    roads.insert(
-        DERP,
-        Road {
-            last_failure: Some("it closed".into()),
-            state: State::Online,
-            since_ms: 9,
-            why: None,
-            via: None,
-            conflict_since_ms: None,
-        },
-    );
+    roads.insert(DERP, Road { state: State::Online, since_ms: 9, why: None, via: None, conflict_since_ms: None });
     let via = Some("the iroh relay relay.example; direct paths may take UDP".to_string());
     roads.insert(
         IROH,
-        Road {
-            last_failure: None,
-            state: State::Online,
-            since_ms: 11,
-            why: None,
-            via: via.clone(),
-            conflict_since_ms: None,
-        },
+        Road { state: State::Online, since_ms: 11, why: None, via: via.clone(), conflict_since_ms: None },
     );
     let kept = Kept { label: "lab".into(), roads, changes: 2, done: false };
     let text = body(&kept, 1_000).to_string();
@@ -80,7 +56,6 @@ fn the_file_reads_back_with_each_road_and_whether_it_is_stale() {
     let each = fresh["roads"].as_array().expect("the roads");
     let derp = each.iter().find(|r| r["road"] == DERP).expect("the DERP road");
     assert_eq!((derp["state"].as_str(), derp["why"].is_null()), (Some("online"), true));
-    assert_eq!(derp["last_failure"], "it closed", "kept once the road is online");
     let pair = each.iter().find(|r| r["road"] == PAIR).expect("the pair's road");
     assert_eq!((pair["state"].as_str(), pair["why"].as_str()), (Some("connecting"), Some("refused; again in 1 s")));
     assert!(pair["via"].is_null(), "the pair's road has no path");
@@ -93,23 +68,6 @@ fn the_file_reads_back_with_each_road_and_whether_it_is_stale() {
     assert!(of_text(r#"{"label":"lab","at_ms":1}"#, 0).is_none(), "no roads");
 }
 
-/// The retries of an outage give their newest reason and keep its start; a
-/// road that is back has no reason, and its last failure stays (T-1377).
-#[test]
-fn a_road_keeps_the_start_of_its_state_and_its_last_failure() {
-    let told = |old: Option<&Road>, state, why, at| after(old, state, why, None, at);
-    let dials = told(None, State::Connecting, Some("dialling the iroh relay a.example"), 1);
-    assert_eq!(dials.last_failure, None);
-    let first = told(Some(&dials), State::Connecting, Some("refused"), 2);
-    let again = told(Some(&first), State::Connecting, Some("timed\nout"), 3);
-    let seen = (again.since_ms, again.why.as_deref(), again.last_failure.as_deref());
-    assert_eq!(seen, (1, Some("timed out"), Some("timed out")));
-    let quiet = told(Some(&again), State::Connecting, None, 4);
-    assert_eq!(quiet, again);
-    let back = told(Some(&again), State::Online, None, 5);
-    assert_eq!((back.since_ms, back.why, back.last_failure.as_deref()), (5, None, Some("timed out")));
-}
-
 #[test]
 fn each_label_has_its_file_and_a_bad_label_none() {
     assert_eq!(file("lab").as_deref(), Some("roads-lab.json"));
@@ -118,8 +76,8 @@ fn each_label_has_its_file_and_a_bad_label_none() {
 
 /// The tunnel's lines (`quick::keep`): a registration is its connection
 /// up, a loss or an unregistration down, by the connection that the line
-/// names (an index and its pair's are one); a losing race changes nothing.
-/// GOAWAY leaves only the visitors already there.
+/// names (an index and its pair's are one); a road that gave way and a
+/// GOAWAY change nothing.
 #[test]
 fn the_tunnel_s_lines_say_each_connection_s_state() {
     let cases = [
@@ -132,7 +90,7 @@ fn the_tunnel_s_lines_say_each_connection_s_state() {
         ("connection 1: unregistered", Some((1, false))),
         ("connection 1: the edge refused the tunnel: gone; the node keeps one connection", Some((1, false))),
         ("quic gave way: it had not registered when http2 did", None),
-        ("the edge sent GOAWAY: a new connection now; its visitors stay up to 90 s", Some((0, false))),
+        ("the edge sent GOAWAY: a new connection now; its visitors stay up to 90 s", None),
         ("connection x: registered at Cloudflare's ams01", None),
         ("connection lost: reset by the edge; connecting again in 1 s", Some((0, false))),
     ];

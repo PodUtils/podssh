@@ -27,9 +27,7 @@ use tokio::sync::watch;
 
 use crate::node::DIAL_LIMIT;
 use crate::node_derp::Online;
-use crate::node_health::start::Start;
-use crate::node_health::{DERP, PAIR, TUNNEL};
-use crate::relay_settings::Refusal;
+use crate::node_health::{State, PAIR};
 
 /// The DERP road's features with `keep.v1`, for serve NAME where it keeps
 /// shells (T-159): the road's own, `derp::FEATURES`, then the one more.
@@ -54,10 +52,10 @@ pub(crate) struct Both {
     pub say: derp::Say,
     pub channel: ends::Node,
     /// None where serve NAME holds a tunnel beside the pair's road alone.
-    pub servers: Option<Vec<derp::Server>>,
+    pub road: Option<Online>,
     pub tell: crate::node_record::Tell,
     /// serve NAME's tunnel of Cloudflare's, beside the others (T-1075).
-    pub tunnel: Option<bool>,
+    pub tunnel: Option<crate::node_tunnel_road::Beside>,
 }
 
 /// The layer of each road: the pair's road's, the DERP road's, a tunnel's.
@@ -68,8 +66,8 @@ struct Layers {
 }
 
 /// Serve the roads until Ctrl-C, an upgrade (T-679), or until each ended
-/// by itself; the refusal of a start at which no road stood (T-1377).
-pub(crate) async fn run(both: Both, opens: Opens) -> Result<(), Refusal> {
+/// by itself.
+pub(crate) async fn run(both: Both, opens: Opens) {
     match opens {
         Opens::Tcp { first, roost, routes } => {
             let (host, port) = (first.host, first.port);
@@ -80,12 +78,12 @@ pub(crate) async fn run(both: Both, opens: Opens) -> Result<(), Refusal> {
             };
             let tunnel = crate::layered::settings().off_the_pair();
             let layers = Layers { pair: crate::layered::settings(), derp: crate::node_derp::settings(), tunnel };
-            Box::pin(serve(both, handler, target, routes, layers)).await
+            Box::pin(serve(both, handler, target, routes, layers)).await;
         }
         Opens::Serve => {
             let (pair, tunnel) = (crate::node_serve::layer(), crate::node_serve::layer().off_the_pair());
             let layers = Layers { pair, derp: derp_layer(crate::node_serve::keeps()), tunnel };
-            Box::pin(serve(both, crate::node_serve::Sessions, crate::node_serve::pipe, None, layers)).await
+            Box::pin(serve(both, crate::node_serve::Sessions, crate::node_serve::pipe, None, layers)).await;
         }
     }
 }
@@ -101,21 +99,14 @@ pub(crate) fn derp_layer(keeps: bool) -> Settings {
 /// The roads, with `handler` opening each session of the pair's road and
 /// of a tunnel, and `target` each one of the DERP road, under the layers of
 /// `layers`.
-async fn serve<H, T, F, A>(
-    both: Both,
-    handler: H,
-    target: T,
-    routes: Option<Routes>,
-    layers: Layers,
-) -> Result<(), Refusal>
+async fn serve<H, T, F, A>(both: Both, handler: H, target: T, routes: Option<Routes>, layers: Layers)
 where
     H: Handler,
     T: Fn() -> F + Clone + Send + Sync + 'static,
     F: Future<Output = Result<A, String>> + Send + 'static,
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Both { label, pair, trust, say, channel, servers, tell, tunnel } = both;
-    let start = Start::new(say.clone(), &[(PAIR, pair.is_ok()), (DERP, servers.is_some()), (TUNNEL, tunnel.is_some())]);
+    let Both { label, pair, trust, say, channel, road, tell, tunnel } = both;
     let Layers { pair: layer, derp: derp_layer, tunnel: tunnel_layer } = layers;
     let handler = Arc::new(handler);
     // Each session of either road is a pipe (T-164): the target is reached
@@ -151,22 +142,17 @@ where
         let (inner, routes) = (handler.clone(), routes.clone());
         let piped = crate::channel::Piped { inner, channel: Some(channel.clone()), routes };
         let (say, stopped, keeper) = (say.clone(), stopped.clone(), keeper.clone());
-        let (trust, start, tell) = (trust.clone(), start.clone(), tell.clone());
         async move {
-            let Some(warp) = tunnel else { return };
+            let Some(beside) = tunnel else { return };
             let layered: Arc<dyn Handler<Stream = DuplexStream>> =
                 Arc::new(Layered::with_keeper(piped, tunnel_layer, budget, keeper));
-            crate::node_tunnel_road::run(warp, trust, layered, say, stopped, start, tell).await;
+            crate::node_tunnel_road::serve(beside, layered, say, stopped).await;
         }
     };
     let derp_road = async {
-        let Some(servers) = servers else { return };
-        let run = async {
-            let road = acquire(&label, &channel, &servers, &trust, &say, &start).await;
-            road.telling(tell).serve(derp_layer, budget, open, keeper.clone()).await;
-        };
+        let Some(road) = road else { return };
         tokio::select! {
-            () = Box::pin(run) => {}
+            () = Box::pin(road.serve(derp_layer, budget, open, keeper.clone())) => {}
             () = until_stopped(stopped.clone()) => {}
         }
     };
@@ -174,7 +160,7 @@ where
         let Ok((pair, stored)) = pair else { return };
         let channel_say = e2e::say(&channel);
         // The pair's road's health, from its own lines (T-1075).
-        let road_say = start.pair_lines(&label, true);
+        let road_say = crate::node_health::pair_say(&label, channel_say.clone());
         let proxy = ProxyChoice::FromEnvironment;
         let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, channel_say.clone(), &trust);
         crate::relay_layer::pair_offer::read(&pair.relay, &trust).await;
@@ -191,49 +177,28 @@ where
         };
         let piped = crate::channel::Piped { inner: handler, channel: Some(channel.clone()), routes };
         let layered = Layered::with_keeper(piped, layer, budget, keeper.clone());
-        let pair_run = Box::pin(start.pair(&label, &mut config, Arc::new(layered), stopped.clone()));
+        // serve NAME's reload cycles the pair's road onto a new pair (T-1076).
+        let until = || until_stopped(stopped.clone());
+        let pair_run = Box::pin(crate::serve_cycle::pair_runs(&mut config, Arc::new(layered), until));
         let with_croc = Box::pin(crate::node_croc::alongside(pair_run, croc, croc_open, keeper.clone()));
         let exit = crate::node_transit::alongside(with_croc, transit, transit_open, keeper.clone()).await;
         expiry.abort();
-        start.pair_ended(&label, exit);
+        if let Some((_, why)) = crate::node::ended(&label, exit) {
+            crate::node_health::tell(PAIR, State::Ended, Some(&why));
+            channel_say(format!("the pair's road ended: {why}; the other roads go on"));
+        }
     };
     // Until Ctrl-C, an upgrade (T-679), or until each road ended by itself.
     let roads = async { tokio::join!(derp_road, pair_road, tunnel_road) };
     tokio::pin!(roads);
     tokio::select! {
-        reason = start.refusal() => return Err(reason),
         _ = &mut roads => {}
         () = crate::node_upgrade::stop() => {
             let _ = stop.send(true);
             roads.await;
         }
     }
-    Ok(())
-}
-
-/// The DERP road's home, however long it takes (T-1377), and its lines: one
-/// attempt is a sweep of the whole list. From then on pod-derp's own loop
-/// connects again and moves.
-pub(crate) async fn acquire(
-    label: &str,
-    channel: &ends::Node,
-    servers: &[derp::Server],
-    trust: &Trust,
-    say: &derp::Say,
-    start: &Start,
-) -> Online {
-    let road = start
-        .acquire(DERP, || crate::node_derp::online(&channel.identity, servers, trust, say.clone(), start.clone()))
-        .await;
-    let home = road.home();
-    let fleet = derp::servers::fleet_note(home);
-    say(format!("home {home}, the first DERP server that answered{fleet}"));
-    say(format!("ticket {}", road.ticket));
-    let public = channel.identity.public();
-    if let Some(line) = crate::net::lookup::add_line_unless_held(label, &public, &road.ticket) {
-        say(line);
-    }
-    road
+    crate::node_health::forget();
 }
 
 #[cfg(test)]
