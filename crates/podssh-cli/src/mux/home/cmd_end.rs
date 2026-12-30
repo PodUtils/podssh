@@ -26,14 +26,16 @@ const STEP: Duration = Duration::from_millis(20);
 const NAMED: usize = 10;
 
 pub async fn remove(home: &Home, name: &str, drain: Option<u64>, said: &mut Said<'_>) -> Done<i32> {
-    let own = able(home, name, drain, ASK).await?.0;
+    let (own, name) = able(home, name, drain, ASK).await?;
+    let journal = Journal::begin(home, &name, ASK).await?;
     let (name, registry) = Registry::change(home, |registry| {
-        let at = registry.at(name)?;
+        let at = registry.at(&name)?;
         let machine = registry.machines.remove(at);
         registry.tunnels.retain(|t| !same(&t.machine, &machine.name));
         Ok((machine.name, registry.clone()))
     })?;
     let ended = end(home, &registry, own.then_some(&name), &name, drain, ASK).await?;
+    let ended = journal.finish(ended)?;
     for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
         place::remove(&file);
     }
@@ -64,9 +66,9 @@ pub async fn stop(
     let (own, name) = able(home, name, drain, bound).await?;
     let registry = registry?;
     let ran = !home.off(&name).exists() && home.held(registry.who(&name));
-    place::mark(&home.off(&name))
-        .map_err(|e| Fail::config(format!("{}: {}", home.off(&name).display(), place::said(&e))))?;
+    let journal = Journal::begin(home, &name, bound).await?;
     let ended = end(home, &registry, own.then_some(&name), &name, drain, bound).await?;
+    let ended = journal.finish(ended)?;
     let line = if ran { format!("{name} is stopped") } else { format!("{name} did not run") };
     Ok(tell(said, &line, json!({"was_running": ran}), &ended, drain))
 }
@@ -92,6 +94,49 @@ async fn able(home: &Home, name: &str, drain: Option<u64>, bound: Duration) -> D
     }
     let own = matches!(who, Who::Machine(_));
     Ok((own, name))
+}
+
+/// The off mark is also a write-ahead record. A fresh start removes it.
+struct Journal {
+    _turn: pod_core::lock::FileLock,
+    path: std::path::PathBuf,
+    before: Left,
+}
+
+impl Journal {
+    async fn begin(home: &Home, name: &str, bound: Duration) -> Done<Self> {
+        let path = home.off(name);
+        let turn = place::take(&path.with_extension("ending"), bound).await?
+            .ok_or_else(|| Fail::busy("another drain is still running"))?;
+        let before = prior(&path)?;
+        let mut pending = before.clone();
+        pending.unnamed = pending.unnamed.saturating_add(1);
+        save(&path, &pending)?;
+        Ok(Self { _turn: turn, path, before })
+    }
+
+    fn finish(self, mut ended: Ended) -> Done<Ended> {
+        let mut left = self.before;
+        if let Some(report) = ended.left.as_mut() {
+            report.add(left);
+            save(&self.path, report)?;
+        } else {
+            left.unnamed = left.unnamed.saturating_add(1);
+            save(&self.path, &left)?;
+        }
+        Ok(ended)
+    }
+}
+
+fn prior(path: &std::path::Path) -> Done<Left> {
+    match place::read(path).map_err(|e| Fail::config(place::said(&e)))? {
+        None => Ok(Left::default()),
+        Some(text) => Ok(Left::of(&serde_json::from_str(&text).unwrap_or(Value::Null))),
+    }
+}
+
+fn save(path: &std::path::Path, left: &Left) -> Done<()> {
+    place::replace(path, left.value().to_string().as_bytes()).map_err(|e| Fail::config(place::said(&e)))
 }
 
 /// How the end of a machine went.
@@ -227,6 +272,17 @@ fn names(left: &Left) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn interrupted_stop_keeps_unknown() {
+        let dir = super::super::tests::scratch("interrupted");
+        let home = Home::open(&dir, true).unwrap();
+        drop(Journal::begin(&home,"box",Duration::ZERO).await.unwrap());
+        let next = Journal::begin(&home,"box",Duration::ZERO).await.unwrap();
+        let ended = next.finish(Ended { ran: false, left: Some(Left::default()) }).unwrap();
+        assert_eq!(ended.left.unwrap().unnamed, 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn orphan_shared_lock_is_uncertain() {

@@ -7393,6 +7393,8 @@ removal while the line was silent. All four tests passed and all four detected t
 
 2026-12-30, lease repair 1. Reserve a writer slot before the final check and receipt. Immediate stops with uncertain work return 79.
 
+2026-12-30, lease repair 4. Serialize stops for a machine and record pending uncertainty in its off mark before asking the daemon. An explicit start begins a new lease.
+
 # T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
 
 **Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
