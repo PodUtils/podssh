@@ -12518,9 +12518,9 @@ podssh mux
   saw. remaining has its id, its age_ms, its state and started. state is
   running where the machine answers and took the command, else unknown. started
   false: the machine never said that it took the command, so it can start
-  later. unnamed is the number of further ones that nobody can name, such as a
-  lost process (one unknown group) or losses beyond the last 1000 per machine.
-  Give each exec a unique --id NAME.
+  later. unnamed is the number of further ones that nobody can name. A lost
+  process counts as one, and so does each loss beyond the last 1000 of a
+  machine. Give each exec a unique --id NAME.
 
   remove NAME --drain SECONDS, and stop NAME --drain SECONDS, wait for the
   commands that were sent, and take nothing new. They return once each has
