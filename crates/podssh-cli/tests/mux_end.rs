@@ -119,7 +119,7 @@ fn round_after_round(kind: Kind, words: &[&str], drain: Option<&str>) {
             if drain == Some("10") {
                 assert!(names.is_empty(), "the line recovered within the drain: {value}");
             }
-            assert_eq!(code, if drain.is_some() && !names.is_empty() { 79 } else { 0 }, "{value}");
+            assert_eq!(code, if !names.is_empty() { 79 } else { 0 }, "{value}");
         }
         match words[0] {
             "remove" => {

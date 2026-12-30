@@ -186,8 +186,8 @@ async fn end_in(
 }
 
 /// `remaining` and `unnamed`, and the code: 79 where a drain leaves any.
-fn tell(said: &mut Said<'_>, line: &str, mut fields: Value, ended: &Ended, drain: Option<u64>) -> i32 {
-    let left = ended.left.clone().unwrap_or_default();
+fn tell(said: &mut Said<'_>, line: &str, mut fields: Value, ended: &Ended, _drain: Option<u64>) -> i32 {
+    let left = ended.left.clone().unwrap_or_else(|| Left { rows: Vec::new(), unnamed: 1 });
     let told = ended.left.as_ref().map(Left::value);
     for field in ["remaining", "unnamed"] {
         fields[field] = told.as_ref().map_or(Value::Null, |told| told[field].clone());
@@ -196,11 +196,8 @@ fn tell(said: &mut Said<'_>, line: &str, mut fields: Value, ended: &Ended, drain
         return said.done(fields, line);
     }
     let text = format!("{line}; {}", names(&left));
-    if drain.is_some() {
-        let fail = Fail { kind: Kind::Unknown, code: "drain_incomplete", text, exit: EXIT_DRAIN };
-        return said.failed(&fail, fields);
-    }
-    said.done(fields, &text)
+    let fail = Fail { kind: Kind::Unknown, code: "drain_incomplete", text, exit: EXIT_DRAIN };
+    said.failed(&fail, fields)
 }
 
 /// What is left, for a person.
@@ -232,9 +229,9 @@ mod tests {
             (Some(Left::default()), Some(5), 0, "\"remaining\":[]"),
             (Some(one.clone()), Some(5), EXIT_DRAIN, "\"kind\":\"unknown\""),
             (Some(one.clone()), Some(5), EXIT_DRAIN, "\"reason_code\":\"drain_incomplete\""),
-            // With no --drain it is told and is no failure.
-            (Some(one.clone()), None, 0, "\"unnamed\":1"),
-            (None, None, 0, "\"remaining\":null"),
+            // An immediate stop reports the same uncertainty.
+            (Some(one.clone()), None, EXIT_DRAIN, "\"unnamed\":1"),
+            (None, None, EXIT_DRAIN, "\"remaining\":null"),
         ];
         for (left, drain, code, has) in cases {
             let (mut out, mut err) = (Vec::new(), Vec::new());

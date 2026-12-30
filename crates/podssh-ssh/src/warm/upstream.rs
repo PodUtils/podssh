@@ -44,6 +44,45 @@ pub trait Place: Send + Sync {
     }
 }
 
+/// Check after reserving capacity: no await separates admission from dispatch.
+pub async fn submit(channel: &Channel<Msg>, place: &mut dyn Place, msg: russh::ChannelMsg) -> Result<(), Refused> {
+    let send = channel
+        .reserve_request()
+        .await
+        .map_err(|_| Refused::new("connection_lost", Kind::Retry, "the writer closed before dispatch"))?;
+    hand_over(place, || send(msg))
+}
+
+fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
+    place.allows()?;
+    place.admit()?;
+    send();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writer_slot_needs_current_permission() {
+        struct Slot(bool, bool);
+        impl Place for Slot {
+            fn allows(&self) -> Result<(), Refused> {
+                self.0.then_some(()).ok_or_else(|| Refused::new("locked", Kind::Refused, "locked"))
+            }
+            fn admit(&mut self) -> Result<(), Refused> {
+                self.1.then_some(()).ok_or_else(|| Refused::new("stopped", Kind::Refused, "stopped"))
+            }
+        }
+        for (open, live) in [(false, true), (true, false), (true, true)] {
+            let mut sent = false;
+            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).is_ok(), open && live);
+            assert_eq!(sent, open && live);
+        }
+    }
+}
+
 /// A place that nothing counts.
 impl Place for () {}
 
@@ -64,8 +103,8 @@ impl Lease {
     /// it, so whoever sends a command or the bytes of a stream has asked the
     /// place in that moment, however long the lease was waited for. Refused,
     /// nothing went, and nothing is left at the server.
-    pub fn take(mut self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
-        match self.place.allows().and_then(|()| self.place.admit()) {
+    pub fn take(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.allows() {
             Ok(()) => Ok((self.channel, self.place)),
             Err(why) => {
                 self.leave();

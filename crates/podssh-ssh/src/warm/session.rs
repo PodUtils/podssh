@@ -162,7 +162,7 @@ async fn gather(waiting: &mut Waiting) -> Option<Ask> {
 
 /// Send `pty`, the environment and the command on `up`, and wait for none of
 /// the replies. An error means that the command did not go.
-async fn send(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Result<(), russh::Error> {
+async fn prepare(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Result<(), russh::Error> {
     if let Some(pty) = pty {
         let (cols, rows, pix_width, pix_height) = pty.size;
         up.request_pty(true, &pty.term, cols, rows, pix_width, pix_height, &pty.modes).await?;
@@ -170,11 +170,7 @@ async fn send(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Res
     for (name, value) in &ask.env {
         up.set_env(false, name.as_str(), value.as_str()).await?;
     }
-    match &ask.begin {
-        Begin::Shell => up.request_shell(true).await,
-        Begin::Exec(command) => up.exec(true, command.clone()).await,
-        Begin::Subsystem(name) => up.request_subsystem(true, name.as_str()).await,
-    }
+    Ok(())
 }
 
 /// The requests of one flight that the far side answers, in their order.
@@ -229,13 +225,31 @@ async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting
     for _ in 0..TRIES {
         let Some((ready, lease)) = waiting.lease(&*upstream, settings.session_limit).await else { return };
         waiting = ready;
-        let (up, place) = match lease.take() {
+        let (up, mut place) = match lease.take() {
             Ok(taken) => taken,
             Err(refused) => return waiting.refuse(&refused.text).await,
         };
         let pty = waiting.early.pty.clone();
-        match beside(send(&up, pty.as_ref(), &ask), &mut waiting.read, &mut waiting.early).await {
-            Some(Ok(())) => return carry(waiting, &settings, &ask, pty, up, place).await,
+        match beside(prepare(&up, pty.as_ref(), &ask), &mut waiting.read, &mut waiting.early).await {
+            Some(Ok(())) => {
+                let msg = match &ask.begin {
+                    Begin::Shell => ChannelMsg::RequestShell { want_reply: true },
+                    Begin::Exec(command) => ChannelMsg::Exec { want_reply: true, command: command.clone() },
+                    Begin::Subsystem(name) => ChannelMsg::RequestSubsystem { want_reply: true, name: name.clone() },
+                };
+                match beside(super::upstream::submit(&up, &mut *place, msg), &mut waiting.read, &mut waiting.early)
+                    .await
+                {
+                    Some(Ok(())) => return carry(waiting, &settings, &ask, pty, up, place).await,
+                    refused => {
+                        let _ = up.close().await;
+                        if let Some(Err(why)) = refused {
+                            waiting.refuse(&why.text).await
+                        }
+                        return;
+                    }
+                }
+            }
             // The connection ended before the command went on it.
             Some(Err(_)) => place.over(),
             None => {

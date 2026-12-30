@@ -118,27 +118,28 @@ where
         }
         // The last look, with nothing between it and the request. The reply
         // takes the word before it back.
-        let (channel, place) = match lease.take() {
+        let (channel, mut place) = match lease.take() {
             Ok(taken) => taken,
             Err(why) => return no(wr, why).await,
         };
         let taken = channel.window_on_read();
-        let (reader, writer) = channel.split();
         let mut sent = Ok(());
         if let Some(pty) = &ask.pty {
             let modes: Vec<(Mode, u32)> =
                 pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
             let [cols, rows, width, height] = pty.size;
-            sent = writer.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
+            sent = channel.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
         }
         if sent.is_ok() {
-            sent = writer.exec(true, ask.command.clone().into_bytes()).await;
-        }
-        // The connection took no request any more, so none went: the next.
-        if sent.is_ok() {
+            let msg = ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() };
+            if let Err(why) = podssh_ssh::warm::upstream::submit(&channel, &mut *place, msg).await {
+                let (reader, writer) = channel.split();
+                pool::leave(writer, reader, place, Runs::Nothing);
+                return no(wr, why).await;
+            }
+            let (reader, writer) = channel.split();
             break (reader, writer, taken, place);
         }
-        place.over();
     };
     // Its client may go from here on.
     let runs = if ask.pty.is_some() { Runs::Terminal } else { Runs::Command };

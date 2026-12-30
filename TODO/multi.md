@@ -7387,6 +7387,8 @@ Only a successful admission creates its drain receipt. The receipt follows the c
 Linux loopback tests covered a lock during a drain, a locked JSON check, a drain during a stock ssh start, and
 removal while the line was silent. All four tests passed and all four detected their planted defects.
 
+2026-12-30, lease repair 1. Reserve a writer slot before the final check and receipt. Immediate stops with uncertain work return 79.
+
 # T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
 
 **Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
