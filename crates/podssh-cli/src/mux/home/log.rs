@@ -88,7 +88,7 @@ mod tests {
         let writers: Vec<_> = (0..4)
             .map(|n| {
                 let log = log.clone();
-                std::thread::spawn(move || (0..50).for_each(|i| log.say(&format!("line {n} {i}\nsecond"))))
+                std::thread::spawn(move || (0..500).for_each(|i| log.say(&format!("line {n} {i}\nsecond"))))
             })
             .collect();
         for writer in writers {
@@ -98,8 +98,8 @@ mod tests {
         for file in [&now, &old] {
             let text = std::fs::read_to_string(file).unwrap();
             // While one turns the file, on a busy host for some time, the
-            // others go on in the full one: far under the 15000 of them all.
-            assert!(text.len() < 3 * 4000, "{}", text.len());
+            // others go on in the full one: far under the 110000 of them all.
+            assert!(text.len() < 30_000, "{}", text.len());
             assert!(text.lines().all(|l| l.contains(" box1 [") && l.contains("line ")), "{text}");
         }
         let _ = std::fs::remove_dir_all(&dir);
