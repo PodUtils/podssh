@@ -302,17 +302,31 @@ pub(super) fn checked(fields: Value, code: i32, out: &mut dyn Write) -> i32 {
 /// `stop`: the engine ends, and its connection. The mark comes first, also
 /// where none runs just now: the next ssh of an editor would start it again.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
-    let place = site(args).ok().and_then(|site| local::turn_place(&site, &local::key(args.host())).ok());
-    if let Some(Err(e)) = place.map(|place| super::beside::Beside::of(&place).stop()) {
-        let why = podssh_ws::text::said(&e);
-        let _ = writeln!(err, "podssh mux: an ssh with connect --start can start it again, as no mark was made: {why}");
+    let mark = site(args).map_err(|failed| failed.line)
+        .and_then(|site| local::turn_place(&site, &local::key(args.host())))
+        .and_then(|place| super::beside::Beside::of(&place).stop().map_err(|e| podssh_ws::text::said(&e)));
+    let stopped = done(args, &Op::Stop, err);
+    stop_result(mark, stopped, err)
+}
+
+fn stop_result(mark: Result<(), String>, stopped: i32, err: &mut dyn Write) -> i32 {
+    if let Err(why) = mark {
+        let _ = writeln!(err, "podssh mux: connect --start can start it again, as no stop mark was made: {why}");
+        return crate::exitmap::sysexits::EX_CANTCREAT;
     }
-    done(args, &Op::Stop, err)
+    stopped
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daemon_ack_cannot_hide_missing_mark() {
+        let mut err = Vec::new();
+        assert_eq!(stop_result(Err("disk full".into()), 0, &mut err), 73);
+        assert!(String::from_utf8(err).unwrap().contains("disk full"));
+    }
 
     /// A place of another user is refused in each word that a program reads:
     /// the code, the kind and the reason.

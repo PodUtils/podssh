@@ -6796,6 +6796,8 @@ Open: the same on Windows with the `ssh` of Git.
 
 2026-12-30, lease repair 5. Only a manual start clears the stop mark. Check it after binding the listener and before dialing.
 
+2026-12-30, lease repair 6. Attempt to stop a running engine even when marking fails, and return 73 with the file error.
+
 # T-1352: `mux exec -t` is refused in a home
 
 **Source:** dot-bridge's list of 2026-12-29 (9), measured with the build `2459ab570`, no issue
