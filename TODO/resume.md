@@ -6115,7 +6115,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:336`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:460`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:462`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:146`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
