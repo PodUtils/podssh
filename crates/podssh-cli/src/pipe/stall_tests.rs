@@ -106,8 +106,11 @@ impl Far {
 
 type Near = (Box<dyn AsyncRead + Send + Unpin>, Box<dyn AsyncWrite + Send + Unpin>);
 
+/// A place by its name, and the near end that it makes of a session.
+type Place = (&'static str, fn(RelaySession) -> Near);
+
 /// The three places that copy a session, by name.
-const PLACES: [(&str, fn(RelaySession) -> Near); 3] = [
+const PLACES: [Place; 3] = [
     ("ssh", |session| {
         let (read, write) = tokio::io::split(podssh_ssh::relay_stream::spawn(session).0);
         (Box::new(read), Box::new(write))
