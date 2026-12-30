@@ -133,8 +133,8 @@ fn a_start_that_fails_says_why_to_each_client() {
             "-o", &no_login, "-o", "IdentitiesOnly=yes", "-o", "HostName=127.0.0.1",
             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=none"].map(String::from).to_vec(), "ermission denied"),
         ("a wrong host key", with(&["-o", &wrong_key, "-o", "StrictHostKeyChecking=yes"]), "host key"),
-        ("a silent machine", with(&["-p", &silent_port]), "within 4 s"),
-        ("no machine", with(&["-p", "1"]), "within 4 s"),
+        ("a silent machine", with(&["-p", &silent_port]), "no connection to box within"),
+        ("no machine", with(&["-p", "1"]), "no connection to box within"),
     ];
     for (what, flags, reason) in rows {
         block(&k, &["--wait", "4"], &flags);
@@ -164,6 +164,22 @@ fn a_start_that_fails_says_why_to_each_client() {
     let out = ran(ssh(&k, "echo again"), b"");
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "again\n".into()), "{}", text(&out.stderr));
     k.stop_server();
+}
+
+/// The start is refused long before its time is over, so each of the others
+/// could dial again: they take its reason instead.
+#[test]
+fn those_that_waited_for_a_refused_start_dial_no_second_time() {
+    let Some(k) = kit("auto-once", "MaxStartups 100\n") else { return };
+    let words = way::start_words(&k, &way::way(&k, "sleep 2"), &[]);
+    let user_key = std::fs::read_to_string(k.dir.join("key.pub")).unwrap();
+    std::fs::write(k.dir.join("pin"), format!("{} {user_key}", k.host)).unwrap();
+    block(&k, &["--wait", "30"], &words[1..words.len() - 1]);
+    for out in at_once(&k, 8) {
+        let err = text(&out.stderr);
+        assert!(out.status.code() == Some(255) && err.contains("the mux of box did not start"), "{err}");
+    }
+    assert_eq!(way::pids(&k).len(), 1, "one start, one dial");
 }
 
 #[test]
