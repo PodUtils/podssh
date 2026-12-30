@@ -111,19 +111,19 @@ async fn a_refused_pair_beside_a_silent_road_leaves_a_code_that_is_started_again
     for pair_first in [true, false] {
         let (start, lines) = start(&[PAIR, DERP]);
         if pair_first {
-            start.pair_ended("lab", Exit::Forbidden(String::new()));
+            start.pair_ended("lab", Exit::Forbidden);
             assert!(said(&lines)[0].ends_with("the other roads go on"));
         }
         start.failed(DERP, 69, "no server");
         if !pair_first {
-            start.pair_ended("lab", Exit::Forbidden(String::new()));
+            start.pair_ended("lab", Exit::Forbidden);
         }
         let (code, why) = end(&start).await.unwrap();
         assert_eq!(code, 69, "{why}");
         assert!(why.contains("derp: no server; pair: the relay refused the pair (403)"), "{why}");
     }
     let (start, _) = start(&[PAIR]);
-    start.pair_ended("lab", Exit::Forbidden(String::new()));
+    start.pair_ended("lab", Exit::Forbidden);
     assert_eq!(end(&start).await.unwrap().0, 77);
 }
 
@@ -190,7 +190,7 @@ async fn a_bad_setting_ends_a_start_and_never_a_node_that_serves() {
 async fn a_connection_in_the_last_poll_cancels_the_refusal() {
     let (start, lines) = start(&[PAIR, DERP]);
     start.failed(DERP, 69, "no server");
-    start.pair_ended("lab", Exit::Forbidden(String::new()));
+    start.pair_ended("lab", Exit::Forbidden);
     start.change(DERP, true, "online at derp");
     assert!(said(&lines).iter().any(|l| l.starts_with("ready: derp online, pair ended")));
     assert_eq!(end(&start).await, None);
