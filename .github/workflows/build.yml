@@ -417,10 +417,13 @@ jobs:
   # (T-218): code that reads facts of Linux must do without them there. The
   # release builds and runs both Mac binaries.
   macos:
-    name: macos
+    name: macos (${{ matrix.os }})
     needs: plan
     if: needs.plan.outputs.code == 'true'
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
+    # Apple silicon and Intel, as the release has both: GitHub is short of the
+    # first at times (2026-12-30), and the second's result does not wait for it.
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
     # The build and the tests took 56 min on 2026-12-10, and one run ran out
     # at 60 while its tests still moved: room for the suite as it grows.
     timeout-minutes: 90
@@ -428,6 +431,10 @@ jobs:
       CARGO_BUILD_JOBS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Intel image's rust may lag the workspace's rust-version: the
+      # release's own version, by its number.
+      - name: the pinned rust
+        run: rustup toolchain install 1.101.0 --profile minimal --no-self-update && rustup default 1.101.0 && rustc -V
       - name: the default tests
         run: cargo test --locked --no-fail-fast
       # T-340: podssh reads the trust settings of the user and of the

@@ -42,7 +42,7 @@ tailnet|both|T-334|none|0|SKIP: the operator's tailnet and the key of .env/ (Q40
 actions.gate|both|T-251|GitHub Actions|0|build.yml at the commit: its job all, so each step of the gate in the build image, the plant, the checks, windows, macos and tor-net
 actions.resume|both|T-156|GitHub Actions|0|build.yml at the commit: the job gate (m6), a session that survives a killed relay connection, a new address and a stall
 actions.windows|both|T-218|GitHub Actions|0|build.yml at the commit: the job windows, the tests and the console checks on windows-2025
-actions.macos|both|T-218|GitHub Actions|0|build.yml at the commit: the job macos, the tests on macos-15
+actions.macos|both|T-218|GitHub Actions|0|build.yml at the commit: the job macos, the tests on macos-15 and macos-15-intel
 actions.plants|both|T-251|GitHub Actions|0|plants.yml at the commit: each job, so each planted defect failed its check
 actions.release|both|T-218|GitHub Actions|0|release.yml at the commit (local: by hand; tag: the tag's run): the 8 targets built and run, the notes, publish
 actions.proofs|tag|T-211|GitHub Actions|0|release-proofs.yml after the publication: the proofs as a user checks them, and podssh update (T-375)

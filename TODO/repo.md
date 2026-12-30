@@ -9454,7 +9454,7 @@ the suite on a `macos-15` runner have grown to the edge of the limit.
 
 ## Premise
 
-`.github/workflows/build.yml:424` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
+`.github/workflows/build.yml:427` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
 that hung: its lines move until the cut, and its longest pauses are the build's warnings (311 s, 154 s, 143 s) and tests
 of a minute (`a_stopped_node_is_restarted_by_its_heartbeat`, the 409 window).
 
@@ -9469,7 +9469,7 @@ The next gate's `macos` job passes within the limit.
 
 ## Done
 
-2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:426`). The next gates' `macos` passed: run 48511170432
+2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:429`). The next gates' `macos` passed: run 48511170432
 (the push of `65f58f7`, under the old limit) and run 48534873301 (`8d1429b`, the first under the new one, 58 minutes,
 each job green). The 58 minutes say the old limit had no room left; a split of the suite is the step after 90.
 
