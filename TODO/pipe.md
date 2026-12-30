@@ -187,7 +187,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-cli/src/pipe/relay.rs:243-272`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
-   (`crates/podssh-cli/src/ssh/resolve.rs:184-188`,
+   (`crates/podssh-cli/src/ssh/resolve.rs:185-189`,
    `crates/podssh-cli/src/ssh/hop.rs:30-103`). Make
    `crates/podssh-ssh/src/run.rs:179-196` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
@@ -610,7 +610,7 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8718-8720`). After the attach, send the window size again.
+   (`docs/cli.md:8813-8815`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
    (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-228`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image

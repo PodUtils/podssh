@@ -37,7 +37,7 @@ OpenSSH 10.3p1 (`ssh -G -F none`, offline) gives `hostname 2001:db8::1` for
 Read: `parse_hop` already removes the brackets
 (`crates/podssh-cli/src/ssh/hop.rs:30-103`). The refusal is `check_host`
 (`crates/podssh-ws/src/names.rs:8-32`, re-exported by `podssh_relay::relay`), called at
-`crates/podssh-cli/src/ssh/resolve.rs:328`, `crates/podssh-cli/src/proxy.rs:389`
+`crates/podssh-cli/src/ssh/resolve.rs:329`, `crates/podssh-cli/src/proxy.rs:389`
 and in `forward_path` (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:205-218`); since this
 entry, each calls `check_target` there. Tests assert the refusal:
 `PodUtils/podssh:crates/podssh-relay/src/relay.rs:351`, and `crates/podssh-cli/tests/proxy.rs`
@@ -62,7 +62,7 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
    relay hosts, which are TLS names (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:190-203`,
    `PodUtils/podssh:crates/podssh-relay/src/pool.rs:148`).
 3. `forward_path` writes the literal in the measured form. `podssh ssh` uses
-   the new check at `crates/podssh-cli/src/ssh/resolve.rs:328`, and refuses
+   the new check at `crates/podssh-cli/src/ssh/resolve.rs:329`, and refuses
    `-4` with an IPv6 literal (64).
 4. `podssh proxy` (`crates/podssh-cli/src/proxy.rs:381-391`): `HOST PORT` takes
    a bare literal (the `%h %p` form) or `[V6]`. One word takes `[V6]:PORT` and
@@ -503,7 +503,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    starts with `-` is read as a flag; put `--` before it.
 4. Check `HostName` with the rule of the destination: one function for the
    checks at `crates/podssh-cli/src/ssh/hop.rs:105-110`, also called at
-   `crates/podssh-cli/src/ssh/resolve.rs:172-179`.
+   `crates/podssh-cli/src/ssh/resolve.rs:173-180`.
 5. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`; the `--` rule, and a host that starts
    with `-` is refused, as OpenSSH refuses it), `docs/STATUS.md`.
 
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8761-8763`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8856-8858`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -986,10 +986,10 @@ Read then: each value flag but `-i` and `-o` was `ArgAction::Set`.
    `crates/podssh-cli/src/tree.rs:79-89`).
 2. `SshArgs::from_matches` picks the value as OpenSSH does: the first `-p` and
    `-l`, the last `-e`, `-E` and `-F`, and the first value of each `-o`
-   keyword (`crates/podssh-cli/src/ssh/args.rs:323-488`).
+   keyword (`crates/podssh-cli/src/ssh/args.rs:326-492`).
 3. `ONCE` and `repeated` refuse a second `-J`, `-W`, `--relay-host`,
    `--relay-addr` or `--ca-file` with exit 64 before anything connects
-   (`crates/podssh-cli/src/ssh/args.rs:248-318`, called at
+   (`crates/podssh-cli/src/ssh/args.rs:251-321`, called at
    `crates/podssh-cli/src/tree.rs:486-490`).
 4. `docs/cli.md:1099-1104` and a note of the manual
    (`crates/podssh-cli/src/man/notes_ssh_more.rs:125-127`) state the rule.
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:277`, `crates/podssh-ssh/src/auth.rs:403`,
 `crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
-Its refusals name the real remedies (`docs/cli.md:8718-8720`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8813-8815`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
@@ -3086,7 +3086,7 @@ node at its next line, often "online again" after a reconnect. A server then has
   `crates/podssh-cli/src/node_derp.rs:345`, `crates/podssh-cli/src/node_iroh.rs:316`), as are 40
   more sites in `crates/podssh-cli/src` and 4 in `crates/podssh-ssh/src` (2026-11-01, a search for
   `eprintln!`, `println!`, `eprint!` and `print!`).
-- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:315`).
+- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:354`).
 - Read in Rust's documentation: `eprintln!` "panics if writing to io::stderr fails"; only EBADF is
   ignored.
 - Read: `crates/podssh-ssh/src/log.rs:161` already writes its lines and ignores a failure.
@@ -3156,7 +3156,7 @@ not a run of `ssh -f`.
 ## Premise
 
 - Read: T-380's parent returns once the child said ready, and nothing watches the child after that
-  (`crates/podssh-cli/src/detach/mod.rs:197`).
+  (`crates/podssh-cli/src/detach/mod.rs:198`).
 - Read: the node retries its relay for ever within its process (`PodUtils/podssh:crates/podssh-relay/src/open.rs:429`,
   its backoff); what ends the process ends the tunnel.
 - Read in d-mon's code: a supervisor of one `poll` loop that restarts its program, with a cap that
@@ -3240,7 +3240,7 @@ or stop it, but by `kill` of a pid that may have been reused.
 ## Premise
 
 - Read: T-380's files are in `detached/` of the state directory; there is no lock
-  (`crates/podssh-cli/src/detach/mod.rs:115`).
+  (`crates/podssh-cli/src/detach/mod.rs:116`).
 - Read: `session start` probes its socket before it binds, and two starts can pass the probe
   (`crates/podssh-cli/src/session/daemon.rs:175`).
 - Read in d-mon's code: a `flock` on the pid file, which `status` and `stop` test by taking it
@@ -3474,7 +3474,7 @@ working directory, which an unmount then refuses.
 ## Premise
 
 - Read: `leave` returns false when `/dev/null` does not open, and the child then ends with 75
-  (`crates/podssh-cli/src/detach/child.rs:343`).
+  (`crates/podssh-cli/src/detach/child.rs:382`).
 - Read: the rotation is `fs::copy` and then `set_len(0)` (`crates/podssh-cli/src/detach/child.rs:134`).
 - Read: no code removes a file of `detached/` (2026-11-01, a search of `crates/podssh-cli/src/detach`).
 
@@ -4401,7 +4401,7 @@ podssh (70). Lost: 73, which `node --print-unit` keeps for now (that file is of 
 to `deliver` later). A stdout closed at the start (`>&-`) is not told apart. The draft read it by its mode (descriptor 1 is /dev/null
 opened for reading and writing, as Rust's runtime opens it there) and failed each write of every command; the merge
 dropped that, because a daemon, systemd's `StandardOutput=null` and `--detach`'s own child
-(`crates/podssh-cli/src/detach/child.rs:301`) each open /dev/null so for a stdout meant to be thrown away, so that each
+(`crates/podssh-cli/src/detach/child.rs:340`) each open /dev/null so for a stdout meant to be thrown away, so that each
 write of a detached run would fail. Lost: that check; `keygen -l >&-` stays exit 0 with
 its output lost, as in OpenSSH's `ssh-keygen`.
 Asked of podcrates (a COORD issue for the lead): a class of pod-core for an output that could not be written.

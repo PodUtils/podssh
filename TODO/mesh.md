@@ -17055,7 +17055,7 @@ road's FILE was not.
 ## Premise
 
 - Read: the settings file is refused when others can change it, by `crate::ssh::config::owner_alone_writes`
-  (`crates/podssh-cli/src/ssh/config.rs:358`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:212`).
+  (`crates/podssh-cli/src/ssh/config.rs:359`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:212`).
 - Read at `b981f5f`: `read` of `crates/podssh-cli/src/carrier_dns.rs` opened FILE and read it with no check of its
   owner or mode.
 
@@ -19617,7 +19617,7 @@ the owner then goes to the public relay and to public resolvers.
 - Measured by podnet, 2026-12-25 (b3): `podssh ssh box3` on a member with the old list: `relay: refused: box3... does not
   resolve`, then DNS (2 of 2).
 - Read: an unknown bare word is a host, with a hint joined to the failure only
-  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:163-167`,
+  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:164-168`,
   `crates/podssh-cli/src/ssh/unknown_name.rs:1-5`).
 
 ## Approach
