@@ -342,6 +342,9 @@ step_mux() {
         --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
         --test mux_home_use --test mux_link --test mux_openssh --test mux_takeover --test mux_tunnels \
         --test mux_tunnels_held -- --test-threads=1
+    # The stand-in relay is Python, which the other steps leave out.
+    tests "a removed member's credentials at a node of the net: test" \
+        env PODSSH_TEST_SSHD=need cargo test --locked -p podssh-cli --test net_issuer
 }
 
 # The Tailscale adapter (feature `ts`) links the vendored tailscale-rs fork,

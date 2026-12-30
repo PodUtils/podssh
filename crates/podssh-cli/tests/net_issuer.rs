@@ -66,7 +66,13 @@ fn a_removed_member_s_credentials_at_a_node_of_the_net() {
     let session = Session::start("net-issuer");
     let cell = match Cell::fake_relay_mode(&session, "normal", "the stand-in relay") {
         Ok(cell) => cell,
-        Err((_, why)) => panic!("did not run: {why}"),
+        // The step mux of the gate has Python, and asks for this test there.
+        Err((_, why)) => {
+            assert!(std::env::var_os("PODSSH_TEST_SSHD").is_none_or(|need| need != "need"), "did not run: {why}");
+            let line = format!("{}:{} DID NOT RUN: {why}\n", file!(), line!());
+            let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+            return;
+        }
     };
     let at = |flag: &str| cell.args.iter().position(|a| a == flag).map(|i| cell.args[i + 1].clone()).unwrap();
     let (relay, ca) = (at("--relay-host"), at("--ca-file"));
