@@ -80,7 +80,8 @@ pub const MUX: &[&str] = &[
      login. stdin, stdout and stderr are this process's; -n gives no stdin. The exit code is the command's, or 255 \
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
-     74, with one line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
+     74, with one line, as in podssh ssh. A reader that went away, as head does, is no failure: the command's status \
+     stays. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
      or -o ConnectTimeout=SECONDS says how long the command may wait to be sent. Past it exec gives 75, and nothing ran. \
      With no such option it waits as long as it takes.",
     "A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends too, as does that of an ssh that goes \
