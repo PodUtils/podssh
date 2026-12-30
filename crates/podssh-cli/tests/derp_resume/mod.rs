@@ -22,7 +22,7 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::derp_croc::store_pair;
-use crate::{lines_of, wait_for, Lab, Node};
+use crate::{lines_of, wait_for, wait_within, Lab, Node};
 
 /// A way to the DERP server at `to`. The node's connections, those until
 /// `node_in`, stay; the others end with [`Gate::shut`], and new ones are
@@ -399,7 +399,8 @@ fn podssh_transit_no_holds_at_a_resume_too() {
     let mut rig = Rig::new("resume-off", &[("PODSSH_TRANSIT", "no")], &["--resume-deadline", "1m"]);
     rig.gate.shut();
     rig.types(1);
-    let said = wait_for(&rig.said, "no new link within 60 s");
+    // podssh tries for the whole minute of --resume-deadline before it says so.
+    let said = wait_within(&rig.said, "no new link within 60 s", Duration::from_secs(90));
     assert_eq!(rig.transit.met(), 0, "{said:#?}");
     assert!(!said.iter().any(|line| line.contains("last fallback")), "{said:#?}");
     drop(rig.client);

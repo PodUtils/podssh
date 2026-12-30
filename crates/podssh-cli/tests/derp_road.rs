@@ -189,7 +189,11 @@ fn lines_of(node: &mut Child) -> mpsc::Receiver<String> {
 /// The lines of `lines` up to the first that holds `needle`, that one last,
 /// within the limit.
 fn wait_for(lines: &mpsc::Receiver<String>, needle: &str) -> Vec<String> {
-    let deadline = Instant::now() + LIMIT;
+    wait_within(lines, needle, LIMIT)
+}
+
+fn wait_within(lines: &mpsc::Receiver<String>, needle: &str, limit: Duration) -> Vec<String> {
+    let deadline = Instant::now() + limit;
     let mut seen = Vec::new();
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -201,7 +205,7 @@ fn wait_for(lines: &mpsc::Receiver<String>, needle: &str) -> Vec<String> {
                     return seen;
                 }
             }
-            Err(_) => panic!("no line with {needle:?} from the node within {} s: {seen:#?}", LIMIT.as_secs()),
+            Err(_) => panic!("no line with {needle:?} from the node within {} s: {seen:#?}", limit.as_secs()),
         }
     }
 }
