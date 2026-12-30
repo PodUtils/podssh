@@ -181,7 +181,6 @@ where
     let shared = Arc::new(Hearing::default());
     let read = shared.clone();
     silence.attach(move || read.silent(tokio::time::Instant::now(), hearing::WAIT));
-    carriage::hears(&shared);
     client.with_hearing(shared)
 }
 

@@ -128,8 +128,24 @@ async fn one_that_cannot_come_back_is_gone_as_before_and_the_log_says_so() {
     assert!(said.has(line), "{:#?}", said.all());
 }
 
+/// A slow loss detector has not yet declared a loss. The login on a
+/// different connection still says nothing about this session.
+#[tokio::test(start_paused = true)]
+async fn a_resumable_connection_survives_before_the_loss_is_reported() {
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let old = rig.current().await;
+    old.begin();
+    old.resumes.store(true, std::sync::atomic::Ordering::SeqCst);
+    old.answer(false);
+    rig.until("replaced", |s| s.generation == 2).await;
+    tokio::time::sleep(secs(60)).await;
+    assert!(rig.state().waits.is_empty());
+    assert_eq!(old.ended(), None);
+    old.answer(true);
+}
+
 /// One whose road is back, and whose server gives no answer all the same, is
-/// gone 30 s after that, and not in the moment in which it is back.
+/// subject to its own silence limit again, never to the other login.
 #[tokio::test(start_paused = true)]
 async fn once_its_road_is_back_the_silence_is_the_machine_s() {
     let rig = Rig::new(Machine::new(vec![UP]));
@@ -139,9 +155,9 @@ async fn once_its_road_is_back_the_silence_is_the_machine_s() {
     rig.until("replaced", |s| s.generation == 2).await;
     tokio::time::sleep(secs(300)).await;
     old.has_road();
-    tokio::time::sleep(secs(28)).await;
+    tokio::time::sleep(secs(590)).await;
     assert_eq!(old.ended(), None, "too soon after its road was back");
-    tokio::time::sleep(secs(5)).await;
+    tokio::time::sleep(secs(15)).await;
     assert!(matches!(old.ended(), Some(End::Link { work: 1, .. })), "{:?}", old.ended());
 }
 
@@ -198,7 +214,7 @@ async fn eight_wait_at_most_and_no_storm_of_logins_comes() {
     assert!(refused.text.contains("8 connections with work wait"), "{}", refused.text);
     // Two logins are 10 s apart at least, whatever goes away.
     let times: Vec<Instant> = rig.machine.lock().dials.iter().map(|dial| dial.0).collect();
-    assert!(times[1..].windows(2).all(|two| two[1] - two[0] >= secs(5)), "{times:?}");
+    assert!(times[1..].windows(2).all(|two| two[1] - two[0] >= secs(10)), "{times:?}");
     waiting[3].finish();
     tokio::time::sleep(secs(60)).await;
     assert_eq!((rig.machine.dials(), rig.state().phase), (9, Phase::Up));
@@ -224,7 +240,11 @@ async fn an_idle_one_goes_and_the_limit_of_the_user_holds() {
         let wire = rig.current().await;
         wire.begin();
         wire.leave(KEEPS);
-        tokio::time::sleep(secs(limit + 10)).await;
+        tokio::time::sleep(secs(50)).await;
+        let wait = &rig.state().waits[0];
+        let span = wait.until.unwrap().duration_since(wait.since).unwrap();
+        assert_eq!(span < secs(limit), given);
+        tokio::time::sleep(secs(limit - 40)).await;
         assert_eq!(wire.ended().is_some(), given);
         assert_eq!(said.has("the connection was lost: no answer for 120 s"), given, "{:#?}", said.all());
         tokio::time::sleep(KEEPS).await;

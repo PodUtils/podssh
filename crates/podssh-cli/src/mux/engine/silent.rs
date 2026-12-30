@@ -19,8 +19,7 @@ pub(super) fn silence(conn: &WarmConn) -> Option<Duration> {
 /// What who waits on `conn` hears beside its silence: its road is away, and
 /// how long its session is kept.
 pub(super) fn kept(conn: &WarmConn) -> Option<String> {
-    let away = conn.away().filter(|away| away.lost.is_some())?;
-    let left = away.until.map(|until| until.saturating_duration_since(Instant::now()).as_secs());
-    let left = left.map_or_else(String::new, |left| format!(", {left} s more at most"));
-    Some(format!("its road is away, and its session waits for a new one{left}"))
+    let away = conn.away()?;
+    let left = away.until.saturating_duration_since(Instant::now()).as_secs();
+    Some(format!("its road is away, and its session waits for a new one, {left} s more at most"))
 }

@@ -8347,16 +8347,18 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   one has answered for 30 s (after a long break for as long as the silence
   was before it, 130 s at most, as TCP doubles its pauses). A
   `ServerAliveInterval` that `start` got, times `ServerAliveCountMax` (3 with
-  none), takes the place of the 10 min; 0 is no limit. A connection that
-  comes back by itself is no such one (T-1413): that of `node://`, `iroh:`,
-  `derp:`, a node's `cf://` and a relay with the resumable layer. Its road says
+  none), takes the place of the 10 min; 0 is no limit. The second login never ends a session
+  that negotiated resumption (T-1413). This includes sessions on `node://`,
+  `iroh:`, `derp:`, a node's `cf://` and a relay with that layer. Its road says
   that a link is lost, and the far side keeps the session for its
   `--resume-deadline` (10 min by default). So it stays with its commands,
   whoever else answers, until its road is back, that time is over, or the far
   side does not know the session. Only a limit that the user gave
   (`--silent-limit` of a machine, `ServerAliveInterval` of `start`) ends it
-  sooner. It takes no place of the two connections: where the second one goes
-  silent too, a third is made, up to eight in all, and past that new work waits.
+  sooner. Older homes saved 600 s for both the default and an explicit 10 min.
+  To apply that limit during a road loss too, set it again with `change`.
+  A silent resumable connection takes neither of the two places. If the second one goes
+  silent too, a third is made, up to eight in all. New work then waits for a place.
   `mux.log` (with no home the log of the mux) says when a connection begins to
   wait for its road and until when at most, when it has it again, and why one
   ended with its commands. A way whose program carries the connection (`exec:`,

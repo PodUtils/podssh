@@ -147,7 +147,8 @@ fn settings(machine: &Machine) -> Settings {
     let mut settings = Settings::new(&machine.name);
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
-    settings.silent_given = machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
+    settings.silent_given =
+        machine.settings.silent_given || machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
     settings
 }
 

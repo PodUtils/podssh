@@ -100,6 +100,10 @@ impl Conn for WarmConn {
         self.busy() > 0 || self.side.listens()
     }
 
+    fn resumes(&self) -> bool {
+        self.ssh.0.resumes()
+    }
+
     fn away(&self) -> Option<Away> {
         self.ssh.0.away()
     }

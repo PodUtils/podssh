@@ -170,6 +170,7 @@ pub(super) struct Wire {
     pub looks: AtomicUsize,
     /// The far side listens for somebody on it.
     pub listens: AtomicBool,
+    pub resumes: AtomicBool,
     /// Its road is away.
     away: Mutex<Option<Away>>,
 }
@@ -186,6 +187,7 @@ impl Wire {
             probes: AtomicUsize::new(0),
             looks: AtomicUsize::new(0),
             listens: AtomicBool::new(false),
+            resumes: AtomicBool::default(),
             away: Mutex::default(),
         }
     }
@@ -202,20 +204,20 @@ impl Wire {
     /// up `keeps` later, as a node does that keeps a session so long.
     pub(super) fn leave(self: &Arc<Self>, keeps: Duration) {
         self.answer(false);
-        *self.away.lock().unwrap() = Some(Away { lost: None, until: None });
+        self.resumes.store(true, Ordering::SeqCst);
         let wire = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(FOUND).await;
             let lost = Instant::now();
             {
                 let mut away = wire.away.lock().unwrap();
-                if away.is_none() {
+                if wire.answering() {
                     return;
                 }
-                *away = Some(Away { lost: Some(lost), until: Some(lost + keeps) });
+                *away = Some(Away { lost, until: lost + keeps });
             }
             tokio::time::sleep(keeps).await;
-            if wire.away.lock().unwrap().is_some_and(|away| away.lost == Some(lost)) {
+            if wire.away.lock().unwrap().is_some_and(|away| away.lost == lost) {
                 wire.close(End::GaveUp("no new link in time"));
             }
         });
@@ -310,6 +312,10 @@ impl Conn for Wired {
 
     fn awaited(&self) -> bool {
         self.busy() > 0 || self.0.listens.load(SeqCst)
+    }
+
+    fn resumes(&self) -> bool {
+        self.0.resumes.load(Ordering::SeqCst)
     }
 
     fn away(&self) -> Option<Away> {

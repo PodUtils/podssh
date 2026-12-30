@@ -229,7 +229,7 @@ async fn dial(
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
     let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
-    let link = reached.layer.as_ref().map(|layer| Box::new(layer.link()) as LinkOf);
+    let link = reached.layer.as_ref().map(transport::Carriage::link);
     transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
@@ -299,7 +299,7 @@ pub(crate) struct SshConn {
     link: Option<LinkOf>,
 }
 
-type LinkOf = Box<dyn Fn() -> Option<Away> + Send + Sync>;
+type LinkOf = Arc<transport::carriage::Link>;
 
 /// Work that runs on a connection, until it is dropped.
 pub(crate) struct Work(Arc<AtomicUsize>);
@@ -374,7 +374,7 @@ impl SshConn {
             (podssh_ssh::handler::take_last_disconnect(), podssh_ssh::handler::take_last_error())
         };
         let (said, broke) = self.scope.run(words).await;
-        if said.is_none() && self.away().is_some_and(|away| away.lost.is_some()) {
+        if said.is_none() && self.away().is_some() {
             let road = async {
                 while self.lines.is_empty() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
@@ -424,8 +424,12 @@ impl Conn for SshConn {
         self.work.load(Ordering::SeqCst)
     }
 
+    fn resumes(&self) -> bool {
+        self.link.as_ref().is_some_and(|link| link.resumes())
+    }
+
     fn away(&self) -> Option<Away> {
-        self.link.as_ref().and_then(|link| link())
+        self.link.as_ref().and_then(|link| link.away())
     }
 
     fn end(&self) {

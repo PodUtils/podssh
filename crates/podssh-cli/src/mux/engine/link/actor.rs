@@ -258,9 +258,12 @@ impl<D: Dialer> Actor<D> {
         if !held.stale && self.chosen == Some(held.generation) && held.silence.is_none() {
             self.pace.trouble(held.steady(now), now);
         }
-        if !held.stale && self.held.iter().all(|h| h.stale) {
-            self.failure = Some(DialFailed { code: "connection_lost", kind: Kind::Retry, text: why, exit_code: None });
-        } else {
+        let last = !held.stale && self.held.iter().all(|h| h.stale);
+        if last {
+            self.failure =
+                Some(DialFailed { code: "connection_lost", kind: Kind::Retry, text: why.clone(), exit_code: None });
+        }
+        if !last || held.away.is_some() {
             self.ended += 1;
             self.ends.truncate(ALL - 1);
             self.ends.insert(0, Ended { connection: held.generation, work: held.work(), why });
@@ -419,7 +422,7 @@ impl<D: Dialer> Actor<D> {
         while at < self.held.len() {
             let held = &self.held[at];
             let spare = Some(held.generation) != self.chosen && served;
-            let gives_room = room && held.silence.is_some() && (held.away.is_none() || self.held.len() >= ALL);
+            let gives_room = room && held.silence.is_some() && (!held.conn.resumes() || self.held.len() >= ALL);
             if (held.stale || self.retiring || spare || gives_room) && held.leaves(now) {
                 room &= !gives_room;
                 self.held.remove(at).end();
@@ -434,7 +437,7 @@ impl<D: Dialer> Actor<D> {
 
     /// Whether there is no place for one more.
     fn full(&self) -> bool {
-        self.held.len() >= ALL || self.held.iter().filter(|h| h.away.is_none()).count() >= MOST
+        self.held.len() >= ALL || self.held.iter().filter(|h| h.silence.is_none() || !h.conn.resumes()).count() >= MOST
     }
 
     /// What a dial is needed for now, whether or not one runs.
@@ -466,7 +469,11 @@ impl<D: Dialer> Actor<D> {
     fn next(&self, now: Instant) -> Instant {
         // A connection that is not the one for new work leaves once idle.
         let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
-        let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now) || h.away.is_some());
+        let looks = moves
+            || self
+                .held
+                .iter()
+                .any(|h| h.stale || h.begins(now) || h.away.is_some() || h.silence.is_some() && h.conn.resumes());
         let tick = match (looks, self.pace.login_refused()) {
             (true, _) => TICK,
             // A key file may change.

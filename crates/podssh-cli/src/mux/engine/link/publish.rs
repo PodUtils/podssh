@@ -5,7 +5,6 @@ use std::time::{Duration, SystemTime};
 
 use tokio::time::Instant;
 
-use super::super::held::Held;
 use super::super::state::{Phase, State};
 use super::super::{Dialer, Kind, Offer, Offered, Refused};
 use super::{Actor, Step};
@@ -80,6 +79,7 @@ impl<D: Dialer> Actor<D> {
         let waits = !self.retiring && !self.over() && self.dial.is_none() && !matches!(phase, Phase::Up);
         let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
         let (took, retry_at) = (chosen.map(|h| h.took).unwrap_or_default(), waits.then(|| self.pace.next()));
+        let limit = self.settings.silent_given.then_some(self.settings.silent_limit);
         let state = State {
             phase,
             since: chosen.map(|h| h.since),
@@ -97,7 +97,7 @@ impl<D: Dialer> Actor<D> {
             generation: self.chosen.unwrap_or(0),
             connections: self.held.len(),
             generations: self.held.iter().map(|h| h.generation).collect(),
-            waits: self.held.iter().filter_map(Held::waits).collect(),
+            waits: self.held.iter().filter_map(|h| h.waits(limit)).collect(),
             ends: self.ends.clone(),
             ended: self.ended,
             retiring: self.retiring,

@@ -41,7 +41,13 @@ pub(super) async fn watch_inner(outer: Weak<WarmConn>, inner: Weak<SshConn>) {
             if answers.is_none() {
                 return;
             }
-            quiet = silent(quiet, asked, outer.last_heard(), Instant::now());
+            quiet = if outer.away().is_some() {
+                None
+            } else if outer.resumes() {
+                silent(quiet, asked, outer.last_heard(), Instant::now())
+            } else {
+                Some(quiet.unwrap_or(asked))
+            };
             if quiet.is_some_and(|since| since.elapsed() >= GONE && outer.last_heard() > since) {
                 return ssh.end();
             }

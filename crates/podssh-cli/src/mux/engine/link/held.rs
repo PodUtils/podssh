@@ -71,7 +71,9 @@ impl<C: Conn> Door<C> {
     pub(super) fn holds(&self, now: Instant) -> bool {
         let heard = self.conn.last_heard();
         let asked = *self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        now >= heard + QUIET || asked.is_some_and(|(since, most)| now >= since.max(heard) + most)
+        self.conn.away().is_some()
+            || now >= heard + QUIET
+            || asked.is_some_and(|(since, most)| now >= since.max(heard) + most)
     }
 
     fn asks(&self, asked: Option<(Instant, Duration)>) {
@@ -217,7 +219,7 @@ impl<C: Conn> Held<C> {
 
     /// Whether new work may go on it as far as its answers tell.
     pub(super) fn answers(&self) -> bool {
-        self.silence.is_none() && self.doubt.is_none()
+        self.away.is_none() && self.silence.is_none() && self.doubt.is_none()
     }
 
     pub(super) fn steady(&self, now: Instant) -> bool {
@@ -266,15 +268,15 @@ impl<C: Conn> Held<C> {
     /// silence begins with this step. `wall` is the time of `now`.
     pub(super) fn look(&mut self, now: Instant, wall: SystemTime) -> bool {
         let began = self.hear(now);
-        self.away = self.conn.away().filter(|_| self.silence.is_some());
+        self.away = self.conn.away();
         if self.away.is_some() {
             self.was_away = Some(now);
         }
-        match self.away.and_then(|away| Some((away, away.lost?))) {
-            Some((away, _)) if self.waits.is_some_and(|(shown, ..)| shown == away) => {}
-            Some((away, lost)) => {
-                let since = wall.checked_sub(now.saturating_duration_since(lost)).unwrap_or(wall);
-                let until = away.until.map(|until| wall + until.saturating_duration_since(now));
+        match self.away {
+            Some(away) if self.waits.is_some_and(|(shown, ..)| shown == away) => {}
+            Some(away) => {
+                let since = wall.checked_sub(now.saturating_duration_since(away.lost)).unwrap_or(wall);
+                let until = wall.checked_add(away.until.saturating_duration_since(now));
                 self.waits = Some((away, since, until));
             }
             None => self.waits = None,
@@ -287,8 +289,14 @@ impl<C: Conn> Held<C> {
     }
 
     /// It as the state tells it, while its road is lost.
-    pub(super) fn waits(&self) -> Option<Waits> {
-        let (_, since, until) = self.waits?;
+    pub(super) fn waits(&self, limit: Option<Duration>) -> Option<Waits> {
+        let (away, since, mut until) = self.waits?;
+        if let (Some(limit), Some(quiet)) = (limit.filter(|d| !d.is_zero()), self.silence) {
+            // The explicit silence clock can begin before the layer sees loss.
+            if let Some(end) = quiet.counted.checked_add(limit).filter(|end| *end < away.until) {
+                until = since.checked_add(end.saturating_duration_since(away.lost));
+            }
+        }
         Some(Waits { connection: self.generation, since, until, work: self.conn.busy() })
     }
 
@@ -349,7 +357,7 @@ impl<C: Conn> Held<C> {
     pub(super) fn next_look(&self, limit: Duration) -> Instant {
         let heard = self.conn.last_heard();
         match (self.silence, self.owed(heard)) {
-            (Some(silence), _) if !limit.is_zero() => silence.counted + limit,
+            (Some(silence), _) if !limit.is_zero() => silence.counted.checked_add(limit).unwrap_or(heard),
             (Some(_), _) => heard + Duration::from_secs(86_400),
             (None, Some(since)) => since + LATE,
             (None, None) => self.ask_at(),
@@ -372,20 +380,22 @@ impl<C: Conn> Held<C> {
     /// answers nothing. After a break of the network a connection that lives
     /// needs up to as long again for its next try (TCP doubles its pauses, up
     /// to two minutes), so `other` must answer for as long as the silence was
-    /// before it. One whose road is away is not gone, and once its road is back
-    /// the time begins.
+    /// before it. A session can lose its road before the layer detects it,
+    /// or still be draining buffered bytes after a resume.
     pub(super) fn is_gone(&self, other: &Held<C>, after: Duration, now: Instant) -> bool {
-        let (Some(counted), Some(well)) = (self.counts(), other.answers_since()) else { return false };
-        let since = self.silence.map_or(counted, |silence| silence.since);
-        let before = other.opened.saturating_duration_since(since).min(RETRY_MOST);
-        !after.is_zero() && now >= well.max(counted) + after.max(before)
+        if self.conn.resumes() {
+            return false;
+        }
+        let (Some(silence), Some(well)) = (self.silence, other.answers_since()) else { return false };
+        let before = other.opened.saturating_duration_since(silence.since).min(RETRY_MOST);
+        !after.is_zero() && now >= well.max(silence.counted) + after.max(before)
     }
 
     /// Whether the silence is over `limit`. While its road is away the road
     /// knows the limit, but where the user `gave` one.
     pub(super) fn over_limit(&self, limit: Duration, gave: bool, now: Instant) -> bool {
         let counted = if gave { self.silence.map(|silence| silence.counted) } else { self.counts() };
-        !limit.is_zero() && counted.is_some_and(|since| now >= since + limit)
+        !limit.is_zero() && counted.is_some_and(|since| now.saturating_duration_since(since) >= limit)
     }
 
     /// From when its silence counts as the machine's own; `None` while it
@@ -397,7 +407,10 @@ impl<C: Conn> Held<C> {
 
     /// Whether no work is on it and none can come: the door is shut then.
     pub(super) fn leaves(&self, now: Instant) -> bool {
-        self.conn.busy() == 0 && now.checked_sub(HANDED).is_some_and(|since| self.door.shut(since))
+        // Give the close watcher time to collect the road's final error after
+        // the SSH channels have already released their places.
+        let closing = self.away.is_some() && self.work.0 > 0 && now <= self.work.1 + ENDS;
+        !closing && self.conn.busy() == 0 && now.checked_sub(HANDED).is_some_and(|since| self.door.shut(since))
     }
 
     /// Shut the door, whatever is behind it, and end the connection.

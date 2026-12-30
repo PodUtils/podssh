@@ -139,6 +139,11 @@ pub(crate) trait Conn: Send + Sync + 'static {
     fn awaited(&self) -> bool {
         self.busy() > 0
     }
+    /// A second login says nothing about a session that can change links.
+    /// A transport without this information keeps the plain rule.
+    fn resumes(&self) -> bool {
+        false
+    }
     /// Its link is away and comes back by itself, as the road under it says:
     /// a session of the resumable layer, which ends by itself at its own
     /// deadline or once the far side does not know it. `None` for a transport

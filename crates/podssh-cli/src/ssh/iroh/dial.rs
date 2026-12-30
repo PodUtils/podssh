@@ -288,15 +288,33 @@ pub(super) async fn reach(
             say(crate::layered::line_of(note));
         };
         let settings = crate::layered::iroh_settings(pod_iroh::FEATURES);
-        let hearing = Arc::new(Hearing::default());
-        carriage::begins_unseen(&hearing, &settings);
         let session = async move {
             match session {
                 Some(session) => session.await.err(),
                 None => None,
             }
         };
-        let carry = pod_iroh::client::carry_heard(&dialer, layer_app, settings, note, hearing);
+        // As in carry_heard, but keep the negotiated deadline before the
+        // resume loop takes ownership of the client.
+        let carry = async {
+            use podssh_relay::session::resume::{self, Next};
+            use podssh_relay::session::{client, Ask, Ended};
+
+            let first = dialer.link().await?;
+            let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
+                Ok(client) => carriage::begins(client, &settings),
+                Err(_) if dialer.refused().await => return Err(Failure::Refused),
+                Err(e) => return Err(Failure::Failed(e.to_string())),
+            };
+            let connect = |_: &Ended| async {
+                match dialer.link().await {
+                    Ok(stream) => Next::Link(stream),
+                    Err(Failure::Refused) => Next::Stop(Failure::Refused.to_string()),
+                    Err(Failure::Failed(why)) => Next::Retry(why),
+                }
+            };
+            Ok(resume::run(client, layer_app, connect, note, &mut OsEntropy).await)
+        };
         let (carried, failed) = tokio::join!(carry, session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, Some(&me))) {
             log.error(&format!("{shown}: {why}"));

@@ -274,25 +274,26 @@ mod tests {
         let (mut ssh, done) = session(&node, log).await;
         let link = done.link();
         round(&mut ssh, 0).await;
-        assert_eq!(link(), None, "the link carries the session");
+        assert!(link.resumes());
+        assert_eq!(link.away(), None, "the link carries the session");
         node.away.store(true, Ordering::SeqCst);
         node.cut();
         let until = |is: bool| {
             let link = &link;
             async move {
-                while link().is_some_and(|away| away.lost.is_some()) != is {
+                while link.away().is_some() != is {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
             }
         };
         tokio::time::timeout(LIMIT, until(true)).await.expect("the loss is told");
-        let away = link().unwrap();
+        let away = link.away().unwrap();
         let keeps = crate::layered::settings().resume_deadline;
-        assert_eq!(away.until.unwrap() - away.lost.unwrap(), keeps);
+        assert_eq!(away.until - away.lost, keeps);
         node.away.store(false, Ordering::SeqCst);
         round(&mut ssh, 7).await;
         tokio::time::timeout(LIMIT, until(false)).await.expect("the new link is told");
-        assert_eq!(link(), None);
+        assert_eq!(link.away(), None);
         drop(ssh);
         let _ = tokio::time::timeout(LIMIT, done).await.expect("the task ends");
         let _ = std::fs::remove_file(&path);

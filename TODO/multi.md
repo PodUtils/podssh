@@ -7312,3 +7312,14 @@ connection waits for its road.
    session, a plain connection, three generations, eight at most.
 2. `cargo test -p podssh-cli --test mux_road`: a node of the pair on the loopback, its road away for 55 s.
 3. The rig of the roads, `mux-ssh` in full: 600 of 600 lines, exit 7, 1 GB equal.
+
+## Decision
+
+Use the same test as the resume loop, a completed layer handshake with resumes enabled. A lost-link notice can arrive
+after SSH stopped answering. Waiting for the notice before protecting the connection leaves a race. An address can lead to
+a plain stream and a program can hide the road, so neither its name nor its scheme proves that a session can resume.
+
+Keep the two ordinary places and one dial at a time. Silent resumable connections count only toward a total of eight.
+Two places in all would strand new commands on the second outage. An unlimited list would let repeated cuts exhaust the home.
+A silence limit chosen by the user still applies. Older homes cannot distinguish the default from an explicit 600 s, so
+treat that value as the default until the user sets it again. The road keeps its own deadline even with a zero silence limit.
