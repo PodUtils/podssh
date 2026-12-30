@@ -75,15 +75,19 @@ pub(in crate::mux) fn text(why: &str) -> String {
 }
 
 /// The lock of one machine; with no file it is always open.
-pub(in crate::mux) struct Gate(watch::Sender<Option<PathBuf>>);
+pub(in crate::mux) struct Gate(watch::Sender<Option<PathBuf>>, std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 impl Default for Gate {
     fn default() -> Gate {
-        Gate(watch::channel(None).0)
+        Gate::for_owner(Default::default())
     }
 }
 
 impl Gate {
+    pub(super) fn for_owner(retiring: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self(watch::channel(None).0, retiring)
+    }
+
     /// The file from now on.
     pub(in crate::mux) fn set(&self, file: Option<PathBuf>) {
         self.0.send_replace(file);
@@ -95,6 +99,9 @@ impl Gate {
 
     /// The refusal of new work at this moment.
     pub(in crate::mux) fn check(&self) -> Result<(), Refused> {
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(super::places::ending());
+        }
         match self.file().and_then(|file| locked(&file)) {
             Some(why) => Err(Refused::new(LOCKED, Kind::Refused, text(&why))),
             None => Ok(()),
@@ -128,6 +135,14 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retired_owner_refuses_even_without_a_file() {
+        let retiring = std::sync::Arc::default();
+        let gate = Gate::for_owner(std::sync::Arc::clone(&retiring));
+        retiring.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(gate.check().is_err());
+    }
 
     fn scratch() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("podssh-gate-{:016x}", rand::random::<u64>()));

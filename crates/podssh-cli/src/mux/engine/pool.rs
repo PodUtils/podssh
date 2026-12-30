@@ -197,7 +197,7 @@ impl Pool {
         let (known, waiting, tunnels) = (Known::default(), AtomicUsize::new(0), OnceLock::new());
         Pool {
             link: Arc::new(link),
-            gate: Arc::default(),
+            gate: Arc::new(Gate::for_owner(sent.retiring.clone())),
             known,
             waiting,
             host: host.to_string(),

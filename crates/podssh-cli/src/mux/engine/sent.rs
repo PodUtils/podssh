@@ -115,17 +115,22 @@ struct State {
 
 /// The commands of one machine in this process, over all its connections.
 pub(in crate::mux) struct Sent {
+    pub(super) retiring: Arc<std::sync::atomic::AtomicBool>,
     state: Mutex<State>,
     changed: watch::Sender<()>,
 }
 
 impl Default for Sent {
     fn default() -> Sent {
-        Sent { state: Mutex::default(), changed: watch::channel(()).0 }
+        Self::for_owner(Arc::default())
     }
 }
 
 impl Sent {
+    pub(in crate::mux) fn for_owner(retiring: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self { retiring, state: Mutex::default(), changed: watch::channel(()).0 }
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

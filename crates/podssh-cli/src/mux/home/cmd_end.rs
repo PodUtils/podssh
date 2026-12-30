@@ -37,7 +37,7 @@ pub async fn remove(home: &Home, name: &str, drain: Option<u64>, said: &mut Said
     for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
         place::remove(&file);
     }
-    place::remove(&home.leaving(Who::Machine(&name)));
+    // A predecessor may still hold a shared lock on this inode.
     home.forget_failure(Who::Machine(&name));
     Ok(tell(said, &format!("{name} is removed"), json!({"applied": ended.ran}), &ended, drain))
 }
@@ -171,7 +171,7 @@ async fn end_in(
             Err(e) if matches!(e.kind(), NotFound | ConnectionRefused) => {
                 // During hand-over there can be a moment with no owner.
                 if !home.held(who) && !place::is_held(&home.take_lock(who)) {
-                    return Ok(Some(unnamed(lost || there)));
+                    return Ok(Some(unnamed(lost || there || predecessor(&home.leaving(who)))));
                 }
             }
             Err(e) if e.kind() != TimedOut => lost = true,
@@ -182,6 +182,14 @@ async fn end_in(
             return Err(Fail::busy(text));
         }
         tokio::time::sleep(STEP).await;
+    }
+}
+
+fn predecessor(path: &std::path::Path) -> bool {
+    use pod_core::lock::{FileLock, Mode};
+    match FileLock::try_lock_existing(path, Mode::Exclusive) {
+        Ok(lock) => lock.is_none(),
+        Err(_) => !matches!(path.try_exists(), Ok(false)),
     }
 }
 
@@ -219,6 +227,18 @@ fn names(left: &Left) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn orphan_shared_lock_is_uncertain() {
+        use pod_core::lock::{FileLock, Mode};
+        let dir = super::super::tests::scratch("old");
+        let path = dir.join("old");
+        let lock = FileLock::try_lock(&path, Mode::Shared).unwrap().unwrap();
+        assert!(predecessor(&path));
+        drop(lock);
+        assert!(!predecessor(&path));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// What a program and a person hear of a drain, by what it left.
     #[test]

@@ -65,6 +65,7 @@ pub(super) struct Host {
     /// new one.
     pub taken: u64,
     /// This process was asked to retire.
+    pub old: std::sync::Mutex<Option<FileLock>>,
     pub retiring: AtomicBool,
     /// Another process has the name, and answers for the home.
     pub gone: AtomicBool,
@@ -337,6 +338,7 @@ async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         lock: Mutex::new(Some(lock)),
         ctl,
         taken,
+        old: Default::default(),
         retiring: AtomicBool::new(false),
         gone: AtomicBool::new(false),
         before_ends: AtomicBool::new(false),

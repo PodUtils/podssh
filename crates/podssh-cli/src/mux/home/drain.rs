@@ -177,14 +177,12 @@ async fn carry(host: &Host, mut talk: Talk, mut asked: mpsc::UnboundedReceiver<A
 /// The stream of the old process to the new one: its last word goes here.
 pub(super) struct ToNew {
     words: mpsc::UnboundedSender<(Value, oneshot::Sender<()>)>,
-    _lock: Option<FileLock>,
 }
 
 /// In the old process: answer the new one until this process ends.
 pub(super) fn answer_new(host: &Arc<Host>, talk: Talk) {
     let (words, said) = mpsc::unbounded_channel();
-    let lock = FileLock::try_lock(&leaving(host), Mode::Shared).ok().flatten();
-    let line = ToNew { words, _lock: lock };
+    let line = ToNew { words };
     *host.to_new.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(line);
     tokio::spawn(answers(host.clone(), talk, said));
 }

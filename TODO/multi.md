@@ -6761,6 +6761,8 @@ native exec and stock `ssh` alike. `cargo test -p podssh-cli --test mux_lock` pa
 
 2026-12-30, lease repair 2. Direct TCP and socket opens reserve a slot and hold a receipt until the server answers. A lost reply never triggers a second open.
 
+2026-12-30, lease repair 3. Seal all retired client connections before releasing ownership. Acquire the shared predecessor lock first. Refuse an unsealed handoff.
+
 # T-1350: `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does
 
 **Source:** dot-bridge's list of 2026-12-29 (7), measured with the build `2459ab570`, no issue

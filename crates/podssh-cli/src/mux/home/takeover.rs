@@ -201,6 +201,9 @@ impl New<'_> {
         if !wire::yes(&answer) {
             return Err(Fail::busy(format!("the old process does not retire: {}", answer["error"])));
         }
+        if answer["sealed"] != true {
+            return Err(Fail::busy("the old process cannot seal its clients; stop its machines before updating"));
+        }
         match self.wait_lock(Duration::from_secs(5)).await {
             Some(lock) => Ok((lock, Some((talk, answer["drains"] == true)))),
             None => Err(Fail::busy("the old process took its name back")),
@@ -244,9 +247,17 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
     crash_at("old:asked");
     let _ = timeout(PORTS, host.machines.hold_tunnels()).await;
     crash_at("old:held");
+    let Ok(Some(old)) = FileLock::try_lock(&host.home.leaving(host.who()), Mode::Shared) else {
+        host.machines.serve_tunnels();
+        host.retiring.store(false, Ordering::SeqCst);
+        talk.reply(&wire::no("busy_elsewhere", "cannot keep the retiring process lock")).await;
+        return;
+    };
+    *host.old.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(old);
+    host.machines.retiring.store(true, Ordering::SeqCst);
     host.set_lock(None);
     crash_at("old:released");
-    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true})).await;
+    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true, "sealed": true})).await;
     crash_at("old:answered");
     let said = timeout(TAKEN, talk.next(Kind::Request)).await;
     let taken = matches!(&said, Ok(Ok(Some(v))) if v["op"] == "taken");
@@ -270,6 +281,8 @@ async fn take_back(host: &Host) -> bool {
     loop {
         if let Ok(Some(lock)) = place::take(&host.home.lock(who), Duration::from_millis(100)).await {
             host.set_lock(Some(lock));
+            host.old.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            host.machines.retiring.store(false, Ordering::SeqCst);
             let (reply, done) = tokio::sync::oneshot::channel();
             let _ = host.ctl.send(Ctl::Publish(reply)).await;
             let _ = done.await;
