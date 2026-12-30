@@ -153,7 +153,8 @@ pub const MUX: &[&str] = &[
      block. Agent and X11 forwarding are refused.",
     "MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. \
      So a command goes out in one round trip in place of two. --ahead N of start sets how many, from 0 to 8. No process starts on the \
-     host for a session with no command. An open session counts for the server's limit, MaxSessions of sshd. At \
+     host for a session with no command. In a home and on Windows, each command beside another first waits for its own SSH ping \
+     reply. A break after an answer can still catch a command in flight. An open session counts for the server's limit, MaxSessions of sshd. At \
      that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
      it waits. A server that opens no session at all is said at once (255). On Unix with no home a command at the \
      limit gets the server's refusal (255), as from OpenSSH's master.",

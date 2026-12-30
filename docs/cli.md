@@ -8288,6 +8288,11 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the start for `mux start` and `podssh ssh -M -N`, else from its first client
   on; at the limit it gives the server's refusal, as OpenSSH's client then
   connects alone.
+- **Sessions on a silent line** (T-1385, `crates/podssh-cli/src/mux/engine/pool/answered.rs`). An idle warm
+  connection takes one command in one round trip. While a command holds or waits for a session on that connection,
+  each further command first waits for its own SSH ping reply. The pings can travel together. Output from
+  another session cannot release them. A break just after an answer can still leave commands in flight.
+  Ending a machine closes the spare sessions before waiting for the commands.
 - **A command beside a copy** (#456): a mux keeps no more of a download in
   flight than the path holds, its rate times its own round trip, for all
   channels together, so that a command's answer waits behind no queue
@@ -8583,7 +8588,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   name. A lost process counts as one unknown group. Only the last 1000 lost commands per machine in a process
   retain their IDs. Both fields are null for an older daemon with no reporting support. Give each command a
   different ID. An ID correlates reports and offers no protection against sending a command twice.
-- `mux remove NAME --drain SECONDS`, and `mux stop NAME --drain SECONDS`: take nothing new, wait until each sent command ended (the server gave its status, or closed or refused its session),
+- `mux remove NAME --drain SECONDS`, and `mux stop NAME --drain SECONDS`: take nothing new, close the sessions that
+  wait open, wait until each sent command ended (the server gave its status, or closed or refused its session),
   SECONDS at most (0 to 86400), then end the connection in any case. 0: each ended, and none starts any more. 79:
   `remaining` or `unnamed` is not empty (`reason_code` `drain_incomplete`, `kind` `unknown`). A command whose
   connection broke is named and not waited for. In a take-over the new process asks the old one over the stream

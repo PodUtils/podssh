@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::{Duration, Instant};
 
-use line::{exec, named, ran, writes, Heard, Line};
+use line::{exec, named, ran, writes, Heard, Line, SLOW};
 use mux_home_kit::{runtime, wait, Lab};
 use podssh_cli::mux::home::place::Who;
 use serde_json::Value;
@@ -134,6 +134,48 @@ fn round_after_round(kind: Kind, words: &[&str], drain: Option<&str>) {
     );
 }
 
+/// The price of an answer before the next command: a warm command alone takes
+/// one round trip. Of many at once all but the first take one more.
+#[test]
+fn a_warm_command_on_a_slow_line_takes_one_round_trip() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let (line, _) = Line::of(&lab, "m1", &rt);
+    lab.start();
+    line.slow.store(true, SeqCst);
+    let run = |after: u64| {
+        let home = lab.home.clone();
+        rt.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            let began = Instant::now();
+            assert_eq!(exec(home, "m1", "c".into(), "true".into()).await, Heard::Ended(0));
+            began.elapsed()
+        })
+    };
+    let times = |after: &dyn Fn(u64) -> u64| {
+        let all: Vec<_> = (0..20).map(|n| run(after(n))).collect();
+        let mut all: Vec<Duration> = all.into_iter().map(|task| rt.block_on(task).unwrap()).collect();
+        all.sort();
+        pause(1000);
+        (all[10], all[19])
+    };
+    rt.block_on(run(0)).unwrap();
+    pause(1500);
+    let mut alone: Vec<Duration> = (0..9)
+        .map(|_| {
+            let took = rt.block_on(run(0)).unwrap();
+            pause(300);
+            took
+        })
+        .collect();
+    alone.sort();
+    let (row, burst) = (times(&|n| n * 100), times(&|_| 0));
+    eprintln!("alone {:?} (median); 20 at 0.1 s apart {row:?}, 20 at once {burst:?} (median, most)", alone[4]);
+    let trip = SLOW * 2;
+    assert!(alone[4] < trip * 3 / 2, "{alone:?}");
+    assert!(burst.1 < trip * 8, "each of a burst waits for one answer, not for that of each before it: {burst:?}");
+}
+
 #[test]
 fn a_slow_line_drained() {
     round_after_round(Kind::Slow, &["remove", "m1"], Some("10"));
@@ -162,6 +204,37 @@ fn a_silent_line_not_drained() {
 fn a_line_that_comes_back_drained() {
     round_after_round(Kind::Back, &["remove", "m1"], Some("10"));
     round_after_round(Kind::Back, &["stop", "m1"], Some("10"));
+}
+
+/// On a line that just fell silent the sessions that wait open take one
+/// command, and no second one: that waits for an answer.
+#[test]
+fn a_silent_line_gets_one_command_and_no_second() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let (line, _) = Line::of(&lab, "m1", &rt);
+    lab.start();
+    assert_eq!(lab.typed(&["exec", "-n", "m1", "true"], b"").status.code(), Some(0));
+    pause(200);
+    line.held.store(true, SeqCst);
+    let run = |id: &str| rt.spawn(exec(lab.home.clone(), "m1", id.into(), writes(&lab, id, "true")));
+    let first = run("first");
+    pause(100);
+    let more: Vec<_> = ["second", "third"].into_iter().map(run).collect();
+    pause(300);
+    let value = lab.good(&["remove", "m1"]);
+    assert_eq!(named(&value), ["first"], "{value}");
+    let row = &value["remaining"][0];
+    assert_eq!((&row["state"], &row["started"]), (&"unknown".into(), &false.into()), "{value}");
+    assert!(row["age_ms"].as_u64().unwrap() >= 300, "{value}");
+    line.held.store(false, SeqCst);
+    wait("the first comes to the server", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    pause(500);
+    assert_eq!(ran(&lab).len(), 1, "{:?}", ran(&lab));
+    assert_eq!(rt.block_on(first).unwrap(), Heard::Unknown);
+    for one in more {
+        assert_eq!(rt.block_on(one).unwrap(), Heard::NotSent(69, "not_running".into()));
+    }
 }
 
 /// `remove --drain` waits for a command that runs, whose client gets its whole

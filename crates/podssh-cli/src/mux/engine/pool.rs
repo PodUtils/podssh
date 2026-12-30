@@ -9,6 +9,7 @@
 //! connection that stopped to serve asks again at the next one, as nothing
 //! was sent yet.
 
+mod answered;
 mod streams;
 
 use std::convert::Infallible;
@@ -26,6 +27,7 @@ use podssh_ssh::warm::upstream::{self, Kind, Lease, Refused, Say};
 use podssh_ssh::{Connection, Log};
 use tokio::time::Instant;
 
+use self::answered::{Command, Commands};
 use super::inner::{Far, Inners, Used};
 use super::link::ssh::{SshConn, SshDialer, Work};
 use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
@@ -66,6 +68,7 @@ pub(super) struct WarmConn {
     pub(super) sessions: Sessions<Russh<Ssh>>,
     /// A session of it was given out.
     worked: AtomicBool,
+    commands: Commands,
     /// More sessions of the same server, over connections inside this one.
     pub(super) inners: Inners,
     pub(super) side: Side,
@@ -138,7 +141,7 @@ impl Dialer for Warmer {
             tokio::spawn(opener);
             let inners = Inners::new(self.far.clone(), self.ahead);
             let side = Side::new(ssh.clone(), ssh.0.scope().listeners());
-            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), inners, side })
+            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), commands: Commands::default(), inners, side })
         })
     }
 
@@ -226,10 +229,12 @@ impl Pool {
         self.link.fresh(deadline, say).await.map(drop).map_err(refusal)
     }
 
-    /// Take no command and no stream any more, give up each client that waits for one: nothing of it was
+    /// Take no command and no stream any more, close the sessions that wait
+    /// open, and give up each client that waits for one: nothing of it was
     /// sent. What runs goes on.
     pub(super) async fn shut(&self) {
         self.sent.shut();
+        self.live().iter().for_each(|conn| conn.leave_ahead());
         let given_up = async {
             while self.waiting.load(Ordering::SeqCst) > 0 {
                 tokio::time::sleep(LOOK).await;
@@ -283,6 +288,24 @@ impl Pool {
             // Before it takes one: a client that finds a session open is
             // demand as well.
             conn.demand(self.waiting.load(Ordering::SeqCst), &self.log);
+            let (command, alone) = conn.commands.enter();
+            if !alone || conn.busy() > 0 {
+                // A ping on this connection cannot be satisfied by output
+                // from a different channel. No session is held while waiting.
+                tokio::select! {
+                    biased;
+                    reply = conn.probe() => if reply.is_err() {
+                        self.left(&conn, "the connection ended before the answer".into()).await?;
+                        continue;
+                    },
+                    () = self.link.moved(&conn) => continue,
+                    never = self.say_why(&conn, asked, &say) => match never {},
+                    () = until(deadline) => {
+                        let text = format!("{} has not answered before the command", self.host);
+                        return Err(Refused::new("machine_silent", Kind::Retry, text));
+                    }
+                }
+            }
             let got = tokio::select! {
                 biased;
                 got = conn.session() => got,
@@ -310,7 +333,7 @@ impl Pool {
                             return Err(self.ended());
                         };
                         conn.worked.store(true, Ordering::SeqCst);
-                        let place = Held { receipt, _place: place, _inner: inner, conn };
+                        let place = Held { _command: command, receipt, _place: place, _inner: inner, conn };
                         return Ok(Lease { channel, place: Box::new(place) });
                     }
                     Russh::<Ssh>::close(channel);
@@ -384,6 +407,7 @@ fn silence(conn: &WarmConn) -> Option<Duration> {
 
 /// The place of a session, as its client holds it, and its connection.
 struct Held {
+    _command: Command,
     receipt: Receipt,
     _place: sessions::Place<Russh<Ssh>>,
     _inner: Option<Used>,

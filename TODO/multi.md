@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8771-8886`); they cannot define a group.
+  (`docs/cli.md:8777-8892`); they cannot define a group.
 
 ## Approach
 
@@ -7314,3 +7314,37 @@ On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no com
 ## Done
 
 2026-12-30, in the commit for T-1383. The engine closes admission before waiting. Both remove and stop NAME accept --drain, stop NAME accepts --wait, and check accepts --json. On Linux the loopback tests covered a lost connection, two hand-overs, stock SSH and the two process layouts. On the 400 ms each-way line, 20 rounds of 20 requests per verb with a 10 s drain left no late start. The one-second drain on a held line named every late start.
+
+# T-1385: A session that a mux opened ahead can take a command while the line is silent
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A command goes into a channel that was opened ahead, and starts on the machine when a silent line comes back.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: without its own `--ahead 0`, 2 to 3 commands for each silence were on their way. With it each warm
+  command costs one round trip more (0.85 s to 1.68 s at 0.8 s of round trip).
+
+## Approach
+
+At a `remove`, close the sessions ahead first. No session ahead takes a command while bytes to the server have no answer.
+
+## Decision
+
+A byte can belong to another channel. Use the existing SSH ping and its own reply for each competing request. Concurrent pings travel together. This avoids a change to russh and keeps an idle warm command at one round trip.
+
+## Prove
+
+A held line with sessions ahead: no command starts after `remove`, and a warm command on a good line still takes one round trip.
+
+## Done
+
+2026-12-30, in the commit for T-1385. A held line admitted only the first request. With 400 ms delay each way the median of nine isolated commands was 817 ms. Spare channels close when admission stops, including channels delivered during shutdown.
