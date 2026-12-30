@@ -7798,3 +7798,56 @@ the failure text of beta.4. A master closes the stream for clients that requeste
 it submitted the request and cannot confirm the start. No new message is needed.
 The SSH library mux tests passed (18), including the unanswered exec and the older reply.
 All seven mux_master tests passed with OpenSSH, including the refusal before exec.
+
+# T-1420: `mux exec` can say `no_answer` and `sent` false in the moment in which the command goes out
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A client whose patience ends reports 75 with `sent` false. If the mux writes its word "sent" in that moment, the command runs all the same, and a
+program that believes the result sends it again.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/client_exec.rs`: the timer can win after a read that was pending, and nothing is read after it.
+
+## Approach
+
+Once the request was written whole, the end of the patience is `unknown`. Or the mux waits for a word of the client before it sends the
+command, so that 75 stays certain.
+
+## Prove
+
+A stand-in of the mux that writes "sent" as the time ends: the result never says `sent` false. `cargo test -p podssh-cli --test mux_home`.
+
+# T-1421: A road that a mux gave up goes on dialing until its session ends
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A mux that ends a connection by a silence limit of the user cuts its SSH alone. The task that carries the session in the layer resumes on, beside
+the new login, up to 10 minutes.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/transport/carriage.rs` has no way to cancel, and the guard of the login ends with the hand-over.
+
+## Approach
+
+The owner of the SSH connection holds the way to end the carriage: its `CLOSE` within a bound, then the end of the task.
+
+## Prove
+
+A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.

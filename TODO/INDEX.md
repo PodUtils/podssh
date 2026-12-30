@@ -1425,3 +1425,7 @@ repository and CI).
 | [T-1417](multi.md) | P0 | S | M10 | defect | done | A control master can report a command as unsent after losing its answer |
 | [T-1418](cli.md) | P2 | M | M10 | feature | open | podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name |
 | [T-1419](roads.md) | P2 | S | M10 | defect | blocked | The node of a DNS road can end with 69 after a session that was whole |
+| [T-1420](multi.md) | P1 | S | M10 | defect | open | `mux exec` can say `no_answer` and `sent` false in the moment in which the command goes out |
+| [T-1421](multi.md) | P2 | M | M10 | defect | open | A road that a mux gave up goes on dialing until its session ends |
+| [T-1422](resume.md) | P2 | S | M10 | defect | open | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
+| [T-1423](resume.md) | P2 | S | M10 | defect | open | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |

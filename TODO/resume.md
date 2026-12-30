@@ -6443,3 +6443,56 @@ before the fix. It passed 20 times in 20 runs with the fix. The DNS test
 with the pending ACK fix in pod-link passed 20 times in groups of up to
 three and 20 times alone. The second command above passed 124 tests.
 It skipped four live tests. The operator reported a cut with exit 69.
+
+# T-1422: A resume with podcrates `v0.100.0` cuts each round of tries after 24 s
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Where the transit relay stays silent, the next last fallback of a round has 7 s in the place of 15. A road that needs more than 24 s to open and to
+greet resumes nothing.
+
+## Premise
+
+- Read: `pod-session` bounds each attempt with 6, 12 and then 24 s for a caller of `resume::run`; one that gives roads of its own bounds them
+  itself (`run_with_offers`).
+
+## Approach
+
+`ssh node://` gives its race as roads of its own, and bounds the greeting of a link that won.
+
+## Prove
+
+A paused clock: a silent transit relay, then a fallback that needs 10 s, within one round.
+
+# T-1423: A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line of the loss is said, and the exit is 0.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/layer_told.rs` gives no failure for a session that ends with its link, and the Close of its leg is clean.
+- `v1.1.0-beta.4` does the same. With the channel (the default) the cut is seen.
+
+## Approach
+
+A loss overrides a clean end of the leg.
+
+## Prove
+
+`cargo test -p podssh-cli --test operator_cut` with both flags: 69.
