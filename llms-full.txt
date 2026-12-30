@@ -761,19 +761,19 @@ podssh ssh
   Each resume races them again, and -v says which road answered first.
 
   [user@]derp:TICKET[/ROUTE] reaches a node of the DERP road (see podssh node
-  --derp), in each build: the ticket's server first. The rest of the list
-  follows in its order, when the list holds that server. The list is that of
-  --derp-server, PODSSH_DERP_SERVER or Tailscale's fleets (tailcat's, then the
-  main fleet unless PODSSH_DERP_MAIN=no). On that list a node whose home went
-  away calls the next server home. This client's key on the servers is new for
-  each run; the end-to-end channel runs to the node's key that the ticket
+  --derp), in each build: the ticket's server (if listed) and any last winner
+  first, then up to 12 servers in all with overlapping waits. The list is that
+  of --derp-server, PODSSH_DERP_SERVER or Tailscale's fleets (tailcat's, then
+  the main fleet unless PODSSH_DERP_MAIN=no). On that list a node whose home
+  went away calls the next server home. This client's key on the servers is new
+  for each run; the end-to-end channel runs to the node's key that the ticket
   names. The node lets this client's key (see --client-key) in by its
   allowlist, so --no-e2e is refused (64). The host key is recorded under derp:
   and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6,
   HostName and --direct cannot go with it. -v says each server tried or missed,
-  and which carried the session. A node silent for 15 s may be offline, and its
-  home server's answer that it is not there says it is: ssh exits 255 with a
-  line that says so.
+  and which carried the session. A reply that the node is absent rules out only
+  that server. An offline node usually takes 11 to 12 s on the default fleet
+  (exit 255). The limit is 15 s or a shorter ConnectTimeout.
 
   A first login to node://NAME waits up to 45 s if each road reports the node
   away. A line gives the seconds left. ConnectTimeout sets the total road wait,
@@ -785,12 +785,12 @@ podssh ssh
   node://NAME with --derp-ticket TICKET adds the DERP road to the race: the
   iroh road of --iroh-ticket first, the pair's road 250 ms later, the DERP road
   250 ms after that. Each starts at once when the roads before it failed. The
-  DERP road stops when the node does not answer in 15 s, or at once when its
-  home server says it is not there; then the next road starts. The tickets name
-  one node, or the run is refused (64). The ticket is kept under NAME in the
-  cache (derp-NAME.ticket). A later podssh ssh node://NAME that gives none
-  dials it only once the roads before it failed. It dials it as the only road,
-  too, when no pair is stored under NAME: the fallback that podssh takes, which
+  search continues if the home server says the node is absent. If no server
+  finds the node, the next road starts. The tickets name one node, or the run
+  is refused (64). The ticket is kept under NAME in the cache
+  (derp-NAME.ticket). A later podssh ssh node://NAME that gives none dials it
+  only once the roads before it failed. It dials it as the only road, too, when
+  no pair is stored under NAME: the fallback that podssh takes, which
   PODSSH_DERP=no turns off. -v says the order of the roads, and which answered
   first.
 
@@ -4974,22 +4974,22 @@ podssh node
   goes on to the next. Its key there is derived from the node's key. Its ticket
   (derp:...), which it prints on stderr, thus stays while its home does. After
   3 failed connections in a row to its home, the node calls the next server of
-  its list home that takes a connection. It then prints the new ticket. A
-  client dials the ticket with podssh ssh derp:TICKET, or races it with podssh
-  ssh node://NAME --derp-ticket TICKET. A DERP server lets any key send, so the
-  road needs the end-to-end channel and a door for it: --allow, or a node key
-  that is a member of the net held here and in force (see podssh net). The
-  net's members are then the door alone, on each road of the node, and the
-  first line says so. --no-e2e, --plain and a udp: TARGET are refused with it
-  (64), and so is --derp with neither door, before the node's key is made. A
-  node with no --allow that leaves its net lets nobody in. With the pair NAME
-  stored and good, or --pair-file, the node serves the pair's road too, and
-  with --iroh the iroh road. One keeper of sessions serves each road. A server
-  sees each end's key on it, the sizes and the times; the channel keeps the
-  bytes from it. With --iroh, the node's record of pkarr names its DERP home;
-  with no --iroh, in a build with the iroh road, it does too. That record is at
-  n0's server unless its variable names another or off (see iroh record in THE
-  RELAY).
+  its list home that takes a connection. It reports each move and return to the
+  first home with a new ticket. A client dials the ticket with podssh ssh
+  derp:TICKET, or races it with podssh ssh node://NAME --derp-ticket TICKET. A
+  DERP server lets any key send, so the road needs the end-to-end channel and a
+  door for it: --allow, or a node key that is a member of the net held here and
+  in force (see podssh net). The net's members are then the door alone, on each
+  road of the node, and the first line says so. --no-e2e, --plain and a udp:
+  TARGET are refused with it (64), and so is --derp with neither door, before
+  the node's key is made. A node with no --allow that leaves its net lets
+  nobody in. With the pair NAME stored and good, or --pair-file, the node
+  serves the pair's road too, and with --iroh the iroh road. One keeper of
+  sessions serves each road. A server sees each end's key on it, the sizes and
+  the times; the channel keeps the bytes from it. With --iroh, the node's
+  record of pkarr names its DERP home; with no --iroh, in a build with the iroh
+  road, it does too. That record is at n0's server unless its variable names
+  another or off (see iroh record in THE RELAY).
 
   A node may have no pair stored under NAME (or one that expired), no --iroh
   and no --plain, and a door. The door is an allowlist, or a key that the net
@@ -12242,10 +12242,11 @@ podssh mux
   mux of HOST answers or the mux ended before the command's status. A
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
-  line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home
-  and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how long the
-  command may wait to be sent. Past it exec gives 75, and nothing ran. With no
-  such option it waits as long as it takes.
+  line, as in podssh ssh. A reader that went away, as head does, is no failure:
+  the command's status stays. -t asks for a pty, on Unix only. With a mux of a
+  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how
+  long the command may wait to be sent. Past it exec gives 75, and nothing ran.
+  With no such option it waits as long as it takes.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
