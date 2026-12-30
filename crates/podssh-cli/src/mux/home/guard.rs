@@ -278,7 +278,7 @@ impl Guard {
                     self.log.say(&format!("{} is not wanted any more; it is stopped", shown(&unit)));
                     let home = self.home.clone();
                     tokio::spawn(async move {
-                        let stop = wire::request("stop", Value::Null);
+                        let stop = wire::request("stop", json!({"unwanted": true}));
                         let _ = wire::ask(&home, Who::of(unit.as_deref()), &stop, STOPS).await;
                     });
                 }

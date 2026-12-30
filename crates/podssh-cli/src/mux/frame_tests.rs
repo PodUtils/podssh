@@ -17,6 +17,7 @@ fn each_request_goes_and_comes_back_whole() {
             told: true,
             pty: Some(Pty { term: "xterm".into(), size: [80, 24, 0, 0], modes: vec![(1, 3), (128, 38400)] }),
             within: Some(5),
+            id: Some("build-7".into()),
         }),
         Op::Forward { add: true, spec: Spec::Local("8080:db:5432".into()) },
         Op::Forward { add: false, spec: Spec::Dynamic("1080".into()) },
@@ -27,6 +28,15 @@ fn each_request_goes_and_comes_back_whole() {
     ] {
         assert_eq!(parse_request(&request(&op)), Ok(op.clone()), "{op:?}");
     }
+}
+
+/// The name of a command goes into lines and documents as it is.
+#[test]
+fn a_command_has_a_plain_name() {
+    for (id, good) in [("a", true), ("Build_7.x-1", true), ("", false), ("a b", false), ("a\"", false), ("é", false)] {
+        assert_eq!(good_id(id), good, "{id:?}");
+    }
+    assert!(good_id(&"x".repeat(64)) && !good_id(&"x".repeat(65)));
 }
 
 /// A request that is not one of this protocol is refused with its reason,

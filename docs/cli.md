@@ -8369,7 +8369,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   made.
 - `exec --result FILE`: an old FILE is removed before anything is sent, and
   one JSON object is written at
-  the end, under another name and then renamed: `schema` (1), `ok`, `sent`
+  the end, under another name and then renamed: `schema` (1), `id` (engine `--id NAME` or random, else null), `ok`, `sent`
   (false: surely nothing ran), `exit_code` or `signal` of the command,
   `lost` (true: the connection was lost after the command was sent), and
   `error`, `reason_code` and `kind` where podssh failed. `kind` is `retry`
@@ -8555,7 +8555,7 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old
   connection at once, and a command that waits uses the new one. `mux remove NAME` ends its connection and
-  drops the tunnels. No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
+  drops the tunnels ("The end of a machine" below). No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
   changed under a lock and replaced whole. A damaged file is named and never written over; fields that a newer
   podssh wrote stay.
 - `mux tunnel add|remove NAME -R|-L|-D SPEC` and `mux tunnel list [NAME]`: the standing tunnels. `remove` takes the
@@ -8576,6 +8576,25 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
+- **The end of a machine** (T-1383). A command that was sent before can still run there, and start, as its bytes
+  may be under way. With `--json`, `remaining` names each one whose end nobody saw: `id` (that of `exec --id NAME`,
+  which `--result` says too, else a random one), `age_ms`, `state` (`running` where the machine answers and took the command, else
+  `unknown`) and `started` (false: the machine never said that it took it). `unnamed` counts those that nobody can
+  name. A lost process counts as one unknown group. Only the last 1000 lost commands per machine in a process
+  retain their IDs. Both fields are null for an older daemon with no reporting support. Give each command a
+  different ID. An ID correlates reports and offers no protection against sending a command twice.
+- `mux remove NAME --drain SECONDS`, and `mux stop NAME --drain SECONDS`: take nothing new, wait until each sent command ended (the server gave its status, or closed or refused its session),
+  SECONDS at most (0 to 86400), then end the connection in any case. 0: each ended, and none starts any more. 79:
+  `remaining` or `unnamed` is not empty (`reason_code` `drain_incomplete`, `kind` `unknown`). A command whose
+  connection broke is named and not waited for. In a take-over the new process asks the old one over the stream
+  of the take-over, and hears at its end what it had lost. An old process of a podssh before `--drain` cannot be
+  asked. If it still lives at the deadline the answer is 75. Where such a process serves the machine itself, `--drain` gives 75
+  and changes nothing. Keep the results from earlier stops and from any process that died. A fresh daemon
+  cannot identify commands lost before it started. A drain covers the current mux and reachable predecessors,
+  through the end of each SSH session. Detached children can outlive that session. Never retry an unknown command.
+  Give no new start or add for that name until the end returns. On 75 the change may be on disk without
+  confirmation from the daemon. Keep the lease until the outcome is known.
+- `mux stop NAME --wait SECONDS` bounds how long a process that does not answer is waited for (10 s with none).
 - `mux status [NAME]` starts nothing, asks each process at once with a limit of 0.6 s, and says `no_answer` for
   one that hangs. When nothing runs, `status` and `tunnel list` give their whole document and 69. A process that
   cannot start (another user has its name, for one) is `refused` there with its reason; `start` gives that
@@ -8607,7 +8626,7 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no
   option of a machine is written.
 - `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,
-  `refused`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name. A field with
+  `refused`, `unknown`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name. A field with
   no value is `null`, never missing; a time is RFC 3339, UTC; a later podssh can add fields, and removes none
   within a schema.
   - `mux status`: `running`, `version`, `pid` and `since` of the guard, `home`, and `machines`, each with `name`,
@@ -8617,6 +8636,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
     `dial_limit_s`, `host_key`, `version`, `pid`, `dial_ms`, `login_ms`, `restarts` (how often a fault of the
     program ended this machine's tasks since its process began), `retiring` (an older process still ends its
     commands) and `taking_over`.
+  - `mux check`: the machine's row of `mux status`, with `ok` true where a command goes out now, and `place`. A
+    control master (no home, on Unix) has `name`, `state`, `connected`, `pid` and `place`.
   - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,
     `local_port`, `state` (`up`, `waiting`, `refused`), `up`, `since`, `last_error`, `reason_code`, `held_by`
     (`own_dead_session`, `foreign`), `held_by_name`, `connections_open` and `connections_total`.
@@ -9052,7 +9073,7 @@ nothing did), and why.
   anything connects, and 73 when a file of `--output-dir` cannot be made,
   or the directory of `--result-file` is not there (T-977).
 - `podssh mux` with a home (`--home`) uses sysexits: 69 nothing runs, 75 try again, 78 a configuration
-  ("A home of machines").
+  ("A home of machines"); and 79 where a `--drain` left commands that may still run or start (T-1383).
 - `podssh mux` gives 255 when no mux of HOST answers, for a refused
   forward, and at `start` for a connection or a login that failed, as
   OpenSSH's `-O` and `-f` do; `exec` gives its command's status; 77 a pipe

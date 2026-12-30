@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8531-8681`
+   so that only the notes change. No document changes: `docs/cli.md:8531-8702`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8531-8681` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8531-8702` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8673-8678`). A person who types slowly must not meet a limit
+  `docs/cli.md:8694-8699`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8708-8710` asks for a limit on the whole operation.
+   `docs/cli.md:8729-8731` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -9270,7 +9270,7 @@ has room, so with a full backlog and a write that never ends the grace never sta
 
 - Read: the source is read only with room (`crates/podssh-ssh/src/io/beside.rs:139`), and the grace starts after the
   source ended (`crates/podssh-ssh/src/io/beside.rs:148`).
-- Read: its one user is the gateway (`crates/podssh-ssh/src/server/gateway/pump.rs:298`). Not reproduced.
+- Read: its one user is the gateway (`crates/podssh-ssh/src/server/gateway/pump.rs:300`). Not reproduced.
 
 ## Approach
 

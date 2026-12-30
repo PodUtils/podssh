@@ -106,7 +106,7 @@ where
     let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
     let (reader, writer, taken, place) = loop {
         let (say, lines) = lines();
-        let session = saying(pool.lease(deadline, say), lines, ask.told, wr);
+        let session = saying(pool.lease(ask.id.clone(), deadline, say), lines, ask.told, wr);
         let lease = match inbox.beside(session).await.and_then(std::convert::identity) {
             Err(Gone) => return,
             Ok(Ok(lease)) => lease,
@@ -119,6 +119,7 @@ where
         let taken = lease.channel.window_on_read();
         let (reader, writer) = lease.channel.split();
         if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
+            lease.place.over();
             return pool::leave(writer, reader, lease.place, Runs::Nothing);
         }
         let mut sent = Ok(());
@@ -135,6 +136,7 @@ where
         if sent.is_ok() {
             break (reader, writer, taken, lease.place);
         }
+        lease.place.over();
     };
     // Its client may go from here on.
     let runs = if ask.pty.is_some() { Runs::Terminal } else { Runs::Command };
@@ -268,10 +270,12 @@ impl Down<'_> {
                 Some(ChannelMsg::Data { data }) => (Kind::Stdout, data),
                 Some(ChannelMsg::ExtendedData { data, .. }) => (Kind::Stderr, data),
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
+                    self.place.over();
                     status = Some(podssh_ssh::io::status_code(exit_status));
                     continue;
                 }
                 Some(ChannelMsg::ExitSignal { signal_name, .. }) => {
+                    self.place.over();
                     status = Some(podssh_ssh::signals::number(&signal_name).map_or(EXIT_FAILURE, |n| 128 + n));
                     signal = Some(podssh_ssh::signals::name(&signal_name));
                     continue;
@@ -281,7 +285,10 @@ impl Down<'_> {
                     continue;
                 }
                 Some(ChannelMsg::Success) => {
-                    self.pty = false;
+                    // The pty's answer comes first.
+                    if !std::mem::take(&mut self.pty) {
+                        self.place.started();
+                    }
                     continue;
                 }
                 // The pty's: the command runs with none, as in ssh.
@@ -292,10 +299,14 @@ impl Down<'_> {
                     continue;
                 }
                 Some(ChannelMsg::Failure) => {
+                    self.place.over();
                     let why = Why::new("the server refused the command", "command_refused", "refused");
                     return self.failed(why, false, told, wr).await;
                 }
-                Some(ChannelMsg::Close) => break,
+                Some(ChannelMsg::Close) => {
+                    self.place.over();
+                    break;
+                }
                 None if eof && status.is_some() => break,
                 None => {
                     let text = match status {

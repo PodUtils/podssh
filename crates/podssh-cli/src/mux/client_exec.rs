@@ -41,8 +41,10 @@ struct End {
 
 /// `exec`: COMMAND through the engine; its exit status, or 255.
 pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // The one name of the command here, in the mux and in what a drain says.
+    let id = args.id.clone().unwrap_or_else(|| format!("{:016x}", rand::random::<u64>()));
     let mut end = match find(args) {
-        Ok(at) => through(args, at, command, out, err),
+        Ok(at) => through(args, at, command, &id, out, err),
         Err(failed) => End::failed(failed, false),
     };
     if let Some(line) = &end.line {
@@ -52,7 +54,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
         end.ended.code = code_of(args, why, end.ended.code);
     }
     match &args.result {
-        Some(file) => outcome::write(file, &end.ended, end.sent, err),
+        Some(file) => outcome::write(file, Some(&id), &end.ended, end.sent, err),
         None => end.ended.code,
     }
 }
@@ -65,11 +67,12 @@ impl End {
 }
 
 /// `command` through the engine at `at`, with this process's streams.
-fn through(args: &MuxArgs, at: Found, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> End {
+fn through(args: &MuxArgs, at: Found, command: &str, id: &str, out: &mut dyn Write, err: &mut dyn Write) -> End {
     let none = |why: &str| End::failed(Failed::of(why.to_string(), NO_RUNTIME), false);
     let Some(runtime) = runtime(err) else { return none("no async runtime") };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
-    let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
+    let ask =
+        Exec { command: command.to_string(), told: true, pty: None, within: args.within, id: Some(id.to_string()) };
     let ask = request(args, &Op::Exec(ask));
     let within = args.within.map(Duration::from_secs);
     let (tell, mut events) = mpsc::channel::<Event>(16);
@@ -257,8 +260,13 @@ async fn attempt(
                     **kept.borrow_mut() = None;
                     continue;
                 }
-                // A refusal: nothing went.
-                Err((code, why)) => return Ok(End::failed(said_no(&body, host, code, &why), false)),
+                // Only an explicit refusal establishes that nothing went.
+                Err((code, why))
+                    if serde_json::from_slice::<serde_json::Value>(&body).is_ok_and(|reply| reply["ok"] == false) =>
+                {
+                    return Ok(End::failed(said_no(&body, host, code, &why), false));
+                }
+                Err(_) => return Ok(uncertain(host, at)),
             },
             Ok(Ok(Some((Kind::Exit, data)))) if replied => match Ended::parse(&data) {
                 Some(ended) => {
@@ -268,13 +276,12 @@ async fn attempt(
                     let sent = ended.why.as_ref().is_none_or(|why| why.code != "command_refused");
                     return Ok(End { ended, line, sent });
                 }
-                None => return Ok(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent)),
+                None => return Ok(uncertain(host, at)),
             },
-            Ok(_) if !replied && !sent => {
+            Ok(_) if !replied && !sent && ended => {
                 let failed = match unwritten.borrow_mut().take() {
                     Some(e) => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))),
-                    None if ended => Failed::ended(host),
-                    None => Failed::of(no_protocol(host, at), EXIT_FAILURE),
+                    None => Failed::ended(host),
                 };
                 return Err(Box::new(End::failed(failed, false)));
             }
@@ -294,6 +301,14 @@ async fn attempt(
             _ = &mut telling => {}
         }
     }
+}
+
+/// A malformed answer proves neither refusal nor completion. In particular
+/// it must not take the retry path for a stream closed before Sent.
+fn uncertain(host: &str, at: &Found) -> End {
+    let line = no_protocol(host, at);
+    let why = Why::new(line.clone(), "connection_lost", outcome::UNKNOWN);
+    End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
 /// stdin, read on a thread of its own, as a console, a pipe of Windows or a

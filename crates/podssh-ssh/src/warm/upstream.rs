@@ -15,6 +15,14 @@ pub trait Place: Send + Sync {
     fn silence(&self) -> Option<Duration> {
         None
     }
+
+    /// The server took the command of this session.
+    fn started(&self) {}
+
+    /// Nothing of this session's command runs there any more, or ever did:
+    /// the server gave its status or closed the session, or no byte of it
+    /// went.
+    fn over(&self) {}
 }
 
 /// A place that nothing counts.

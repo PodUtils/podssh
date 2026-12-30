@@ -22,6 +22,7 @@ mod inner_way;
 pub(in crate::mux) mod link;
 mod pool;
 mod replayed;
+pub(in crate::mux) mod sent;
 mod status;
 pub(in crate::mux) mod told;
 mod tunnels;
@@ -114,7 +115,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     }
     let port = resolved.options.destination.port;
     let judge = Judge { once, home, ready: false, away: false };
-    let warm = Warm::start(vec![resolved], settings, ahead, slots, log.clone());
+    let warm = Warm::start(vec![resolved], settings, ahead, slots, Arc::default(), log.clone());
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }
@@ -316,6 +317,8 @@ where
             frame::ok(fields)
         }
         Ok(Op::Stop) => {
+            // Before the answer: whoever has it relies on this.
+            warm.shut().await;
             let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(Map::new())).await;
             let _ = stop.send(()).await;
             return;

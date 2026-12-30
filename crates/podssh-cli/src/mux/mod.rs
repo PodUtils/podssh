@@ -21,6 +21,7 @@
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
 pub(crate) mod binding;
+mod given;
 pub mod home;
 mod place;
 mod took;
@@ -56,6 +57,7 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+use given::{connect_timeout, connection_flags};
 pub(crate) use outcome::Before;
 
 use crate::exitmap::sysexits::EX_SOFTWARE;
@@ -114,6 +116,8 @@ pub struct MuxArgs {
     pub bad_ahead: Option<String>,
     /// `--result FILE` of `exec`.
     pub result: Option<String>,
+    /// `--id NAME` of `exec`: what a drain calls the command.
+    pub id: Option<String>,
     /// The caller-resolved name of the mux, shared by aliases of one destination.
     pub mux_key: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
@@ -147,6 +151,7 @@ impl MuxArgs {
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
             result: one("result"),
+            id: one("id"),
             mux_key: one("mux-key"),
             refused,
         }
@@ -222,6 +227,10 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     let ask = match check(&mut args) {
         Ok(ask) => ask,
         Err(refusal) => {
+            if args.subcommand.as_deref() == Some("check") && args.machines.json {
+                let fields = serde_json::json!({"error": refusal.message, "reason_code": "usage", "kind": "usage"});
+                return client::checked(fields, refusal.code, out);
+            }
             if let Some(file) = &result {
                 outcome::refused(file, refusal.code, &refusal.message, err);
             }
@@ -319,6 +328,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
         (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
+        (args.id.is_some(), "--id", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
@@ -336,6 +346,12 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     if !args.engine() && args.no_reconnect {
         return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
+    }
+    if !args.engine() && args.id.is_some() {
+        return Err("--id is for a mux of a home on this system: give --home DIR".into());
+    }
+    if let Some(id) = args.id.as_deref().filter(|id| !frame::good_id(id)) {
+        return Err(format!("--id {id:?}: 1 to 64 letters, digits, dots, underscores and hyphens").into());
     }
     if !args.engine() && args.wait.is_some() {
         return Err("--wait is for a mux of a home on this system: give --home DIR".into());
@@ -433,39 +449,6 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     args.ssh.destination = Some(host);
     Ok(ask)
-}
-
-/// The `ConnectTimeout` of `exec`, taken out of its `-o`: the one keyword of
-/// a connection that a command of the engine has a use for.
-fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> {
-    let mut settings = crate::ssh::options::Settings::default();
-    let is_it = |raw: &str| {
-        let name = raw.trim_start().split(|c: char| c == '=' || c.is_whitespace()).next();
-        name.is_some_and(|name| name.eq_ignore_ascii_case("ConnectTimeout"))
-    };
-    for list in [&mut ssh.options, &mut ssh.long_options] {
-        for raw in list.iter().filter(|raw| is_it(raw)) {
-            settings.apply(raw)?;
-        }
-        list.retain(|raw| !is_it(raw));
-    }
-    Ok(settings.connect_timeout)
-}
-
-/// Whether a flag of the connection was given: each field of `SshArgs` but
-/// the positionals, `-v`, `-q`, and the flags that mux reads itself.
-fn connection_flags(ssh: &SshArgs) -> bool {
-    let mut given = ssh.clone();
-    given.destination = None;
-    given.command.clear();
-    given.verbose = 0;
-    given.quiet = 0;
-    given.local_forwards.clear();
-    given.dynamic_forwards.clear();
-    given.remote_forwards.clear();
-    given.tty = 0;
-    given.stdin_null = false;
-    given != SshArgs::default()
 }
 
 /// A runtime for one run, or the line that says why there is none.

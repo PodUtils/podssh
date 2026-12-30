@@ -19,6 +19,7 @@ use super::link::ssh::SshDialer;
 use super::link::{BoxFuture, Link, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
+use super::sent::Sent;
 use super::told::Teller;
 use super::tunnels::{answer, Bind, Tunnels};
 use super::{exec, status, up};
@@ -90,6 +91,7 @@ impl Warm {
         settings: Settings,
         ahead: usize,
         slots: Arc<dyn Slots>,
+        sent: Arc<Sent>,
         log: Arc<Log>,
     ) -> Arc<Warm> {
         let bind = ways.first().map_or_else(Bind::default, bind_of);
@@ -97,7 +99,7 @@ impl Warm {
         let name = settings.name.clone();
         let ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
-        let pool = Arc::new(Pool::new(link, &name, &log));
+        let pool = Arc::new(Pool::new(link, &name, sent, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
         let tunnels = Tunnels::new(&pool, bind, &log);
         pool.listens_with(&tunnels);
@@ -219,6 +221,13 @@ impl Warm {
     /// Make no new connection ([`Link::retire`]).
     pub(in crate::mux) fn retire(&self) {
         self.pool.link.retire();
+    }
+
+    /// From here on nothing that waits is sent, and each client that waited
+    /// has heard it; what runs goes on.
+    pub(in crate::mux) async fn shut(&self) {
+        self.pool.shut().await;
+        self.retire();
     }
 
     /// End each connection, and the listeners.

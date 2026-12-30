@@ -293,7 +293,7 @@ LISTENERS = {
         "crates/podssh-cli/src/mux/engine/tunnels/remote.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/side.rs",
         "crates/podssh-ssh/src/warm/upstream.rs",
-        "crates/podssh-cli/src/mux/engine/pool.rs",
+        "crates/podssh-cli/src/mux/engine/pool/streams.rs",
         "crates/podssh-ts/src/echo.rs",
         "crates/podssh-cli/src/pipe/listen_win.rs",
         "crates/podssh-cli/src/doctor/unix.rs",

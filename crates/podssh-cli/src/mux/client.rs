@@ -11,7 +11,7 @@ mod start;
 use std::io::Write;
 
 use podssh_ssh::EXIT_FAILURE;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub(super) use self::list::list;
 use self::reach::asked;
@@ -248,17 +248,46 @@ impl Reported {
 
 /// `check`: `running` or the state of a mux that is not connected, the
 /// engine's pid and its place on stdout; 0 only where a command goes out now.
+/// With `--json` the machine's row of the status, and the place, in place of
+/// the line.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let json = args.machines.json;
     let (at, reply) = match asked(args, &Op::Check, err) {
         Ok(got) => got,
+        Err(failed) if json => {
+            let Why { text, code, kind } = &failed.why;
+            return checked(json!({"error": text, "reason_code": code, "kind": kind}), failed.code(args), out);
+        }
         Err(failed) => return failed.say(args, err),
     };
     let Reported { word, pid, trouble } = Reported::of(args.host(), &reply);
+    if json {
+        let mut fields = Value::Object(reply);
+        fields["place"] = at.to_string().into();
+        let code = trouble.as_ref().map_or(0, |(_, code)| *code);
+        if let Some((line, code)) = trouble {
+            fields["error"] = line.into();
+            if fields["reason_code"].is_null() {
+                fields["reason_code"] = word.into();
+            }
+            fields["kind"] = if code == EX_TEMPFAIL { "retry" } else { "refused" }.into();
+        }
+        return checked(fields, code, out);
+    }
     let _ = writeln!(out, "{word}\t{pid}\t{at}");
     trouble.map_or(0, |(line, code)| {
         let _ = writeln!(err, "podssh mux: {line}");
         code
     })
+}
+
+/// The document of `check --json`, and the exit code.
+pub(super) fn checked(fields: Value, code: i32, out: &mut dyn Write) -> i32 {
+    let mut fields = super::home::answer::fields(fields);
+    fields.remove("ok");
+    fields.remove("schema");
+    let _ = writeln!(out, "{}", super::home::answer::document(code == 0, fields));
+    code
 }
 
 /// `stop`: the engine ends, and its connection.

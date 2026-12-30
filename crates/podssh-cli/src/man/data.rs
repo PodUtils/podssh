@@ -178,6 +178,11 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              by its mode, missing, or no regular file; the line names the file and the cause.",
         ),
         row(
+            crate::exit_codes::EXIT_DRAIN,
+            "podssh mux remove and stop with --drain: the machine is ended, and a command that was sent to it may still \
+             run there, or start. The answer names each.",
+        ),
+        row(
             crate::cp::EXIT_INTERRUPTED,
             "SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in flight stops, and each partial copy \
              stays with its record; the same command goes on from it. A second signal ends podssh at once. podssh \

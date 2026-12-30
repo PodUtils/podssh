@@ -73,9 +73,11 @@ pub(super) struct Host {
     pub clients: AtomicUsize,
     /// This process left its name: whoever watches it looks for the new one.
     pub left: Notify,
+    /// The stream to the process before this one, while it ends its commands.
+    pub before: Mutex<Option<super::drain::Before>>,
     /// The stream to the new process, open until this one ends, so that the
     /// new one sees the end.
-    pub to_new: Mutex<Option<Talk>>,
+    pub to_new: Mutex<Option<super::drain::ToNew>>,
 }
 
 impl Host {
@@ -105,7 +107,7 @@ impl Host {
         json!({"ok": true, "pid": std::process::id(), "version": super::version(), "rows": rows})
     }
 
-    async fn reload(&self) -> Value {
+    pub async fn reload(&self) -> Value {
         match Registry::load(&self.home) {
             Ok(registry) => {
                 self.machines.set(&registry).await;
@@ -117,10 +119,10 @@ impl Host {
 }
 
 /// Counts a client while its task lives.
-struct Client(Arc<Host>);
+pub(super) struct Client(Arc<Host>);
 
 impl Client {
-    fn of(host: &Arc<Host>) -> Client {
+    pub fn of(host: &Arc<Host>) -> Client {
         host.clients.fetch_add(1, Ordering::SeqCst);
         Client(host.clone())
     }
@@ -168,10 +170,11 @@ async fn client(counted: Client, mut talk: Talk) {
     let answer = match request["op"].as_str() {
         Some(_) if host.gone.load(Ordering::SeqCst) => wire::left(),
         // Between two processes a stop is for the one that will have the name.
-        Some("stop") if !host.has_name() => wire::left(),
+        Some("stop" | "drain") if !host.has_name() => wire::left(),
         Some("status") => host.status(),
         Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
         Some("reload") => host.reload().await,
+        Some("drain") => super::drain::run(&host, &request).await,
         Some("want") => {
             host.machines.want(request["name"].as_str());
             json!({"ok": true})
@@ -195,6 +198,11 @@ async fn client(counted: Client, mut talk: Talk) {
             return super::takeover::retire(host, talk, &request).await;
         }
         Some("stop") => {
+            // The guard's, for a process that is not wanted any more: who
+            // drains it says so first.
+            if request["unwanted"] == true {
+                host.machines.drained().await;
+            }
             talk.reply(&json!({"ok": true})).await;
             let _ = host.ctl.send(Ctl::Stop).await;
             return;
@@ -238,7 +246,11 @@ fn refusal(fail: &Fail) -> Value {
 
 fn named(host: &Host, name: Option<&str>) -> Done<Arc<crate::mux::engine::warm::Warm>> {
     let name = name.ok_or_else(|| Fail::usage("the request names no machine"))?;
-    host.machines.get(name).ok_or_else(|| Fail::no_machine(name))?.map_err(Fail::config)
+    let none = || match host.home.off(name).exists() {
+        true => Fail::not_running(format!("{name} was stopped; podssh mux start starts it")),
+        false => Fail::no_machine(name),
+    };
+    host.machines.get(name).ok_or_else(none)?.map_err(Fail::config)
 }
 
 /// Run the machines of `home`, or `only` one; the exit code.
@@ -329,10 +341,11 @@ async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         before_ends: AtomicBool::new(false),
         clients: AtomicUsize::new(0),
         left: Notify::new(),
+        before: Mutex::new(None),
         to_new: Mutex::new(None),
     });
-    if let Some(before) = before {
-        super::takeover::watch_before(host.clone(), before);
+    if let Some((before, knows)) = before {
+        super::drain::watch_before(&host, before, knows);
     }
     // A change of the registry between its reading and the address.
     host.reload().await;
@@ -412,11 +425,14 @@ async fn leave(host: &Arc<Host>, mut door: Door) {
     drop(door);
     host.log.say(&format!("left its name; {} commands and streams go on here", host.runs()));
     super::takeover::crash_at("old:draining");
-    while host.runs() > 0 && !host.home.stopped().exists() {
+    // Keep the chain of take-overs intact even when only a grandparent
+    // has commands left. It can still receive a drain through this process.
+    while (host.runs() > 0 || host.before_ends.load(Ordering::SeqCst)) && !host.home.stopped().exists() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let why = if host.runs() > 0 { "the home is stopped" } else { "nothing runs here any more" };
     host.machines.retire();
+    super::drain::say_left(host).await;
     host.machines.end().await;
     host.log.say(&format!("ends, as {why}"));
 }

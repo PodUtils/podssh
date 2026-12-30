@@ -50,6 +50,19 @@ const HOME: &[&str] = &[
      autostart on lets the home start at the sign-in, off ends that, and status says which. It is one entry for \
      each home: on Windows in the Run key of the user, with no window and no right of an administrator; on Linux a \
      user unit of systemd. Where there is neither, it changes nothing and says which line to put where (78).",
+    "THE END OF A MACHINE: A command that was sent before can still run, and on a slow line it can still \
+     start. The document names each one whose end nobody saw. remaining has its id, its age_ms, its state and started. state \
+     is running where the machine answers and took the command, else unknown. started false: the machine never said that it \
+     took the command, so it can start later. unnamed is the number of further ones that nobody can name, such as \
+     a lost process (one unknown group) or losses beyond the last 1000 per machine. Give each exec a unique --id NAME.",
+    "remove NAME --drain SECONDS, and stop NAME --drain SECONDS, wait for the commands that were sent, and take nothing new. They return \
+     once each has ended, or at the end of the time, and then end the connection in any case. 0: each command ended, and \
+     none starts any more. 79: remaining or unnamed says what may still run or start. reason_code is then \
+     drain_incomplete, and kind is unknown. A command of a connection that is lost already is not waited for. \
+     A process of an older podssh cannot drain. That gives 75, and nothing is changed: run podssh mux restart first. A process that \
+     was killed forgets its commands. Keep previous reports and exec results. Never resend an unknown command. \
+     A drain covers this mux and its reachable predecessors. Detached children can outlive an SSH session. \
+     Wait for the end before starting or adding the name again. On 75 the daemon may still serve it.",
     "A NEW VERSION: put the new program in the place of the old one, then run podssh mux restart with it. On \
      Windows a program that runs can be renamed, not replaced: rename podssh.exe to another name, put the new one \
      in its place, run restart, and delete the old one later. A new process connects each machine \
@@ -59,9 +72,9 @@ const HOME: &[&str] = &[
      and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
-     reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
+     reason_code and kind: retry, refused, unknown or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
      also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, or a \
      home or a name of another user; 78 a configuration, such as a \
-     missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
+     missing host key; 79 a drain that left commands. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
      the reasons of failures, which can name a host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
 ];

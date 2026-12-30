@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8750-8865`); they cannot define a group.
+  (`docs/cli.md:8771-8886`); they cannot define a group.
 
 ## Approach
 
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-227`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-232`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-227`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-232`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -5115,11 +5115,11 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:297`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:457`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:97`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:306`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/given.rs:24`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:98`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:272`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:281`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -5439,7 +5439,7 @@ Read at `25d667a`:
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
    the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:26`, `crates/podssh-cli/src/mux/unix.rs:96`). The next start waits for it, then
+   (`crates/podssh-cli/src/mux/unix.rs:27`, `crates/podssh-cli/src/mux/unix.rs:97`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -6139,7 +6139,7 @@ a new login.
 ## Premise
 
 - Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:179`).
-- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:332`).
+- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:342`).
 
 ## Approach
 
@@ -6179,7 +6179,7 @@ A mux takes `-L` and `-D` only. Each reverse tunnel needs a process and a connec
 
 ## Premise
 
-- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:74`).
+- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:76`).
 
 ## Approach
 
@@ -6220,7 +6220,7 @@ version of podssh cannot take over without cutting running commands.
 
 ## Premise
 
-- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, win_daemon.rs (removed since)).
+- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:20`, win_daemon.rs (removed since)).
 - A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:218`).
 
 ## Approach
@@ -6278,7 +6278,7 @@ tunnels, and cannot add, change or remove hosts while it runs.
 ## Premise
 
 - `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:15`); its request kinds are check, stop, exec and forward
-  (`crates/podssh-cli/src/mux/frame.rs:227`).
+  (`crates/podssh-cli/src/mux/frame.rs:236`).
 
 ## Approach
 
@@ -6324,7 +6324,7 @@ A machine can have two ways in. When the first fails again and again, the mux do
 
 ## Premise
 
-- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:326`).
+- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:336`).
 
 ## Approach
 
@@ -7277,3 +7277,40 @@ by the login that fails.
 ## Prove
 
 A test with a relative `-i`, `CertificateFile` and `UserKnownHostsFile`, and one with a key that is not there: the line names the file.
+
+# T-1383: `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** done
+
+## Problem
+
+A program that ends a lease must know what still runs. `remove` gives up at once, and on a slow line commands start on the machine after
+it.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: on a silent line 0 commands start after the end of a machine. On a slow line (0.4 s each way) 1 to 7
+  start up to 0.3 s late in 9 of 20 rounds, and at a take-over a median of 8, up to 1.4 s late.
+- Measured the same day: `mux stop --wait 3 NAME` gives 64, though `--help` names `--wait`. `mux check` takes no `--json`.
+
+## Approach
+
+`mux remove NAME --drain SECONDS`: take nothing new, give up what waits (69), and return when each sent command ended, or name those
+that did not, with an exit code of their own. Make `stop --wait` work, or take it out of the help. Give `check` a `--json`.
+
+## Decision
+
+A generation of the machine shares a record of admissions across reconnects. A hand-over keeps a stream to the previous process so that a drain can reach earlier commands. A silent server cannot prove that an exec request in flight will never start. Report it by ID and keep its outcome unknown. Exit 79 follows the last sysexits code and distinguishes this case from a failed request to stop.
+
+## Prove
+
+On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no command starts, and each one under way is named.
+
+## Done
+
+2026-12-30, in the commit for T-1383. The engine closes admission before waiting. Both remove and stop NAME accept --drain, stop NAME accepts --wait, and check accepts --json. On Linux the loopback tests covered a lost connection, two hand-overs, stock SSH and the two process layouts. On the 400 ms each-way line, 20 rounds of 20 requests per verb with a 10 s drain left no late start. The one-second drain on a held line named every late start.

@@ -106,12 +106,13 @@ pub const MUX: &[&str] = &[
     "CHECK AND LIST: podssh mux check HOST writes three fields on stdout, with a tab between them: running, the \
      pid of the mux and its place. It gives 0 only where a command goes out now. A mux of a home, and each on \
      Windows, that is not connected has its state in place of running: connecting, silent or down (75), or refused (77, \
-     or 78 for a bad setting), and the reason is on stderr. podssh mux list writes a line of four fields for each mux of this user: its \
+     or 78 for a bad setting), and the reason is on stderr. check --json writes one document in place of the line: ok, \
+     state, pid and place, and error, reason_code and kind where ok is false. podssh mux list writes a line of four fields for each mux of this user: its \
      host as start named it, running and the pid, and its place. A mux that does not answer has no-answer and - \
      in the middle. With no mux, stdout stays empty and one line on stderr says so.",
     "A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on Windows, can stand still: it is \
      stopped, or this host is very busy. start, exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS, and \
-     say so each 5 s. Then they give 75, and exec's reason_code is no_answer: nothing ran. They never say that no mux \
+     say so each 5 s. stop NAME of a machine of a home waits for 10 s. Then they give 75, and exec's reason_code is no_answer: nothing ran. They never say that no mux \
      runs, and start makes no second one.",
     "THE HOST: each subcommand names the host as start named it: the mux of example.org and the mux of \
      user@example.org are two. A host of at most 64 letters, digits, dots, underscores, hyphens and @ is the KEY \
@@ -165,7 +166,7 @@ pub const MUX: &[&str] = &[
      this ends after 2 quiet minutes.",
     "THE RESULT OF EXEC: --result FILE removes an old FILE before anything is sent, and writes one JSON object to it \
      at the end, under another name first. Each end writes it, a usage error (64) too. A FILE that cannot be written \
-     gives 73, and nothing was sent. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
+     gives 73, and nothing was sent. id is the engine command name (--id or random), else null. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind say why podssh failed. kind is retry (nothing ran, try again), refused (nothing ran, \
      and it will not until something changes), unknown (it was sent and may have run: do not send it again by \
