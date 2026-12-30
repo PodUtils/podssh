@@ -12,7 +12,7 @@ Read on 2026-12-30; the rows below are the measurements.
   `v1.0.1` (2026-11-03). Its runs: CI 52806900199 (each job green but `macos-15-intel`, which was ended before its end;
   `macos-15` and `gate (tor)` on their second try), dry run 52752522351 at `72d8dea66`, whose code outside the tests is
   the same, tag run 52831282456. There the job `image` was red: the images equal the files, but have no attestation, as
-  the job logged out too early (T-1393). The 17 files: sums, attestations and signature checked.
+  the job logged out too early (T-1393). The 17 files: sums, attestations and signature checked; `release-proofs.yml` 52840428408 and `update-live.yml` 52840435099 green; the mux suite on Windows Server 2022 passed 16 of 17 (a command beside an upload is the known limit).
   `v1.1.0`, the release of M10, waits for the move of the shared crates to PodUtils/podcrates (T-684, T-446).
 - **What works.** The SSH client with the options of OpenSSH, screen frames (`--frames`, T-303),
   warm connections (`mux --home`, T-1293 to T-1304),

@@ -421,18 +421,18 @@ jobs:
     needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    # Apple silicon and Intel, as the release has both: GitHub is short of the
-    # first at times (2026-12-30), and the second's result does not wait for it.
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
-    # On Intel the tests alone took 86 min (2026-12-30), and 90 cut the steps
-    # after them: room for those, and for the suite as it grows.
+    # Not on `macos-15-intel`: its tests alone took 86 min (2026-12-30), and
+    # one that measures time failed there. The release builds and runs Intel's.
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
+    # The tests took 65 min on 2026-12-30: room for the steps after them, and
+    # for the suite as it grows.
     timeout-minutes: 150
     env:
       CARGO_BUILD_JOBS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The Intel image's rust may lag the workspace's rust-version: the
-      # release's own version, by its number.
+      # An image's rust may lag the workspace's rust-version: the release's
+      # own version, by its number.
       - name: the pinned rust
         run: rustup toolchain install 1.101.0 --profile minimal --no-self-update && rustup default 1.101.0 && rustc -V
       - name: the default tests
