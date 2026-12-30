@@ -258,7 +258,7 @@ async fn serve_link<L, O, F>(
     let let_in = AtomicBool::new(false);
     let say = |line: &str| cfg.event(line);
     let room: far::Room<'_> =
-        &|| reserve(keeper, pending, each, budget, &say).map(|()| let_in.store(true, Ordering::SeqCst));
+        &|_| reserve(keeper, pending, each, budget, &say).map(|()| let_in.store(true, Ordering::SeqCst));
     let accepted =
         far::accept_with_room(link, Role::NODE, settings, &keeper.sessions, &mut OsEntropy, Some(room)).await;
     // A session let in is counted until the keeper holds it, or it ended.

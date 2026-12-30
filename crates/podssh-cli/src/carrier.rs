@@ -421,6 +421,7 @@ fn ended(outcome: &Outcome) -> Option<(i32, String)> {
             (Fault::SessionFault.code(), format!("the session ended for a fault (close {code}): {reason}"))
         }
         Outcome::Ended { code, reason } => (unreachable, format!("the session ended (close {code}): {reason}")),
+        Outcome::Interrupted { reason, .. } => (unreachable, format!("the node ended the session: {reason}")),
     })
 }
 
