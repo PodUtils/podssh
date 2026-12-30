@@ -25,6 +25,21 @@ fn a_stopped_node_ends_the_derp_road_at_connect_timeout_with_the_line_that_says_
     assert_eq!(rc, 255, "stdout {out:?}, stderr {err}");
     assert!(err.contains("in 2 s: it may be offline") && err.contains("(ConnectTimeout)"), "{err}");
     assert!(took < Duration::from_secs(6), "the bound of 2 s, not the road's 6 s per server, ended it: {took:?}");
+    let (rc, _, error) = run_within(
+        &mut lab.ssh(&[
+            "-o",
+            "ConnectTimeout=2",
+            "--derp-server",
+            &server,
+            "--derp-ticket",
+            &ticket,
+            "node://tester@lab",
+            "greet",
+        ]),
+        LIMIT,
+    );
+    assert_eq!(rc, 255);
+    assert!(error.lines().last().unwrap().ends_with("in 2 s: it may be offline (ConnectTimeout)"), "{error}");
     drop(lab.runtime);
 }
 
@@ -39,4 +54,41 @@ fn a_ticket_pasted_after_the_scheme_again_is_the_same_destination() {
     assert_eq!(rc, 0, "stdout {out:?}, stderr {err}");
     assert_eq!(out, GREETING);
     drop(lab.runtime);
+}
+
+/// A single CLI invocation starts while the node is down. Wait for its
+/// notice before restarting the node so machine speed cannot mask a missed retry.
+#[test]
+fn a_cold_login_runs_its_command_when_the_node_returns() {
+    use super::{lines_of, wait_for, Node};
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let lab = Lab::new("cold-login");
+    lab.let_in();
+    let server = lab.servers();
+    let flags = ["--derp", "--derp-server", &server];
+    let (node, _, started) = lab.node(&flags);
+    let ticket = ticket_in(&started, "ticket derp:");
+    drop(node);
+    let cmd = lab.ssh(&["--derp-server", &server, "--derp-ticket", &ticket, "node://tester@lab", "greet"]);
+    let mut client = Node({
+        let mut cmd = cmd;
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap()
+    });
+    let lines = lines_of(&mut client.0);
+    wait_for(&lines, "waiting up to");
+    let (_node, _lines, _started) = lab.node(&flags);
+    let deadline = Instant::now() + LIMIT;
+    let status = loop {
+        if let Some(status) = client.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "login did not finish");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut out = String::new();
+    client.0.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert_eq!((status.code(), out.as_str()), (Some(0), GREETING));
+    assert!(!lines.iter().any(|line| line.contains("waiting up to")));
 }

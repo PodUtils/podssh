@@ -1771,7 +1771,7 @@ target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
 `crates/podssh-cli/src/node.rs:300-308`; the channel's glue at
 `crates/podssh-cli/src/channel.rs:391-400` and
 `crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
-`crates/podssh-cli/src/ssh/node.rs:34-65`, and `iroh:TICKET/ROUTE` at
+`crates/podssh-cli/src/ssh/node.rs:35-66`, and `iroh:TICKET/ROUTE` at
 `crates/podssh-cli/src/ssh/iroh.rs:60-81`. The manual's notes of `node`
 and `operator`, the file of `--allow`, `docs/cli.md` and
 `docs/reverse.md`.
@@ -4829,7 +4829,7 @@ dropped in the same way.
   relay". `crates/podssh-cli/src/proxy_node.rs:189-206` lists the flags (`--relay-host` at line 180,
   `--relay-failover` at line 181). The test at `crates/podssh-cli/src/proxy_node.rs:271-295` pins
   `--relay-host does not apply` with exit 64. It has no case for `--relay-failover`.
-- `crates/podssh-cli/src/ssh/node.rs:138-156` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
+- `crates/podssh-cli/src/ssh/node.rs:139-157` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
 - `crates/podssh-cli/src/ssh/resolve.rs:294-295` takes a node destination before a plain host. The only read of
@@ -4838,8 +4838,8 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
-- `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
-  `crates/podssh-cli/src/ssh/mod.rs:221` applies `--relay-addr` before the destination resolves.
+- `crates/podssh-cli/src/ssh/node.rs:159-161` reads `--ca-file` for the pair road's TLS.
+  `crates/podssh-cli/src/ssh/mod.rs:224` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
 
@@ -6694,7 +6694,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 ## Premise
 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
-  (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
+  (`crates/podssh-cli/src/ssh/node.rs:238`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
 - The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:198`) named the connection, the host key and the
   login, not a node of no pair.

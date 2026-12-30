@@ -1936,3 +1936,12 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 | `v1.1.0-beta.4`: a command beside a copy waits behind no queue (T-1294, T-1312, 2026-12-26, the same run, 100 Mbit/s): `true` in 322 ms beside a download and 305 ms beside an upload, 48 MB down in 6.1 s and up in 7.6 s; `cargo test -p podssh-ssh` for a reader that stops | **Pass** |
 | `v1.1.0-beta.4`: `russh` 0.67.1 and `ssh-key` 0.7.1 with podssh's patches made again (T-1318, 2026-12-26, Linux x86_64, `cargo test -p podssh-ssh`: 61 programs, 782 tests in the library's) | **Pass** |
 | `v1.1.0-beta.4`: batch A of the twelfth pass: a proxy's page said as a page, a failed run's last line, eleven smaller lines, the plant of a moved line (T-1286, T-1287, T-1291, T-1331, 2026-12-26, `cargo test --workspace`, `python scripts/check-relay-spec.py --plant-moved-line`) | **Pass** |
+## Cold node logins after v1.1.0-beta.4
+
+Measured on 2026-12-30 for T-1414 with the local relay and an offline pair.
+With `ConnectTimeout=2`, SSH reported the wait once and exited 255 with
+the relay's original `node unavailable` line. File transfers exited 69.
+`cargo test -p podssh-cli --lib ssh::roads::login::tests` counted 60 pair
+requests from 20 clients in 45 s. A DERP home answering NOT_HERE saw 20
+logins. With three silent servers, each saw 20. The node's reconnect pause
+is the open half of T-1414.

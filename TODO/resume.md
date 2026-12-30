@@ -6110,12 +6110,12 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 ## Premise
 
 - Read at `3d268a6`: each resume raced the roads again (`crates/podssh-cli/src/ssh/roads.rs`, its `connect` of the layer), and `Roads::race` adds the
-  third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:212`). They start
+  third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:215`). They start
   `Start::WhenAllFailed` (PodUtils/podcrates:crates/pod-session/src/race.rs, `in_turn`), so they begin when the pair's
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:335`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:113` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:116` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:459`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:470`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
@@ -6126,11 +6126,11 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 ## Approach
 
 1. `Roads::race` learns whether it is a resume, and the kind of the road that carries the session (the kind that
-   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:405`). On a resume of a session that is on a configured
+   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:407`). On a resume of a session that is on a configured
    road (the pair's, a ticket the user gave, a record's road, a relay member of the net, a tunnel the user named),
    the race holds the roads of that kind and the user's other configured roads. It leaves out the transit relay,
    croc, the Piping Server road when the user did not ask for it, Pinggy and each road of
-   `crates/podssh-cli/src/ssh/road_last.rs:214`. A session that started on a last-resort road keeps them: they are
+   `crates/podssh-cli/src/ssh/road_last.rs:215`. A session that started on a last-resort road keeps them: they are
    its road.
 2. `ended_for_good` counts the roads that are in this race. When the pair's leg is final (401, 403, 404, 410, 426) and
    no other configured road is left, the session ends at once, with the one line of `crate::pairs::session_end` that

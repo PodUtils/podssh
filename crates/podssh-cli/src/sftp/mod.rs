@@ -262,7 +262,7 @@ fn sftp_run(
     // keeps its part for the same command (T-1131).
     let ended = runtime.block_on(crate::ssh::transport::settled(kept::unless_interrupted(async {
         match deadline {
-            Some(limit) => tokio::time::timeout(limit, ran).await.map_err(|_| limit),
+            Some(limit) => crate::ssh::login_wait::command_timeout(limit, ran).await.map_err(|_| limit),
             None => Ok(ran.await),
         }
     })));

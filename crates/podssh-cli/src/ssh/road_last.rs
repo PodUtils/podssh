@@ -82,6 +82,7 @@ pub(crate) mod gsr;
 pub(crate) mod filehost;
 
 /// The last fallbacks of one run, each where it races.
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct LastRoads {
     /// The pair's ZeroTier network (T-733), first of them.
     zerotier: Option<zerotier::ZeroTierRoads>,

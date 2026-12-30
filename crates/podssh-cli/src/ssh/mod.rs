@@ -50,9 +50,12 @@ mod layer_alive;
 pub mod list_hosts;
 pub(crate) mod local_bind;
 // `LocalCommand` and `PermitLocalCommand` (T-191).
+mod derp_first;
 pub mod local_command;
 pub mod local_spec;
 mod login;
+mod login_pair;
+pub(crate) mod login_wait;
 // A line before the relay's cap ends the session (T-461).
 pub(crate) mod near_cap;
 pub mod node;

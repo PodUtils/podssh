@@ -89,13 +89,15 @@ impl Warm {
         ways: Vec<Resolved>,
         settings: Settings,
         ahead: usize,
+        wait_for_node: bool,
         slots: Arc<dyn Slots>,
         log: Arc<Log>,
     ) -> Arc<Warm> {
         let bind = ways.first().map_or_else(Bind::default, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
+        let mut ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
+        ssh.wait_for_node = wait_for_node;
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();

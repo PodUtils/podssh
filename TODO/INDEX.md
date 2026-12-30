@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1344 entries: 98 open, 22 partial, 28 blocked, 1196 done.**
+**1344 entries: 97 open, 23 partial, 28 blocked, 1196 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 28 | 6 | 7 | 173 | 214 |
-| P2 | 51 | 13 | 10 | 460 | 534 |
+| P2 | 50 | 14 | 10 | 460 | 534 |
 | P3 | 19 | 3 | 11 | 557 | 590 |
-| **All** | 98 | 22 | 28 | 1196 | 1344 |
+| **All** | 97 | 23 | 28 | 1196 | 1344 |
 
 ## Entries
 
@@ -1419,4 +1419,4 @@ repository and CI).
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
 | [T-1413](multi.md) | P1 | M | M10 | defect | open | The mux ends a session that would come back, because a new connection answers over another road |
-| [T-1414](multi.md) | P2 | S | M10 | defect | open | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
+| [T-1414](multi.md) | P2 | S | M10 | defect | partial | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |

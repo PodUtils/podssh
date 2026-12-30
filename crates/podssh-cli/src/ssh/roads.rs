@@ -59,6 +59,8 @@ use super::road_link::{lost_words, order, Handed, Rider};
 #[path = "road_pair.rs"]
 mod pair_links;
 // A resume's race on the session's own roads (GitHub #390).
+#[path = "road_login.rs"]
+mod login;
 #[path = "road_resume.rs"]
 mod resumed;
 use pair_links::pair_link;
@@ -113,6 +115,7 @@ struct Roads<'a> {
     derp: Option<(Dialer, bool)>,
     /// The bound of its wait, which ConnectTimeout may set (T-1278).
     derp_bound: super::derp::wait::Bound,
+    cold_derp: Option<super::derp_first::Search>,
     /// The OpenTunnel road's dialer, and whether the user gave its name.
     opentunnel: Option<(podssh_relay::opentunnel::Dialer, bool)>,
     /// The transit relay's dialer, under the pair's token (T-436).
@@ -264,11 +267,12 @@ where
     // localtunnel's server (T-568) and its port at bore.pub (T-569): the last.
     let last = last::LastRoads::new(label, ask, raced.record.is_some(), trust, &log, &shown);
     let others = others || pinggy.is_some() || last.any() || tunnel.is_some();
-    let part = match crate::pairs::operator_part(label, pair_file) {
-        Ok(part) => Some(part),
+    let (part, expired) = match crate::pairs::operator_part(label, pair_file) {
+        Ok(part) => (Some(part), false),
         Err(refusal) if (raced.derp.is_some() || raced.iroh.is_some() || others) && pair_file.is_none() => {
             log.verbose(&format!("{shown}: no pair's road: {}", refusal.message));
-            None
+            // An independent ticket still gets its original race. A definite expiry vetoes another.
+            (None, refusal.code == sysexits::EX_NOPERM)
         }
         Err(refusal) => return hand(not_reached(&refusal.message, refusal.code)).await,
     };
@@ -295,12 +299,9 @@ where
     let channel_runs = channel.is_some();
     let member = member.map(|member| member.proving(channel.as_ref().map(|c| c.identity.clone())));
     let derp_bound = super::derp::wait::Bound::of(raced.derp.as_ref().and_then(|road| road.connect));
-    let derp = match &raced.derp {
-        Some(road) => match super::derp::dialer(&road.ticket, &road.servers, trust, &log, &shown, derp_bound) {
-            Ok(dialer) => Some((dialer, road.asked)),
-            Err(why) => return hand(not_reached(&why, sysexits::EX_CONFIG)).await,
-        },
-        None => None,
+    let (derp, cold_derp) = match login::derp(raced.derp.as_ref(), trust, &log, &shown, derp_bound, rider.wait) {
+        Ok(dialers) => dialers,
+        Err(why) => return hand(not_reached(&why, sysexits::EX_CONFIG)).await,
     };
     // A ticket that the user gave is kept under the label, for a later run
     // that names none (Q50).
@@ -324,7 +325,7 @@ where
         last::croc::CrocRoads::new(part.as_ref(), ask.off || refused.load(Ordering::SeqCst), trust, &log, &shown);
     // ZeroTier's road (T-733), then the Tox road (T-734), raced after croc's: never with --no-e2e.
     let last = last.with_pair(label, part.as_ref(), ask.off, trust, &log, &shown);
-    crate::relay_layer::pair_offer::read_of(part.as_ref(), trust).await;
+    rider.wait.until(crate::relay_layer::pair_offer::read_of(part.as_ref(), trust)).await;
     let context = podssh_relay::context::process();
     let config = part.as_ref().map(|part| OperatorConfig {
         relay: &part.relay,
@@ -341,7 +342,7 @@ where
         (Some(url), Some(part)) => crate::node_transit::dialer(url, part, trust, &log, &shown),
         _ => None,
     };
-    let (legs, pair_final) = (Mutex::new(None), AtomicBool::new(false));
+    let (legs, pair_final) = (Mutex::new(None), AtomicBool::new(expired));
     let record = raced.record.map(|ask| super::iroh::RecordRoads::new(ask, trust, &log, &shown));
     let pair = config.as_ref();
     let roads = Roads {
@@ -349,6 +350,7 @@ where
         pair,
         derp,
         derp_bound,
+        cold_derp,
         opentunnel,
         transit,
         piping,
@@ -365,16 +367,9 @@ where
         pair_final,
         carried: Arc::default(),
     };
-    let (list, kinds) = roads.first();
-    log.verbose(&format!("connecting to {shown}: {}", order(&kinds, roads.unasked())));
-    let first = match in_turn(list).await {
-        Ok((won, took)) => roads.winner(won, took, &kinds, &shown, &log),
-        Err(lost) => {
-            let refused = match &roads.iroh {
-                Some(iroh) if iroh.refused().await => " (the node refused this client's key on the iroh road)",
-                _ => "",
-            };
-            let why = format!("no road reached the node: {}{refused}", lost_words(&kinds, &lost));
+    let (first, kinds) = match roads.login(rider.wait, &shown, &log).await {
+        Ok(winner) => winner,
+        Err(why) => {
             crate::net::reached::missed(label, &why);
             let code = hand(not_reached(&why, sysexits::EX_UNAVAILABLE)).await;
             roads.close().await;

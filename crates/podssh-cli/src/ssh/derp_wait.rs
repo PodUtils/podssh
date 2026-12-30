@@ -89,6 +89,17 @@ impl Bound {
         }
     }
 
+    /// pod-derp's timeout line when the whole login deadline wins the timer race.
+    pub(crate) fn expired(&self, first: &Server) -> String {
+        let seconds = self.limit.as_secs();
+        self.tagged(
+            Class::Timeout,
+            format!(
+                "the node did not answer through {first} or the servers after it in {seconds} s: it may be offline"
+            ),
+        )
+    }
+
     fn said(&self, failure: &Failure) -> String {
         self.tagged(failure.class, said(failure))
     }

@@ -3627,7 +3627,7 @@ The copies do ask the net (read 2026-11-02). Each reads its operand with its own
 (`crates/podssh-cli/src/cp/mod.rs:375`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
-(`crates/podssh-cli/src/ssh/node.rs:42` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
+(`crates/podssh-cli/src/ssh/node.rs:43` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
 (`crates/podssh-cli/src/cp/link.rs`, lines 161-162 at `6a62cdc`). So `podssh cp FILE lab:PATH` and `podssh sftp lab`
 already resolve to the member's node. What was missing: a test that proves it, the manual's and
 the documents' words, and the copies' own test of one server, which compared the operands as
@@ -16296,7 +16296,7 @@ machine with the tag `arm64`" names one, and when it is offline the session fail
 ## Premise
 
 - The review: `crates/podssh-cli/src/net/lookup.rs:25-35` (`bare`) takes no word with `:` as a member, so
-  `tag:x` is free; `crates/podssh-cli/src/ssh/node.rs:39-42` (`destination`) classifies a destination.
+  `tag:x` is free; `crates/podssh-cli/src/ssh/node.rs:40-43` (`destination`) classifies a destination.
 - The review: `crates/podssh-cli/src/net/policy.rs:128-130` (`Policy::tagged`) maps a tag to names.
 
 ## Approach

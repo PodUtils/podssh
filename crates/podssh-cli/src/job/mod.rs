@@ -151,7 +151,7 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
         Action::Wait { id, timeout } => {
             let waited = queue::wait(resolved, host, id, log);
             match timeout {
-                Some(limit) => match tokio::time::timeout(*limit, Box::pin(waited)).await {
+                Some(limit) => match crate::ssh::login_wait::command_timeout(*limit, Box::pin(waited)).await {
                     Ok(code) => code,
                     Err(_) => {
                         log.error(&format!(
@@ -168,7 +168,7 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
             let asked = events::Asked { osc: *osc, notify: notify.clone() };
             let streamed = events::events(resolved, (host, id), &asked, out, log);
             let Some(limit) = timeout else { return streamed.await };
-            match tokio::time::timeout(*limit, Box::pin(streamed)).await {
+            match crate::ssh::login_wait::command_timeout(*limit, Box::pin(streamed)).await {
                 Ok(code) => code,
                 Err(_) => {
                     log.error(&format!(
@@ -189,7 +189,7 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
             let followed = follow::follow(resolved, host, id, &mut sink, &mut place, log);
             let Some(limit) = timeout else { return followed.await };
             // The follow is dropped at the limit, and its sink says the end.
-            let ended = tokio::time::timeout(*limit, Box::pin(followed)).await;
+            let ended = crate::ssh::login_wait::command_timeout(*limit, Box::pin(followed)).await;
             match ended {
                 Ok(code) => code,
                 Err(_) => {

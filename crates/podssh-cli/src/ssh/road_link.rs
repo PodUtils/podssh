@@ -28,6 +28,10 @@ pub enum Road {
     Iroh(pod_iroh::Stream),
     Pair(DuplexStream),
     Derp(podssh_relay::derp::Link),
+    ColdDerp {
+        link: podssh_relay::derp::Link,
+        _socket: super::derp_first::Close,
+    },
     Transit(podssh_relay::transit::Link),
     Piping(podssh_relay::piping::Link),
     OpenTunnel(podssh_relay::opentunnel::client::Link),
@@ -90,7 +94,7 @@ impl AsyncRead for Road {
             Road::Iroh(link) => Pin::new(link).poll_read(cx, buf),
             Road::Fallback(link) => Pin::new(link).poll_read(cx, buf),
             Road::Pair(link) => Pin::new(link).poll_read(cx, buf),
-            Road::Derp(link) => Pin::new(link).poll_read(cx, buf),
+            Road::Derp(link) | Road::ColdDerp { link, .. } => Pin::new(link).poll_read(cx, buf),
             Road::Transit(link) => Pin::new(link).poll_read(cx, buf),
             Road::Piping(link) => Pin::new(link).poll_read(cx, buf),
             Road::OpenTunnel(link) => Pin::new(link).poll_read(cx, buf),
@@ -121,7 +125,7 @@ impl AsyncWrite for Road {
             Road::Iroh(link) => Pin::new(link).poll_write(cx, buf),
             Road::Fallback(link) => Pin::new(link).poll_write(cx, buf),
             Road::Pair(link) => Pin::new(link).poll_write(cx, buf),
-            Road::Derp(link) => Pin::new(link).poll_write(cx, buf),
+            Road::Derp(link) | Road::ColdDerp { link, .. } => Pin::new(link).poll_write(cx, buf),
             Road::Transit(link) => Pin::new(link).poll_write(cx, buf),
             Road::Piping(link) => Pin::new(link).poll_write(cx, buf),
             Road::OpenTunnel(link) => Pin::new(link).poll_write(cx, buf),
@@ -150,7 +154,7 @@ impl AsyncWrite for Road {
             Road::Iroh(link) => Pin::new(link).poll_flush(cx),
             Road::Fallback(link) => Pin::new(link).poll_flush(cx),
             Road::Pair(link) => Pin::new(link).poll_flush(cx),
-            Road::Derp(link) => Pin::new(link).poll_flush(cx),
+            Road::Derp(link) | Road::ColdDerp { link, .. } => Pin::new(link).poll_flush(cx),
             Road::Transit(link) => Pin::new(link).poll_flush(cx),
             Road::Piping(link) => Pin::new(link).poll_flush(cx),
             Road::OpenTunnel(link) => Pin::new(link).poll_flush(cx),
@@ -179,7 +183,7 @@ impl AsyncWrite for Road {
             Road::Iroh(link) => Pin::new(link).poll_shutdown(cx),
             Road::Fallback(link) => Pin::new(link).poll_shutdown(cx),
             Road::Pair(link) => Pin::new(link).poll_shutdown(cx),
-            Road::Derp(link) => Pin::new(link).poll_shutdown(cx),
+            Road::Derp(link) | Road::ColdDerp { link, .. } => Pin::new(link).poll_shutdown(cx),
             Road::Transit(link) => Pin::new(link).poll_shutdown(cx),
             Road::Piping(link) => Pin::new(link).poll_shutdown(cx),
             Road::OpenTunnel(link) => Pin::new(link).poll_shutdown(cx),
@@ -391,6 +395,7 @@ pub(super) fn order(kinds: &[Kind], unasked: Unasked) -> String {
 /// that it takes; a copy has neither, and reads those its command took.
 #[derive(Clone, Copy)]
 pub(super) struct Rider<'s> {
+    pub wait: super::login_wait::LoginWait,
     pub shell: Option<Shell<'s>>,
     pub take: Option<crate::hangup::Which>,
 }

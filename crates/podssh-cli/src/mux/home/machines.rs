@@ -284,7 +284,7 @@ impl Machines {
     fn warm(&self, machine: &Machine, ways: Vec<Resolved>) -> Arc<Warm> {
         let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
-        let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, slots, log);
+        let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, log);
         if let Some(key) = &self.ssh_key {
             warm.serve_ssh(key.clone());
         }

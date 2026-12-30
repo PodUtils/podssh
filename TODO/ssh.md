@@ -964,7 +964,7 @@ filed as it is, with no port, as OpenSSH files it (the Correction).
   a run in the build image stalled on the download of the crates, and the
   checks' plant waits for T-251.
 - `docs/cli.md:164-173` and the manual's note of host keys
-  (`crates/podssh-cli/src/man/notes_ssh.rs:361-372`) say how each hop is checked,
+  (`crates/podssh-cli/src/man/notes_ssh.rs:364-375`) say how each hop is checked,
   and which settings hold for each hop.
 - `cargo test -p podssh-ssh`: 141 passed; `cargo test -p podssh-cli`:
   563 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -4173,9 +4173,9 @@ would still say why the pause comes.
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/mod.rs:405-413` says "if let Some(kept) = resolved.persist.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:408-416` says "if let Some(kept) = resolved.persist.clone() {",
   and returns from `persist::run` before the watch of the relay's road starts.
-- `crates/podssh-cli/src/ssh/mod.rs:417-418` says "if let Some(upgrade) = resolved.upgrade.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:420-421` says "if let Some(upgrade) = resolved.upgrade.clone() {",
   and so does `upgrade::run`.
 - Read at `7e457b4`: `docs/cli.md` said "with `--persist`, which attaches again after the cut, and
   `--upgrade`, not before T-583" (this entry changed that line).
@@ -4252,7 +4252,7 @@ A defect: `ssh node://` is the documented way to log in to a node.
 - Read: `ssh node://` carries SSH with `carry_keeping`: the layer's settings of `ssh`, which name
   `keep.v1` (`crates/podssh-cli/src/layered.rs:227`), the far end's shells learned and its
   silence watched (`:267-273`), and the SSH client and the carriage joined in one task
-  (`crates/podssh-cli/src/ssh/node.rs:355-361`); `operator` carries with `carry_through`, with
+  (`crates/podssh-cli/src/ssh/node.rs:359-365`); `operator` carries with `carry_through`, with
   none of these (`crates/podssh-cli/src/operator.rs:192-193`). These are the client's differences
   between the run that stopped and the one that worked; which one stopped it is not known.
 - Read: the tester's lines show the layer's session open and its features (`replay.v1`,
@@ -6742,7 +6742,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 ## Premise
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:105`,
-  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:319`,
+  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:322`,
   `crates/podssh-cli/src/ssh/transport.rs:362`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
@@ -6854,7 +6854,7 @@ exited 0. The file commands refuse such a file before they connect (T-928).
 
 ## Premise
 
-- Read: `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:137`) checked `-` alone; `result::no_place`
+- Read: `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:140`) checked `-` alone; `result::no_place`
   (`crates/podssh-cli/src/ssh/result.rs:174`) was used by the file commands only.
 
 ## Approach

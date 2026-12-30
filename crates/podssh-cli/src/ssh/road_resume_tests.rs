@@ -291,6 +291,7 @@ fn on_transit() -> Roads<'static> {
         iroh: None,
         pair: None,
         derp: None,
+        cold_derp: None,
         derp_bound: crate::ssh::derp::wait::Bound::of(None),
         opentunnel: None,
         transit: podssh_relay::transit::Dialer::new(config, keys).ok(),

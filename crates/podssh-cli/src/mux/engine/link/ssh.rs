@@ -63,6 +63,7 @@ impl Lines {
 
 /// Dials one machine: each way is a command line of `ssh`, resolved.
 pub(crate) struct SshDialer {
+    pub(in crate::mux) wait_for_node: bool,
     ways: Vec<Resolved>,
     /// A login worked: from then on nobody may be there to answer a question.
     known: AtomicBool,
@@ -87,7 +88,13 @@ impl SshDialer {
                 hop.keepalive_interval = None;
             }
         }
-        SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
+        SshDialer {
+            wait_for_node: false,
+            ways,
+            known: AtomicBool::new(false),
+            tried: AtomicBool::new(false),
+            said: Mutex::default(),
+        }
     }
 
     /// The same, for an owner that opens a session as soon as a login worked,
@@ -167,7 +174,7 @@ impl SshDialer {
         let open = Arc::new(AtomicBool::new(false));
         let log = log_for(&resolved, first, &lines, &open);
         let program = Said::new(first);
-        match dial(&resolved, scope, &log, lines, (&program, known)).await {
+        match dial(&resolved, scope, &log, lines, (&program, known), first && self.wait_for_node).await {
             Ok(conn) => {
                 program.show();
                 self.known.store(true, Ordering::SeqCst);
@@ -203,6 +210,7 @@ async fn dial(
     log: &Arc<Log>,
     lines: Lines,
     (said, known): (&Said, bool),
+    wait_for_node: bool,
 ) -> Result<SshConn, Failed> {
     let started = Instant::now();
     let reached = match &resolved.transport {
@@ -210,7 +218,12 @@ async fn dial(
             .await
             .map(|dialed| Reached::plain(dialed.stream))
             .map_err(|failed| (failed::program(&failed, known), vec![failed.line()]))?,
-        _ => node_roads::reach_any(resolved, log).await.map_err(|not| {
+        _ => (if wait_for_node {
+            node_roads::login(resolved, log).await
+        } else {
+            node_roads::reach_any(resolved, log).await
+        })
+        .map_err(|not| {
             let unsaid = not.lines.clone();
             (failed::road(not, lines.take()), unsaid)
         })?,

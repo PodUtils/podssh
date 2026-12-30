@@ -775,6 +775,13 @@ podssh ssh
   home server's answer that it is not there says it is: ssh exits 255 with a
   line that says so.
 
+  A first login to node://NAME waits up to 45 s if each road reports the node
+  away. A line gives the seconds left. ConnectTimeout sets the total road wait,
+  including dials. A shorter command timeout takes precedence. SSH, copies,
+  run, job and a standalone mux use it. A mux that already schedules retries
+  keeps its pauses and its own wait limit. A key or node-door refusal ends the
+  login.
+
   node://NAME with --derp-ticket TICKET adds the DERP road to the race: the
   iroh road of --iroh-ticket first, the pair's road 250 ms later, the DERP road
   250 ms after that. Each starts at once when the roads before it failed. The
