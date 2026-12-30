@@ -11590,3 +11590,34 @@ Read hostc's version 7 as T-1093 read 6, and write its messages beside those of 
 ## Prove
 
 `cargo test -p podssh-cli --test hostc_road` with the stand-in of version 7, and the live run of the road.
+
+# T-1419: The node of a DNS road can end with 69 after a session that was whole
+
+**Source:** the gate of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+A session over `--carrier dns:FILE` is whole and the client ends with 0. The node then waits 30 s and ends with 69, in some runs.
+
+## Premise
+
+- Measured, 2026-12-30, with podcrates `v0.99.0`: a client may send 20 queries a second, and each answer brings several packets, each of
+  which makes an acknowledgement. They wait in one line, so the node reads old ones, sends again what came, and the Close waits behind them.
+- Measured: with the newest acknowledgement alone in the line, and T-1416, 40 of 40 runs ended with 0 on both sides.
+
+## Approach
+
+`pod-link` of PodUtils/podcrates keeps the newest acknowledgement alone. Then podssh takes the tag and runs the test again.
+
+## Prove
+
+`cargo test -p podssh-cli --test carrier_dns` with the test that is ignored now, 20 times.
+
+## Blocker
+
+PodUtils/podcrates: a version after `v0.100.0` with that change in `crates/pod-link/src/dns/`. The patch is made and tested.

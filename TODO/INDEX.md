@@ -1424,3 +1424,4 @@ repository and CI).
 | [T-1416](resume.md) | P1 | S | M10 | defect | done | A layered operator waits for a spare after its session ended |
 | [T-1417](multi.md) | P0 | S | M10 | defect | done | A control master can report a command as unsent after losing its answer |
 | [T-1418](cli.md) | P2 | M | M10 | feature | open | podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name |
+| [T-1419](roads.md) | P2 | S | M10 | defect | blocked | The node of a DNS road can end with 69 after a session that was whole |

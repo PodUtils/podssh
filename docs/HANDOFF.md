@@ -50,7 +50,7 @@ Read on 2026-12-29. A worktree is under `.claude/worktrees/`. Local branches are
 | `w-endpoint`, `w-fix`, `w-home`, `w-int-next`, `w-join`, `w-mux`, `w-pace`, `w-russh-next`, `w-take`, `w-tunfix`, `w-tunnels`, `w-win` | In `main` already; their worktrees can go |
 
 On a Linux guest, not yet here: `ways-rig` of podssh (the acceptance rig, T-1381), `node-start` of podssh (T-1377),
-and `derp-home` of podcrates (PodUtils/podcrates@T-4649, from `v0.99.0`).
+and `derp-home` of podcrates (PodUtils/podcrates@T-4649, in `v0.100.0`).
 
 The main checkout is at `2d66b8a18`, behind `origin/main`, with uncommitted edits of this file and of
 `TODO/PROGRESS.md` that are older than the release.
@@ -124,7 +124,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.99.0"` (taken 2026-12-30, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.100.0"` (taken 2026-12-30, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
@@ -138,7 +138,7 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
-`v0.99.0` (PodUtils/podcrates#354 lists the steps of `v0.94.0` to `v0.96.0`) had no adoption patch. Of the steps since `v0.93.0`, these are left,
+`v0.100.0` (PodUtils/podcrates#354 lists the steps of `v0.94.0` to `v0.96.0`) had no adoption patch. Of the steps since `v0.93.0`, these are left,
 each with the podssh copy that still works: `pod_identity::net` in the place of `net/doc.rs`, `net/policy.rs` and
 `net/sign.rs` (T-1249); `Key::of_member` for a member with no DERP ticket (T-1188); `net::listen::parse` for the
 far host's listeners (T-1241); `Settings::adaptive_order` stays off. New crates that the releases name and that
