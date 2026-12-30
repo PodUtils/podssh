@@ -6759,24 +6759,27 @@ podssh net
   allows, and once a policy is there nothing else is allowed. The node that is
   reached checks it, for each session, against the newest document that it
   holds. It refuses the rest with the policy's words on its own lines; the keys
-  of podssh node --allow are not narrowed by it. policy check FROM TO says what
-  the policy lets, with no connection: FROM a member's name or key, TO NODE,
-  NODE/ROUTE, exit:NODE, relay:NODE, relay:* (a relay that is no member),
-  USER@NODE (a login, below) or an address; on stdout allowed or refused, a tab
-  and the rule or the reason, and 0 or 77. policy test FILE runs the cases of
-  FILE, {"expect": [{"from": "ci", "to": "lab/db", "want": "allow", "note":
-  "..."}]} (want allow or refuse), through the same check: a line each, ok or
-  FAIL with the rule or the reason, and 65 when one is false. policy diff
-  POLICY asks each question of the net under the policy held and under POLICY.
-  The questions are each member to each node, and each route of a share, exit
-  and relay role. Then the first address of each range, relay:*, and each login
-  that a rule ssh names. It prints each answer that changes, + widened and -
-  narrowed, then the counts; by the answers, so a reordered policy changes
-  nothing; --exit-code makes a widened pair 65. policy set FILE prints the same
-  before it signs; --expect FILE signs nothing (65) when a case is false under
-  the new policy, and --dry-run signs nothing at all. A document with a policy
-  requires it, so a podssh that cannot read the rules refuses the document and
-  keeps the one before.
+  of podssh node --allow are not narrowed by it. A rule limits podssh's door,
+  not what a login does behind it: who comes in to an SSH server reaches from
+  there what that machine reaches, its other ports too. The SSH server sets
+  that limit, for a key with command= and restrict in its line (sshd and podssh
+  serve). policy check FROM TO says what the policy lets, with no connection:
+  FROM a member's name or key, TO NODE, NODE/ROUTE, exit:NODE, relay:NODE,
+  relay:* (a relay that is no member), USER@NODE (a login, below) or an
+  address; on stdout allowed or refused, a tab and the rule or the reason, and
+  0 or 77. policy test FILE runs the cases of FILE, {"expect": [{"from": "ci",
+  "to": "lab/db", "want": "allow", "note": "..."}]} (want allow or refuse),
+  through the same check: a line each, ok or FAIL with the rule or the reason,
+  and 65 when one is false. policy diff POLICY asks each question of the net
+  under the policy held and under POLICY. The questions are each member to each
+  node, and each route of a share, exit and relay role. Then the first address
+  of each range, relay:*, and each login that a rule ssh names. It prints each
+  answer that changes, + widened and - narrowed, then the counts; by the
+  answers, so a reordered policy changes nothing; --exit-code makes a widened
+  pair 65. policy set FILE prints the same before it signs; --expect FILE signs
+  nothing (65) when a case is false under the new policy, and --dry-run signs
+  nothing at all. A document with a policy requires it, so a podssh that cannot
+  read the rules refuses the document and keeps the one before.
 
   A rule may hold ssh, the login users that its members may take at its nodes
   with no SSH key: "ssh": ["deploy"]. This is as Tailscale SSH's rules do. A
