@@ -7,13 +7,14 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-29; the next session may resume on another host.
+Read on 2026-12-30; the next session may resume on another host.
 
 1. **The gate.** A push to `main` queues its gate behind the one before and off `main` a newer push cancels, so a
-   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `394e1cee6` CI run 52531861093 passed 20 of 20 jobs,
-   `macos` among them.
-2. **Releases.** The newest beta is `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`, tag run 52554989111: the warm SSH of
-   T-1293 to T-1304, `russh` 0.67.1 of T-1318, PodUtils/podcrates `v0.98.1`). Its `image` job was red, so the image has no
+   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `9b8588f03` CI run 52806900199 passed each job but
+   `macos-15-intel`, which was ended before its end.
+2. **Releases.** The newest beta is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, tag run 52831282456: the door of a node
+   follows the lists of its owner, T-1319, T-1372 and T-1412, and a mux and a session lose fewer roads, T-1376, T-1378,
+   T-1413 to T-1417; PodUtils/podcrates `v0.100.0`). Its `image` job was red, so the image has no
    attestation (T-1393). The newest stable is `v1.0.1` (2026-11-03, at `6ece1f9`). A beta goes out whenever it is needed
    and waits for no migration (the owner, 2026-12-25), after its gate and a black-box pass (T-809). podssh stays a beta
    until the owner calls it stable, and nothing goes to crates.io (T-687).
@@ -91,8 +92,8 @@ Read on 2026-12-29; the next session may resume on another host.
 
 ## Next
 
-In order (2026-12-29): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) the "Work order" below:
-the DERP home, `v1.1.0-beta.5`, `v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
+In order (2026-12-30): (1) a red job of the gate, and what testers find in `v1.1.0-beta.5`; (2) the "Work order" below:
+`v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
 T-1289, T-1290; (4) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement
 of memory and copies with 40 machines.
 
@@ -119,9 +120,11 @@ operator interrupts it.
 
 After a red gate and a test that fails at random:
 
-**First the DERP home** (T-1376): a node that lost its way out is found again. The search itself is PodUtils/podcrates@T-4649.
+**First what `v1.1.0-beta.5` left**: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
+(T-1419; then its ignored test of `carrier_dns` runs again); the image's attestation (T-1393); the finds of the last
+readers (T-1420 to T-1423); a node that starts on the roads that answer (T-1377).
 
-Then `v1.1.0-beta.5`, in this order (2026-12-29):
+Then `v1.1.0-beta.6`, in this order (2026-12-30):
 
 2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
@@ -135,14 +138,14 @@ Then `v1.1.0-beta.5`, in this order (2026-12-29):
 7. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
    T-1352, T-1363 and T-1364.
 
-**The gate of beta.5:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
+**The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
 and a copy of 1 GB, on two guests.
 
 Behind it:
 
-2. `v1.1.0-beta.6`: `pod-dial` as one of the ways (T-1358); the same host key again, and another one stops (T-1360); profiles and two
+2. `pod-dial` as one of the ways (T-1358); the same host key again, and another one stops (T-1360); profiles and two
    versions side by side (T-1361); the hand-over at an update (T-1362, T-1365).
-3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind `v1.1.0-beta.6`: T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
+3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind them: T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
    T-1324, T-1325 to T-1329, T-1330.
 4. Copies with resume and several streams (T-1309, T-1311), forwards that end alone (in beta.4; a further fault is an entry),
    the weight for 60 machines (T-1339, T-1330, T-1368), then T-1366 and T-1367.

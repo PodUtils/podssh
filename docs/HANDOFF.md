@@ -1,15 +1,17 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-29, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-30, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## Where things stand
 
-- **`v1.1.0-beta.4` is out** (2026-12-29, `394e1cee6`, tag run 52554989111). Its notes say what was checked
-  (`docs/releases/v1.1.0-beta.4.md`). Three users said SHIP to its candidate. The image has no attestation (T-1393).
-- **Next:** the DERP home (T-1376), then `v1.1.0-beta.5` (`TODO/PROGRESS.md`, "Work order").
+- **`v1.1.0-beta.5` is out** (2026-12-30, `9b8588f03`, tag run 52831282456). Its notes say what was checked
+  (`docs/releases/v1.1.0-beta.5.md`). The image has no attestation (T-1393). No repaired `v1.0.x` comes.
+- **Next:** what beta.5 left, then `v1.1.0-beta.6` (`TODO/PROGRESS.md`, "Work order").
+- **Runners:** GitHub can be short of Apple silicon (`macos-15`): a job that is "not acquired" is run again with
+  `gh run rerun ID --failed`, which works only once the whole run has ended.
 - **The gate:** a push to `main` queues its gate behind the one before; off `main` a newer push cancels. To gate a
   commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R
   PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`).
@@ -34,8 +36,8 @@ Read on 2026-12-29. A worktree is under `.claude/worktrees/`. Local branches are
 | Branch (worktree) | Holds |
 | --- | --- |
 | `w-beta` (`home2`) | The release commit `394e1cee6`, and this record |
-| `w-lock` (`lock`) | For beta.5: a mux whose home was deleted ends (T-1348), committed; the lock file (T-1349), WIP |
-| `w-connect` (`autostart`) | For beta.5: `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351), both WIP |
+| `w-lock` (`lock`) | For beta.6: a mux whose home was deleted ends (T-1348), committed; the lock file (T-1349), WIP |
+| `w-connect` (`autostart`) | For beta.6: `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351), both WIP |
 | `w-exec` (`exec`) | A `ProxyCommand` of an ssh_config file after consent (T-1300), WIP, not built |
 | `w-t18` (`t18`) | Tests of the copy both ways, on Linux and Windows (T-1346) |
 | `w-bench` (`bench`) | A bench with a loss of segments, WIP |

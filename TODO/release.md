@@ -1658,7 +1658,9 @@ The job passes on a test tag or a dry run that reaches the check, and fails on a
 2026-12-29, not yet in a run at GitHub: `scripts/check-image.sh` pulls each platform by the digest of its own manifest and asks that the index
 holds no platform beside the files. A dry run of `release.yml` pushes to a registry on the runner (`images/registry`) and takes the same way
 to the end of the check. Tried on a Linux host with four small files: right files pass, a wrong file and a platform with no file fail.
-Next: the dry run of the next release shows it on a runner.
+2026-12-30: the dry run 52752522351 took the whole way of the check on a runner, and so did the tag run 52831282456, where the images equal
+the files. Then the attestation failed with "No credentials found for registry ghcr.io": the step before it had logged out. A dry run leaves
+that step out. The early logout is gone. Next: the tag run of the next release stores the attestation and checks it.
 
 # T-1394: The release files are built with two versions of Rust
 
