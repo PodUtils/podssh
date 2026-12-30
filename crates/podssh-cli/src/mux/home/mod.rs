@@ -9,6 +9,9 @@ pub mod answer;
 mod autostart;
 pub mod client;
 mod cmd;
+mod cmd_end;
+pub mod deleted;
+mod drain;
 mod guard;
 mod host;
 mod kids;
@@ -62,6 +65,8 @@ pub struct HomeFlags {
     pub fallbacks: Vec<String>,
     pub aliases: Vec<String>,
     pub processes: Option<String>,
+    /// `--drain SECONDS` of `remove` and `stop`.
+    pub drain: Option<String>,
 }
 
 impl HomeFlags {
@@ -77,6 +82,7 @@ impl HomeFlags {
             fallbacks: many("fallback"),
             aliases: many("alias"),
             processes: one("processes"),
+            drain: one("drain"),
         }
     }
 }
@@ -100,7 +106,9 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     // `start` and `stop` of a host that is no machine of the home are those
     // of its engine alone; so are `exec`, `forward`, `check` and `list`.
     if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
-        if *flags == HomeFlags::default() {
+        // `check` has a document of its own.
+        let json = flags.json && sub == "check";
+        if *flags == (HomeFlags { json, ..HomeFlags::default() }) {
             return None;
         }
     }
@@ -155,6 +163,15 @@ fn wait(args: &MuxArgs) -> Done<Option<u64>> {
     }
 }
 
+/// `--drain`, once it is a number in its range.
+fn drain(flags: &HomeFlags) -> Done<Option<u64>> {
+    let Some(text) = &flags.drain else { return Ok(None) };
+    match text.parse().ok().filter(|seconds| *seconds <= 86_400) {
+        Some(seconds) => Ok(Some(seconds)),
+        None => Err(Fail::usage(format!("--drain {text}: a number of seconds from 0 to 86400"))),
+    }
+}
+
 /// `--ahead`, once it is a number in its range.
 fn ahead(args: &MuxArgs) -> Done<Option<u32>> {
     match &args.bad_ahead {
@@ -175,16 +192,20 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", entry),
+        (args.lock_file.is_some(), "--lock-file", entry),
         (args.result.is_some(), "--result", &["exec"]),
         (!flags.fallbacks.is_empty(), "--fallback", entry),
         (!flags.aliases.is_empty(), "--alias", entry),
         (flags.all, "--all", &["start", "stop", "restart"]),
         (flags.processes.is_some(), "--processes", &["start"]),
         (forwards.iter().any(|f| !f.is_empty()), "-R, -L and -D", &["tunnel"]),
-        (args.wait.is_some() || args.bad_wait.is_some(), "--wait", &["start"]),
+        (args.wait.is_some() || args.bad_wait.is_some(), "--wait", &["start", "stop"]),
+        (flags.drain.is_some(), "--drain", &["remove", "stop"]),
+        (args.id.is_some(), "--id", &["exec"]),
         (args.control_persist.is_some(), "--control-persist", &[]),
         (args.mux_key.is_some(), "--mux-key", &[]),
         (args.no_reconnect, "--no-reconnect", &[]),
+        (args.no_start, "--no-start", &["exec", "connect", "ssh-config"]),
     ] {
         if given && !takes.contains(&sub) {
             let for_ = if takes.is_empty() { "start without --home".into() } else { takes.join(" and ") };
@@ -201,7 +222,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
 
 async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'_>) -> Done<i32> {
     let flags = &args.machines;
-    let ahead = ahead(args)?;
+    let more = cmd::More { ahead: ahead(args)?, lock_file: args.lock_file.clone() };
     let words: Vec<String> = args.second.iter().chain(&args.rest).cloned().collect();
     // A question about a home that is not there makes none.
     let home = Home::open(dir, matches!(sub, "add" | "start" | "run" | "guard"))?;
@@ -215,9 +236,9 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         alone()?;
     }
     match sub {
-        "add" => cmd::add(&home, flags, ahead, need()?, words, said).await,
-        "change" => cmd::change(&home, flags, ahead, need()?, words, said).await,
-        "remove" => cmd::remove(&home, need()?, said).await,
+        "add" => cmd::add(&home, flags, &more, need()?, words, said).await,
+        "change" => cmd::change(&home, flags, &more, need()?, words, said).await,
+        "remove" => cmd_end::remove(&home, need()?, drain(flags)?, said).await,
         "status" => cmd::status(&home, name, said).await,
         "start" | "stop" => {
             if flags.all == name.is_some() {
@@ -225,7 +246,7 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
             }
             match sub {
                 "start" => cmd::start(&home, flags, name, wait(args)?, said).await,
-                _ => cmd::stop(&home, name, said).await,
+                _ => cmd_end::stop(&home, name, drain(flags)?, wait(args)?, said).await,
             }
         }
         "restart" if name.is_some() => Err(Fail::usage("restart is for the whole home, and takes no name")),

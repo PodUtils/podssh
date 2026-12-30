@@ -30,15 +30,18 @@ pub enum Runs {
 /// End what runs on the channel, until the server closed it or the close is on
 /// its way. What still comes is thrown away, and gives the server no window
 /// back. Once the close came from this side, russh takes the channel for gone
-/// and hands on no close of the server's: there is nothing to wait for.
-pub async fn hang_up(writer: &ChannelWriteHalf<Msg>, reader: &mut ChannelReadHalf, runs: Runs) {
-    if runs == Runs::Command && closed_beside(reader, signals(writer)).await {
-        return;
+/// and hands on no close of the server's: there is nothing to wait for. True
+/// where the server said that the command ended.
+pub async fn hang_up(writer: &ChannelWriteHalf<Msg>, reader: &mut ChannelReadHalf, runs: Runs) -> bool {
+    let mut over = false;
+    if runs == Runs::Command && closed_beside(reader, &mut over, signals(writer)).await {
+        return over;
     }
     let close = async {
         let _ = writer.close().await;
     };
-    closed_beside(reader, close).await;
+    closed_beside(reader, &mut over, close).await;
+    over
 }
 
 /// The signals of a command whose client went, and the time that each has. For
@@ -50,17 +53,22 @@ pub(crate) async fn signals(writer: &ChannelWriteHalf<Msg>) {
     }
 }
 
-/// `work` while the channel's messages are taken: whether the channel closed
-/// before it was done.
-async fn closed_beside(reader: &mut ChannelReadHalf, work: impl Future<Output = ()>) -> bool {
+/// `work` while the channel's messages are taken: whether the channel ended
+/// before it was done. `over`: by a word of the server, not by the loss of the
+/// connection.
+async fn closed_beside(reader: &mut ChannelReadHalf, over: &mut bool, work: impl Future<Output = ()>) -> bool {
     tokio::pin!(work);
     loop {
         tokio::select! {
             () = &mut work => return false,
-            message = reader.wait() => {
-                if matches!(message, None | Some(ChannelMsg::Close)) {
+            message = reader.wait() => match message {
+                None => return true,
+                Some(ChannelMsg::Close) => {
+                    *over = true;
                     return true;
                 }
+                Some(ChannelMsg::ExitStatus { .. } | ChannelMsg::ExitSignal { .. }) => *over = true,
+                Some(_) => {}
             }
         }
     }

@@ -107,6 +107,9 @@ pub struct SshArgs {
     /// Not a flag: the caller sets the one host key that is taken, whatever
     /// the options say (a machine of a home of `podssh mux`).
     pub pinned: bool,
+    /// Not a flag: a mux connects, so a `Host` block that leads stock ssh to
+    /// one ([`crate::mux`]) is not for it.
+    pub past_mux: bool,
     /// `--policy FILE`: the algorithm policy that judges the destination's
     /// KEXINIT before any login (T-838), unread.
     pub policy: Option<String>,
@@ -426,6 +429,7 @@ impl SshArgs {
             node_key: one("node-key"),
             host_key_fingerprint: one("host-key-fingerprint"),
             pinned: false,
+            past_mux: false,
             policy: one("policy"),
             no_e2e: flag("no-e2e"),
             iroh_relay: one("iroh-relay"),

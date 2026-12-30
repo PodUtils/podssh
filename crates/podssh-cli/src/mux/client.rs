@@ -11,12 +11,12 @@ mod start;
 use std::io::Write;
 
 use podssh_ssh::EXIT_FAILURE;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub(super) use self::list::list;
 use self::reach::asked;
-pub(super) use self::reach::{ask, reach, Patience, STILL};
-pub(super) use self::start::start;
+pub(super) use self::reach::{ask, ask_before, reach, Patience, STILL};
+pub(super) use self::start::{serves, start, LEFT};
 use super::frame::{self, Op, Why};
 use super::local::{self, Home, Site};
 use super::{binding, no_mux, MuxArgs, Spec};
@@ -66,13 +66,13 @@ pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     }
     // A machine of the home by its name.
     if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
-        return Ok(Found::Machine(home, name));
+        return Ok(Found::Machine(home.started_by_others(args.no_start), name));
     }
     let place = local::place(&site(args)?, &local::key(host));
     // A home with machines and no mux of a host by that name: the word is
     // most often a slip, and the advice to start it would dial a stranger.
     #[cfg(unix)]
-    if let (Some(dir), Ok(at)) = (args.home(), &place)
+    if let (Some(dir), Ok(at)) = (args.home().filter(|_| !args.start), &place)
         && !std::path::Path::new(at).exists()
     {
         super::home::no_such(&dir, host).map_err(Failed::of_home)?;
@@ -228,32 +228,61 @@ struct Reported {
     pid: u64,
     /// Why no command goes out now, and what `check` gives for it.
     trouble: Option<(String, i32)>,
+    /// The reason of its lock file, while that is there.
+    locked: Option<String>,
 }
 
 impl Reported {
     fn of(host: &str, reply: &serde_json::Map<String, Value>) -> Reported {
         let text = |name: &str| reply.get(name).and_then(Value::as_str);
         let pid = reply.get("pid").and_then(Value::as_u64).unwrap_or_default();
+        let locked = text("lock_reason").map(String::from);
         let state = text("state").filter(|state| *state != "up");
-        let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None } };
+        let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None, locked } };
         let code = match (state, text("reason_code")) {
             ("refused", Some("config_bad")) => EX_CONFIG,
             ("refused", _) => EX_NOPERM,
             _ => EX_TEMPFAIL,
         };
         let why = text("waiting_reason").map_or_else(String::new, |why| format!(": {why}"));
-        Reported { word: state.into(), pid, trouble: Some((format!("the mux of {host} is {state}{why}"), code)) }
+        let trouble = Some((format!("the mux of {host} is {state}{why}"), code));
+        Reported { word: state.into(), pid, trouble, locked }
     }
 }
 
-/// `check`: `running` or the state of a mux that is not connected, the
+/// `check`: `running`, `locked`, or the state of a mux that is not connected, the
 /// engine's pid and its place on stdout; 0 only where a command goes out now.
+/// With `--json` the machine's row of the status, and the place, in place of
+/// the line.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let json = args.machines.json;
     let (at, reply) = match asked(args, &Op::Check, err) {
         Ok(got) => got,
+        Err(failed) if json => {
+            let Why { text, code, kind } = &failed.why;
+            return checked(json!({"error": text, "reason_code": code, "kind": kind}), failed.code(args), out);
+        }
         Err(failed) => return failed.say(args, err),
     };
-    let Reported { word, pid, trouble } = Reported::of(args.host(), &reply);
+    let Reported { mut word, pid, mut trouble, locked } = Reported::of(args.host(), &reply);
+    // Connected or not: no command goes out, and none waits.
+    if let Some(why) = locked {
+        word = "locked".into();
+        trouble = Some((format!("the mux of {} is locked: {why}", args.host()), EX_NOPERM));
+    }
+    if json {
+        let mut fields = Value::Object(reply);
+        fields["place"] = at.to_string().into();
+        let code = trouble.as_ref().map_or(0, |(_, code)| *code);
+        if let Some((line, code)) = trouble {
+            fields["error"] = line.into();
+            if word == "locked" || fields["reason_code"].is_null() {
+                fields["reason_code"] = word.into();
+            }
+            fields["kind"] = if code == EX_TEMPFAIL { "retry" } else { "refused" }.into();
+        }
+        return checked(fields, code, out);
+    }
     let _ = writeln!(out, "{word}\t{pid}\t{at}");
     trouble.map_or(0, |(line, code)| {
         let _ = writeln!(err, "podssh mux: {line}");
@@ -261,8 +290,23 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
     })
 }
 
-/// `stop`: the engine ends, and its connection.
+/// The document of `check --json`, and the exit code.
+pub(super) fn checked(fields: Value, code: i32, out: &mut dyn Write) -> i32 {
+    let mut fields = super::home::answer::fields(fields);
+    fields.remove("ok");
+    fields.remove("schema");
+    let _ = writeln!(out, "{}", super::home::answer::document(code == 0, fields));
+    code
+}
+
+/// `stop`: the engine ends, and its connection. The mark comes first, also
+/// where none runs just now: the next ssh of an editor would start it again.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
+    let place = site(args).ok().and_then(|site| local::turn_place(&site, &local::key(args.host())).ok());
+    if let Some(Err(e)) = place.map(|place| super::beside::Beside::of(&place).stop()) {
+        let why = podssh_ws::text::said(&e);
+        let _ = writeln!(err, "podssh mux: an ssh with connect --start can start it again, as no mark was made: {why}");
+    }
     done(args, &Op::Stop, err)
 }
 

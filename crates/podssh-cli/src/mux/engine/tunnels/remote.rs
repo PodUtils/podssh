@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 use super::carry::carry;
 use super::held::Port;
 use super::{side, Aim, Hub, Trouble, Tunnel, Word, FREE_LIMIT};
+use crate::mux::engine::gate::LOCKED;
 use crate::mux::engine::link::Conn;
 use crate::mux::engine::pool::WarmConn;
 
@@ -58,9 +59,11 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) -> bool
             Ok(conn) => conn,
             Err(refused) => {
                 let word = if refused.kind == Kind::Retry { Word::Waiting } else { Word::Refused };
+                let locked = refused.code == LOCKED;
                 tunnel.stands(word, Some(refused.into()), &hub.log);
                 tokio::select! {
                     changed = link.changed() => if changed.is_err() { break },
+                    () = hub.pool.gate.opens(), if locked => {}
                     () = stopped(&mut stop) => break,
                 }
                 continue;
@@ -178,7 +181,7 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) -> bool
     if port == 0 || !(unsure && !tunnel.is_lent() || hub.marks.left(port)) {
         return !unsure;
     }
-    match tokio::time::timeout(DIAL_LIMIT, hub.pool.current(None, Arc::new(|_| {}))).await {
+    match tokio::time::timeout(DIAL_LIMIT, hub.pool.connected(None, Arc::new(|_| {}))).await {
         Ok(Ok(conn)) => side::look(&hub.marks, &conn, port).await == Port::Free,
         _ => false,
     }
@@ -287,6 +290,9 @@ fn sink(tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, hub: &Arc<Hub>) -> Sink {
     Arc::new(move |mut arrival: Arrival| {
         // A reply that drops refuses the channel.
         let Some(conn) = conn.upgrade() else { return };
+        if let Err(refused) = hub.pool.gate.check() {
+            return tunnel.failed(refused.text);
+        }
         let work = conn.work();
         match tunnel.aim() {
             Aim::Give(sink) => {

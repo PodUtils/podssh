@@ -20,7 +20,10 @@
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
+#[cfg(any(unix, windows))]
+mod beside;
 pub(crate) mod binding;
+mod given;
 pub mod home;
 mod place;
 mod took;
@@ -56,6 +59,7 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+use given::connection_flags;
 pub(crate) use outcome::Before;
 
 use crate::exitmap::sysexits::EX_SOFTWARE;
@@ -102,6 +106,10 @@ pub struct MuxArgs {
     pub home: Option<String>,
     /// `--no-reconnect`: the mux ends with its connection.
     pub no_reconnect: bool,
+    /// `--no-start`: a client that starts no mux.
+    pub no_start: bool,
+    /// `--start` of `connect`: start the mux where none runs.
+    pub start: bool,
     /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
     /// to be sent; [`check`] reads it.
     pub within: Option<u64>,
@@ -112,8 +120,12 @@ pub struct MuxArgs {
     pub ahead: Option<usize>,
     /// `--ahead`'s value where it is no number in its range.
     pub bad_ahead: Option<String>,
+    /// `--lock-file FILE`, as it was given; [`check`] makes the path whole.
+    pub lock_file: Option<String>,
     /// `--result FILE` of `exec`.
     pub result: Option<String>,
+    /// `--id NAME` of `exec`: what a drain calls the command.
+    pub id: Option<String>,
     /// The caller-resolved name of the mux, shared by aliases of one destination.
     pub mux_key: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
@@ -141,12 +153,16 @@ impl MuxArgs {
             machines: home::HomeFlags::from_matches(m),
             home: one("home"),
             no_reconnect: m.get_flag("no-reconnect"),
+            no_start: m.get_flag("no-start"),
+            start: m.get_flag("start"),
             within: None,
             bad_wait: wait.clone().filter(|text| seconds(text).is_none()),
             wait: wait.as_ref().and_then(seconds),
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
+            lock_file: one("lock-file"),
             result: one("result"),
+            id: one("id"),
             mux_key: one("mux-key"),
             refused,
         }
@@ -222,6 +238,10 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     let ask = match check(&mut args) {
         Ok(ask) => ask,
         Err(refusal) => {
+            if args.subcommand.as_deref() == Some("check") && args.machines.json {
+                let fields = serde_json::json!({"error": refusal.message, "reason_code": "usage", "kind": "usage"});
+                return client::checked(fields, refusal.code, out);
+            }
             if let Some(file) = &result {
                 outcome::refused(file, refusal.code, &refusal.message, err);
             }
@@ -308,26 +328,35 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         return Err(format!("--wait {text}: a number of seconds from 1 to 86400").into());
     }
     if sub == "exec" && args.engine() {
-        let within = connect_timeout(&mut args.ssh)?;
+        let within = given::connect_timeout(&mut args.ssh)?;
         args.within = within.into_iter().chain(args.wait).min();
     }
     let ssh = &args.ssh;
     let forwards =
         ![&ssh.local_forwards, &ssh.dynamic_forwards, &ssh.remote_forwards].iter().all(|specs| specs.is_empty());
+    // The words of a start stand in the block of `ssh-config` too.
+    let starts = if args.start { &["start", "ssh-config", "connect"][..] } else { &["start", "ssh-config"][..] };
     for (given, flag, takes) in [
-        (args.control_persist.is_some(), "--control-persist", &["start"][..]),
-        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
+        (args.start, "--start", &["connect"][..]),
+        (args.control_persist.is_some(), "--control-persist", starts),
+        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", starts),
         (args.wait.is_some(), "--wait", &["start", "exec", "check", "stop", "connect", "ssh-config"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
-        (args.no_reconnect, "--no-reconnect", &["start"][..]),
+        (args.no_reconnect, "--no-reconnect", starts),
+        (args.no_start, "--no-start", &["exec", "connect", "ssh-config"][..]),
+        (args.lock_file.is_some(), "--lock-file", starts),
+        (args.id.is_some(), "--id", &["exec"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
-        (connection_flags(ssh), "a connection flag", &["start"][..]),
+        (connection_flags(ssh), "a connection flag", starts),
     ] {
         if given && !takes.contains(&sub.as_str()) {
             return Err(format!("{flag} is for {}", takes.join(" and ")).into());
         }
+    }
+    if args.start && args.no_start {
+        return Err("--start and --no-start: give one of them".into());
     }
     if cfg!(windows) && ssh.tty > 0 {
         return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"
@@ -337,6 +366,13 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     if !args.engine() && args.no_reconnect {
         return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
     }
+    if let Some(text) = &args.lock_file {
+        if !args.engine() {
+            return Err("--lock-file is for a mux of a home on this system: give --home DIR".into());
+        }
+        args.lock_file = given::lock_file(text)?;
+    }
+    given::command_id(args.id.as_deref(), args.engine())?;
     if !args.engine() && args.wait.is_some() {
         return Err("--wait is for a mux of a home on this system: give --home DIR".into());
     }
@@ -433,39 +469,6 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     args.ssh.destination = Some(host);
     Ok(ask)
-}
-
-/// The `ConnectTimeout` of `exec`, taken out of its `-o`: the one keyword of
-/// a connection that a command of the engine has a use for.
-fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> {
-    let mut settings = crate::ssh::options::Settings::default();
-    let is_it = |raw: &str| {
-        let name = raw.trim_start().split(|c: char| c == '=' || c.is_whitespace()).next();
-        name.is_some_and(|name| name.eq_ignore_ascii_case("ConnectTimeout"))
-    };
-    for list in [&mut ssh.options, &mut ssh.long_options] {
-        for raw in list.iter().filter(|raw| is_it(raw)) {
-            settings.apply(raw)?;
-        }
-        list.retain(|raw| !is_it(raw));
-    }
-    Ok(settings.connect_timeout)
-}
-
-/// Whether a flag of the connection was given: each field of `SshArgs` but
-/// the positionals, `-v`, `-q`, and the flags that mux reads itself.
-fn connection_flags(ssh: &SshArgs) -> bool {
-    let mut given = ssh.clone();
-    given.destination = None;
-    given.command.clear();
-    given.verbose = 0;
-    given.quiet = 0;
-    given.local_forwards.clear();
-    given.dynamic_forwards.clear();
-    given.remote_forwards.clear();
-    given.tty = 0;
-    given.stdin_null = false;
-    given != SshArgs::default()
 }
 
 /// A runtime for one run, or the line that says why there is none.

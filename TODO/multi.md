@@ -6694,7 +6694,7 @@ a command that ends by that end. Report the fault to the OpenSSH of Windows, wit
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6711,10 +6711,18 @@ The mux looks each 30 s whether its socket in the home is there and its own. Whe
 its commands ended. The process of a home of machines, and its guard, do the same. A process that hands over is no such case. On Windows the
 folder of the home is what is looked for.
 
+## Decision
+
+Keep a handle to the directory. Testing the path alone would mistake a move or a temporary lookup error for deletion. Poll on a blocking thread every 30 s so an idle home can finish within 40 s. An idle client is no running command.
+
 ## Prove
 
 A test in `crates/podssh-cli/tests/mux_faults.rs`: a home is deleted, and the mux and its connection are gone within 40 s, while a
 command that runs goes on to its end.
+
+## Done
+
+2026-12-30, in the commit for T-1348. On Linux a moved home kept its guard and machine process. Deletion ended the guard and let a 45 s command exit with 7 before the mux and login went away. A single-host mux also finished its 35 s command and exited within 40 s. The Windows deletion check was read only.
 
 # T-1349: A program cannot lock a mux: a machine whose time is over still takes commands
 
@@ -6742,6 +6750,9 @@ anything is sent: 77, `sent` false, `locked`, with the first line of FILE as its
 ## Prove
 
 A test against `sshd`: a command before, under and after the lock, one that waits, one through stock `ssh`, and none that ran under the lock.
+
+The joined Linux fixture waits for a server-side start marker from both native exec and stock ssh before
+it creates the lock. Both commands must finish, and a fresh stock command must leave its marker absent.
 
 # T-1350: `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does
 
@@ -7330,7 +7341,7 @@ A node with a silent relay and a live DERP stand-in: a command through a mux wor
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7348,9 +7359,22 @@ it.
 `mux remove NAME --drain SECONDS`: take nothing new, give up what waits (69), and return when each sent command ended, or name those
 that did not, with an exit code of their own. Make `stop --wait` work, or take it out of the help. Give `check` a `--json`.
 
+## Decision
+
+A generation of the machine shares a record of admissions across reconnects. A hand-over keeps a stream to the previous process so that a drain can reach earlier commands. A silent server cannot prove that an exec request in flight will never start. Report it by ID and keep its outcome unknown. Exit 79 follows the last sysexits code and distinguishes this case from a failed request to stop.
+
 ## Prove
 
 On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no command starts, and each one under way is named.
+
+## Done
+
+2026-12-30, in the commit for T-1383. The engine closes admission before waiting. Both remove and stop NAME accept --drain, stop NAME accepts --wait, and check accepts --json. On Linux the loopback tests covered a lost connection, two hand-overs, stock SSH and the two process layouts. On the 400 ms each-way line, 20 rounds of 20 requests per verb with a 10 s drain left no late start. The one-second drain on a held line named every late start.
+
+In the join with T-1349 and T-1350, the native client and stock ssh take a lease through the same lock check.
+Only a successful admission creates its drain receipt. The receipt follows the connection that owns the command.
+Linux loopback tests covered a lock during a drain, a locked JSON check, a drain during a stock ssh start, and
+removal while the line was silent. All four tests passed and all four detected their planted defects.
 
 # T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
 
@@ -7359,7 +7383,7 @@ On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no com
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7373,9 +7397,17 @@ A program relies on the order: when `remove` returned, each waiting command is g
 
 Write the promise for `remove` and `stop NAME` into the manual and `docs/cli.md`, and hold it with a test.
 
+## Decision
+
+State the promise for acknowledged ends (0 and 79). A timeout while reaching the mux cannot make that promise. Separate queued work from SSH requests that may already be in flight.
+
 ## Prove
 
 A test: callers that wait at a held line, then `remove`; each ends with `sent` false before `remove` returns or right after it.
+
+## Done
+
+2026-12-30, in the commit for T-1384. Five waiting clients on a held line each received 69, sent false and not_running after remove, stop NAME and remove with a drain. The server file stayed empty after traffic resumed. The manual and docs/cli.md describe this order.
 
 # T-1385: A session that a mux opened ahead can take a command while the line is silent
 
@@ -7384,7 +7416,7 @@ A test: callers that wait at a held line, then `remove`; each ends with `sent` f
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7399,9 +7431,17 @@ A command goes into a channel that was opened ahead, and starts on the machine w
 
 At a `remove`, close the sessions ahead first. No session ahead takes a command while bytes to the server have no answer.
 
+## Decision
+
+A byte can belong to another channel. Use the existing SSH ping and its own reply for each competing request. Concurrent pings travel together. This avoids a change to russh and keeps an idle warm command at one round trip.
+
 ## Prove
 
 A held line with sessions ahead: no command starts after `remove`, and a warm command on a good line still takes one round trip.
+
+## Done
+
+2026-12-30, in the commit for T-1385. A held line admitted only the first request. With 400 ms delay each way the median of nine isolated commands was 817 ms. Spare channels close when admission stops, including channels delivered during shutdown.
 
 # T-1386: `mux exec` starts the mux of a home that somebody ended on purpose
 

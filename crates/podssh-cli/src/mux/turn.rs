@@ -19,7 +19,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use pod_core::lock::FileLock;
+use pod_core::lock::{FileLock, Mode};
 
 use crate::detach::lock::still_named;
 use crate::node_install::lock::{try_hold, Tried};
@@ -59,6 +59,14 @@ pub enum Turn {
 /// The lock's path beside the socket `socket`.
 pub fn path_of(socket: &Path) -> PathBuf {
     socket.with_extension("lock")
+}
+
+/// Whether a start of the mux whose socket is `socket` goes on just now: one
+/// that is there may still fail. The shared lock of this look keeps no other
+/// look out.
+pub fn is_taken(socket: &Path) -> bool {
+    let path = path_of(socket);
+    path.exists() && matches!(FileLock::try_lock_existing(&path, Mode::Shared), Ok(None))
 }
 
 /// Wait at most `bound` for the turn of the mux whose socket is `socket`.

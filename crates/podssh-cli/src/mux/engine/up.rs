@@ -8,9 +8,9 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
-use super::exec::{code_of, lines, saying, Gone, Inbox};
-use super::pool::{self, Pool};
-use crate::mux::frame::{self, Frames, Kind, Why};
+use super::exec::{lines, refusal, saying, Gone, Inbox};
+use super::pool::Pool;
+use crate::mux::frame::{self, Frames, Kind};
 
 /// Reply once `pool` has its connection, or with the reason of the dial that
 /// this request started; `within` seconds at most.
@@ -26,7 +26,7 @@ where
     let answer = match inbox.beside(up).await.and_then(std::convert::identity) {
         Err(Gone) => return,
         Ok(Ok(())) => frame::ok(serde_json::Map::new()),
-        Ok(Err(why)) => frame::refused(code_of(&why), &Why::new(why.text, why.code, pool::word(why.kind))),
+        Ok(Err(why)) => refusal(why),
     };
     let _ = frame::write(wr, Kind::Reply, &answer).await;
 }

@@ -36,7 +36,7 @@ fn silent() -> Arc<Tunnels> {
     let way = resolve(&args, &Env::default()).unwrap_or_else(|e| panic!("{e}"));
     let dialer = Warmer { ssh: SshDialer::new(vec![way]), ahead: 0, far: Arc::default() };
     let log = Arc::new(Log::new(LogLevel::Quiet));
-    let pool = Pool::new(Link::start(dialer, Settings::new("silent"), Arc::new(Alone)), "silent", &log);
+    let pool = Pool::new(Link::start(dialer, Settings::new("silent"), Arc::new(Alone)), "silent", Arc::default(), &log);
     Tunnels::new(&Arc::new(pool), Bind::default(), &log)
 }
 

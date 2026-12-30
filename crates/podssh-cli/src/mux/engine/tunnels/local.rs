@@ -10,7 +10,7 @@ use futures_util::stream::{FuturesUnordered, StreamExt};
 use podssh_ssh::local::{self, Accepted, LocalForward, Target};
 use podssh_ssh::russh::ChannelOpenFailure;
 use podssh_ssh::socks;
-use podssh_ssh::warm::upstream::{Kind, Refused, Upstream};
+use podssh_ssh::warm::upstream::{Kind, Lease, Refused, Upstream};
 use podssh_ssh::Log;
 use tokio::sync::Semaphore;
 
@@ -136,17 +136,17 @@ async fn client(hub: Arc<Hub>, tunnel: Arc<Tunnel>, conn: Accepted) {
         Target::Socket(path) => hub.pool.direct_path(path).await,
         Target::Socks => return,
     };
-    match opened {
-        Ok(lease) => {
+    match opened.and_then(Lease::take) {
+        Ok((channel, place)) => {
             if let Some(version) = version
                 && socks::answer(&mut write, version, Ok(())).await.is_err()
             {
-                return drop(lease.channel.close().await);
+                return drop(channel.close().await);
             }
             tunnel.worked();
             let _counted = tunnel.counted();
-            carry(lease.channel, read, write).await;
-            drop(lease.place);
+            carry(channel, read, write).await;
+            drop(place);
         }
         Err(refused) => {
             if let Some(version) = version {

@@ -152,6 +152,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
             local_user: env.user.as_deref(),
             tag: args.tag.as_deref().or(settings.tag.as_deref()),
             command: args.command.join(" "),
+            past_mux: args.past_mux,
             session: match (args.no_command || args.stdio_forward.is_some(), args.subsystem) {
                 (true, _) => Some("none"),
                 (false, true) => Some("subsystem"),

@@ -44,6 +44,11 @@ pub const EXIT_USAGE: i32 = 64;
 /// `Unsupported`, the class of what a build lacks, is 80.
 pub const EXIT_NOT_IMPLEMENTED: i32 = 70;
 
+/// `podssh mux remove` or `stop` with `--drain`: a command that was sent may
+/// still run, or start. A code of its own, as the machine is ended all the
+/// same; `sysexits.h` ends at 78.
+pub const EXIT_DRAIN: i32 = 79;
+
 /// `EX_SOFTWARE`, per the `SessionFault` row of `exitmap::TABLE`.
 pub const EXIT_SOFTWARE: i32 = EXIT_NOT_IMPLEMENTED;
 

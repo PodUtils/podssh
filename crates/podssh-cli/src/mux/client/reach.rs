@@ -162,8 +162,18 @@ pub(in crate::mux) async fn ask(
     within: Option<Duration>,
     say: &mut dyn FnMut(String),
 ) -> Result<Map<String, Value>, Failed> {
-    let mut patience = Patience::new(host, within);
-    let mut stream = reach(at, host, &mut patience, say).await?;
+    ask_before(at, host, request, &mut Patience::new(host, within), say).await
+}
+
+/// A control request sharing its caller's deadline with the work that follows.
+pub(in crate::mux) async fn ask_before(
+    at: &Found,
+    host: &str,
+    request: &[u8],
+    patience: &mut Patience,
+    say: &mut dyn FnMut(String),
+) -> Result<Map<String, Value>, Failed> {
+    let mut stream = reach(at, host, patience, say).await?;
     let wrote = {
         let writing = frame::write(&mut stream, Kind::Request, request);
         tokio::pin!(writing);
@@ -179,7 +189,7 @@ pub(in crate::mux) async fn ask(
     }
     let mut frames = Frames::default();
     loop {
-        let got = owed(&mut frames, &mut stream, &mut patience, say).await?;
+        let got = owed(&mut frames, &mut stream, patience, say).await?;
         patience.heard();
         match got {
             Ok(Some((Kind::Reply, body))) => {

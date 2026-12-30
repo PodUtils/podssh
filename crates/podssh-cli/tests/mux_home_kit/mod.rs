@@ -100,6 +100,11 @@ impl Lab {
     /// A home with `count` machines, `m1` and so on, not started; `None`,
     /// said, where a machine needs an sshd and this host has none.
     pub fn new(count: usize) -> Option<Lab> {
+        Self::with_server(count, "")
+    }
+
+    /// Extra lines for this test's sshd, such as a subsystem.
+    pub fn with_server(count: usize, extra: &str) -> Option<Lab> {
         // The client of this process starts the program, not the test.
         // SAFETY: each test sets the one same value.
         unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", program()) };
@@ -112,8 +117,8 @@ impl Lab {
             let mut keygen = Command::new(program());
             keygen.args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
             assert!(keygen.status().unwrap().success());
-            let more = "MaxStartups 200\nLogLevel ERROR\n";
-            lab.sshd = Some(sshd::here(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), more))?);
+            let more = format!("MaxStartups 200\nLogLevel ERROR\n{extra}");
+            lab.sshd = Some(sshd::here(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), &more))?);
         }
         for n in 1..=count {
             lab.add(&format!("m{n}"), &[]);
@@ -155,6 +160,11 @@ impl Lab {
         let id = self.dir.join("id").display().to_string();
         let way = format!("ProxyCommand=exec:sh {}", path.display());
         ["-F", "none", "-i", &id, "-o", &way, &format!("{user}@machine.example")].map(String::from).to_vec()
+    }
+
+    /// A loopback port for this test's remote forward.
+    pub fn forward_port(&self) -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
     }
 
     pub fn port(&self) -> u16 {

@@ -191,8 +191,8 @@ impl Endpoint {
                 opened = tokio::time::timeout(limit, open) => opened,
                 _ = here.changed() => return,
             };
-            match opened {
-                Ok(Ok(Lease { channel: up, place })) => {
+            match opened.map(|lease| lease.and_then(Lease::take)) {
+                Ok(Ok((up, place))) => {
                     reply.accept().await;
                     pump::forward(channel, up, handle, Arc::default()).await;
                     drop(place);

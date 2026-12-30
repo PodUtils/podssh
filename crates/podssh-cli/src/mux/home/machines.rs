@@ -3,6 +3,8 @@
 //! again by itself, and the others do not hear of it. No lock is held here
 //! while anything waits, and none is of two machines.
 
+mod drain;
+
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +21,7 @@ use super::registry::{Machine, Registry, Tunnel};
 use super::slots::{pause, Slots};
 use super::status::{MachineStatus, TunnelStatus};
 use crate::mux::engine::link::{self, BoxFuture, Phase, Settings, Ticket};
+use crate::mux::engine::sent::{Left, Sent};
 use crate::mux::engine::told::Teller;
 use crate::mux::engine::warm::Warm;
 use crate::mux::Spec;
@@ -38,6 +41,10 @@ struct Served {
     tunnels: Vec<Tunnel>,
     /// None: its words cannot be used, and why.
     warm: Result<Arc<Warm>, String>,
+    /// What went out to it, also before a fault started it again.
+    sent: Arc<Sent>,
+    /// The drains that wait for its commands: no change touches it.
+    draining: usize,
     /// Starts it again after a fault.
     watch: Option<AbortHandle>,
     /// How often that was.
@@ -82,6 +89,8 @@ pub struct Machines {
     /// This process has the name, and so the ports of the tunnels.
     has_ports: AtomicBool,
     all: Mutex<BTreeMap<String, Served>>,
+    /// What the process before this one left of each machine.
+    before: Mutex<BTreeMap<String, Left>>,
     /// One change of the machines at a time.
     turn: tokio::sync::Mutex<()>,
 }
@@ -120,7 +129,7 @@ fn way(words: &[String], machine: &Machine) -> Result<Resolved, String> {
     let crate::parsed::Parsed::Command { ssh: Some(mut ssh), .. } = parsed else {
         return Err("podssh ssh does not take the words of the machine".into());
     };
-    (ssh.no_command, ssh.pinned) = (true, true);
+    (ssh.no_command, ssh.pinned, ssh.past_mux) = (true, true, true);
     let mut resolved = resolve::resolve_or_refuse(&ssh, &Env::from_process()).map_err(|refusal| refusal.message)?;
     if let Transport::Exec(program) = &mut resolved.transport {
         program.machine = Some(machine.name.clone());
@@ -155,6 +164,7 @@ fn settings(machine: &Machine) -> Settings {
 fn change(warm: &Warm, old: &Machine, new: &Machine, ways: Vec<Resolved>) {
     let other = old.host_key != new.host_key || old.args != new.args;
     let ahead = new.settings.spares as usize;
+    warm.lock_by(new.settings.lock_file.clone().map(Into::into));
     if other || old.fallbacks != new.fallbacks || old.settings.spares != new.settings.spares {
         warm.change(ways, settings(new), ahead, other);
     } else {
@@ -185,6 +195,7 @@ impl Machines {
             ssh_key: ssh_key.ok(),
             has_ports: AtomicBool::new(false),
             all: Mutex::default(),
+            before: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
         })
     }
@@ -203,7 +214,10 @@ impl Machines {
     pub async fn set(self: &Arc<Self>, registry: &Registry) {
         let turn = self.turn.lock().await;
         let mine: Vec<Machine> = registry.machines.iter().filter(|m| self.mine(m)).cloned().collect();
-        let new = |m: &&Machine| self.all().get(&m.name).is_none_or(|s| s.machine != **m || s.warm.is_err());
+        let new = |m: &&Machine| {
+            let stays = |s: &Served| s.draining > 0 || s.machine == **m && s.warm.is_ok() && !s.sent.is_shut();
+            !self.all().get(&m.name).is_some_and(stays)
+        };
         let new: Vec<Machine> = mine.iter().filter(new).cloned().collect();
         // Their words may name files, which are read with no lock held and on
         // no thread that serves the others.
@@ -212,7 +226,8 @@ impl Machines {
         let mut ended = Vec::new();
         {
             let mut all = self.all();
-            let gone: Vec<String> = all.keys().filter(|name| !mine.iter().any(|m| m.name == **name)).cloned().collect();
+            let gone = all.iter().filter(|(name, s)| s.draining == 0 && !mine.iter().any(|m| m.name == **name));
+            let gone: Vec<String> = gone.map(|(name, _)| name.clone()).collect();
             for name in gone {
                 self.log.say(&format!("{name}: ends"));
                 ended.extend(all.remove(&name));
@@ -225,6 +240,8 @@ impl Machines {
                         served.tunnels = tunnels;
                         continue;
                     }
+                    // A drain that began since its words were read.
+                    (Some(served), Some(_)) if served.draining > 0 => continue,
                     (Some(served), Some(ways)) => (served, ways),
                     (None, ways) => {
                         let ways = ways.unwrap_or_else(|| Err("its words were not read".into()));
@@ -236,7 +253,8 @@ impl Machines {
                     }
                 };
                 match (&served.warm, ways) {
-                    (Ok(warm), Ok(ways)) => {
+                    // One that takes nothing any more was started again.
+                    (Ok(warm), Ok(ways)) if !served.sent.is_shut() => {
                         change(warm, &served.machine, &machine, ways);
                         (served.machine, served.tunnels) = (machine, tunnels);
                     }
@@ -253,6 +271,12 @@ impl Machines {
             }
         }
         let freed = self.free_ports();
+        for served in &ended {
+            // Nothing that waits is sent, and who asks later for the end of
+            // the machine hears what was.
+            served.sent.shut();
+            self.keep_left(&served.machine.name, &served.sent);
+        }
         drop(turn);
         // The ends go on where nobody waits for them any more.
         let ends = ended.iter().filter_map(|served| served.warm.as_ref().ok().cloned());
@@ -276,15 +300,17 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let warm = ways.map(|ways| self.warm(&machine, ways));
+        let sent = Arc::<Sent>::default();
+        let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
-        Served { machine, tunnels, warm, watch, restarts: 0 }
+        Served { machine, tunnels, warm, sent, draining: 0, watch, restarts: 0 }
     }
 
-    fn warm(&self, machine: &Machine, ways: Vec<Resolved>) -> Arc<Warm> {
+    fn warm(&self, machine: &Machine, ways: Vec<Resolved>, sent: Arc<Sent>) -> Arc<Warm> {
         let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
-        let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, log);
+        let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, sent, log);
+        warm.lock_by(machine.settings.lock_file.clone().map(Into::into));
         if let Some(key) = &self.ssh_key {
             warm.serve_ssh(key.clone());
         }
@@ -320,7 +346,7 @@ impl Machines {
                 let Ok(ways) = ways(&machine) else { return };
                 let mut all = own.all();
                 let Some(served) = all.get_mut(&name) else { return };
-                warm = own.warm(&machine, ways);
+                warm = own.warm(&machine, ways, served.sent.clone());
                 served.warm = Ok(warm.clone());
                 served.restarts += 1;
                 if own.has_ports.load(Ordering::SeqCst) {

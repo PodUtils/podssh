@@ -21,6 +21,8 @@ pub(super) struct Facts<'a> {
     pub host_key: Option<&'a str>,
     /// Sessions in use, and clients that wait.
     pub counts: (usize, usize),
+    /// The lock file, and its reason where it is there.
+    pub lock: (Option<String>, Option<String>),
 }
 
 pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
@@ -52,6 +54,9 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "login_ms": state.login_ms,
         "retiring": state.retiring,
         "taking_over": false,
+        "lock_file": facts.lock.0,
+        "locked": facts.lock.1.is_some(),
+        "lock_reason": facts.lock.1,
     });
     match row {
         Value::Object(row) => row,
@@ -68,14 +73,14 @@ mod tests {
     #[test]
     fn a_row_has_each_field_of_the_contract() {
         let settings = Settings::new("box1");
-        let facts = Facts { name: "box1", settings: &settings, host_key: None, counts: (2, 1) };
+        let facts = Facts { name: "box1", settings: &settings, host_key: None, counts: (2, 1), lock: (None, None) };
         let empty = row(&State::default(), &facts);
         #[rustfmt::skip]
         let fields = [
             "name", "state", "connected", "since", "silent_since", "round_trip_ms", "drops", "failed_tries",
             "waiting_reason", "reason_code", "dial_exit_code", "retry_at", "way", "way_name", "sessions_open",
             "sessions_waiting", "connections", "silent_limit_s", "dial_limit_s", "host_key", "version", "pid",
-            "dial_ms", "login_ms", "retiring", "taking_over",
+            "dial_ms", "login_ms", "retiring", "taking_over", "lock_file", "locked", "lock_reason",
         ];
         for field in fields {
             assert!(empty.contains_key(field), "{field}");

@@ -7,6 +7,7 @@ use std::io::Write;
 use serde_json::{json, Map, Value};
 
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_SOFTWARE, EX_TEMPFAIL, EX_UNAVAILABLE, EX_USAGE};
+use crate::mux::engine::gate::{self, LOCKED};
 
 /// The version of each document.
 pub const SCHEMA: u64 = 1;
@@ -17,6 +18,8 @@ pub enum Kind {
     Retry,
     Refused,
     Usage,
+    /// Something was sent and nobody knows its end: no later try tells it.
+    Unknown,
 }
 
 impl Kind {
@@ -25,6 +28,7 @@ impl Kind {
             Kind::Retry => "retry",
             Kind::Refused => "refused",
             Kind::Usage => "usage",
+            Kind::Unknown => "unknown",
         }
     }
 }
@@ -61,6 +65,11 @@ impl Fail {
 
     pub fn not_running(text: impl Into<String>) -> Fail {
         Fail { kind: Kind::Refused, code: "not_running", text: text.into(), exit: EX_UNAVAILABLE }
+    }
+
+    /// The lock file of the machine is there, and gives the reason `why`.
+    pub fn locked(why: &str) -> Fail {
+        Fail { kind: Kind::Refused, code: LOCKED, text: gate::text(why), exit: EX_NOPERM }
     }
 
     /// Another process does it now, or did not end in time.
@@ -106,6 +115,7 @@ impl Fail {
             "config_bad",
             "no_answer",
             "usage",
+            LOCKED,
         ];
         let kind = match why.kind.as_str() {
             "refused" => Kind::Refused,

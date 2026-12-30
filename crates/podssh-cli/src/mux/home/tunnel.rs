@@ -97,6 +97,9 @@ pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<
     }
     let machine = Registry::change(home, |registry| {
         let at = registry.at(name)?;
+        if let Some(why) = registry.machines[at].locked() {
+            return Err(Fail::locked(&why));
+        }
         let machine = registry.machines[at].name.clone();
         let own = registry.tunnels.iter().filter(|t| t.kind == *kind && t.spec == *spec);
         if own.into_iter().any(|t| same(&t.machine, &machine)) {
