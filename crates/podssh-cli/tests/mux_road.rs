@@ -141,7 +141,13 @@ fn commands_outlive_the_loss_of_their_road_beside_a_connection_that_answers() {
     // The relay's name goes to the proxy: one that is pinned to the loopback
     // is reached with none, as the other way is.
     lab.env = set.filter(|(name, _)| name != "PODSSH_RELAY_ADDR").collect();
-    lab.env.push(("HTTPS_PROXY".into(), format!("http://127.0.0.1:{}", road.port)));
+    // Each name, as a host with a proxy of its own gives the small one.
+    for name in ["https_proxy", "HTTPS_PROXY"] {
+        lab.env.push((name.into(), format!("http://127.0.0.1:{}", road.port)));
+    }
+    for name in ["no_proxy", "NO_PROXY"] {
+        lab.env.push((name.into(), String::new()));
+    }
     let direct = lab.words(lab.port());
     let id = lab.dir.join("id").display().to_string();
     let user = direct.last().unwrap().split('@').next().unwrap();
