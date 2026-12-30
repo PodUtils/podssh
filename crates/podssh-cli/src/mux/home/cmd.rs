@@ -348,10 +348,10 @@ mod tests {
     #[test]
     fn an_explicit_default_silence_limit_survives_a_change() {
         let flags = HomeFlags { silent_limit: Some("10m".into()), ..HomeFlags::default() };
-        let chosen = settings(&flags, None, Settings::default()).unwrap();
+        let chosen = settings(&flags, &More { ahead: None, lock_file: None }, Settings::default()).unwrap();
         let saved = serde_json::to_vec(&chosen).unwrap();
         let read = serde_json::from_slice(&saved).unwrap();
-        let changed = settings(&HomeFlags::default(), Some(2), read).unwrap();
+        let changed = settings(&HomeFlags::default(), &More { ahead: Some(2), lock_file: None }, read).unwrap();
         assert_eq!(changed.silent_limit_s, 600);
         assert!(changed.silent_given);
         assert!(!Settings::default().silent_given);
