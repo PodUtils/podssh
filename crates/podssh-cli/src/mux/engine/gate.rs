@@ -26,6 +26,33 @@ const NO_REASON: &str = "the lock file gives no reason";
 /// not. One that cannot be looked for or read counts as there: who locks a
 /// machine must not lose to a right that is missing or a disk that fails.
 pub(in crate::mux) fn locked(path: &Path) -> Option<String> {
+    let path = path.to_owned();
+    bounded(move || read_lock(&path), READ_LIMIT)
+}
+
+const READ_LIMIT: Duration = Duration::from_millis(250);
+
+fn bounded(read: impl FnOnce() -> Option<String> + Send + 'static, limit: Duration) -> Option<String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+    struct Reader;
+    impl Drop for Reader {
+        fn drop(&mut self) { ACTIVE.fetch_sub(1, Ordering::AcqRel); }
+    }
+    if ACTIVE.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 32).then_some(n + 1)).is_err() {
+        return Some("all lock file readers are busy".into());
+    }
+    let reader = Reader;
+    let (send, recv) = std::sync::mpsc::sync_channel(1);
+    let thread = std::thread::Builder::new().name("mux-lock".into()).spawn(move || {
+        let _reader = reader;
+        let _ = send.send(read());
+    });
+    if thread.is_err() { return Some("cannot start a lock file reader".into()); }
+    recv.recv_timeout(limit).unwrap_or_else(|_| Some("lock file read timed out".into()))
+}
+
+fn read_lock(path: &Path) -> Option<String> {
     let unread = |e: &std::io::Error| Some(format!("the lock file cannot be read: {}", podssh_ws::text::said(e)));
     match first_line(path) {
         Ok(line) if line.is_empty() => Some(NO_REASON.into()),
@@ -108,6 +135,24 @@ impl Gate {
         }
     }
 
+    pub(in crate::mux) async fn check_async(&self) -> Result<(), Refused> {
+        let mut set = self.0.subscribe();
+        let file = set.borrow_and_update().clone();
+        let reason = match file {
+            None => None,
+            Some(path) => tokio::task::spawn_blocking(move || locked(&path)).await
+                .unwrap_or_else(|_| Some("lock file reader ended".into())),
+        };
+        if self.1.load(std::sync::atomic::Ordering::SeqCst) { return Err(super::places::ending()); }
+        if set.has_changed().unwrap_or(true) {
+            return Err(Refused::new(LOCKED, Kind::Refused, text("lock file changed during check")));
+        }
+        match reason {
+            Some(why) => Err(Refused::new(LOCKED, Kind::Refused, text(&why))),
+            None => Ok(()),
+        }
+    }
+
     /// Until the file is there, and its refusal.
     pub(in crate::mux) async fn shuts(&self) -> Refused {
         let mut set = self.0.subscribe();
@@ -117,7 +162,7 @@ impl Gate {
                 let _ = set.changed().await;
                 continue;
             }
-            if let Err(why) = self.check() {
+            if let Err(why) = self.check_async().await {
                 return why;
             }
             tokio::time::sleep(LOOK).await;
@@ -126,7 +171,7 @@ impl Gate {
 
     /// Until it is not there.
     pub(in crate::mux) async fn opens(&self) {
-        while self.check().is_err() {
+        while self.check_async().await.is_err() {
             tokio::time::sleep(LOOK).await;
         }
     }
@@ -142,6 +187,14 @@ mod tests {
         let gate = Gate::for_owner(std::sync::Arc::clone(&retiring));
         retiring.store(true, std::sync::atomic::Ordering::SeqCst);
         assert!(gate.check().is_err());
+    }
+
+    #[test]
+    fn a_stalled_reader_has_a_deadline() {
+        let (release, wait) = std::sync::mpsc::channel();
+        let why = bounded(move || { let _ = wait.recv_timeout(Duration::from_secs(2)); None }, Duration::from_millis(20));
+        assert_eq!(why.as_deref(), Some("lock file read timed out"));
+        let _ = release.send(());
     }
 
     fn scratch() -> PathBuf {
@@ -212,16 +265,16 @@ mod tests {
 
     /// What waits hears of the file within a second, and what waits for its
     /// end too; the file is never remembered.
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn a_wait_ends_within_a_second_of_the_file() {
         let dir = scratch();
         let (gate, file) = (Gate::default(), dir.join("lock"));
-        assert!(tokio::time::timeout(Duration::from_secs(1000), gate.shuts()).await.is_err(), "no file is set");
+        assert!(tokio::time::timeout(Duration::from_millis(50), gate.shuts()).await.is_err(), "no file is set");
         gate.set(Some(file.clone()));
-        assert!(tokio::time::timeout(Duration::from_secs(1000), gate.shuts()).await.is_err());
+        assert!(tokio::time::timeout(Duration::from_millis(50), gate.shuts()).await.is_err());
         for reason in ["one", "two"] {
             let write = async {
-                tokio::time::sleep(Duration::from_millis(1234)).await;
+                tokio::time::sleep(Duration::from_millis(50)).await;
                 std::fs::write(&file, reason).unwrap();
                 tokio::time::Instant::now()
             };

@@ -270,7 +270,7 @@ impl Pool {
             why = self.gate.shuts() => return Err(why),
             got = self.connected(deadline, say) => got?,
         };
-        self.gate.check().map(|()| conn)
+        self.gate.check_async().await.map(|()| conn)
     }
 
     /// The connection, locked or not: for what is no new work, such as the end

@@ -8457,7 +8457,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
     `rm`, `remove`, `check`, `status` and `stop` work.
   - A relative FILE is read from the directory where `start`, `add` or `change` runs, and kept as a whole path;
     `none` is no file. Write FILE under another name and rename it, so that its line is whole from the first
-    moment. FILE belongs on a disk of this host: one that hangs holds up the mux.
+    moment. A lock-file read gets 250 ms on its own thread. A timeout or 32 occupied readers counts as locked.
   - `check` writes `locked` in place of `running`, and gives 77 with the line on stderr. The rows of `status` have
     `lock_file`, `locked` and `lock_reason` (LINE alone); `state` stays that of the connection. A `start` with a
     lock file that finds a mux without that one gives 78 and changes nothing. `add` and `change` give 75 where the

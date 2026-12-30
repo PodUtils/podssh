@@ -24,6 +24,10 @@ pub trait Place: Send + Sync {
         Ok(())
     }
 
+    fn check(&self) -> BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(async { self.allows() })
+    }
+
     /// Record the work that is about to go out, if admission is still open.
     fn admit(&mut self) -> Result<(), Refused> {
         Ok(())
@@ -50,11 +54,11 @@ pub async fn submit(channel: &Channel<Msg>, place: &mut dyn Place, msg: russh::C
         .reserve_request()
         .await
         .map_err(|_| Refused::new("connection_lost", Kind::Retry, "the writer closed before dispatch"))?;
-    hand_over(place, || send(msg))
+    hand_over(place, || send(msg)).await
 }
 
-fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
-    place.allows()?;
+async fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
+    place.check().await?;
     place.admit()?;
     send();
     Ok(())
@@ -64,8 +68,8 @@ fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> 
 mod tests {
     use super::*;
 
-    #[test]
-    fn writer_slot_needs_current_permission() {
+    #[tokio::test]
+    async fn writer_slot_needs_current_permission() {
         struct Slot(bool, bool);
         impl Place for Slot {
             fn allows(&self) -> Result<(), Refused> {
@@ -77,7 +81,7 @@ mod tests {
         }
         for (open, live) in [(false, true), (true, false), (true, true)] {
             let mut sent = false;
-            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).is_ok(), open && live);
+            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).await.is_ok(), open && live);
             assert_eq!(sent, open && live);
         }
     }
@@ -110,6 +114,13 @@ impl Lease {
                 self.leave();
                 Err(why)
             }
+        }
+    }
+
+    pub async fn take_checked(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.check().await {
+            Ok(()) => Ok((self.channel,self.place)),
+            Err(why) => { self.leave(); Err(why) }
         }
     }
 

@@ -186,15 +186,20 @@ impl Warm {
 
     /// The machine's row of the status.
     pub(in crate::mux) fn row(&self) -> Map<String, Value> {
+        let file = self.pool.gate.file();
+        let reason = file.as_deref().and_then(gate::locked);
+        let lock = (file.map(|file| file.to_string_lossy().into_owned()), reason);
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let (settings, host_key) = (&set.0, set.1.as_deref());
         let mut state = self.state();
         state.connections += self.pool.inner_connections();
-        let file = self.pool.gate.file();
-        let reason = file.as_deref().and_then(gate::locked);
-        let lock = (file.map(|file| file.to_string_lossy().into_owned()), reason);
         let counts = self.pool.counts();
         status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts, lock })
+    }
+
+    pub(in crate::mux) async fn status(self: &Arc<Self>) -> Map<String, Value> {
+        let warm = self.clone();
+        tokio::task::spawn_blocking(move || warm.row()).await.unwrap_or_else(|_| Map::from_iter([("locked".into(), true.into()), ("lock_reason".into(), "status reader ended".into())]))
     }
 
     /// Other settings from now on ([`Link::change`]).

@@ -60,7 +60,7 @@ enum Target {
 impl Pool {
     async fn lent(&self, at: At, sink: Sink) -> Result<Listening, Refused> {
         self.log.verbose(&format!("mux: a client asked the far side to listen on {at}"));
-        self.gate.check()?;
+        self.gate.check_async().await?;
         match self.tunnels.get().and_then(Weak::upgrade) {
             Some(tunnels) => tunnels.lend(at, sink).await,
             None => Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
@@ -105,7 +105,7 @@ impl Pool {
             })
             .await
             .map_err(|_| Refused::new("forward_target_down", Kind::Retry, "the writer closed before dispatch"))?;
-        self.gate.check()?;
+        self.gate.check_async().await?;
         let receipt = dispatch(&self.sent, send)?;
         let (opened, said) = podssh_ssh::refusal::open(answer).await;
         // An open reply ends uncertainty about a later target connect.

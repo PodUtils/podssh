@@ -6763,6 +6763,8 @@ native exec and stock `ssh` alike. `cargo test -p podssh-cli --test mux_lock` pa
 
 2026-12-30, lease repair 3. Seal all retired client connections before releasing ownership. Acquire the shared predecessor lock first. Refuse an unsealed handoff.
 
+2026-12-30, lease repair 7. Run lock reads on dedicated threads with a 250 ms limit and a process cap of 32. Fail closed on timeout, exhaustion and a concurrent path change.
+
 # T-1350: `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does
 
 **Source:** dot-bridge's list of 2026-12-29 (7), measured with the build `2459ab570`, no issue

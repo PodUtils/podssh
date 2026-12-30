@@ -28,7 +28,7 @@ use russh::{cipher, compression, kex, mac, Channel, ChannelId, ChannelOpenFailur
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
-use super::upstream::{Arrival, Lease, Listening, Refused, Sink, Upstream};
+use super::upstream::{Arrival, Listening, Refused, Sink, Upstream};
 use crate::server::bounded;
 use crate::server::gateway::pump;
 
@@ -188,10 +188,10 @@ impl Endpoint {
                 To::Path(path) => upstream.direct_path(path),
             };
             let opened = tokio::select! {
-                opened = tokio::time::timeout(limit, open) => opened,
+                opened = tokio::time::timeout(limit, async { open.await?.take_checked().await }) => opened,
                 _ = here.changed() => return,
             };
-            match opened.map(|lease| lease.and_then(Lease::take)) {
+            match opened {
                 Ok(Ok((up, place))) => {
                     reply.accept().await;
                     pump::forward(channel, up, handle, Arc::default()).await;

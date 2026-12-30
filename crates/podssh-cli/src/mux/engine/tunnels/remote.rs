@@ -290,7 +290,9 @@ fn sink(tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, hub: &Arc<Hub>) -> Sink {
     Arc::new(move |mut arrival: Arrival| {
         // A reply that drops refuses the channel.
         let Some(conn) = conn.upgrade() else { return };
-        if let Err(refused) = hub.pool.gate.check() {
+        let (hub,tunnel) = (hub.clone(),tunnel.clone());
+        tokio::spawn(async move {
+        if let Err(refused) = hub.pool.gate.check_async().await {
             return tunnel.failed(refused.text);
         }
         let work = conn.work();
@@ -310,6 +312,7 @@ fn sink(tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, hub: &Arc<Hub>) -> Sink {
             }
             Aim::There(_) => {}
         }
+        });
     })
 }
 

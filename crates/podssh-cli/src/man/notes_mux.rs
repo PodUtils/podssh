@@ -122,7 +122,7 @@ pub const MUX: &[&str] = &[
     "A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows, and add and change of a machine. \
      While FILE exists, each new command, forward and stream is refused, and nothing is sent. exec gives 77 with the \
      first line of FILE, and its reason_code is locked. At most 200 characters of it are given. A FILE that is empty \
-     or cannot be read locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
+     or cannot be read within 250 ms locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
      gives 255. A command that waits is refused within a second of FILE. What runs goes on, and the connection stays. \
      Once FILE is gone the next command runs, with no restart. The path is made whole when start, add or change runs; \
      none is no file. check says locked and gives 77, and status has lock_file, locked and lock_reason. A start that \

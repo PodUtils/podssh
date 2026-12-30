@@ -225,7 +225,7 @@ async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting
     for _ in 0..TRIES {
         let Some((ready, lease)) = waiting.lease(&*upstream, settings.session_limit).await else { return };
         waiting = ready;
-        let (up, mut place) = match lease.take() {
+        let (up, mut place) = match lease.take_checked().await {
             Ok(taken) => taken,
             Err(refused) => return waiting.refuse(&refused.text).await,
         };

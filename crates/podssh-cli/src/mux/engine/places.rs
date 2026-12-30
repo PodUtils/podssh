@@ -62,6 +62,10 @@ impl upstream::Place for Held {
         kept(&self.conn)
     }
 
+    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(self.gate.check_async())
+    }
+
     fn allows(&self) -> Result<(), Refused> {
         self.gate.check()
     }
@@ -86,6 +90,14 @@ impl upstream::Place for Stream {
 
     fn kept(&self) -> Option<String> {
         kept(&self.conn)
+    }
+
+    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(async {
+            self.gate.check_async().await?;
+            if self.sent.is_shut() { return Err(ending()); }
+            Ok(())
+        })
     }
 
     fn allows(&self) -> Result<(), Refused> {

@@ -173,7 +173,10 @@ async fn client(counted: Client, mut talk: Talk) {
         Some(_) if host.gone.load(Ordering::SeqCst) => wire::left(),
         // Between two processes a stop is for the one that will have the name.
         Some("stop" | "drain") if !host.has_name() => wire::left(),
-        Some("status") => host.status(),
+        Some("status") => {
+            let host = host.clone();
+            tokio::task::spawn_blocking(move || host.status()).await.unwrap_or_else(|_| wire::no("internal","status reader ended"))
+        }
         Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
         Some("reload") => host.reload().await,
         Some("drain") => super::drain::run(&host, &request).await,
@@ -228,7 +231,7 @@ async fn of_machine(host: &Arc<Host>, name: &str, mut talk: Talk, request: &Valu
     let answer = match binding::opened(request.to_string().as_bytes(), handle, None) {
         Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check | Op::Status) => {
-            let mut fields = warm.row();
+            let mut fields = warm.status().await;
             fields.insert("host".into(), json!(warm.name()));
             fields.insert("ready".into(), json!(true));
             frame::ok(fields)

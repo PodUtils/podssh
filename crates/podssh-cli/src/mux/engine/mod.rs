@@ -366,7 +366,7 @@ where
     let answer = match binding::opened(&body, host, about.binding.as_ref()) {
         Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check | Op::Status) => {
-            let mut fields = warm.row();
+            let mut fields = warm.status().await;
             fields.insert("host".into(), json!(host));
             fields.insert("port".into(), json!(about.port));
             fields.insert("ready".into(), json!(about.ready.load(Ordering::SeqCst)));

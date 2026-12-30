@@ -118,7 +118,7 @@ where
         }
         // The last look, with nothing between it and the request. The reply
         // takes the word before it back.
-        let (channel, mut place) = match lease.take() {
+        let (channel, mut place) = match lease.take_checked().await {
             Ok(taken) => taken,
             Err(why) => return no(wr, why).await,
         };

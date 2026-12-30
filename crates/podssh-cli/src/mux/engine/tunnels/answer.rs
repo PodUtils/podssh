@@ -35,7 +35,7 @@ pub(in crate::mux::engine) async fn forward(tunnels: &Arc<Tunnels>, add: bool, s
     if matches!(spec, Spec::Remote(_)) || !add {
         return tunnel(tunnels, add, spec).await;
     }
-    if let Err(why) = tunnels.hub.pool.gate.check() {
+    if let Err(why) = tunnels.hub.pool.gate.check_async().await {
         return refusal(why);
     }
     match tunnels.open(spec).await {
@@ -55,7 +55,7 @@ pub(in crate::mux::engine) async fn tunnel(tunnels: &Arc<Tunnels>, add: bool, sp
             Err(why) => frame::failed(EXIT_FAILURE, &why),
         };
     }
-    if let Err(why) = tunnels.hub.pool.gate.check() {
+    if let Err(why) = tunnels.hub.pool.gate.check_async().await {
         return refusal(why);
     }
     match tunnels.add(spec).await {
