@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1308 entries: 62 open, 19 partial, 29 blocked, 1198 done.**
+**1308 entries: 61 open, 19 partial, 29 blocked, 1199 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
 | P1 | 15 | 5 | 7 | 175 | 202 |
-| P2 | 39 | 11 | 11 | 460 | 521 |
+| P2 | 38 | 11 | 11 | 461 | 521 |
 | P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 62 | 19 | 29 | 1198 | 1308 |
+| **All** | 61 | 19 | 29 | 1199 | 1308 |
 
 ## Entries
 
@@ -1354,7 +1354,7 @@ repository and CI).
 | [T-1345](multi.md) | P1 | S | M10 | defect | done | A detached start whose first word nobody reads never ends |
 | [T-1346](multi.md) | P3 | M | M10 | defect | open | A stock Windows `sshd` stands still when a command's input ends while its output still comes |
 | [T-1347](ssh.md) | P3 | S | M10 | defect | done | Five interop checks of `ssh -G` fail against OpenSSH 10.6, which prints `tcpkeepalive true` |
-| [T-1348](multi.md) | P2 | S | M10 | defect | open | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
+| [T-1348](multi.md) | P2 | S | M10 | defect | done | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
 | [T-1349](multi.md) | P1 | M | M10 | feature | open | A program cannot lock a mux: a machine whose time is over still takes commands |
 | [T-1350](multi.md) | P1 | M | M10 | feature | open | `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does |
 | [T-1351](ssh.md) | P2 | M | M10 | feature | open | `KnownHostsCommand` is refused, so podssh cannot read a file that pins its host keys that way |

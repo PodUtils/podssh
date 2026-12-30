@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8777-8892`); they cannot define a group.
+  (`docs/cli.md:8782-8897`); they cannot define a group.
 
 ## Approach
 
@@ -6691,7 +6691,7 @@ a command that ends by that end. Report the fault to the OpenSSH of Windows, wit
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6708,10 +6708,18 @@ The mux looks each 30 s whether its socket in the home is there and its own. Whe
 its commands ended. The process of a home of machines, and its guard, do the same. A process that hands over is no such case. On Windows the
 folder of the home is what is looked for.
 
+## Decision
+
+Keep a handle to the directory. Testing the path alone would mistake a move or a temporary lookup error for deletion. Poll on a blocking thread every 30 s so an idle home can finish within 40 s. An idle client is no running command.
+
 ## Prove
 
 A test in `crates/podssh-cli/tests/mux_faults.rs`: a home is deleted, and the mux and its connection are gone within 40 s, while a
 command that runs goes on to its end.
+
+## Done
+
+2026-12-30, in the commit for T-1348. On Linux a moved home kept its guard and machine process. Deletion ended the guard and let a 45 s command exit with 7 before the mux and login went away. A single-host mux also finished its 35 s command and exited within 40 s. The Windows deletion check was read only.
 
 # T-1349: A program cannot lock a mux: a machine whose time is over still takes commands
 
@@ -6956,7 +6964,7 @@ Keep the table with each change of an entry that it names. A version is a plan, 
 | 6. The same host key connects again, another stops | T-1360 | a reconnect in beta.4: `a_killed_connection_ends_its_command_and_the_next_one_runs`. A restart with another key: exists in the code, not proven | beta.6 |
 | 7. Profiles and two versions side by side | T-1361 | exists in the code (`--home`), not proven for two versions | beta.6 |
 | 8. An update while a mux runs | T-1301, T-1362 | the mux hands over, in beta.4: `nothing_is_cut_by_a_change_under_load`. The files of a dial program on Windows: missing | beta.6 |
-| 9. No mux is left by itself | T-1348, T-1363 | missing | beta.5 |
+| 9. No mux is left by itself | T-1348, T-1363 | deleted home tested on Linux, idle exit still open | beta.5 |
 | 10. One JSON line for each failure, with a word, the code and `sent` | T-1364 | `mux exec --result FILE` has them, in beta.4: `the_object_says_whose_end_it_was`. Each other failure: missing | beta.5 |
 | 11. The command for the ticket | T-1365, T-1358 | a time limit, the last line of stderr and a stop at 77 in beta.4: `a_refusal_of_the_program_ends_the_start_with_its_code`, `a_program_that_never_answers_ends_at_the_limit`. One run at once for a lease: missing | beta.6 |
 | 12. `-L`, `-R`, `-D` over the mux, one ends alone | T-1298 | in beta.4: `tunnels_come_and_go_beside_a_stream` (`-R`, Linux) | beta.4 |

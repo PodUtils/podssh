@@ -8627,6 +8627,11 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   starter. On Windows it is started as a run of `--detach` is (`detach/outside.rs`), with no console: it holds no
   handle of the starter and leaves its job; where a job lets nothing leave, WMI starts it, which is in no job.
   Where that fails too, `mux.log` says that the guard ends with that job.
+- **A deleted home** (T-1348, `crates/podssh-cli/src/mux/home/deleted.rs`): each process keeps the directory open and
+  asks the system each 30 s whether that directory still has a name. Where it has none, the process takes no command
+  any more, makes no new connection, and ends once what runs there ended. A home that was moved has a name, a path that leads
+  nowhere for a moment says nothing, and an error or no answer of the disk is no deleted home. A process that gave its
+  name away ends by the take-over. On Windows it checks the open directory for pending deletion.
 - **A full disk** stops no command and no change of the process: the record of a new process goes over the one
   before, and `stop` needs no room. `add`, `change`, `remove` and `tunnel` give 78 and leave the registry whole.
 - `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no

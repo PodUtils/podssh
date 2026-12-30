@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use super::answer::{Done, Fail};
+use super::deleted::Kept;
 use super::kids::Kids;
 use super::listen::{self, Door};
 use super::log::Log;
@@ -149,8 +150,13 @@ impl Guard {
         let mut signals = crate::agent::serve::Stop::new();
         let mut child_ends = ChildEnds::new();
         let mut next = self.look();
+        let kept = Kept::of(&self.home.dir);
+        let deleted = kept.deleted();
+        tokio::pin!(deleted);
         loop {
             tokio::select! {
+                // Each process of the home sees it by itself.
+                () = &mut deleted => return 0,
                 got = door.accept() => {
                     if let Ok(stream) = got {
                         tokio::spawn(client(Talk::new(stream), asks.clone()));
@@ -159,7 +165,7 @@ impl Guard {
                     }
                     continue;
                 }
-                () = tokio::time::sleep(next) => if !door.intact() {
+                () = tokio::time::sleep(next) => if !door.intact() && self.home.dir.is_dir() {
                     if let Ok(mut new) = Door::make(address) {
                         if new.publish(address).is_ok() {
                             door = new;

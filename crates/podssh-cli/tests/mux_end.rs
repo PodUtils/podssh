@@ -379,6 +379,31 @@ fn a_program_can_check_and_can_bound_a_stop() {
     assert_eq!(result.0, 0, "a stopped sibling held up this stop: {}", result.1);
 }
 
+/// A home that is moved for a while keeps its mux; one that is deleted loses
+/// it, once the command that runs there ended.
+#[test]
+fn a_mux_goes_with_its_deleted_home() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    lab.start();
+    let (mux, guard) = (lab.pid(Who::All), lab.pid(Who::Guard));
+    let aside = lab.dir.join("aside");
+    std::fs::rename(&lab.home.dir, &aside).unwrap();
+    // One look at the least.
+    pause(33_000);
+    std::fs::rename(&aside, &lab.home.dir).unwrap();
+    assert_eq!((lab.pid(Who::All), lab.pid(Who::Guard)), (mux, guard), "a home that was moved is there");
+    let runs = rt.spawn(exec(lab.home.clone(), "m1", "runs".into(), writes(&lab, "runs", "sleep 45; exit 7")));
+    wait("it runs", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    std::fs::remove_dir_all(&lab.home.dir).unwrap();
+    wait("the guard ends", Duration::from_secs(40), || (!mux_home_kit::alive(guard)).then_some(()));
+    assert!(mux_home_kit::alive(mux) && !lab.logins().is_empty(), "a command runs");
+    assert_eq!(rt.block_on(runs).unwrap(), Heard::Ended(7));
+    wait("the mux ends", Duration::from_secs(5), || (!mux_home_kit::alive(mux)).then_some(()));
+    wait("its login ends", Duration::from_secs(5), || lab.logins().is_empty().then_some(()));
+    assert!(!lab.home.dir.exists(), "nobody made the home again");
+}
+
 /// The commands of stock ssh and scp through the mux count as those of `exec`:
 /// their sure ends leave nothing, one that runs is waited for, or named.
 #[test]

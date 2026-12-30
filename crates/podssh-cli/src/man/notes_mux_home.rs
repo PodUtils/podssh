@@ -22,7 +22,8 @@ const HOME: &[&str] = &[
      fault of the program in one of them ends no other. With podssh mux start --all --processes each every machine \
      has a process of its own, which takes more memory; one is the way back, and the home keeps the choice. A guard \
      starts a process again when it ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is \
-     killed, the machines go on, and their process, or the next call, starts a new one.",
+     killed, the machines go on, and their process, or the next call, starts a new one. When DIR is deleted, each \
+     process checks every 30 s. On deletion it refuses new commands and lets running commands finish.",
     "podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST keeps a machine: the words after -- \
      are those of podssh ssh. NAME is free text of at most 64 characters; on Windows its case does not count. KEY \
      is the line of the machine's public host key, or a file that holds it. Without it add gives 78: no key is \

@@ -379,3 +379,30 @@ fn a_home_holds_what_its_muxes_keep() {
     let out = k.start(&["-p", "9"]);
     assert!(text(&out.stderr).contains(&format!("it runs for port {port}, not for port 9")), "{}", text(&out.stderr));
 }
+
+/// The home of a mux of one host is deleted: nobody reaches that mux any
+/// more, so it ends once the command that runs there ended.
+#[test]
+fn a_mux_ends_with_its_deleted_home() {
+    let Some(k) = kit("gone", "") else { return };
+    k.started(&[]);
+    let pid = k.pid();
+    let mark = k.dir.join("ran");
+    let command = format!("touch {}; sleep 35; exit 7", mark.display());
+    let runs = k.mux(&["exec", "-n", &k.host, &command]).spawn().unwrap();
+    until("it runs", || mark.exists());
+    std::fs::remove_dir_all(k.home()).unwrap();
+    let began = Instant::now();
+    assert_eq!(waited(runs, "the command that runs").status.code(), Some(7));
+    // A detached mux can wait for init to reap it. Signal zero still
+    // succeeds during that wait, though the process has already exited.
+    until("the mux ends", || {
+        #[cfg(target_os = "linux")]
+        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            return pod_core::proc_stat::after_name(&stat).is_some_and(|fields| fields.first() == Some(&"Z"));
+        }
+        !lives(pid)
+    });
+    assert!(began.elapsed() < Duration::from_secs(40), "{:?}", began.elapsed());
+    assert!(!k.home().exists(), "nobody made the home again");
+}

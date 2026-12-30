@@ -66,6 +66,13 @@ impl Machines {
         left
     }
 
+    /// Wait out only the commands when the home was deleted.
+    pub async fn finish(&self) {
+        self.retire();
+        futures_util::future::join_all(self.warms().iter().map(|warm| warm.finish())).await;
+        self.end().await;
+    }
+
     /// Until no drain waits here.
     pub async fn drained(&self) {
         while self.all().values().any(|served| served.draining > 0) {

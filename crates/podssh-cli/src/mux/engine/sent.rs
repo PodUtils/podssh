@@ -174,6 +174,12 @@ impl Sent {
         }
     }
 
+    /// A deleted home waits for commands, even ones with no local reader,
+    /// but an idle SSH client must not keep the process alive.
+    pub(super) async fn finished(&self) {
+        self.until(|state| state.live.is_empty()).await;
+    }
+
     pub(in crate::mux) fn left(&self) -> Left {
         let state = self.lock();
         let row = |entry: &Entry| Row {

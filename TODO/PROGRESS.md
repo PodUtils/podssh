@@ -102,7 +102,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1308 entries: 62 open, 19 partial, 29 blocked, 1198 done.
+`TODO/INDEX.md` holds 1308 entries: 61 open, 19 partial, 29 blocked, 1199 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -117,7 +117,7 @@ After a red gate and a test that fails at random:
 **The way in of dot-bridge goes first** (T-1359 holds its points), in this order after `v1.1.0-beta.4`:
 
 1. `v1.1.0-beta.5`: the lock file (T-1349), `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351) come first. Then
-   T-1348 and T-1363 (no mux is left), T-1352 (`exec -t` in a home) and T-1364 (`sent` and a word in each failure).
+   T-1363 (no mux is left), T-1352 (`exec -t` in a home) and T-1364 (`sent` and a word in each failure).
 2. `v1.1.0-beta.6`: several ways to one machine in the caller's order, the next one after some seconds (T-1353), with `pod-dial` as one
    of them (T-1358); the same host key again, and another one stops (T-1360); profiles and two versions side by side (T-1361); the
    hand-over at an update (T-1362, T-1365).

@@ -230,6 +230,12 @@ impl Warm {
         self.retire();
     }
 
+    /// The home was deleted. No time limit cuts a running command.
+    pub(in crate::mux) async fn finish(&self) {
+        self.shut().await;
+        self.pool.sent.finished().await;
+    }
+
     /// End each connection, and the listeners.
     pub(in crate::mux) async fn end(&self) {
         self.tunnels.close();

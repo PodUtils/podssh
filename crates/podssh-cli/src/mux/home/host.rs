@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
 
 use super::answer::{Done, Fail};
+use super::deleted::Kept;
 use super::listen::Door;
 use super::log::Log;
 use super::machines::Machines;
@@ -361,8 +362,19 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
     let watch = async move { match host_watch::follow(|| machines.woke()).await {} };
     let watch = crate::fault::needed(tokio::spawn(watch));
     let mut signals = crate::agent::serve::Stop::new();
+    let kept = Kept::of(&host.home.dir);
+    let deleted = kept.deleted();
+    tokio::pin!(deleted);
     loop {
         tokio::select! {
+            () = &mut deleted => {
+                // Nobody finds this process any more: what runs goes to its
+                // end, and nothing else begins.
+                [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
+                drop(door);
+                host.machines.finish().await;
+                return 0;
+            }
             got = door.accept() => match got {
                 Ok(stream) => {
                     // Counted from here on, not from its task's first turn.
@@ -384,7 +396,8 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
                 }
                 Ctl::Stop => break,
             },
-            _ = look.tick() => if host.has_name() && !door.intact() {
+            // The address of a deleted home would make its directory again.
+            _ = look.tick() => if host.has_name() && !door.intact() && host.home.dir.is_dir() {
                 host.log.say("the local stream was gone; it is made again");
                 let _ = republish(&mut door, address);
             },

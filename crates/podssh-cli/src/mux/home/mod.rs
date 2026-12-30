@@ -10,6 +10,7 @@ mod autostart;
 pub mod client;
 mod cmd;
 mod cmd_end;
+pub mod deleted;
 mod drain;
 mod guard;
 mod host;
