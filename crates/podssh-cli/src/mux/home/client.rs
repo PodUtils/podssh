@@ -120,7 +120,6 @@ fn machine(name: &str) -> Value {
 
 /// The last words before a client gives its stream to a program that speaks
 /// SSH: this process takes it, or why not. An older process ends the stream.
-#[cfg(windows)]
 pub async fn taken(
     stream: Box<dyn wire::Duplex>,
     name: &str,

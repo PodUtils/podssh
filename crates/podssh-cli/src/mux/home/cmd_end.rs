@@ -106,7 +106,8 @@ struct Journal {
 impl Journal {
     async fn begin(home: &Home, name: &str, bound: Duration) -> Done<Self> {
         let path = home.off(name);
-        let turn = place::take(&path.with_extension("ending"), bound).await?
+        let turn = place::take(&path.with_extension("ending"), bound)
+            .await?
             .ok_or_else(|| Fail::busy("another drain is still running"))?;
         let before = prior(&path)?;
         let mut pending = before.clone();
@@ -131,12 +132,26 @@ impl Journal {
 fn prior(path: &std::path::Path) -> Done<Left> {
     match place::read(path).map_err(|e| Fail::config(place::said(&e)))? {
         None => Ok(Left::default()),
-        Some(text) => Ok(Left::of(&serde_json::from_str(&text).unwrap_or(Value::Null))),
+        Some(text) => {
+            let mut value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+            let elapsed = value["observed_ms"].as_u64().map_or(0, |then| place::now_ms().saturating_sub(then));
+            if let Some(rows) = value.get_mut("remaining").and_then(Value::as_array_mut) {
+                for row in rows.iter_mut().filter(|r| r.is_object()) {
+                    row["state"] = "unknown".into();
+                    if let Some(age) = row["age_ms"].as_u64() {
+                        row["age_ms"] = age.saturating_add(elapsed).into();
+                    }
+                }
+            }
+            Ok(Left::of(&value))
+        }
     }
 }
 
 fn save(path: &std::path::Path, left: &Left) -> Done<()> {
-    place::replace(path, left.value().to_string().as_bytes()).map_err(|e| Fail::config(place::said(&e)))
+    let mut record = left.value();
+    record["observed_ms"] = place::now_ms().into();
+    place::replace(path, record.to_string().as_bytes()).map_err(|e| Fail::config(place::said(&e)))
 }
 
 /// How the end of a machine went.
@@ -197,7 +212,8 @@ async fn end_in(
     let mut lost = false;
     loop {
         let now = Instant::now();
-        let request = drain::request(name, drained.saturating_duration_since(now));
+        let mut request = drain::request(name, drained.saturating_duration_since(now));
+        request["journaled"] = true.into();
         let unnamed = |lost: bool| Left { rows: Vec::new(), unnamed: u64::from(lost) };
         match wire::ask(home, who, &request, until.saturating_duration_since(now)).await {
             Ok(answer) if wire::yes(&answer) => {
@@ -234,7 +250,7 @@ fn predecessor(path: &std::path::Path) -> bool {
     use pod_core::lock::{FileLock, Mode};
     match FileLock::try_lock_existing(path, Mode::Exclusive) {
         Ok(lock) => lock.is_none(),
-        Err(_) => !matches!(path.try_exists(), Ok(false)),
+        Err(e) => e.class != pod_core::Class::NotFound,
     }
 }
 
@@ -254,7 +270,7 @@ fn tell(said: &mut Said<'_>, line: &str, mut fields: Value, ended: &Ended, _drai
 }
 
 /// What is left, for a person.
-fn names(left: &Left) -> String {
+pub(in crate::mux) fn names(left: &Left) -> String {
     let one = |row: &Row| {
         let value = row.value();
         let word = if row.started { "" } else { ", may still start" };
@@ -277,8 +293,8 @@ mod tests {
     async fn interrupted_stop_keeps_unknown() {
         let dir = super::super::tests::scratch("interrupted");
         let home = Home::open(&dir, true).unwrap();
-        drop(Journal::begin(&home,"box",Duration::ZERO).await.unwrap());
-        let next = Journal::begin(&home,"box",Duration::ZERO).await.unwrap();
+        drop(Journal::begin(&home, "box", Duration::ZERO).await.unwrap());
+        let next = Journal::begin(&home, "box", Duration::ZERO).await.unwrap();
         let ended = next.finish(Ended { ran: false, left: Some(Left::default()) }).unwrap();
         assert_eq!(ended.left.unwrap().unnamed, 1);
         std::fs::remove_dir_all(dir).unwrap();

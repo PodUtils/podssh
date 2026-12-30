@@ -178,7 +178,7 @@ done." `podssh status`, `node` and `operator x` (no `--timeout` row) exit 70.
 
 Read: dispatch runs the `--timeout` gate (`crates/podssh-cli/src/dispatch.rs` lines 186-196 at `37ace00`)
 before the refusal of a verb that is not implemented
-(`crates/podssh-cli/src/dispatch.rs:454-467`). `require_timeout` writes the
+(`crates/podssh-cli/src/dispatch.rs` lines 208-216 at `37ace00`). `require_timeout` writes the
 fixed text and has no verb to name (`crates/podssh-cli/src/non_interactive.rs` lines 194-201 at `37ace00`).
 `podssh ts` uses the same function (`crates/podssh-cli/src/ts.rs:57-66`), so a
 build with the `ts` feature shows the chat example for `ts` too (read, not
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8874-8876`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8883-8885`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:277`, `crates/podssh-ssh/src/auth.rs:403`,
 `crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
-Its refusals name the real remedies (`docs/cli.md:8831-8833`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8840-8842`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
@@ -4375,7 +4375,7 @@ and `man_json`; `llms-full.txt` written again; clippy and fmt clean. With T-865'
 ## Premise
 
 - Read, at `07d7d9b`: each of these commands writes its answer with `let _ = writeln!(out, ...)`, so a write's error
-  is dropped; `crates/podssh-cli/src/dispatch.rs:465` hands them the process's stdout.
+  is dropped; `crates/podssh-cli/src/dispatch.rs` lines 441-445 at `07d7d9b` hands them the process's stdout.
 - Read: Rust's runtime opens /dev/null on a stdout that was closed before `main` (`sanitize_standard_fds` of the
   standard library on Unix), for reading and writing, so a write to a closed stdout succeeds and nothing is lost in
   the program's sight.

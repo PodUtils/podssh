@@ -7558,7 +7558,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:989-1007`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:4012-4023`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:4031-4042`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own

@@ -81,7 +81,7 @@ pub const MUX: &[&str] = &[
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
      74, with one line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
-     or -o ConnectTimeout=SECONDS says how long the command may wait to be sent. Past it exec gives 75, and nothing ran. \
+     or -o ConnectTimeout=SECONDS bounds the wait for the result and blocked output. Expiry before submission gives 75. After submission an uncertain result gives 255, kind unknown. \
      With no such option it waits as long as it takes.",
     "A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends too, as does that of an ssh that goes \
      through the mux. It gets HUP, and TERM a second later if it still runs. When the reader of the output of podssh \
@@ -120,10 +120,10 @@ pub const MUX: &[&str] = &[
      say so each 5 s. stop NAME of a machine of a home waits for 10 s. Before submission a timeout gives 75 and no_answer. After submission a timeout without an answer gives 255, sent true and kind unknown. They never say that no mux \
      runs, and start makes no second one.",
     "A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows, and add and change of a machine. \
-     While FILE exists, each new command, forward and stream is refused, and nothing is sent. exec gives 77 with the \
+     A session start, direct channel open or remote listener request that observes FILE at its final check is refused before writer handoff. exec gives 77 with the \
      first line of FILE, and its reason_code is locked. At most 200 characters of it are given. A FILE that is empty \
      or cannot be read within 250 ms locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
-     gives 255. A command that waits is refused within a second of FILE. What runs goes on, and the connection stays. \
+     gives 255. A later rename cannot recall an accepted request. Existing streams and SFTP sessions can carry more work. What runs goes on, and the connection stays. \
      Once FILE is gone the next command runs, with no restart. The path is made whole when start, add or change runs; \
      none is no file. check says locked and gives 77, and status has lock_file, locked and lock_reason. A start that \
      finds a mux without FILE gives 78. Write FILE under another name first, then rename it.",
@@ -163,7 +163,7 @@ pub const MUX: &[&str] = &[
      HOST. Its block has them behind --start. Then an ssh or an editor that finds no mux starts one, and many at once \
      start one. That start asks nothing. A password, a passphrase or a new host key needs a podssh mux start by hand. \
      It ends after --wait SECONDS, or after 60 s with none. Then ssh shows the reason in one line and gives 255. A \
-     mux that podssh mux stop HOST ended stays so until podssh mux start HOST. Without --start in the block, ssh says \
+     mux that podssh mux stop HOST ended stays so until podssh mux start HOST. An automatic start cannot clear the mark. A single-host stop that cannot write it gives 73. Without --start in the block, ssh says \
      that no mux runs. ssh-config --no-start writes such a block. With --lock-file FILE in the block no mux starts \
      while FILE is there. Paths are written whole. A URL with a password is refused (64), as is -o SetEnv. A start \
      passes over each Host block of ssh_config that leads to a mux. So your own block of the same host can stand \

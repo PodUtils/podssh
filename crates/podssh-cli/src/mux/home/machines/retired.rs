@@ -1,0 +1,58 @@
+//! An old client can still open a channel. Read the current policy and
+//! hold the registry read lock until the writer has the request.
+use super::{Home, Registry};
+use crate::mux::engine::gate;
+use pod_core::lock::{FileLock, Mode};
+use podssh_ssh::warm::upstream::{Kind, Refused};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub(super) fn policy(home: &Home, name: &str) -> gate::Retired {
+    let (home, name) = (home.clone(), name.to_owned());
+    Arc::new(move || {
+        let lock = FileLock::lock_within(&home.file("registry.lock"), Mode::Shared, Duration::from_millis(200))
+            .map_err(|_| gate::refusal("current registry could not be locked for reading"))?;
+        let registry = Registry::load(&home).map_err(|_| gate::refusal("current registry cannot be read"))?;
+        let ended = || Refused::new("not_running", Kind::Refused, "the machine is stopped or removed");
+        let machine = registry.machines.iter().find(|m| m.name == name).ok_or_else(ended)?;
+        for mark in [home.stopped(), home.off(&name)] {
+            if mark.try_exists().unwrap_or(true) {
+                return Err(ended());
+            }
+        }
+        Ok((machine.settings.lock_file.clone().map(Into::into), Some(Box::new(lock))))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mux::home::tests::scratch;
+
+    #[tokio::test]
+    async fn retired_owner_refuses_even_without_a_file() {
+        let dir = scratch("retired-policy");
+        let home = Home::open(&dir, true).unwrap();
+        let file = dir.join("new-lock");
+        let role = tokio::sync::watch::channel(false).0;
+        let gate = gate::Gate::for_owner(role.clone(), Some(policy(&home, "box")));
+        let machine = serde_json::json!({"name":"box","args":[],"host_key":""});
+        Registry::change(&home, |r| {
+            r.machines.push(serde_json::from_value(machine).unwrap());
+            Ok(())
+        })
+        .unwrap();
+        role.send_replace(true);
+        let held = gate.permission().await.unwrap();
+        assert!(FileLock::try_lock_existing(&home.file("registry.lock"), Mode::Exclusive).unwrap().is_none());
+        drop(held);
+        Registry::change(&home, |r| {
+            r.machines[0].settings.lock_file = Some(file.display().to_string());
+            Ok(())
+        })
+        .unwrap();
+        std::fs::write(&file, "lease ended").unwrap();
+        assert_eq!(gate.check_async().await.unwrap_err().text, gate::text("lease ended"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

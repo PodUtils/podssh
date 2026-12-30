@@ -197,7 +197,7 @@ impl Pool {
         let (known, waiting, tunnels) = (Known::default(), AtomicUsize::new(0), OnceLock::new());
         Pool {
             link: Arc::new(link),
-            gate: Arc::new(Gate::for_owner(sent.retiring.clone())),
+            gate: Arc::new(Gate::for_owner(sent.retiring.clone(), sent.retired.clone())),
             known,
             waiting,
             host: host.to_string(),
@@ -264,6 +264,7 @@ impl Pool {
     /// The connection for new work: none while the machine is locked, which
     /// ends the wait too, and no wish for a dial goes out then.
     pub(super) async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
+        self.gate.check_async().await?;
         let conn = tokio::select! {
             biased;
             () = self.sent.until_shut() => return Err(self.ended()),
@@ -300,6 +301,7 @@ impl Pool {
         deadline: Option<Instant>,
         say: Say,
     ) -> Result<Lease, Refused> {
+        self.gate.check_async().await?;
         tokio::select! {
             biased;
             () = self.sent.until_shut() => Err(self.ended()),

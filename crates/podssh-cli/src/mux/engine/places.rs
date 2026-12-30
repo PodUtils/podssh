@@ -62,8 +62,8 @@ impl upstream::Place for Held {
         kept(&self.conn)
     }
 
-    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<(), Refused>> {
-        Box::pin(self.gate.check_async())
+    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
+        Box::pin(self.gate.permission())
     }
 
     fn allows(&self) -> Result<(), Refused> {
@@ -71,11 +71,11 @@ impl upstream::Place for Held {
     }
 }
 
-/// The place of a stream, which the connection counts as work.
 pub(super) fn ending() -> Refused {
     Refused::new("not_running", upstream::Kind::Refused, "the mux is ending")
 }
 
+/// The place of a stream, which the connection counts as work.
 pub(super) struct Stream {
     pub sent: Arc<Sent>,
     pub _work: Work,
@@ -92,11 +92,13 @@ impl upstream::Place for Stream {
         kept(&self.conn)
     }
 
-    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<(), Refused>> {
+    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
         Box::pin(async {
-            self.gate.check_async().await?;
-            if self.sent.is_shut() { return Err(ending()); }
-            Ok(())
+            let permission = self.gate.permission().await?;
+            if self.sent.is_shut() {
+                return Err(ending());
+            }
+            Ok(permission)
         })
     }
 
@@ -105,5 +107,29 @@ impl upstream::Place for Stream {
             return Err(ending());
         }
         self.gate.check()
+    }
+}
+
+/// A far listener can bind after the caller has left. Keep its receipt until a reply.
+pub(super) struct Listener {
+    pub sent: Arc<Sent>,
+    pub gate: Arc<Gate>,
+    pub receipt: Option<Receipt>,
+}
+
+impl upstream::Place for Listener {
+    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
+        Box::pin(self.gate.permission())
+    }
+
+    fn admit(&mut self) -> Result<(), Refused> {
+        self.receipt = Some(self.sent.admit(None, Box::new(|| false)).ok_or_else(ending)?);
+        Ok(())
+    }
+
+    fn over(&self) {
+        if let Some(receipt) = &self.receipt {
+            receipt.over();
+        }
     }
 }

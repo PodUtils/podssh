@@ -302,10 +302,24 @@ pub(super) fn checked(fields: Value, code: i32, out: &mut dyn Write) -> i32 {
 /// `stop`: the engine ends, and its connection. The mark comes first, also
 /// where none runs just now: the next ssh of an editor would start it again.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
-    let mark = site(args).map_err(|failed| failed.line)
-        .and_then(|site| local::turn_place(&site, &local::key(args.host())))
+    let site = match site(args) {
+        Ok(site) => site,
+        Err(failed) => return failed.say(args, err),
+    };
+    let mark = local::turn_place(&site, &local::key(args.host()))
         .and_then(|place| super::beside::Beside::of(&place).stop().map_err(|e| podssh_ws::text::said(&e)));
-    let stopped = done(args, &Op::Stop, err);
+    let stopped = match asked(args, &Op::Stop, err) {
+        Ok((_, reply)) => {
+            let left = super::engine::sent::Left::of(&Value::Object(reply));
+            if left.is_empty() {
+                0
+            } else {
+                let _ = writeln!(err, "podssh mux: {}", super::home::cmd_end::names(&left));
+                crate::exit_codes::EXIT_DRAIN
+            }
+        }
+        Err(failed) => failed.say(args, err),
+    };
     stop_result(mark, stopped, err)
 }
 

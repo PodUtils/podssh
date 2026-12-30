@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8916-9031`); they cannot define a group.
+  (`docs/cli.md:8925-9040`); they cannot define a group.
 
 ## Approach
 
@@ -1812,7 +1812,7 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:432-489`.
+  `crates/podssh-cli/src/dispatch.rs:432-483`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
   status (`docs/cli.md:8135-8138`), which is not a failure of podssh.
 
@@ -5115,11 +5115,11 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:317`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:457`); the master's command line is
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:319`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:459`); the master's command line is
   made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:98`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:292`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:294`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -6139,7 +6139,7 @@ a new login.
 ## Premise
 
 - Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:179`).
-- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:361`).
+- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:363`).
 
 ## Approach
 
@@ -6324,7 +6324,7 @@ A machine can have two ways in. When the first fails again and again, the mux do
 
 ## Premise
 
-- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:326`).
+- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:328`).
 
 ## Approach
 
@@ -6759,9 +6759,9 @@ it creates the lock. Both commands must finish, and a fresh stock command must l
 2026-12-30: `start`, `add` and `change` take `--lock-file FILE`. One last look stands before each command, stream and forward, for
 native exec and stock `ssh` alike. `cargo test -p podssh-cli --test mux_lock` passed on Linux, ten times at rest and ten under load.
 
-2026-12-30, lease repair 2. Direct TCP and socket opens reserve a slot and hold a receipt until the server answers. A lost reply never triggers a second open.
+2026-12-30, lease repair 2. Direct TCP and socket opens reserve a slot and hold a receipt until the server answers. Probe the connection before opening a target. A lost open reply never triggers a second open.
 
-2026-12-30, lease repair 3. Seal all retired client connections before releasing ownership. Acquire the shared predecessor lock first. Refuse an unsealed handoff.
+2026-12-30, lease repair 3. Acquire the predecessor lock before releasing ownership. A retired client reads the current policy under a shared registry lock held through dispatch. Refuse handoff from a process lacking this check.
 
 2026-12-30, lease repair 7. Run lock reads on dedicated threads with a 250 ms limit and a process cap of 32. Fail closed on timeout, exhaustion and a concurrent path change.
 
@@ -6799,6 +6799,8 @@ Open: the same on Windows with the `ssh` of Git.
 2026-12-30, lease repair 5. Only a manual start clears the stop mark. Check it after binding the listener and before dialing.
 
 2026-12-30, lease repair 6. Attempt to stop a running engine even when marking fails, and return 73 with the file error.
+
+2026-12-30, lease repair 8. Bound IPC setup and blocked output for clients with an explicit wait. Once submission is possible an expired exec is unknown.
 
 # T-1352: `mux exec -t` is refused in a home
 

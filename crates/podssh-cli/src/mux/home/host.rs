@@ -175,7 +175,9 @@ async fn client(counted: Client, mut talk: Talk) {
         Some("stop" | "drain") if !host.has_name() => wire::left(),
         Some("status") => {
             let host = host.clone();
-            tokio::task::spawn_blocking(move || host.status()).await.unwrap_or_else(|_| wire::no("internal","status reader ended"))
+            tokio::task::spawn_blocking(move || host.status())
+                .await
+                .unwrap_or_else(|_| wire::no("internal", "status reader ended"))
         }
         Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
         Some("reload") => host.reload().await,

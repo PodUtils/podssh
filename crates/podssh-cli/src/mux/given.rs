@@ -59,6 +59,24 @@ pub(super) fn command_id(id: Option<&str>, engine: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Part of the caller's budget for reporting a timeout on healthy stderr.
+pub(crate) fn report_time(wait: std::time::Duration) -> std::time::Duration {
+    (wait / 20).min(std::time::Duration::from_millis(100))
+}
+
+pub(crate) fn output_limit(args: &super::MuxArgs) -> Option<std::time::Duration> {
+    if !args.engine() || args.subcommand.as_deref() != Some("exec") {
+        return None;
+    }
+    connect_timeout(&mut args.ssh.clone())
+        .ok()
+        .flatten()
+        .into_iter()
+        .chain(args.wait)
+        .min()
+        .map(|n| std::time::Duration::from_secs(n.min(super::frame::WITHIN_MOST)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

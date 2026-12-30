@@ -201,8 +201,10 @@ impl New<'_> {
         if !wire::yes(&answer) {
             return Err(Fail::busy(format!("the old process does not retire: {}", answer["error"])));
         }
-        if answer["sealed"] != true {
-            return Err(Fail::busy("the old process cannot seal its clients; stop its machines before updating"));
+        if answer["checks_registry"] != true {
+            return Err(Fail::busy(
+                "the old process cannot check the current lock for existing clients; stop its machines before updating",
+            ));
         }
         match self.wait_lock(Duration::from_secs(5)).await {
             Some(lock) => Ok((lock, Some((talk, answer["drains"] == true)))),
@@ -254,10 +256,10 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
         return;
     };
     *host.old.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(old);
-    host.machines.retiring.store(true, Ordering::SeqCst);
+    host.machines.retiring.send_replace(true);
     host.set_lock(None);
     crash_at("old:released");
-    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true, "sealed": true})).await;
+    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true, "checks_registry": true})).await;
     crash_at("old:answered");
     let said = timeout(TAKEN, talk.next(Kind::Request)).await;
     let taken = matches!(&said, Ok(Ok(Some(v))) if v["op"] == "taken");
@@ -282,7 +284,7 @@ async fn take_back(host: &Host) -> bool {
         if let Ok(Some(lock)) = place::take(&host.home.lock(who), Duration::from_millis(100)).await {
             host.set_lock(Some(lock));
             host.old.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-            host.machines.retiring.store(false, Ordering::SeqCst);
+            host.machines.retiring.send_replace(false);
             let (reply, done) = tokio::sync::oneshot::channel();
             let _ = host.ctl.send(Ctl::Publish(reply)).await;
             let _ = done.await;

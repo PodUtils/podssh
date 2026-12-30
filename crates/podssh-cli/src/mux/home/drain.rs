@@ -46,14 +46,15 @@ pub async fn run(host: &Arc<Host>, request: &Value) -> Value {
     let Some(name) = request["name"].as_str() else { return json!({"ok": true}) };
     let until = Instant::now() + Duration::from_millis(wire::number(request, "within_ms").min(86_400_000));
     let (mut left, before) = tokio::join!(host.machines.drain(name, until), before(host, name, until));
-    let Some(before) = before else {
-        // A live predecessor could still dispatch a queued command. Neither
-        // success nor a list of sent commands can certify a stop in that case.
-        host.machines.inherit(name, left);
-        return wire::no("busy_elsewhere", "the retiring process has not confirmed the stop");
-    };
-    left.add(before);
+    // An unreachable predecessor can have pending opens as well as commands.
+    // Report the known IDs even when that group cannot answer.
+    left.add(before.unwrap_or_else(|| Left { rows: Vec::new(), unnamed: 1 }));
     left.add(host.machines.inherited(name));
+    // A raw caller or an older client has no write-ahead stop record.
+    // Preserve its reply before the first wait at which it could be lost.
+    if request["journaled"] != true && !left.is_empty() {
+        host.machines.inherit(name, left.clone());
+    }
     if host.has_name() {
         // Somebody may have started it again meanwhile.
         host.reload().await;
@@ -70,7 +71,9 @@ async fn before(host: &Host, name: &str, until: Instant) -> Option<Left> {
     if let Some(line) = line.filter(|line| line.knows && !line.is_over()) {
         let (reply, answer) = oneshot::channel();
         let bound = until.saturating_duration_since(Instant::now());
-        let sent = line.asks.send((request(name, bound), reply)).is_ok();
+        let mut ask = request(name, bound);
+        ask["journaled"] = true.into();
+        let sent = line.asks.send((ask, reply)).is_ok();
         return match tokio::time::timeout_at(until + LATER, answer).await {
             Ok(Ok(answer)) if sent && wire::yes(&answer) => Some(Left::of(&answer)),
             Ok(Ok(_)) => None,

@@ -39,6 +39,12 @@ pub async fn stdio<S: AsyncRead + AsyncWrite>(stream: S) -> io::Result<End> {
     copy(stream, own_stdin()?, own_stdout()?).await
 }
 
+/// Bound a blocked stdout without limiting the lifetime of an active SSH client.
+pub async fn stdio_bounded<S: AsyncRead + AsyncWrite>(stream: S, limit: Duration) -> io::Result<End> {
+    let output = super::bounded::Writer::new(own_stdout()?, limit, None)?;
+    copy(stream, own_stdin()?, output).await
+}
+
 /// [`stdio`] on a Unix socket, by two threads and with no runtime: this
 /// process lives for one `ssh`, and its start is a part of each command.
 #[cfg(unix)]
@@ -139,7 +145,7 @@ where
 {
     let (mut from_stream, mut to_stream) = tokio::io::split(stream);
     let mut input = reader(input)?;
-    let (output, written) = writer(output)?;
+    let (output, mut written) = writer(output)?;
     let up = async {
         while let Some(piece) = input.recv().await {
             to_stream.write_all(&piece?).await?;
@@ -170,6 +176,7 @@ where
     let end = {
         tokio::pin!(up, down);
         tokio::select! {
+            _ = &mut written => return Ok(End::Client),
             end = &mut down => end,
             sent = &mut up => match sent {
                 // ssh is gone. What the stream still gives is let go to

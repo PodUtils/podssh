@@ -23,7 +23,7 @@
 #[cfg(any(unix, windows))]
 mod beside;
 pub(crate) mod binding;
-mod given;
+pub(crate) mod given;
 pub mod home;
 mod place;
 mod took;
@@ -113,6 +113,7 @@ pub struct MuxArgs {
     /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
     /// to be sent; [`check`] reads it.
     pub within: Option<u64>,
+    pub deadline: Option<std::time::Instant>, // Shared by IPC, output and the final diagnostic.
     /// `--wait SECONDS`: how long the run may wait.
     pub wait: Option<u64>,
     pub bad_wait: Option<String>,
@@ -156,6 +157,7 @@ impl MuxArgs {
             no_start: m.get_flag("no-start"),
             start: m.get_flag("start"),
             within: None,
+            deadline: None,
             bad_wait: wait.clone().filter(|text| seconds(text).is_none()),
             wait: wait.as_ref().and_then(seconds),
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),

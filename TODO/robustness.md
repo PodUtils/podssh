@@ -2871,7 +2871,7 @@ Facts, read at `35d51884`:
   the signal, `~d`, the elevated command's acts and the close (`io.rs:307`, `313`, `334`, `338`, `367`). The test
   writes 20 MiB and closes the client's stdin, so the pump takes the `None` arm once, near the end of the upload.
 - `writer.eof()` puts its message into the bounded queue from the handle to russh's loop, of 10
-  (`vendor/russh/src/channels/mod.rs:471-489`, `vendor/russh/src/client/mod.rs:1468`). The loop takes that queue only
+  (`vendor/russh/src/channels/mod.rs:471-489`, `vendor/russh/src/client/mod.rs:1487`). The loop takes that queue only
   while no data waits for the far end's window and its unwritten output is under `OUTPUT_ROOM`
   (`client/mod.rs:1571-1574`, `1649`), and it puts each CHANNEL_DATA into the channel's queue of 100
   (`client/mod.rs:2926`) inline, awaiting room (`client/encrypted.rs:638-641`). Only the pump takes that queue.

@@ -224,8 +224,8 @@ fn a_silent_line_gets_one_command_and_no_second() {
     pause(100);
     let more: Vec<_> = ["second", "third"].into_iter().map(run).collect();
     pause(300);
-    let value = lab.good(&["remove", "m1"]);
-    assert_eq!(named(&value), ["first"], "{value}");
+    let (code, value) = lab.ask(&["remove", "m1"]);
+    assert_eq!((code, named(&value)), (79, vec![String::from("first")]), "{value}");
     let row = &value["remaining"][0];
     assert_eq!((&row["state"], &row["started"]), (&"unknown".into(), &false.into()), "{value}");
     assert!(row["age_ms"].as_u64().unwrap() >= 300, "{value}");
@@ -421,7 +421,7 @@ fn a_program_can_check_and_can_bound_a_stop() {
     mux_home_kit::signal(pid, libc::SIGCONT);
     assert_eq!((code, &value["reason_code"]), (75, &"busy_elsewhere".into()), "{value}");
     assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(6), "{took:?}");
-    lab.good(&["stop", "--wait", "5", "m1"]);
+    assert_eq!(lab.ask(&["stop", "--wait", "5", "m1"]).0, 79, "the earlier drain was unconfirmed");
     lab.add("other", &[]);
     lab.good(&["start", "--all", "--processes", "each", "--wait", "20"]);
     let other = lab.pid(Who::Machine("other"));

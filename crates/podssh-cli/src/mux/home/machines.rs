@@ -4,6 +4,7 @@
 //! while anything waits, and none is of two machines.
 
 mod drain;
+mod retired;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,7 +88,7 @@ pub struct Machines {
     /// The key of the SSH server for stock `ssh`; none closes such a client.
     ssh_key: Option<PrivateKey>,
     /// This process has the name, and so the ports of the tunnels.
-    pub(super) retiring: Arc<AtomicBool>,
+    pub(super) retiring: tokio::sync::watch::Sender<bool>,
     has_ports: AtomicBool,
     all: Mutex<BTreeMap<String, Served>>,
     /// What the process before this one left of each machine.
@@ -196,7 +197,7 @@ impl Machines {
             only: only.map(String::from),
             log: log.clone(),
             ssh_key: ssh_key.ok(),
-            retiring: Arc::default(),
+            retiring: tokio::sync::watch::channel(false).0,
             has_ports: AtomicBool::new(false),
             all: Mutex::default(),
             before: Mutex::default(),
@@ -304,7 +305,7 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let sent = Arc::new(Sent::for_owner(self.retiring.clone()));
+        let sent = Arc::new(Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name))));
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
         Served { machine, tunnels, warm, sent, draining: 0, watch, restarts: 0 }

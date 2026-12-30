@@ -104,7 +104,11 @@ where
     W: AsyncWrite + Unpin,
 {
     let mut inbox = Inbox::new(rd, frames);
-    let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
+    // Leave a fraction of the client budget for a definite refusal to reach it.
+    let deadline = ask.within.map(|seconds| {
+        let wait = Duration::from_secs(seconds);
+        Instant::now() + wait - (wait / 10).min(Duration::from_millis(250))
+    });
     let (reader, writer, taken, place) = loop {
         let (say, lines) = lines();
         let session = saying(pool.lease(ask.id.clone(), deadline, say), lines, ask.told, wr);

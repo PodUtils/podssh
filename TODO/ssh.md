@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8657-8847`
+   so that only the notes change. No document changes: `docs/cli.md:8661-8856`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8657-8847` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8661-8856` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8839-8844`). A person who types slowly must not meet a limit
+  `docs/cli.md:8848-8853`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8874-8876` asks for a limit on the whole operation.
+   `docs/cli.md:8883-8885` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2961,7 +2961,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   after the login, as the failure's decode ends it. #83's 15 bytes are a failure's too, then: a
   Go server that knows no `keepalive@openssh.com` refuses it.
 - Read: the project carries a patched crate in `vendor/` through `[patch.crates-io]`, iroh-relay's
-  (`vendor/README.md:225-244`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
+  (`vendor/README.md:227-246`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
   copy went with T-356, as 0.65.0 gave what its patch had added.
 
 ## Approach
@@ -3671,10 +3671,10 @@ Read with T-460's draft in the tree, 2026-11-02:
   test of Approach item 3.
 - The lock's russh is `vendor/russh` there, crates.io's 0.65.0 with T-460's patch, which adds 5
   lines to `src/client/mod.rs` above that code: the code that the Premise reads in cargo's copy is
-  at `vendor/russh/src/client/mod.rs:1056-1059` (`SendError`), `vendor/russh/src/client/mod.rs:966-969`
-  (`Disconnect`) and `vendor/russh/src/client/mod.rs:956-957` (`ChannelOpenFailure`).
+  at `vendor/russh/src/client/mod.rs:1075-1078` (`SendError`), `vendor/russh/src/client/mod.rs:985-988`
+  (`Disconnect`) and `vendor/russh/src/client/mod.rs:975-976` (`ChannelOpenFailure`).
 - russh closes the queue of the connection's requests before it calls the handler's
-  `disconnected` (`vendor/russh/src/client/mod.rs:1628-1637`): an open that fails with
+  `disconnected` (`vendor/russh/src/client/mod.rs:1647-1656`): an open that fails with
   `SendError` can come before the handler kept the cause. The reading waits for the cause, half a
   second at most.
 - `ChannelOpenFailure::Other` keeps the server's words of a reason that russh does not know
@@ -4606,7 +4606,7 @@ SSH, so it works against any sshd and through any relay, with nothing installed 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;": one window for
   each channel, on each road.
 - russh's client asks its handler for each channel's next window target,
-  `vendor/russh/src/client/mod.rs:4257` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
+  `vendor/russh/src/client/mod.rs:4276` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
   and podssh's handler does not take that hook (no `fn adjust_window` under `crates/`).
 - osewa's own lab shows the gain is its flow control, not QUIC: over its TCP WebSocket the echo
   under load was lower than over QUIC (`docs/research/osewa-paper.md`, section 0, item 4).
@@ -9150,7 +9150,7 @@ channel, no window change and no keepalive moves. One stalled command of a mux s
 
 - The session loop awaits the send into the channel's queue for data and for extended data
   (`vendor/russh/src/client/encrypted.rs:688`, `vendor/russh/src/client/encrypted.rs:711`).
-- The queue holds 100 messages (`vendor/russh/src/client/mod.rs:3784`), and the window opens again as data arrives, read
+- The queue holds 100 messages (`vendor/russh/src/client/mod.rs:3803`), and the window opens again as data arrives, read
   or not. The server has a patch that opens a window as its reader takes the data
   (`vendor/patches/russh/0009-server-window-on-read.patch`); the client has none.
 - Read on 2026-12-25; not reproduced.

@@ -199,7 +199,9 @@ impl Warm {
 
     pub(in crate::mux) async fn status(self: &Arc<Self>) -> Map<String, Value> {
         let warm = self.clone();
-        tokio::task::spawn_blocking(move || warm.row()).await.unwrap_or_else(|_| Map::from_iter([("locked".into(), true.into()), ("lock_reason".into(), "status reader ended".into())]))
+        tokio::task::spawn_blocking(move || warm.row()).await.unwrap_or_else(|_| {
+            Map::from_iter([("locked".into(), true.into()), ("lock_reason".into(), "status reader ended".into())])
+        })
     }
 
     /// Other settings from now on ([`Link::change`]).
@@ -245,6 +247,10 @@ impl Warm {
     pub(in crate::mux) async fn shut(&self) {
         self.pool.shut().await;
         self.retire();
+    }
+
+    pub(super) fn remaining(&self) -> serde_json::Value {
+        self.pool.sent.left().value()
     }
 
     /// The home was deleted. No time limit cuts a running command.

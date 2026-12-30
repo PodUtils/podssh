@@ -68,14 +68,33 @@ impl Pool {
     }
 
     async fn stream(&self, shown: &str, target: Target, helper: Option<&Tunnels>) -> Result<Lease, Refused> {
-        let conn = self.current(None, Arc::new(|_| {})).await?;
+        // Probe before an open can have a side effect. Only this question can
+        // move to a replacement connection without an ambiguous target connect.
+        use crate::mux::engine::link::Conn;
+        let connection = async {
+            loop {
+                let conn = self.current(None, Arc::new(|_| {})).await?;
+                tokio::select! {
+                    answer = conn.probe() => {
+                        if answer.is_ok() { return Ok(conn); }
+                        self.left(&conn, "connection ended before stream dispatch".into()).await?;
+                    }
+                    () = self.link.moved(&conn) => {}
+                    () = self.sent.until_shut() => return Err(super::super::places::ending()),
+                    why = self.gate.shuts() => return Err(why),
+                }
+            }
+        };
+        let conn = tokio::time::timeout(DIRECT_LIMIT, connection)
+            .await
+            .map_err(|_| Refused::new("forward_target_down", Kind::Retry, "no answer before the stream open"))??;
         let place = Stream { _work: conn.work(), conn: conn.clone(), gate: self.gate.clone(), sent: self.sent.clone() };
         let open = async {
             if let Some(tunnels) = helper {
                 let helper = conn.side.helper(tunnels.marks()).await?;
-                self.open(helper.handle(), shown, target).await
+                self.open(helper.handle(), shown, target, true).await
             } else {
-                self.open(&conn.ssh, shown, target).await
+                self.open(&conn.ssh, shown, target, false).await
             }
         };
         let channel = tokio::time::timeout(DIRECT_LIMIT, open).await.map_err(|_| {
@@ -89,6 +108,7 @@ impl Pool {
         ssh: &russh::client::Handle<H>,
         shown: &str,
         target: Target,
+        helper: bool,
     ) -> Result<Channel<Msg>, Refused> {
         let (send, answer) = ssh
             .reserve_open(move |channel_ref| match target {
@@ -105,16 +125,19 @@ impl Pool {
             })
             .await
             .map_err(|_| Refused::new("forward_target_down", Kind::Retry, "the writer closed before dispatch"))?;
-        self.gate.check_async().await?;
-        let receipt = dispatch(&self.sent, send)?;
+        let receipt = {
+            let _permission = self.gate.permission().await?;
+            dispatch(&self.sent, send)?
+        };
         let (opened, said) = podssh_ssh::refusal::open(answer).await;
         // An open reply ends uncertainty about a later target connect.
-        if opened.is_ok() || matches!(opened, Err(russh::Error::ChannelOpenFailure(_))) {
+        if opened.is_ok() || !helper && matches!(opened, Err(russh::Error::ChannelOpenFailure(_))) {
             receipt.over();
         }
         opened.map_err(|e| {
             let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
             match e {
+                _ if helper => Refused::new("forward_target_down", Kind::Refused, format!("{text}; outcome unknown")),
                 russh::Error::ChannelOpenFailure(reason) => {
                     let (code, kind) = match reason {
                         russh::ChannelOpenFailure::AdministrativelyProhibited => ("forward_refused", Kind::Refused),

@@ -4,8 +4,10 @@
 //! at the moment that a command goes out; nothing of it is kept. What runs
 //! goes on, and so does the connection.
 
+use podssh_ssh::warm::upstream::Permission;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_ssh::warm::upstream::{Kind, Refused};
@@ -33,23 +35,50 @@ pub(in crate::mux) fn locked(path: &Path) -> Option<String> {
 const READ_LIMIT: Duration = Duration::from_millis(250);
 
 fn bounded(read: impl FnOnce() -> Option<String> + Send + 'static, limit: Duration) -> Option<String> {
+    let (send, recv) = std::sync::mpsc::sync_channel(1);
+    if let Err(why) = reader(move || {
+        let _ = send.send(read());
+    }) {
+        return Some(why.into());
+    }
+    recv.recv_timeout(limit).unwrap_or_else(|_| Some("lock file read timed out".into()))
+}
+
+async fn observe<T: Send + 'static>(
+    read: impl FnOnce() -> T + Send + 'static,
+    limit: Duration,
+) -> Result<T, &'static str> {
+    let (send, recv) = tokio::sync::oneshot::channel();
+    reader(move || {
+        let _ = send.send(read());
+    })?;
+    tokio::time::timeout(limit, recv)
+        .await
+        .map_err(|_| "lock file read timed out")?
+        .map_err(|_| "lock file reader ended")
+}
+
+fn reader(work: impl FnOnce() + Send + 'static) -> Result<(), &'static str> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static ACTIVE: AtomicUsize = AtomicUsize::new(0);
     struct Reader;
     impl Drop for Reader {
-        fn drop(&mut self) { ACTIVE.fetch_sub(1, Ordering::AcqRel); }
+        fn drop(&mut self) {
+            ACTIVE.fetch_sub(1, Ordering::AcqRel);
+        }
     }
-    if ACTIVE.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 32).then_some(n + 1)).is_err() {
-        return Some("all lock file readers are busy".into());
-    }
+    ACTIVE
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 32).then_some(n + 1))
+        .map_err(|_| "all lock file readers are busy")?;
     let reader = Reader;
-    let (send, recv) = std::sync::mpsc::sync_channel(1);
-    let thread = std::thread::Builder::new().name("mux-lock".into()).spawn(move || {
-        let _reader = reader;
-        let _ = send.send(read());
-    });
-    if thread.is_err() { return Some("cannot start a lock file reader".into()); }
-    recv.recv_timeout(limit).unwrap_or_else(|_| Some("lock file read timed out".into()))
+    std::thread::Builder::new()
+        .name("mux-lock".into())
+        .spawn(move || {
+            let _reader = reader;
+            work();
+        })
+        .map(drop)
+        .map_err(|_| "cannot start a lock file reader")
 }
 
 fn read_lock(path: &Path) -> Option<String> {
@@ -101,32 +130,41 @@ pub(in crate::mux) fn text(why: &str) -> String {
     format!("{LOCKED}: {why}")
 }
 
-/// The lock of one machine; with no file it is always open.
-pub(in crate::mux) struct Gate(watch::Sender<Option<PathBuf>>, std::sync::Arc<std::sync::atomic::AtomicBool>);
+pub(in crate::mux) type Retired = Arc<dyn Fn() -> Result<(Option<PathBuf>, Permission), Refused> + Send + Sync>;
+
+pub(in crate::mux) fn refusal(why: &str) -> Refused {
+    Refused::new(LOCKED, Kind::Refused, text(why))
+}
+
+pub(in crate::mux) struct Gate {
+    path: watch::Sender<Option<PathBuf>>,
+    retiring: watch::Sender<bool>,
+    retired: Option<Retired>,
+}
 
 impl Default for Gate {
     fn default() -> Gate {
-        Gate::for_owner(Default::default())
+        Self::for_owner(watch::channel(false).0, None)
     }
 }
 
 impl Gate {
-    pub(super) fn for_owner(retiring: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
-        Self(watch::channel(None).0, retiring)
+    pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<Retired>) -> Self {
+        Self { path: watch::channel(None).0, retiring, retired }
     }
 
     /// The file from now on.
     pub(in crate::mux) fn set(&self, file: Option<PathBuf>) {
-        self.0.send_replace(file);
+        self.path.send_replace(file);
     }
 
     pub(in crate::mux) fn file(&self) -> Option<PathBuf> {
-        self.0.borrow().clone()
+        self.path.borrow().clone()
     }
 
     /// The refusal of new work at this moment.
     pub(in crate::mux) fn check(&self) -> Result<(), Refused> {
-        if self.1.load(std::sync::atomic::Ordering::SeqCst) {
+        if *self.retiring.borrow() {
             return Err(super::places::ending());
         }
         match self.file().and_then(|file| locked(&file)) {
@@ -136,36 +174,53 @@ impl Gate {
     }
 
     pub(in crate::mux) async fn check_async(&self) -> Result<(), Refused> {
-        let mut set = self.0.subscribe();
-        let file = set.borrow_and_update().clone();
-        let reason = match file {
-            None => None,
-            Some(path) => tokio::task::spawn_blocking(move || locked(&path)).await
-                .unwrap_or_else(|_| Some("lock file reader ended".into())),
-        };
-        if self.1.load(std::sync::atomic::Ordering::SeqCst) { return Err(super::places::ending()); }
-        if set.has_changed().unwrap_or(true) {
-            return Err(Refused::new(LOCKED, Kind::Refused, text("lock file changed during check")));
-        }
-        match reason {
-            Some(why) => Err(Refused::new(LOCKED, Kind::Refused, text(&why))),
-            None => Ok(()),
+        self.permission().await.map(drop)
+    }
+
+    pub(in crate::mux) async fn permission(&self) -> Result<Permission, Refused> {
+        loop {
+            let mut role = self.retiring.subscribe();
+            let retired = *role.borrow_and_update();
+            let mut set = self.path.subscribe();
+            let file = set.borrow_and_update().clone();
+            let until = tokio::time::Instant::now() + READ_LIMIT;
+            let (path, permission) = if retired {
+                let read = self.retired.clone().ok_or_else(super::places::ending)?;
+                observe(move || read(), READ_LIMIT).await.map_err(refusal)??
+            } else {
+                (file, None)
+            };
+            // Keep the registry guard here so a timed-out file reader cannot
+            // hold the registry lock for the lifetime of a stalled mount.
+            if let Some(path) = path {
+                let left = until.saturating_duration_since(tokio::time::Instant::now());
+                if let Some(why) = observe(move || read_lock(&path), left).await.map_err(refusal)? {
+                    return Err(refusal(&why));
+                }
+            }
+            // A takeover or a path change during the read needs a fresh observation.
+            if !role.has_changed().unwrap_or(true) && !set.has_changed().unwrap_or(true) {
+                return Ok(permission);
+            }
         }
     }
 
-    /// Until the file is there, and its refusal.
     pub(in crate::mux) async fn shuts(&self) -> Refused {
-        let mut set = self.0.subscribe();
+        let mut set = self.path.subscribe();
+        let mut role = self.retiring.subscribe();
         loop {
-            // With no file nothing wakes who waits for long, as a tunnel does.
-            if set.borrow_and_update().is_none() {
-                let _ = set.changed().await;
-                continue;
+            let configured = set.borrow_and_update().is_some();
+            let retired = *role.borrow_and_update();
+            if configured || retired {
+                if let Err(why) = self.check_async().await {
+                    return why;
+                }
             }
-            if let Err(why) = self.check_async().await {
-                return why;
+            tokio::select! {
+                _ = set.changed() => {},
+                _ = role.changed() => {},
+                _ = tokio::time::sleep(LOOK), if configured || retired => {},
             }
-            tokio::time::sleep(LOOK).await;
         }
     }
 
@@ -181,19 +236,17 @@ impl Gate {
 mod tests {
     use super::*;
 
-    #[test]
-    fn retired_owner_refuses_even_without_a_file() {
-        let retiring = std::sync::Arc::default();
-        let gate = Gate::for_owner(std::sync::Arc::clone(&retiring));
-        retiring.store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(gate.check().is_err());
-    }
-
-    #[test]
-    fn a_stalled_reader_has_a_deadline() {
+    #[tokio::test]
+    async fn a_stalled_reader_has_a_deadline() {
         let (release, wait) = std::sync::mpsc::channel();
-        let why = bounded(move || { let _ = wait.recv_timeout(Duration::from_secs(2)); None }, Duration::from_millis(20));
-        assert_eq!(why.as_deref(), Some("lock file read timed out"));
+        let why = observe(
+            move || {
+                let _ = wait.recv_timeout(Duration::from_secs(2));
+            },
+            Duration::from_millis(20),
+        )
+        .await;
+        assert_eq!(why, Err("lock file read timed out"));
         let _ = release.send(());
     }
 

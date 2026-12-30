@@ -40,7 +40,7 @@ use std::time::Duration;
 
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::{Log, EXIT_FAILURE};
-use serde_json::{json, Map};
+use serde_json::json;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
@@ -378,7 +378,8 @@ where
         Ok(Op::Stop) => {
             // Before the answer: whoever has it relies on this.
             warm.shut().await;
-            let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(Map::new())).await;
+            let fields = super::home::answer::fields(warm.remaining());
+            let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(fields)).await;
             let _ = stop.send(()).await;
             return;
         }

@@ -10,7 +10,6 @@
 //! server has answered the cancel, so no connection of the old one goes to
 //! the next.
 
-use std::ops::Deref;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -20,7 +19,6 @@ use russh::Channel;
 use tokio::sync::{oneshot, Notify};
 
 use super::upstream::{Arrival, Kind, Listening, Refused, Sink};
-use crate::Connection;
 
 /// How long the server may take to end a listener before its place is free
 /// here again.
@@ -98,35 +96,20 @@ impl From<russh::Error> for No {
 pub trait Far: Send + Sync + 'static {
     /// The port that the server chose, or 0 where one was named.
     fn listen<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<u32, No>>;
+    fn listen_guarded<'a>(
+        &'a self,
+        _at: &'a At,
+        _place: &'a mut dyn super::upstream::Place,
+    ) -> BoxFuture<'a, Result<u32, No>> {
+        Box::pin(async {
+            Err(No::Because(Refused::new("forward_refused", Kind::Refused, "listener lacks guarded dispatch")))
+        })
+    }
     fn cancel<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<(), No>>;
 }
 
-/// A connection of russh as the server that is asked.
-pub struct On<C>(pub C);
-
-impl<C> Far for On<C>
-where
-    C: Deref<Target = Connection> + Send + Sync + 'static,
-{
-    fn listen<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<u32, No>> {
-        Box::pin(async move {
-            Ok(match at {
-                At::Port(address, port) => self.0.tcpip_forward(address.as_str(), *port).await?,
-                At::Path(path) => self.0.streamlocal_forward(path.as_str()).await.map(|()| 0)?,
-            })
-        })
-    }
-
-    fn cancel<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<(), No>> {
-        Box::pin(async move {
-            match at {
-                At::Port(address, port) => self.0.cancel_tcpip_forward(address.as_str(), *port).await?,
-                At::Path(path) => self.0.cancel_streamlocal_forward(path.as_str()).await?,
-            }
-            Ok(())
-        })
-    }
-}
+mod on;
+pub use on::On;
 
 struct Held {
     at: At,
@@ -314,15 +297,33 @@ impl Listeners {
         owner: String,
         sink: Sink,
     ) -> Result<Listener, Refused> {
+        self.listen_with(far, at, owner, sink, None).await
+    }
+
+    pub async fn listen_with(
+        self: &Arc<Self>,
+        far: Arc<dyn Far>,
+        at: At,
+        owner: String,
+        sink: Sink,
+        place: Option<Box<dyn super::upstream::Place>>,
+    ) -> Result<Listener, Refused> {
         let (tell, told) = oneshot::channel();
         let table = self.clone();
         tokio::spawn(async move {
-            let _ = tell.send(table.ask(far, at, owner, sink).await);
+            let _ = tell.send(table.ask(far, at, owner, sink, place).await);
         });
         told.await.unwrap_or_else(|_| Err(lost()))
     }
 
-    async fn ask(self: Arc<Self>, far: Arc<dyn Far>, at: At, owner: String, sink: Sink) -> Result<Listener, Refused> {
+    async fn ask(
+        self: Arc<Self>,
+        far: Arc<dyn Far>,
+        at: At,
+        owner: String,
+        sink: Sink,
+        mut place: Option<Box<dyn super::upstream::Place>>,
+    ) -> Result<Listener, Refused> {
         let words = self.state().policy.0;
         let chosen = matches!(at, At::Port(_, 0));
         // A named place is held before the server binds it: a connection that
@@ -334,7 +335,16 @@ impl Listeners {
             }
             false => Some(self.take(&at, &owner, &sink).await?),
         };
-        let answer = far.listen(&at).await;
+        let answer = match &mut place {
+            Some(place) => {
+                let answer = far.listen_guarded(&at, &mut **place).await;
+                if !matches!(answer, Err(No::Lost)) {
+                    place.over();
+                }
+                answer
+            }
+            None => far.listen(&at).await,
+        };
         let given = match answer {
             Ok(given) => given,
             Err(e) => {

@@ -112,7 +112,9 @@ pub(super) fn begin(args: &MuxArgs, err: &mut dyn Write) -> Result<(), Failed> {
             for note in notes {
                 let _ = writeln!(err, "podssh mux: {note}");
             }
-            if !beside.ready() { return Err(stopped(host)); }
+            if !beside.ready() {
+                return Err(stopped(host));
+            }
             return Ok(());
         }
         Came::Ended(..) if beside.is_stopped() => return Err(stopped(host)),

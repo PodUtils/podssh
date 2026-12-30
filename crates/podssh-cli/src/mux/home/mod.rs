@@ -9,7 +9,7 @@ pub mod answer;
 mod autostart;
 pub mod client;
 mod cmd;
-mod cmd_end;
+pub(super) mod cmd_end;
 pub mod deleted;
 mod drain;
 mod guard;

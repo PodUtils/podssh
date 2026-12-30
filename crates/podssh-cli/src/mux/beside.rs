@@ -35,7 +35,7 @@ impl Beside {
     }
 
     pub(super) fn is_stopped(&self) -> bool {
-        self.stopped.try_exists().unwrap_or(true)
+        !matches!(std::fs::symlink_metadata(&self.stopped), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
     }
 
     /// An automatic start cannot revoke a stop that arrived while it waited.

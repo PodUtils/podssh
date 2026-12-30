@@ -49,6 +49,23 @@ impl Patience {
         Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end }
     }
 
+    pub(in crate::mux) fn for_exec(host: &str, within: Option<Duration>, deadline: Option<std::time::Instant>) -> Self {
+        let mut patience = Self::new(host, within);
+        if let Some(wait) = within {
+            let end = deadline.map(Instant::from_std).unwrap_or_else(|| patience.began + wait.min(MOST));
+            // The final result still needs time to reach the caller's stderr.
+            patience.end = Some(end - crate::mux::given::report_time(wait));
+            if wait >= Duration::from_secs(2) {
+                patience.line = patience.line.min(patience.began + wait / 2);
+            }
+        }
+        patience
+    }
+
+    pub(in crate::mux) fn bounded(&self) -> bool {
+        self.end.is_some()
+    }
+
     /// The mux said something.
     pub(in crate::mux) fn heard(&mut self) {
         self.heard = Instant::now();

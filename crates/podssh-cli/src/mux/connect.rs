@@ -137,6 +137,9 @@ fn is_ready(args: &MuxArgs, seen: bool) -> Result<(), Failed> {
 #[cfg(unix)]
 fn join(at: &Found, args: &MuxArgs, seen: bool) -> Result<std::io::Result<connect::End>, Failed> {
     let (host, within) = (args.host(), args.wait.map(Duration::from_secs));
+    if within.is_some() {
+        return join_async(at, args, seen);
+    }
     let stream = match at {
         Found::At(at) => {
             let stream = super::unix_sock::connect_now(at).map_err(|e| client::unreached(at, host, &e))?;
@@ -166,32 +169,49 @@ fn say(line: String) {
 }
 
 #[cfg(windows)]
-fn join(at: &Found, args: &MuxArgs, seen: bool) -> Result<std::io::Result<connect::End>, Failed> {
+use join_async as join;
+
+fn join_async(at: &Found, args: &MuxArgs, seen: bool) -> Result<std::io::Result<connect::End>, Failed> {
     let (host, within) = (args.host(), args.wait.map(Duration::from_secs));
     let Some(runtime) = super::runtime(&mut std::io::stderr()) else {
         return Ok(Err(std::io::Error::other("no runtime")));
     };
     let done = runtime.block_on(async {
-        let mut patience = client::Patience::new(host, within);
-        loop {
-            let stream = client::reach(at, host, &mut patience, &mut say).await?;
-            let Found::Machine(_, name) = at else {
-                is_ready(args, seen)?;
-                return Ok(connect::stdio(stream).await);
-            };
-            let taken =
-                super::home::client::taken(stream, name, within, client::STILL).await.map_err(Failed::of_home)?;
-            if let Some(talk) = taken {
-                return Ok(connect::stdio(talk.stream).await);
+        let bound = within.unwrap_or(client::STILL);
+        let setup = async {
+            let mut patience = client::Patience::new(host, within);
+            loop {
+                let stream = client::reach(at, host, &mut patience, &mut say).await?;
+                let Found::Machine(_, name) = at else {
+                    is_ready(args, seen)?;
+                    return Ok(stream);
+                };
+                if let Some(talk) =
+                    super::home::client::taken(stream, name, within, bound).await.map_err(Failed::of_home)?
+                {
+                    return Ok(talk.stream);
+                }
+                patience.due()?.into_iter().for_each(say);
             }
-            if !patience.lasts() {
-                patience.due().map(drop)?;
-            }
-        }
+        };
+        let stream = setup_within(bound, setup).await?;
+        Ok(match within {
+            Some(limit) => connect::stdio_bounded(stream, limit).await,
+            None => connect::stdio(stream).await,
+        })
     });
     // The thread of stdin may wait in its read still.
     runtime.shutdown_background();
     done
+}
+
+async fn setup_within<T>(
+    bound: Duration,
+    setup: impl std::future::Future<Output = Result<T, Failed>>,
+) -> Result<T, Failed> {
+    tokio::time::timeout(bound, setup).await.map_err(|_| {
+        Failed::of(format!("no mux stream within {} s", bound.as_secs()), crate::exitmap::sysexits::EX_TEMPFAIL)
+    })?
 }
 
 /// `ssh-config`: the block on stdout. `name` is the name that `ssh` gets;
@@ -260,6 +280,19 @@ pub(super) fn ssh_config(args: &MuxArgs, name: Option<&str>, out: &mut dyn Write
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn ipc_setup_obeys_one_deadline() {
+        let wait = Duration::from_secs(2);
+        let began = tokio::time::Instant::now();
+        let reply = setup_within(wait, async {
+            tokio::time::sleep(wait * 2).await;
+            Ok(())
+        })
+        .await;
+        assert!(reply.is_err());
+        assert_eq!(began.elapsed(), wait);
+    }
 
     #[test]
     fn only_the_short_form_of_connect_skips_the_parser() {

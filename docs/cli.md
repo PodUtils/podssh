@@ -8437,17 +8437,16 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   (`crates/podssh-cli/src/mux/engine/up.rs`) where it is not connected, and
   gives 0 only once it is, and once that mux's own `start` has heard of it.
 - **A lock file** (`crates/podssh-cli/src/mux/engine/gate.rs`): `start --lock-file FILE` of a mux of a home, and of
-  each on Windows (64 for a control master), and `mux add` and `mux change` of a machine. While FILE exists, each new
-  command, forward and stream through the mux is refused before anything is sent: 77, `sent` false, `kind`
+  each on Windows (64 for a control master), and `mux add` and `mux change` of a machine.
+  A session start, direct channel open or remote listener request that observes FILE at its final check is refused before writer handoff. Exec gives 77, `sent` false, `kind`
   `refused`, `reason_code` `locked`, and `error` is `locked: ` with the first line of FILE, made printable, 200
   characters at most. An empty FILE and one that is no regular file lock too (`the lock file gives no reason`). So does
   one that cannot be read, as a right is missing or its disk fails: `the lock file cannot be read: ` and the
   system's reason. No FILE is no lock.
-  - It is looked for at each request, and once more right before the command goes out, also on a session that was
-    open ahead (`Lease::take` of `crates/podssh-ssh/src/warm/upstream.rs`, the one way to a channel). Nothing is
-    remembered: once FILE is gone the next command runs, with no restart. A command that waits, for its machine or
-    for a session, is refused within a second of FILE. It makes no dial. What the SSH client took before FILE came
-    is sent, also where the line is slow.
+  - The final observation follows PTY and environment setup and writer reservation. Direct TCP and socket opens
+    (`-L`, `-D`, `-W`) and remote listener requests also take receipts. An open with a lost answer is unknown.
+    An independent file rename can race the observation. The lock cannot recall a request already handed to
+    the SSH writer or the forwarding helper. Existing streams and SFTP sessions can continue carrying work.
   - What runs goes on, and so does the connection: a lock ends none and makes none. The mux connects again after a
     loss by itself, and `start` waits for the connection as always. `stop` is what ends a connection.
   - Stock `ssh` through the mux has the line on its stderr (`podssh: locked: LINE`) and ends with 255, its own code; `-W`,
@@ -8461,12 +8460,15 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   - `check` writes `locked` in place of `running`, and gives 77 with the line on stderr. The rows of `status` have
     `lock_file`, `locked` and `lock_reason` (LINE alone); `state` stays that of the connection. A `start` with a
     lock file that finds a mux without that one gives 78 and changes nothing. `add` and `change` give 75 where the
-    process that runs did not say that it has the file, as one of an older podssh: `mux restart` replaces it.
+    process that runs did not confirm the file. A retiring process reads the current registry for new work on
+    existing clients. It holds the shared registry lock through writer handoff. An updated lock path therefore
+    applies to its stock SSH sessions as well. If the older process lacks this capability, stop it before updating.
 - **A mux that stands still** (`crates/podssh-cli/src/mux/client/reach.rs`):
   a socket or a pipe that is there and gives no answer is waited for, with a
   line after 6 s and then every 5 s, for 60 s or `--wait SECONDS`; then 75,
   `reason_code` `no_answer` when no command was submitted. A bounded exec first asks the local mux to answer.
-  If its deadline expires after submission without a definitive reply, it gives 255, `sent` true and `kind` `unknown`.
+  Once submitted the wait also covers the exit status and a blocked stdout or stderr.
+  If its deadline expires without a definitive reply, it gives 255, `sent` true and `kind` `unknown`.
   It is never "no mux" (69), and no second one is
   made.
 - `exec --result FILE`: an old FILE is removed before anything is sent, and
@@ -8562,6 +8564,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   one line on stderr and the code of `start`: 75 past `--wait` (60 s with
   none), 77 or 78 in a home, else 255; nothing stays. ssh itself then gives
   255. `mux stop HOST` leaves the mark `KEY.stopped`, also where no mux runs:
+  An automatic start checks the mark after binding and before dialing. Its readiness reply cannot clear the mark.
+  A single-host stop that cannot write the mark gives 73 even if the daemon acknowledged the stop.
   `connect` then says that it was stopped (69 in a home, else 255), until a
   `mux start HOST`. A block with no `--start` starts nothing; `ssh-config --no-start HOST` writes such a one. With
   `--lock-file FILE` in the block no mux is started while FILE is there: ssh says `locked: LINE`, and no login is
@@ -8701,7 +8705,7 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   in its first message (`machine`), then goes on as with the mux of one host; `connect` waits for a word that the
   process took it, so that a stock `ssh` misses no change of the process. A name that no machine has gives 78
   (`no_such_machine`), where no mux of a host by that name runs. `connect --wait SECONDS` bounds how long a command
-  of that `ssh` waits for a machine that is away (255 then), and `ssh-config --wait SECONDS` writes it into the
+  of that `ssh` waits for a machine that is away (255 then). It also bounds local IPC setup and a blocked stream write, and `ssh-config --wait SECONDS` writes it into the
   block: the `ConnectTimeout` of `ssh` ends at the mux and bounds no such wait.
 - **Ways and dials.** After three failures of a way the next `--fallback` is tried; the first way is tried again
   after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. Four file locks in DIR
@@ -8709,10 +8713,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
-- For a registered machine, an immediate stop or remove also gives 79 if the drain is incomplete.
+- For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.
-- **The end of a machine** (T-1383, T-1384): when `mux remove NAME` or `mux stop NAME` returns 0 or 79, no command that
+- **The end of a machine** (T-1383, T-1384): when `mux remove NAME` or `mux stop NAME` returns 0, no command that
   waited is sent any more, by the process that serves the machine or by one that just gives its name to a newer
   podssh. Each queued `exec` gets 69, `sent` false, `reason_code` `not_running`. The same holds for `mux stop HOST` of a mux with no
   machines, in a home and on Windows. A command that was sent before can still run there, and start, as its bytes
@@ -8729,8 +8733,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   `remaining` or `unnamed` is not empty (`reason_code` `drain_incomplete`, `kind` `unknown`). A command whose
   connection broke is named and not waited for. In a take-over the new process asks the old one over the stream
   of the take-over, and hears at its end what it had lost. An old process of a podssh before `--drain` cannot be
-  asked. If it still lives at the deadline the answer is 75. Where such a process serves the machine itself, `--drain` gives 75
-  and changes nothing. Keep the results from earlier stops and from any process that died. A fresh daemon
+  asked. If a predecessor cannot confirm the drain, 79 includes an unnamed group. Where such a process serves the machine itself, `--drain` gives 75
+  and changes nothing. An orphaned live predecessor counts as an unknown group when the owner cannot be reached.
+  The off mark records pending uncertainty before asking the daemon. A later stop preserves it until an explicit start or add.
+  Keep the results from earlier stops and from any process that died. A fresh daemon
   cannot identify commands lost before it started. A drain covers the current mux and reachable predecessors,
   through the end of each SSH session. Detached children can outlive that session. Never retry an unknown command.
   Give no new start or add for that name until the end returns. On 75 the change may be on disk without
@@ -9221,7 +9227,7 @@ nothing did), and why.
   anything connects, and 73 when a file of `--output-dir` cannot be made,
   or the directory of `--result-file` is not there (T-977).
 - `podssh mux` with a home (`--home`) uses sysexits: 69 nothing runs, 75 try again, 78 a configuration
-  ("A home of machines"); and 79 where a `--drain` left commands that may still run or start (T-1383).
+  ("A home of machines"); and 79 where a stop or remove left commands that may still run or start (T-1383).
 - `podssh mux` gives 255 when no mux of HOST answers, for a refused
   forward, and at `start` for a connection or a login that failed, as
   OpenSSH's `-O` and `-f` do; `exec` gives its command's status; 77 a pipe

@@ -922,6 +922,12 @@ impl<H: Handler> Handle<H> {
         }
     }
 
+    /// Reserve a slot for a global request before applying a dispatch guard.
+    pub async fn reserve_global(&self) -> Result<impl FnOnce(Msg) + '_, crate::Error> {
+        let permit = self.sender.reserve().await.map_err(|_| crate::Error::SendError)?;
+        Ok(move |msg| { permit.send(msg); })
+    }
+
     /// Reserve a queue slot separately from submission and confirmation.
     pub async fn reserve_open(
         &self,

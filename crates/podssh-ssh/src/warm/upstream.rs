@@ -10,6 +10,9 @@ use russh::{Channel, ChannelOpenFailure};
 
 use super::hang_up::{hang_up, Runs};
 
+/// Some admission policies hold a shared configuration lock until writer handoff.
+pub type Permission = Option<Box<dyn Send + Sync>>;
+
 /// The place of a session on its connection: given back when it drops.
 pub trait Place: Send + Sync {
     /// How long the connection of this session has answered nothing, for the
@@ -24,8 +27,8 @@ pub trait Place: Send + Sync {
         Ok(())
     }
 
-    fn check(&self) -> BoxFuture<'_, Result<(), Refused>> {
-        Box::pin(async { self.allows() })
+    fn check(&self) -> BoxFuture<'_, Result<Permission, Refused>> {
+        Box::pin(async { self.allows().map(|()| None) })
     }
 
     /// Record the work that is about to go out, if admission is still open.
@@ -57,34 +60,11 @@ pub async fn submit(channel: &Channel<Msg>, place: &mut dyn Place, msg: russh::C
     hand_over(place, || send(msg)).await
 }
 
-async fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
-    place.check().await?;
+pub async fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
+    let _permission = place.check().await?;
     place.admit()?;
     send();
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn writer_slot_needs_current_permission() {
-        struct Slot(bool, bool);
-        impl Place for Slot {
-            fn allows(&self) -> Result<(), Refused> {
-                self.0.then_some(()).ok_or_else(|| Refused::new("locked", Kind::Refused, "locked"))
-            }
-            fn admit(&mut self) -> Result<(), Refused> {
-                self.1.then_some(()).ok_or_else(|| Refused::new("stopped", Kind::Refused, "stopped"))
-            }
-        }
-        for (open, live) in [(false, true), (true, false), (true, true)] {
-            let mut sent = false;
-            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).await.is_ok(), open && live);
-            assert_eq!(sent, open && live);
-        }
-    }
 }
 
 /// A place that nothing counts.
@@ -107,8 +87,8 @@ impl Lease {
     /// it, so whoever sends a command or the bytes of a stream has asked the
     /// place in that moment, however long the lease was waited for. Refused,
     /// nothing went, and nothing is left at the server.
-    pub fn take(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
-        match self.place.allows() {
+    pub fn take(mut self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.allows().and_then(|()| self.place.admit()) {
             Ok(()) => Ok((self.channel, self.place)),
             Err(why) => {
                 self.leave();
@@ -119,8 +99,11 @@ impl Lease {
 
     pub async fn take_checked(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
         match self.place.check().await {
-            Ok(()) => Ok((self.channel,self.place)),
-            Err(why) => { self.leave(); Err(why) }
+            Ok(_) => Ok((self.channel, self.place)),
+            Err(why) => {
+                self.leave();
+                Err(why)
+            }
         }
     }
 
@@ -221,5 +204,28 @@ fn no_paths() -> Refused {
     Refused {
         open: Some(ChannelOpenFailure::AdministrativelyProhibited),
         ..Refused::new("no-socket-forward", Kind::Refused, text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn writer_slot_needs_current_permission() {
+        struct Slot(bool, bool);
+        impl Place for Slot {
+            fn allows(&self) -> Result<(), Refused> {
+                self.0.then_some(()).ok_or_else(|| Refused::new("locked", Kind::Refused, "locked"))
+            }
+            fn admit(&mut self) -> Result<(), Refused> {
+                self.1.then_some(()).ok_or_else(|| Refused::new("stopped", Kind::Refused, "stopped"))
+            }
+        }
+        for (open, live) in [(false, true), (true, false), (true, true)] {
+            let mut sent = false;
+            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).await.is_ok(), open && live);
+            assert_eq!(sent, open && live);
+        }
     }
 }

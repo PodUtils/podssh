@@ -75,13 +75,14 @@ fn through(args: &MuxArgs, at: Found, command: &str, id: &str, out: &mut dyn Wri
         Exec { command: command.to_string(), told: true, pty: None, within: args.within, id: Some(id.to_string()) };
     let ask = request(args, &Op::Exec(ask));
     let within = args.within.map(Duration::from_secs);
+    let deadline = args.deadline;
     let check = within.map(|_| request(args, &Op::Check));
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();
     let carrying = move || {
         let end = runtime.block_on(async {
-            let mut patience = Patience::new(&host, within);
+            let mut patience = Patience::for_exec(&host, within, deadline);
             // A bounded exec can still report definite non-delivery when its local
             // mux is frozen. This question uses only IPC and shares the exec deadline.
             if let Some(check) = check {
@@ -107,13 +108,22 @@ fn through(args: &MuxArgs, at: Found, command: &str, id: &str, out: &mut dyn Wri
         match events.blocking_recv() {
             Some(Event::Stdout(data)) => {
                 let wrote = out.write_all(&data).and_then(|()| out.flush());
+                if wrote.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::TimedOut) {
+                    return output_late();
+                }
                 if wrote.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) {
                     unread.notify_one();
                 }
                 outcome::keep_unwritten(&mut unwritten, wrote);
             }
             Some(Event::Stderr(data)) => {
-                let _ = err.write_all(&data).and_then(|()| err.flush());
+                if err
+                    .write_all(&data)
+                    .and_then(|()| err.flush())
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::TimedOut)
+                {
+                    return output_late();
+                }
             }
             Some(Event::Said(line)) => {
                 let _ = writeln!(err, "podssh mux: {line}");
@@ -126,6 +136,12 @@ fn through(args: &MuxArgs, at: Found, command: &str, id: &str, out: &mut dyn Wri
             None => return End::failed(Failed::of("the thread of the stream ended".into(), NO_RUNTIME), true),
         }
     }
+}
+
+fn output_late() -> End {
+    let line = "the output reader timed out; the command may have run".to_string();
+    let why = Why::new(line.clone(), "no_answer", outcome::UNKNOWN);
+    End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
 /// The end of a command whose output nobody reads, `wait` after its reader
@@ -234,11 +250,15 @@ async fn attempt(
         // Until the reply, which follows the request at once, the engine says
         // every few seconds why it waits. What it said comes before the end
         // of the patience: a program that stood still finds both at once.
-        let got = tokio::select! {
-            biased;
-            got = frames.next(&mut rd) => Ok(got),
-            () = &mut up => continue,
-            () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
+        let got = if replied && patience.bounded() && !patience.lasts() {
+            Err(())
+        } else {
+            tokio::select! {
+                biased;
+                got = frames.next(&mut rd) => Ok(got),
+                () = &mut up => continue,
+                () = tokio::time::sleep_until(patience.next()), if !replied || patience.bounded() => Err(()),
+            }
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
         let event = match got {
@@ -307,7 +327,7 @@ async fn attempt(
         tokio::pin!(telling);
         tokio::select! {
             () = &mut up => {}
-            _ = &mut telling => {}
+            result = &mut telling => if result.is_err() { return Ok(uncertain(host, at)); }
         }
     }
 }

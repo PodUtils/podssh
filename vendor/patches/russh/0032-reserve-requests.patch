@@ -1,0 +1,36 @@
+diff --git a/src/channels/mod.rs b/src/channels/mod.rs
+index e2b47361..7472d20f 100644
+--- a/src/channels/mod.rs
++++ b/src/channels/mod.rs
+@@ -588,6 +588,14 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
+         self.write_half.id()
+     }
+
++    /// Reserve a writer slot before checking admission. Calling the returned
++    /// function hands the request to the connection without another wait.
++    pub async fn reserve_request(&self) -> Result<impl FnOnce(ChannelMsg) + '_, Error> {
++        let permit = self.write_half.sender.reserve().await.map_err(|_| Error::SendError)?;
++        let id = self.id();
++        Ok(move |msg| { permit.send((id, msg).into()); })
++    }
++
+     /// Split this [`Channel`] into a [`ChannelReadHalf`] and a [`ChannelWriteHalf`], which can be
+     /// used to read and write concurrently.
+     pub fn split(self) -> (ChannelReadHalf, ChannelWriteHalf<S>) {
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index 14d16311..9c8e0c37 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -922,6 +922,12 @@ impl<H: Handler> Handle<H> {
+         }
+     }
+
++    /// Reserve a slot for a global request before applying a dispatch guard.
++    pub async fn reserve_global(&self) -> Result<impl FnOnce(Msg) + '_, crate::Error> {
++        let permit = self.sender.reserve().await.map_err(|_| crate::Error::SendError)?;
++        Ok(move |msg| { permit.send(msg); })
++    }
++
+     /// Wait for confirmation that a channel is open
+     async fn wait_channel_confirmation(
+         &self,
