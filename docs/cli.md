@@ -8581,7 +8581,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
-- **The end of a machine** (T-1383). A command that was sent before can still run there, and start, as its bytes
+- **The end of a machine** (T-1383, T-1384): when `mux remove NAME` or `mux stop NAME` returns 0 or 79, no command that
+  waited is sent any more, by the process that serves the machine or by one that just gives its name to a newer
+  podssh. Each queued `exec` gets 69, `sent` false, `reason_code` `not_running`. The same holds for `mux stop HOST` of a mux with no
+  machines, in a home and on Windows. A command that was sent before can still run there, and start, as its bytes
   may be under way. With `--json`, `remaining` names each one whose end nobody saw: `id` (that of `exec --id NAME`,
   which `--result` says too, else a random one), `age_ms`, `state` (`running` where the machine answers and took the command, else
   `unknown`) and `started` (false: the machine never said that it took it). `unnamed` counts those that nobody can

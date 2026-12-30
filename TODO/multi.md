@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8782-8897`); they cannot define a group.
+  (`docs/cli.md:8785-8900`); they cannot define a group.
 
 ## Approach
 
@@ -7356,3 +7356,36 @@ A held line with sessions ahead: no command starts after `remove`, and a warm co
 ## Done
 
 2026-12-30, in the commit for T-1385. A held line admitted only the first request. With 400 ms delay each way the median of nine isolated commands was 817 ms. Spare channels close when admission stops, including channels delivered during shutdown.
+
+# T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
+
+**Source:** dot-bridge's four wishes of 2026-12-29, from building podssh in, no issue
+**Category:** docs
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A program relies on the order: when `remove` returned, each waiting command is given up with `sent` false. No text says so.
+
+## Premise
+
+- Measured by dot-bridge, 2026-12-29: it held in its tests. It is not promised.
+
+## Approach
+
+Write the promise for `remove` and `stop NAME` into the manual and `docs/cli.md`, and hold it with a test.
+
+## Decision
+
+State the promise for acknowledged ends (0 and 79). A timeout while reaching the mux cannot make that promise. Separate queued work from SSH requests that may already be in flight.
+
+## Prove
+
+A test: callers that wait at a held line, then `remove`; each ends with `sent` false before `remove` returns or right after it.
+
+## Done
+
+2026-12-30, in the commit for T-1384. Five waiting clients on a held line each received 69, sent false and not_running after remove, stop NAME and remove with a drain. The server file stayed empty after traffic resumed. The manual and docs/cli.md describe this order.

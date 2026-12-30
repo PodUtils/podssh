@@ -237,6 +237,47 @@ fn a_silent_line_gets_one_command_and_no_second() {
     }
 }
 
+/// Clients that wait for a machine that is away are told, before `remove` or
+/// `stop` returned or right after, and in the words of a program.
+#[test]
+fn what_waits_is_given_up_and_never_sent() {
+    for words in [&["remove", "m1"][..], &["stop", "m1"], &["remove", "m1", "--drain", "20"]] {
+        let Some(lab) = Lab::new(1) else { return };
+        let rt = runtime();
+        let (line, _) = Line::of(&lab, "m1", &rt);
+        line.held.store(true, SeqCst);
+        lab.good(&["start", "--all"]);
+        let result = |n: usize| lab.dir.join(format!("result{n}"));
+        let clients: Vec<_> = (0..5)
+            .map(|n| {
+                let file = result(n).display().to_string();
+                let id = format!("w{n}");
+                let mut cmd = std::process::Command::new(mux_home_kit::program());
+                cmd.args(["mux", "--home"])
+                    .arg(&lab.home.dir)
+                    .args(["exec", "-n", "--id", &id, "--result", &file, "m1"]);
+                cmd.arg(writes(&lab, &id, "true")).env("HOME", &lab.dir).env_remove("PODSSH_LISTEN");
+                cmd.stderr(std::process::Stdio::null()).spawn().unwrap()
+            })
+            .collect();
+        wait("five wait", LIMIT, || (lab.machine("m1")["sessions_waiting"] == 5).then_some(()));
+        let began = Instant::now();
+        let value = lab.good(words);
+        assert!(began.elapsed() < Duration::from_secs(5), "nothing was sent, so nothing is waited for");
+        assert_eq!((&value["remaining"], &value["unnamed"]), (&Value::Array(vec![]), &0.into()), "{value}");
+        line.held.store(false, SeqCst);
+        for (n, mut client) in clients.into_iter().enumerate() {
+            let status = client.wait().unwrap();
+            let said: Value = serde_json::from_slice(&std::fs::read(result(n)).unwrap()).unwrap();
+            assert_eq!(status.code(), Some(69), "{said}");
+            let want = (&false.into(), &"not_running".into(), &"refused".into(), &format!("w{n}").into());
+            assert_eq!((&said["sent"], &said["reason_code"], &said["kind"], &said["id"]), want, "{said}");
+        }
+        pause(300);
+        assert!(ran(&lab).is_empty());
+    }
+}
+
 /// `remove --drain` waits for a command that runs, whose client gets its whole
 /// end; past its time it names the command and ends it all the same.
 #[test]
@@ -361,8 +402,17 @@ fn a_program_can_check_and_can_bound_a_stop() {
     assert!(value["pid"].is_u64() && value["place"].is_string(), "{value}");
     let (code, value) = lab.ask(&["check", "none"]);
     assert_eq!((code, &value["ok"], &value["reason_code"]), (78, &false.into(), &"no_such_machine".into()), "{value}");
+    // Signal delivery is asynchronous. Start the clock only once the
+    // process has stopped, so a prompt answer cannot win that race.
+    let freeze = |pid| {
+        mux_home_kit::signal(pid, libc::SIGSTOP);
+        wait("process stopped", LIMIT, || {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+            (pod_core::proc_stat::after_name(&stat)?.first() == Some(&"T")).then_some(())
+        });
+    };
     let pid = lab.pid(Who::All);
-    mux_home_kit::signal(pid, libc::SIGSTOP);
+    freeze(pid);
     let began = Instant::now();
     let (code, value) = lab.ask(&["stop", "--wait", "2", "m1"]);
     let took = began.elapsed();
@@ -373,7 +423,7 @@ fn a_program_can_check_and_can_bound_a_stop() {
     lab.add("other", &[]);
     lab.good(&["start", "--all", "--processes", "each", "--wait", "20"]);
     let other = lab.pid(Who::Machine("other"));
-    mux_home_kit::signal(other, libc::SIGSTOP);
+    freeze(other);
     let result = lab.ask(&["stop", "--wait", "2", "m1"]);
     mux_home_kit::signal(other, libc::SIGCONT);
     assert_eq!(result.0, 0, "a stopped sibling held up this stop: {}", result.1);

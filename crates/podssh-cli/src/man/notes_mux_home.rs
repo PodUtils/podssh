@@ -51,7 +51,9 @@ const HOME: &[&str] = &[
      autostart on lets the home start at the sign-in, off ends that, and status says which. It is one entry for \
      each home: on Windows in the Run key of the user, with no window and no right of an administrator; on Linux a \
      user unit of systemd. Where there is neither, it changes nothing and says which line to put where (78).",
-    "THE END OF A MACHINE: A command that was sent before can still run, and on a slow line it can still \
+    "THE END OF A MACHINE: once podssh mux remove NAME or podssh mux stop NAME returns 0 or 79, no queued command is sent \
+     any more. Each queued exec gives 69 with sent false and reason_code not_running. This holds for a process that \
+     restart just replaces too. It holds also for podssh mux stop HOST of a mux in a home or on Windows. A command that was sent before can still run, and on a slow line it can still \
      start. The document names each one whose end nobody saw. remaining has its id, its age_ms, its state and started. state \
      is running where the machine answers and took the command, else unknown. started false: the machine never said that it \
      took the command, so it can start later. unnamed is the number of further ones that nobody can name, such as \

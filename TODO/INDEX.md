@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1308 entries: 61 open, 19 partial, 29 blocked, 1199 done.**
+**1309 entries: 61 open, 19 partial, 29 blocked, 1200 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 15 | 5 | 7 | 175 | 202 |
+| P1 | 15 | 5 | 7 | 176 | 203 |
 | P2 | 38 | 11 | 11 | 461 | 521 |
 | P3 | 8 | 3 | 11 | 557 | 579 |
-| **All** | 61 | 19 | 29 | 1199 | 1308 |
+| **All** | 61 | 19 | 29 | 1200 | 1309 |
 
 ## Entries
 
@@ -1383,4 +1383,5 @@ repository and CI).
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
 | [T-1383](multi.md) | P1 | M | M10 | feature | done | `mux remove` cannot drain: nothing waits for what was sent, and nothing names what is under way |
+| [T-1384](multi.md) | P1 | S | M10 | docs | done | The manual does not promise that no waiting command is sent after `mux remove` returned |
 | [T-1385](multi.md) | P1 | S | M10 | feature | done | A session that a mux opened ahead can take a command while the line is silent |
