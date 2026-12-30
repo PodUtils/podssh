@@ -294,8 +294,12 @@ async fn carry(
         let silent = place.silence().unwrap_or_default();
         let due = silent.as_nanos() / settings.say_every.as_nanos().max(1);
         if due > told {
-            let text =
-                format!("podssh: no answer from {} for {} s, still waiting{end}", settings.name, silent.as_secs());
+            let kept = place.kept().map(|why| format!("; {why}")).unwrap_or_default();
+            let text = format!(
+                "podssh: no answer from {} for {} s, still waiting{kept}{end}",
+                settings.name,
+                silent.as_secs()
+            );
             tokio::select! {
                 _ = &mut ended => return,
                 _ = write.extended_data_bytes(1, text) => {}

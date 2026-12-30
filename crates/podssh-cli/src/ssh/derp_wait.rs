@@ -131,7 +131,7 @@ where
     N: FnMut(Note),
 {
     let client = client::start(first, Ask::New, settings, &mut OsEntropy).await.map_err(|e| said(&e))?;
-    let client = client.with_hearing(hearing);
+    let client = crate::ssh::transport::carriage::begins(client.with_hearing(hearing), &settings);
     let connect = |_: &Ended| async move {
         match dialer.link().await {
             Ok(link) => Next::Link(link),

@@ -9,8 +9,13 @@ use super::link::{Settings, State};
 
 /// A time in RFC 3339, UTC, or `null`.
 pub(super) fn time(at: Option<SystemTime>) -> Value {
-    let seconds = at.and_then(|at| i64::try_from(at.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok());
-    json!(seconds.map(crate::doctor::clock::format_utc))
+    json!(at.filter(|at| *at >= UNIX_EPOCH).map(text_of))
+}
+
+/// The same for a time that is there.
+pub(super) fn text_of(at: SystemTime) -> String {
+    let seconds = at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    crate::doctor::clock::format_utc(i64::try_from(seconds).unwrap_or(i64::MAX))
 }
 
 /// What the row holds beside the state of the link.
@@ -27,6 +32,9 @@ pub(super) struct Facts<'a> {
 
 pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
     let seconds = |limit: Duration| limit.as_secs();
+    let waits = state.waits.iter().map(|w| {
+        json!({"connection": w.connection, "since": time(Some(w.since)), "until": time(w.until), "commands": w.work})
+    });
     let row = json!({
         "name": facts.name,
         "state": state.phase.word(),
@@ -45,6 +53,7 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "sessions_open": facts.counts.0,
         "sessions_waiting": facts.counts.1,
         "connections": state.connections,
+        "waits_for_road": waits.collect::<Vec<_>>(),
         "silent_limit_s": seconds(facts.settings.silent_limit),
         "dial_limit_s": seconds(facts.settings.dial_limit),
         "host_key": facts.host_key,
@@ -80,7 +89,7 @@ mod tests {
             "name", "state", "connected", "since", "silent_since", "round_trip_ms", "drops", "failed_tries",
             "waiting_reason", "reason_code", "dial_exit_code", "retry_at", "way", "way_name", "sessions_open",
             "sessions_waiting", "connections", "silent_limit_s", "dial_limit_s", "host_key", "version", "pid",
-            "dial_ms", "login_ms", "retiring", "taking_over", "lock_file", "locked", "lock_reason",
+            "dial_ms", "login_ms", "retiring", "taking_over", "waits_for_road", "lock_file", "locked", "lock_reason",
         ];
         for field in fields {
             assert!(empty.contains_key(field), "{field}");

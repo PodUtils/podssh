@@ -33,9 +33,9 @@ pub(in crate::ssh) async fn reach(
     log.verbose(&format!("connecting to {shown} through the relay {}", part.relay.host));
     let (ours, theirs) = tokio::io::duplex(PIPE);
     let (started, has_started) = oneshot::channel();
-    let (ended, done) = oneshot::channel();
+    let (layer, carrying) = Carriage::new();
     let (task_label, task_shown, task_trust, task_log) = (label.to_string(), shown.clone(), trust.clone(), log.clone());
-    let task = pod_core::abort::AbortOnDrop::new(tokio::spawn(async move {
+    let task = pod_core::abort::AbortOnDrop::new(tokio::spawn(carrying.run(async move {
         let proxy = ProxyChoice::FromEnvironment;
         let config = OperatorConfig {
             relay: &part.relay,
@@ -78,12 +78,11 @@ pub(in crate::ssh) async fn reach(
         if let Some((_, why)) = crate::operator::judged(&task_label, &carried) {
             task_log.error(&format!("{task_shown}: {why}"));
         }
-        let _ = ended.send(());
-    }));
+    })));
     let started = has_started.await;
     drop(task.into_inner());
     match started {
-        Ok(Ok(())) => Ok(Reached { layer: Some(done), ..Reached::plain(Box::new(ours)) }),
+        Ok(Ok(())) => Ok(Reached { layer: Some(layer), ..Reached::plain(Box::new(ours)) }),
         Ok(Err((refusal, cue))) => Err((refused(refusal), cue)),
         Err(_) => Err((
             NotReached {

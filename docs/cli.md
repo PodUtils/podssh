@@ -8405,7 +8405,23 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   one has answered for 30 s (after a long break for as long as the silence
   was before it, 130 s at most, as TCP doubles its pauses). A
   `ServerAliveInterval` that `start` got, times `ServerAliveCountMax` (3 with
-  none), takes the place of the 10 min; 0 is no limit. After a sleep of
+  none), takes the place of the 10 min; 0 is no limit. The second login never ends a session
+  that negotiated resumption (T-1413). This includes sessions on `node://`,
+  `iroh:`, `derp:`, a node's `cf://` and a relay with that layer. Its road says
+  that a link is lost, and the far side keeps the session for its
+  `--resume-deadline` (10 min by default). So it stays with its commands,
+  whoever else answers, until its road is back, that time is over, or the far
+  side does not know the session. Only a limit that the user gave
+  (`--silent-limit` of a machine, `ServerAliveInterval` of `start`) ends it
+  sooner. Older homes saved 600 s for both the default and an explicit 10 min.
+  To apply that limit during a road loss too, set it again with `change`.
+  A silent resumable connection takes neither of the two places. If the second one goes
+  silent too, a third is made, up to eight in all. New work then waits for a place.
+  `mux.log` (with no home the log of the mux) says when a connection begins to
+  wait for its road and until when at most, when it has it again, and why one
+  ended with its commands. A way whose program carries the connection (`exec:`,
+  `ProxyCommand`), and `--no-resume`, cannot say that: there the rule of 30 s
+  holds. After a sleep of
   this host, or a change of its default route (Linux), each connection is
   asked at once. `-L` and `-D` serve on over the next connection. A mux with
   no home (Windows) ends when a later login is refused, as it may need a
@@ -8759,7 +8775,9 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   - `mux status`: `running`, `version`, `pid` and `since` of the guard, `home`, and `machines`, each with `name`,
     `state` (`connecting`, `up`, `silent`, `down`, `refused`, `no_answer`), `connected`, `since`, `silent_since`,
     `round_trip_ms`, `drops`, `failed_tries`, `waiting_reason`, `reason_code`, `dial_exit_code`, `retry_at`, `way`
-    (`first`, `fallback`), `way_name`, `sessions_open`, `sessions_waiting`, `connections`, `silent_limit_s`,
+    (`first`, `fallback`), `way_name`, `sessions_open`, `sessions_waiting`, `connections`, `waits_for_road`
+    (the connections whose road is away and which come back by themselves, each with `connection`, its number in
+    `mux.log`, `since`, `until`, the latest end, and `commands`, the commands and streams on it), `silent_limit_s`,
     `dial_limit_s`, `host_key`, `version`, `pid`, `dial_ms`, `login_ms`, `restarts` (how often a fault of the
     program ended this machine's tasks since its process began), `retiring` (an older process still ends its
     commands), `taking_over`, and `lock_file`, `locked` and `lock_reason` (its first line while it is there).

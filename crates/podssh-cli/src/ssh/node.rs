@@ -22,7 +22,7 @@ use crate::relay_settings::Refusal;
 use super::args::SshArgs;
 use super::login_wait::LoginWait;
 use super::resolve::{Env, Resolved, Transport};
-use super::transport::{NotReached, Reached};
+use super::transport::{Carriage, NotReached, Reached};
 
 /// The form of a node's destination.
 pub const SCHEME: &str = "node://";

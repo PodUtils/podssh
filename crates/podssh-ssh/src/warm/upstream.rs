@@ -36,6 +36,12 @@ pub trait Place: Send + Sync {
     /// the server gave its status or closed the session, or no byte of it
     /// went.
     fn over(&self) {}
+
+    /// Why that silence is no end of it, where its road says so, for the same
+    /// line.
+    fn kept(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A place that nothing counts.

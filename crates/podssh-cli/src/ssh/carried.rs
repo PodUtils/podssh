@@ -19,7 +19,7 @@ use tokio::sync::oneshot;
 use super::args::SshArgs;
 use super::node::{Leg, SCHEME};
 use super::resolve::{Resolved, Transport};
-use super::transport::{NotReached, Reached};
+use super::transport::{Carriage, NotReached, Reached};
 use crate::exitmap::sysexits;
 use crate::layered::{carry_through, Line};
 use crate::relay_settings::Refusal;
@@ -152,9 +152,8 @@ pub async fn reach(
     log.verbose(&format!("connecting to {shown} over the carrier {text}"));
     let (ours, theirs) = tokio::io::duplex(PIPE);
     let (started, has_started) = oneshot::channel();
-    let (ended, done) = oneshot::channel();
     let (task_shown, task_log) = (shown.clone(), log.clone());
-    tokio::spawn(async move {
+    let layer = Carriage::spawn(async move {
         let config = client.config();
         let (link, leg_end) = tokio::io::duplex(PIPE);
         let leg = match operator::start(&config, leg_end).await {
@@ -180,11 +179,10 @@ pub async fn reach(
         if let Some((_, why)) = crate::carrier::judged(&carried) {
             task_log.error(&format!("{task_shown}: {why}"));
         }
-        let _ = ended.send(());
     });
     match has_started.await {
         Ok(Ok(())) => {
-            Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+            Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
         }
         Ok(Err(refusal)) => Err(refused(refusal)),
         Err(_) => Err(NotReached {

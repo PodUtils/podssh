@@ -21,9 +21,11 @@ use super::resolve::{Resolved, Transport};
 // The direct road after the relay hosts (T-363), and after a relay that
 // reached no IPv6 host (T-253), apart for this file's length.
 mod after;
+pub(crate) mod carriage;
 use crate::exitmap::sysexits;
 pub(crate) use after::{after_ipv6_close, ipv6_unreached};
 use after::{after_relay, multipath_asked, MPTCP_ENV};
+pub use carriage::Carriage;
 
 /// A stream of either transport.
 pub trait Duplex: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -49,9 +51,6 @@ pub struct Reached {
     /// only end a session that it carries onto a new one (T-154).
     pub layer: Option<Carriage>,
 }
-
-/// The end of a task that carries a session in the layer.
-pub type Carriage = tokio::sync::oneshot::Receiver<()>;
 
 /// How long a Ping of the forward road waits for the relay before the
 /// relay counts as silent: the layer's wait (T-302), as the notice is one
@@ -87,7 +86,7 @@ pub fn keep(layer: Option<Carriage>) {
 /// Only the tasks that still run: a listener that keeps listening hands on
 /// a road for each client, and the list would grow with each.
 fn running(kept: &mut Vec<Carriage>) {
-    kept.retain_mut(|layer| matches!(layer.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty)));
+    kept.retain_mut(Carriage::runs);
 }
 
 /// Run `work`, a command's whole run, then wait for each task of the layer
@@ -448,7 +447,7 @@ mod tests {
         let (ended, done) = tokio::sync::oneshot::channel();
         let started = tokio::time::Instant::now();
         let out = settled(async {
-            keep(Some(done));
+            keep(Some(done.into()));
             keep(None);
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -461,7 +460,7 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::from_secs(2), "until the task's end");
         let (never, done) = tokio::sync::oneshot::channel::<()>();
         let started = tokio::time::Instant::now();
-        settled(async { keep(Some(done)) }).await;
+        settled(async { keep(Some(done.into())) }).await;
         assert_eq!(started.elapsed(), CARRIAGE_WAIT, "a task that never ends");
         drop(never);
         let started = tokio::time::Instant::now();
@@ -478,7 +477,7 @@ mod tests {
         let (gone, dropped) = tokio::sync::oneshot::channel::<()>();
         drop(gone);
         let (_runs, running_one) = tokio::sync::oneshot::channel::<()>();
-        let mut kept = vec![ended, dropped, running_one];
+        let mut kept = Vec::from([ended, dropped, running_one].map(super::Carriage::from));
         running(&mut kept);
         assert_eq!(kept.len(), 1, "the one that still runs");
     }

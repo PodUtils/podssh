@@ -43,7 +43,7 @@ use podssh_ws::{text::said, Trust};
 use tokio::task::JoinHandle;
 
 use super::iroh::IrohRoad;
-use super::transport::NotReached;
+use super::transport::{carriage, NotReached};
 use crate::exitmap::sysexits;
 use crate::layered::{self, Line};
 
@@ -404,6 +404,7 @@ where
         }
         None => client,
     };
+    let client = carriage::begins(client, &settings);
     let say = |line: Line| match line {
         Line::Always(text) => log.info(&format!("{shown}: {text}")),
         Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
@@ -418,6 +419,7 @@ where
     };
     let silence = rider.shell.map(|shell| shell.silence);
     let note = |note: Note| {
+        carriage::noted(&note);
         let on = matches!(note, Note::Resumed { .. } | Note::Moved { .. }).then(|| roads_ref.carried_on()).flatten();
         if !layered::folded(&note, silence) {
             say(layered::line_of(note));

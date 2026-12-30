@@ -26,7 +26,7 @@ use super::login_wait::LoginWait;
 use super::resolve::Transport;
 use super::road_link::{Handed, Rider};
 use super::roads::Raced;
-use super::transport::{NotReached, Reached};
+use super::transport::{Carriage, NotReached, Reached};
 use crate::exitmap::sysexits;
 use crate::layered::Shell;
 use crate::relay_settings::Refusal;
@@ -308,12 +308,12 @@ async fn reach_in(
     }
     let shown = super::node::shown(label, None);
     let (give, given) = oneshot::channel::<Result<DuplexStream, NotReached>>();
-    let (ended, done) = oneshot::channel();
     let (label, pair_file, trust) = (label.to_string(), pair_file.map(str::to_string), trust.clone());
     let (race, ask, log) = (race.cloned(), channel.clone(), log.clone());
     // The session's streams in its lane on a shared iroh connection: a
     // copy's below a terminal's (T-666).
-    let task = pod_core::abort::AbortOnDrop::new(tokio::spawn(super::iroh::in_lane(lane, async move {
+    let (layer, carrying) = Carriage::new();
+    let task = pod_core::abort::AbortOnDrop::new(tokio::spawn(carrying.run(super::iroh::in_lane(lane, async move {
         let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
         let raced = Raced { iroh: race.as_ref(), derp, opentunnel, transit, piping, record: record.as_ref() };
         // The copy's SSH runs at the other end of the stream: no code here.
@@ -323,13 +323,12 @@ async fn reach_in(
         };
         let rider = Rider { wait, shell: None, take: None };
         Box::pin(super::roads::ride(&label, pair_file.as_deref(), &trust, raced, &ask, rider, log, hand)).await;
-        let _ = ended.send(());
-    })));
+    }))));
     let handed = given.await;
     drop(task.into_inner());
     match handed {
         Ok(Ok(stream)) => {
-            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
         }
         Ok(Err(not)) => Err(not),
         Err(_) => Err(NotReached {

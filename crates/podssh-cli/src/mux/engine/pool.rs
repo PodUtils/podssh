@@ -31,7 +31,7 @@ use self::answered::Commands;
 use super::gate::Gate;
 use super::inner::{Far, Inners};
 use super::link::ssh::{SshConn, SshDialer, Work};
-use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
+use super::link::{self, Away, Conn, DialFailed, Dialer, Link, Took};
 use super::places::{Held, Stream};
 use super::sent::Sent;
 use super::tunnels::side::Side;
@@ -106,6 +106,14 @@ impl Conn for WarmConn {
 
     fn awaited(&self) -> bool {
         self.busy() > 0 || self.side.listens()
+    }
+
+    fn resumes(&self) -> bool {
+        self.ssh.0.resumes()
+    }
+
+    fn away(&self) -> Option<Away> {
+        self.ssh.0.away()
     }
 
     fn end(&self) {

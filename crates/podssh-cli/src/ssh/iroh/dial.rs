@@ -18,6 +18,7 @@ use podssh_ssh::{Log, EXIT_FAILURE};
 use podssh_ws::Trust;
 
 use crate::layered::Line;
+use crate::ssh::transport::carriage;
 
 /// Each direction of the pipe between the SSH client and the layer.
 const PIPE: usize = 256 * 1024;
@@ -276,14 +277,16 @@ pub(super) async fn reach(
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
     let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
-    let (ended, done) = tokio::sync::oneshot::channel();
     let log = log.clone();
-    tokio::spawn(async move {
+    let layer = crate::ssh::transport::Carriage::spawn(async move {
         let say = |line: Line| match line {
             Line::Always(text) => log.info(&format!("{shown}: {text}")),
             Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
         };
-        let note = |note: Note| say(crate::layered::line_of(note));
+        let note = |note: Note| {
+            carriage::noted(&note);
+            say(crate::layered::line_of(note));
+        };
         let settings = crate::layered::iroh_settings(pod_iroh::FEATURES);
         let session = async move {
             match session {
@@ -291,7 +294,27 @@ pub(super) async fn reach(
                 None => None,
             }
         };
-        let carry = pod_iroh::client::carry_heard(&dialer, layer_app, settings, note, Arc::new(Hearing::default()));
+        // As in carry_heard, but keep the negotiated deadline before the
+        // resume loop takes ownership of the client.
+        let carry = async {
+            use podssh_relay::session::resume::{self, Next};
+            use podssh_relay::session::{client, Ask, Ended};
+
+            let first = dialer.link().await?;
+            let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
+                Ok(client) => carriage::begins(client, &settings),
+                Err(_) if dialer.refused().await => return Err(Failure::Refused),
+                Err(e) => return Err(Failure::Failed(e.to_string())),
+            };
+            let connect = |_: &Ended| async {
+                match dialer.link().await {
+                    Ok(stream) => Next::Link(stream),
+                    Err(Failure::Refused) => Next::Stop(Failure::Refused.to_string()),
+                    Err(Failure::Failed(why)) => Next::Retry(why),
+                }
+            };
+            Ok(resume::run(client, layer_app, connect, note, &mut OsEntropy).await)
+        };
         let (carried, failed) = tokio::join!(carry, session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, Some(&me))) {
             log.error(&format!("{shown}: {why}"));
@@ -301,8 +324,7 @@ pub(super) async fn reach(
         }
         dialer.close().await;
         let _ = tokio::time::timeout(CLOSE_LIMIT, endpoint.close()).await;
-        let _ = ended.send(());
     });
     let stream: Box<dyn crate::ssh::transport::Duplex> = Box::new(ssh_end);
-    Ok(crate::ssh::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+    Ok(crate::ssh::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
 }

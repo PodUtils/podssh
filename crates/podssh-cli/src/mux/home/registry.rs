@@ -27,6 +27,8 @@ type Other = Map<String, Value>;
 pub struct Settings {
     /// How long a machine that does not answer keeps its connection.
     pub silent_limit_s: u64,
+    /// An explicit limit also applies while a session waits for a road.
+    pub silent_given: bool,
     /// How long one try to reach it may take.
     pub dial_limit_s: u64,
     /// Sessions that are opened ahead.
@@ -40,7 +42,14 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { silent_limit_s: 600, dial_limit_s: 240, spares: 3, lock_file: None, other: Other::new() }
+        Settings {
+            silent_limit_s: 600,
+            silent_given: false,
+            dial_limit_s: 240,
+            spares: 3,
+            lock_file: None,
+            other: Other::new(),
+        }
     }
 }
 

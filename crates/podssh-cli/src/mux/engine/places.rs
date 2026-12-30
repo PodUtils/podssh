@@ -10,18 +10,10 @@ use podssh_ssh::warm::upstream::{self, Refused};
 use super::gate::Gate;
 use super::inner::Used;
 use super::link::ssh::Work;
-use super::link::{Conn, Link};
+use super::link::Link;
 use super::pool::{Ssh, WarmConn, Warmer};
 use super::sent::{Receipt, Sent};
-
-/// A connection with work is asked every 3 s: with no byte for this long it
-/// does not answer.
-const SILENT: Duration = Duration::from_secs(5);
-
-/// How long `conn` answers nothing, with work on it.
-fn silence(conn: &WarmConn) -> Option<Duration> {
-    Some(conn.last_heard().elapsed()).filter(|quiet| *quiet > SILENT)
-}
+use super::silent::{kept, silence};
 
 /// The place of a session, as its client holds it, and its connection.
 pub(super) struct Held {
@@ -66,6 +58,10 @@ impl upstream::Place for Held {
         silence(&self.conn)
     }
 
+    fn kept(&self) -> Option<String> {
+        kept(&self.conn)
+    }
+
     fn allows(&self) -> Result<(), Refused> {
         self.gate.check()
     }
@@ -81,6 +77,10 @@ pub(super) struct Stream {
 impl upstream::Place for Stream {
     fn silence(&self) -> Option<Duration> {
         silence(&self.conn)
+    }
+
+    fn kept(&self) -> Option<String> {
+        kept(&self.conn)
     }
 
     fn allows(&self) -> Result<(), Refused> {
