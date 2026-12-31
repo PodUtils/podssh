@@ -5588,7 +5588,7 @@ dispatch of `upstream.yml` at the push (run 46899102827): `vendored`, `release-t
 
 ## Premise
 
-- `Cargo.lock:247` held `pin-project-lite 0.2.18`.
+- `Cargo.lock` held `pin-project-lite 0.2.18`.
 
 ## Approach
 
