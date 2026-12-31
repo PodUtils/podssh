@@ -110,6 +110,13 @@ pub fn rebuild_error(verb: &str, e: &clap::Error, given_o: bool) -> Parsed {
 /// each other line of that subcommand, and one of `tx`'s words is tx's own
 /// line. `rest` is the command line after the verb.
 pub fn rebuild_for(verb: &str, rest: &[std::ffi::OsString], e: &clap::Error, given_o: bool) -> Parsed {
+    if verb == "job" && rest.iter().take_while(|w| *w != "--").any(|w| w == "--json") {
+        return Parsed::Job(Box::new(crate::job::JobArgs {
+            json: true,
+            parse_error: Some(e.to_string()),
+            ..Default::default()
+        }));
+    }
     let words: Vec<&str> = rest.iter().filter_map(|w| w.to_str()).collect();
     // A count of tx's words that the parser refuses, in tx's words (T-1019).
     let shown = !matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion);

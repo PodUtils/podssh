@@ -182,6 +182,9 @@ pub(crate) async fn stream(
     if !strip.opened() {
         return Err(no_answer(host, &got));
     }
+    if got.status != Some(0) {
+        return Err(format!("{host}: the job log read ended without success"));
+    }
     match (line, other) {
         // The marker, and no whole line after it.
         (Some(first), _) => Ok(Streamed::Other(String::from_utf8_lossy(&first).trim_end().to_string())),
@@ -316,8 +319,18 @@ mod tests {
     /// shell's syntax of each line is read by the tests that run it.
     #[test]
     fn the_script_names_each_action_of_the_client() {
-        let actions =
-            ["start | submit)", "job)", "plain)", "runner)", "list)", "state)", "log)", "follow)", "files)", "stop)"];
+        let actions = [
+            "start | submit)",
+            "job)",
+            "plain)",
+            "runner)",
+            "list | details)",
+            "state)",
+            "page | log)",
+            "follow)",
+            "files)",
+            "stop)",
+        ];
         for action in actions {
             assert!(SCRIPT.contains(&format!("\n{action}\n")), "{action}");
         }

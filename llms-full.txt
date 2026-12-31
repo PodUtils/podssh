@@ -3613,6 +3613,46 @@ podssh job
   them: start, submit, list, log, wait, events, fetch, stop; an ID is the 8 hex
   digits that start or submit printed.
 
+  job log --since OFFSET --limit BYTES bounds a single read. Continue with next
+  from its cursor record.
+
+  JSON reason / code: accepted / 0, usage / 64, configuration / 78, output /
+  74, failed / 255, unknown / 255 (inspect the id before retrying).
+
+  job start --id ID accepts eight hex digits. A private receipt survives stop.
+  A replay of the same command and runner returns the accepted id, and a
+  different request using that id fails. Preserve the remote request directory
+  for as long as retry is possible. With --json, start returns schema, id,
+  reason, code and replay (true for a previous acceptance). An uncertain send
+  returns unknown and id. Query job status or retry the same id. Recognized
+  JSON calls return reason and code on failure.
+
+  job status HOST ID --json gives schema 1 and job. job list --json gives
+  schema, host and jobs. Each job has id, command, state, status (shell wait
+  status), exit_code and signal. It records started_ms (client epoch
+  milliseconds), ended_s (remote epoch seconds), pid and pid_start_ticks (Linux
+  ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes.
+  Unknown fields are null. A shell cannot distinguish exit 143 from signal 15.
+  job activity HOST --json gives schema and activity, busy for queued or
+  running jobs, otherwise unknown because detached writers can escape the
+  shell.
+
+  job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone
+  or lost), and descendants (never_started for a removed queued job, otherwise
+  unknown). The plain runner asks its group or command to end gently before
+  escalation. A successful stop does not certify that a detached descendant has
+  ended.
+
+  job log --since OFFSET returns JSON lines for the selected stream, also with
+  --follow. Each bytes record has schema 1, event bytes, at (zero-based byte
+  offset), next (first unread byte) and base64 (raw bytes). A cursor record
+  gives schema, event and next at completion. Resume with the next value from
+  the last complete record. An offset past the file is an error.
+
+  job log accepts --stdout or --stderr, including with --follow. With mkfifo
+  and tee the runner keeps both streams and a combined log in arrival order at
+  the copiers. Older jobs and minimal hosts have only the combined log.
+
   podssh job start HOST -- COMMAND starts the command on the host in a tmux
   session of its own, podssh-job-ID, and prints the ID on stdout: 8 hex digits.
   When stdout cannot take it, start and submit exit 74; the line names the job,
@@ -3746,7 +3786,8 @@ podssh job
 
   Arguments:
     [SUBCOMMAND]
-        start, submit, list, log, wait, events, fetch or stop.
+        start, submit, list, status, activity, log, wait, events, fetch or
+        stop.
     [HOST]
         the host, [user@]host[:port], as podssh ssh takes it, with its Host
         blocks of ssh_config; for submit, a list of hosts as podssh each takes
@@ -3767,6 +3808,17 @@ podssh job
     --follow
         log: the output as it comes, on one connection, until the job ends; its
         status is then the exit.
+    --id ID
+        start: use these eight hex digits as the durable request and job ID.
+    --limit BYTES
+        log --since: return at most this many bytes in a single read.
+    --since OFFSET
+        log: JSON lines of bytes from OFFSET, with the next byte offset in each
+        line.
+    --stdout
+        log: read only the job's standard output.
+    --stderr
+        log: read only the job's standard error.
     --from-end
         log --follow: only what the job writes from now on.
     --jsonl
@@ -3789,8 +3841,8 @@ podssh job
         fetch: also the files of this pattern of sh in the host's home
         directory, under DIR/files.
     --json
-        list: one JSON object on stdout: the host, and each job with its id,
-        state, status, start and command.
+        start, list, status, activity, stop: a versioned JSON result or error
+        on stdout.
     --no-tmux
         start, submit: run the job with no tmux, under nohup, for a host that
         has none and cannot get it.

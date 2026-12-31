@@ -4,7 +4,7 @@ picker, the facts and the jobs of the far host, a queue of jobs, and a hook
 that hands an error report to a program that the user names. podssh stays a
 CLI, with no GUI and no TUI (the operator's ruling of 2026-10-08,
 `docs/decisions.md`). Most sources are the reports in GitHub #18 to #24
-(`TODO/issues.md`).
+(`TODO/issues.md`). The [proposed job entries](drafts/job.md) await permanent numbers.
 
 # T-183: Run one command on many hosts
 
@@ -7851,73 +7851,3 @@ The owner of the SSH connection holds the way to end the carriage: its `CLOSE` w
 ## Prove
 
 A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.
-
-# T-NEW-JOB-1: Keep separate job streams
-
-## Premise
-
-The runner redirects both streams to out.
-
-## Approach
-
-Drain each stream into its own file and append to the combined log.
-
-## Prove
-
-Read each stream and check the combined byte count and the saved exit status.
-
-# T-NEW-JOB-2: Resume a byte stream
-
-## Premise
-
-Follow counts bytes internally. A new client cannot specify its position.
-
-## Approach
-
-Expose a cursor with binary-safe chunks and reject offsets beyond the file.
-
-## Prove
-
-Resume each stream inside a chunk, at EOF and after reconnect.
-
-# T-NEW-JOB-3: Track ownership through stop
-
-## Premise
-
-A reparented process may leave its session and erase every user-space marker. A shell cannot atomically signal by PID and start time.
-
-## Approach
-
-Check runner birth on Linux and report uncertainty on stop. Full containment requires a delegated cgroup or a native supervisor which adopts orphans before starting the command.
-
-## Prove
-
-Exercise a stale runner record and keep stop results conservative.
-
-# T-NEW-JOB-4: Inspect jobs and machine activity
-
-## Premise
-
-The list has a command, state, start and shell status.
-
-## Approach
-
-Include measured sizes, child identity and end time. Report unknown when release safety cannot be established.
-
-## Prove
-
-Read old and new job records, including a command with tabs.
-
-# T-NEW-JOB-5: Reserve start requests and version replies
-
-## Premise
-
-An interrupted start can leave a running command without its reply.
-
-## Approach
-
-Atomically reserve caller IDs and retain receipts when a job is removed.
-
-## Prove
-
-Repeat a request concurrently and after removal. Count executions.

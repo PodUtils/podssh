@@ -60,7 +60,7 @@ fn a_bad_command_line_is_64_before_anything_connects() {
         // hosts for submit alone.
         (&["job", "--slots", "0", "submit", "web1", "--", "true"][..], "1 to 64"),
         (&["job", "--slots", "2", "list", "web1"][..], "--slots goes with podssh job submit"),
-        (&["job", "--json", "stop", "web1", "abcd1234"][..], "--json goes with podssh job list"),
+        (&["job", "--json", "wait", "web1", "abcd1234"][..], "--json goes with podssh job list"),
         (&["job", "--timeout", "soon", "wait", "web1", "abcd1234"][..], "bad --timeout"),
         (&["job", "--files", "/etc/*", "fetch", "web1", "abcd1234"][..], "under the home directory"),
         (&["job", "submit", "web{3..1}", "--", "true"][..], "runs backwards"),
@@ -76,7 +76,13 @@ fn a_bad_command_line_is_64_before_anything_connects() {
         let (code, out, err) = podssh(&home, args);
         assert_eq!(code, 64, "{args:?}: {err}");
         assert!(err.contains(says), "{args:?}: {err}");
-        assert!(out.is_empty(), "{args:?}: {out}");
+        if args.contains(&"--json") {
+            let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(value["reason"], "usage");
+            assert_eq!(value["code"], code);
+        } else {
+            assert!(out.is_empty(), "{args:?}: {out}");
+        }
     }
 }
 

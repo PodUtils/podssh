@@ -40,6 +40,7 @@ pub struct JobArgs {
     pub no_tmux: bool,
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
     pub since: Option<String>,
+    pub limit: Option<String>,
     pub request_id: Option<String>,
     pub stdout: bool,
     pub stderr: bool,
@@ -78,6 +79,7 @@ impl JobArgs {
             json: flag("json"),
             no_tmux: flag("no-tmux"),
             since: one("since"),
+            limit: one("limit"),
             request_id: one("id"),
             stdout: flag("stdout"),
             stderr: flag("stderr"),
@@ -116,7 +118,7 @@ pub enum Action {
     },
     Status(String),
     Activity,
-    Log(String, &'static str, Option<u64>),
+    Log(String, &'static str, Option<u64>, Option<u32>),
     /// `log --follow` (T-485): the output as it comes, from the start or,
     /// with `--from-end`, from its size now; `jsonl`, one object for each
     /// line; `timeout` at most.
@@ -273,6 +275,16 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
                 .ok_or_else(|| "--since needs a nonnegative byte offset below 2^63-1".to_owned())
         })
         .transpose()?;
+    let limit = args
+        .limit
+        .as_deref()
+        .map(|raw| {
+            if sub != "log" || args.follow || since.is_none() {
+                return Err("--limit needs log --since without --follow".to_owned());
+            }
+            raw.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| "--limit needs a positive byte count".into())
+        })
+        .transpose()?;
     let stream = match (args.stdout, args.stderr) {
         (true, true) => return Err("choose one of --stdout and --stderr".into()),
         (true, false) => "stdout",
@@ -303,7 +315,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             jsonl: args.jsonl,
             timeout: timeout(args)?,
         }),
-        ("log", [one]) => Ok(Action::Log(id(one)?, stream, since)),
+        ("log", [one]) => Ok(Action::Log(id(one)?, stream, since, limit)),
         ("stop", [one]) => Ok(Action::Stop(id(one)?, args.json)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {

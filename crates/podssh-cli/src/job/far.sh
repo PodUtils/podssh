@@ -208,22 +208,6 @@ size() {
     esac
 }
 
-check_offset() {
-    length=0
-    [ ! -f "$file" ] || length=$(size "$file")
-    [ "$1" -le "$length" ] || { say "failed offset exceeds log size"; exit 0; }
-}
-
-select_log() {
-    case $1 in
-    out) ;;
-    stdout|stderr)
-        [ -f "$d/$1" ] || { say "failed the job has no separate $1 log"; exit 0; } ;;
-    *) say "failed unknown log stream"; exit 0 ;;
-    esac
-    file=$d/$1
-}
-
 case $a in
 start | submit)
     # $4: plain for a job with no tmux (T-481), which the user asked for;
@@ -242,16 +226,12 @@ start | submit)
             exit 0
         }
     fi
-    if [ "${5:-}" = reserve ]; then
-        reserve_start "$1" "$2" "$3" "$kind"
-    elif [ -d ".requests/${1#*-}" ]; then
-        say "failed job ID already reserved"
-        exit 0
-    fi
+    reserve_start "$1" "$2" "$3" "$kind" "${5:-once}"
     mkdir "$1" || {
         say "failed to make $q/$1"
         exit 0
     }
+    prepare_logs "$1" || { say "failed to prepare the job logs"; exit 0; }
     printf '%s\n' "$3" >"$1/cmd" || {
         rm -rf "$1"
         say "failed to write $q/$1/cmd"
@@ -264,7 +244,10 @@ start | submit)
         runner_up "$kind"
         say "queued ${1#*-}"
     elif launch "$1"; then
-        [ "${5:-}" != reserve ] || put "$receipt" accepted yes
+        if [ "${5:-}" = reserve ] && ! put "$receipt" accepted yes; then
+            say "uncertain ${1#*-}"
+            exit 0
+        fi
         say "started ${1#*-}"
     elif [ "$kind" = plain ]; then
         rm -rf "$1"
@@ -364,6 +347,12 @@ page | log)
     if [ "$a" = page ]; then
         need tail wc
         check_offset "$3"
+        if [ -n "${4:-}" ]; then
+            need head
+            say out
+            [ ! -f "$file" ] || tail -c "+$(($3 + 1))" "$file" | head -c "$4"
+            exit $?
+        fi
         say out
         [ ! -f "$file" ] || tail -c "+$(($3 + 1))" "$file"
         exit $?

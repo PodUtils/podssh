@@ -33,10 +33,16 @@ reserve_start() {
             say "failed job ID already in use"
             exit 0
         fi
+        if [ "$5" != reserve ]; then
+            put "$receipt" once yes || { say "failed to reserve job ID"; exit 0; }
+        fi
         put "$receipt" command "$3" && put "$receipt" kind "$4" || {
             say "failed to record request"
             exit 0
         }
+    elif [ "$5" != reserve ] || [ -f "$receipt/once" ]; then
+        say "failed job ID already in use"
+        exit 0
     elif [ -f "$receipt/kind" ] && {
         [ "$(cat "$receipt/command")" != "$3" ] || [ "$(cat "$receipt/kind")" != "$4" ];
     }; then
@@ -49,4 +55,20 @@ reserve_start() {
         say "uncertain $rid"
         exit 0
     fi
+}
+
+check_offset() {
+    length=0
+    [ ! -f "$file" ] || length=$(size "$file")
+    [ "$1" -le "$length" ] || { say "failed offset exceeds log size"; exit 0; }
+}
+
+select_log() {
+    case $1 in
+    out) ;;
+    stdout|stderr)
+        [ -f "$d/$1" ] || { say "failed the job has no separate $1 log"; exit 0; } ;;
+    *) say "failed unknown log stream"; exit 0 ;;
+    esac
+    file=$d/$1
 }

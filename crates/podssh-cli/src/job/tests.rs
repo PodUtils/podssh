@@ -16,7 +16,10 @@ fn each_action_is_read_from_its_words() {
     let want = Action::Start { json: false, request_id: None, command: "sleep 300".into(), plain: false };
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
-    assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into(), "out", None)));
+    assert_eq!(
+        action(&args(&["log", "web1", "ABCD1234"], false)),
+        Ok(Action::Log("abcd1234".into(), "out", None, None))
+    );
     assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into(), false)));
 }
 

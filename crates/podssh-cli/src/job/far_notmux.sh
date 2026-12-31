@@ -131,7 +131,7 @@ loose() {
     lw=alone
     command -v setsid >/dev/null 2>&1 && lw=lead
     away sh "$q/jobs.sh" - plain "$1" "$lw"
-    put "$1" pid.start "$!"
+    put "$1" pid.start "$!" || : # The runner may already have executed the command.
 }
 
 # Whether this shell leads its process group, as /proc shows it: the group
@@ -147,12 +147,16 @@ leads() {
 
 # Keep the old combined file for existing clients. Each copier opens it
 # with append, so concurrent writes cannot overwrite one another.
+prepare_logs() {
+    if command -v tee >/dev/null && command -v mkfifo >/dev/null &&
+        mkfifo "$1/o.pipe" "$1/e.pipe"; then
+        : >"$1/stdout" && : >"$1/stderr"
+    fi
+}
+
 start_command() {
     copy_out=
-    if command -v tee >/dev/null && command -v mkfifo >/dev/null &&
-        mkfifo "$d/o.pipe" "$d/e.pipe"; then
-        : >"$d/stdout"
-        : >"$d/stderr"
+    if [ -p "$d/o.pipe" ] && [ -p "$d/e.pipe" ]; then
         (trap '' TERM; exec tee "$d/stdout" <"$d/o.pipe" >>"$d/out") &
         copy_out=$!
         (trap '' TERM; exec tee "$d/stderr" <"$d/e.pipe" >>"$d/out") &

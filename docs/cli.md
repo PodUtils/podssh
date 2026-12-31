@@ -2541,9 +2541,20 @@ a host, then runs a command in it, with the command's exit status (T-192,
 
 ## `podssh job`
 
+job log --since OFFSET --limit BYTES bounds a single read. Continue with next from its cursor record.
+
+| JSON reason | Exit | Meaning |
+| --- | ---: | --- |
+| accepted | 0 | Start accepted or replay confirmed |
+| usage | 64 | Invalid arguments |
+| output | 74 | Local output failed |
+| configuration | 78 | Invalid settings |
+| failed | 255 | Request failed |
+| unknown | 255 | Start may have executed. Inspect its id |
+
 job start --id ID accepts eight hex digits. A private receipt survives stop. A replay of the same command and runner returns the accepted id, and a different request using that id fails. Preserve the remote request directory for as long as retry is possible. With --json, start returns schema, id, reason, code and replay (true for a previous acceptance). An uncertain send returns unknown and id. Query job status or retry the same id. Recognized JSON calls return reason and code on failure.
 
-job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, started_ms (client epoch milliseconds), ended_s (remote epoch seconds), status (shell wait status), exit_code, signal, pid, pid_start_ticks (Linux ticks since boot), bytes, stdout_bytes and stderr_bytes. Unknown fields are null. A shell cannot distinguish exit 143 from signal 15. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.
+job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), ended_s (remote epoch seconds), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. A shell cannot distinguish exit 143 from signal 15. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.
 
 job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. A successful stop does not certify that a detached descendant has ended.
 

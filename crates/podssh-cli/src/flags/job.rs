@@ -18,6 +18,8 @@ pub const JOB_FLAGS: &[FlagRow] = &[
         "log: the output as it comes, on one connection, until the job ends; its status is then the exit", None),
     row(None, "id", Some("ID"), FlagKind::Supported,
         "start: use these eight hex digits as the durable request and job ID", None),
+    row(None, "limit", Some("BYTES"), FlagKind::Supported,
+        "log --since: return at most this many bytes in a single read", None),
     row(None, "since", Some("OFFSET"), FlagKind::Supported,
         "log: JSON lines of bytes from OFFSET, with the next byte offset in each line", None),
     row(None, "stdout", None, FlagKind::Supported,
@@ -38,7 +40,7 @@ pub const JOB_FLAGS: &[FlagRow] = &[
     row(None, "files", Some("GLOB"), FlagKind::Supported,
         "fetch: also the files of this pattern of sh in the host's home directory, under DIR/files", None),
     row(None, "json", None, FlagKind::Supported,
-        "list: one JSON object on stdout: the host, and each job with its id, state, status, start and command", None),
+        "start, list, status, activity, stop: a versioned JSON result or error on stdout", None),
     // A host where tmux cannot be installed (T-481): the user's choice, never the default.
     row(None, "no-tmux", None, FlagKind::Supported,
         "start, submit: run the job with no tmux, under nohup, for a host that has none and cannot get it", None),

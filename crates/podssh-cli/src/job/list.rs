@@ -88,12 +88,13 @@ pub fn json(host: &str, jobs: &[Job]) -> serde_json::Value {
 /// Decode pairs together so a truncated metadata row can never describe the next job.
 pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
     let (end, rows) = lines.split_last()?;
-    if end != "end" || !rows.len().is_multiple_of(2) {
+    let (pairs, remainder) = rows.as_chunks::<2>();
+    if end != "end" || !remainder.is_empty() {
         return None;
     }
     let mut result = Vec::new();
-    for pair in rows.chunks_exact(2) {
-        let meta: Vec<_> = pair[0].split('\t').collect();
+    for [metadata, row] in pairs {
+        let meta: Vec<_> = metadata.split('\t').collect();
         if meta.len() != 7 || meta[0] != "meta" {
             return None;
         }
@@ -101,7 +102,7 @@ pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
             "-" => Some(None),
             word => word.parse::<u64>().ok().map(Some),
         };
-        let job = parse_line(&pair[1])?;
+        let job = parse_line(row)?;
         result.push(serde_json::json!({
             "id": job.id, "command": job.command, "started_ms": job.started_ms,
             "state": job.state, "status": job.status, "pid": number(1)?,
