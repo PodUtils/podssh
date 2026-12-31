@@ -189,7 +189,7 @@ The newest decision is first in each section.
 | 2026-10-01 | **No source file has more than 500 lines.** Split a longer file. Do not delete comments to make it fit. Documents are exempt. `scripts/check-repo.py` checks the Rust files under `crates/` and the shell and Python scripts under `scripts/`. |
 | standing | **Commits are attributed to the operator only.** No co-author lines. |
 | standing | **Agents never call `wsl.exe`**, and never `wsl --shutdown`, `--terminate` or `--unregister`. These commands act on each distribution of the machine. Linux builds use `sh scripts/dev.sh`. |
-| standing | **`.tmp/` holds read-only copies of other projects.** Do not change, commit or rebase in them. Make sure that the directory exists before you use it. |
+| 2026-12-31 | **`.tmp/` holds the hand-over, the letters and the reports of the workers**: "for the dots & agents msg stuff, use .tmp/* for those". Git ignores it, so what others need also stands in `TODO/` and `docs/`. A copy of another project that lies there stays read-only. Make sure that the directory exists before you use it. |
 
 ## The crates of PodUtils/podcrates: Q101
 
@@ -234,6 +234,7 @@ Rust 1.97 and edition 2024, and podssh takes it by a git tag of PodUtils/podcrat
 
 | Date | Decision | Replaced by |
 | --- | --- | --- |
+| standing, until 2026-12-31 | "`.tmp/` holds read-only copies of other projects. Do not change, commit or rebase in them." | `.tmp/` also holds the hand-over, the letters and the reports of the workers (2026-12-31). |
 | 2026-10-31 | In the row of Q50: "A node and a client with no pair may try them when the user did not ask, as a fallback of `podssh node` and `ssh node://`". | Public servers are used by default, not as fallbacks alone, each with an off switch (the owner, 2026-12-29). The rest of the row stays. |
 | 2026-12-09 | **The next beta keeps its gates** (the owner, as recommended): `v1.1.0-beta.4` goes out when T-684's takes are done and an outside black-box pass (T-809) comes back clean. | Betas whenever they are needed (the owner, 2026-12-25). |
 | 2026-11-11 | **The next beta waits until podssh is nearly complete** (the operator: "wait until you are sure podssh is nearly complete and then cut beta, that way clients/qa testers can test completed things properly"). No `v1.1.0-beta.N` between batches of work: the next beta goes out when the work order is nearly done, so that the testers test finished features, under the checks of a beta (`AGENTS.md`, "Releases"). `v1.1.0` still waits for the migration (T-446). | Betas whenever they are needed (the owner, 2026-12-25). `v1.1.0` still waits for the migration (T-446). |

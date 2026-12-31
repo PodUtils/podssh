@@ -52,7 +52,7 @@ Read on 2026-12-31; the next session may resume on another host.
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.98.1` (taken 2026-12-26, T-684;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.100.0` (taken 2026-12-30, T-684;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -121,22 +121,24 @@ operator interrupts it.
 
 After a red gate and a test that fails at random:
 
-**First what `v1.1.0-beta.5` left**: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
-(T-1419; then its ignored test of `carrier_dns` runs again); the image's attestation (T-1393) and the sums (T-1424); the finds of the last
-readers (T-1420 to T-1423); a node that starts on the roads that answer (T-1377).
+**First what `v1.1.0-beta.5` left**, in this order: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
+(T-1419; then its ignored test of `carrier_dns` runs again); the finds of the last readers, a false "not sent" first (T-1420, then T-1421 to
+T-1423).
 
-Then `v1.1.0-beta.6`, in this order (2026-12-30):
+Then `v1.1.0-beta.6`, in this order (2026-12-31):
 
-2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
+1. The mux for programs, a draft (State, item 8): the lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what
+   is under way (T-1383), the promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody
+   ended (T-1386). `mux connect` starts the mux (T-1350), and #466 (T-1348). Then `KnownHostsCommand` (T-1351).
+2. A node that starts on the roads that answer (T-1377), a draft too.
+3. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
+4. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
-3. The lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what is under way (T-1383), the
-   promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody ended
-   (T-1386). `mux connect` starts the mux (T-1350), `KnownHostsCommand` (T-1351), and #466 (T-1348).
-4. All roads on by default, and "fewer than three stand" shown (T-1379).
-5. Each last resort proven alone (T-1380).
-6. Speed: bulk beside commands (T-1340), commands with no pause between them and the first login below 2 s (T-1354), the
+5. All roads on by default, and "fewer than three stand" shown (T-1379).
+6. Each last resort proven alone (T-1380).
+7. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
    slow start of a download (T-1405).
-7. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
+8. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
    T-1352, T-1363 and T-1364.
 
 **The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
