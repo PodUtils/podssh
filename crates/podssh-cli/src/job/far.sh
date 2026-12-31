@@ -242,6 +242,12 @@ start | submit)
             exit 0
         }
     fi
+    if [ "${5:-}" = reserve ]; then
+        reserve_start "$1" "$2" "$3" "$kind"
+    elif [ -d ".requests/${1#*-}" ]; then
+        say "failed job ID already reserved"
+        exit 0
+    fi
     mkdir "$1" || {
         say "failed to make $q/$1"
         exit 0
@@ -258,6 +264,7 @@ start | submit)
         runner_up "$kind"
         say "queued ${1#*-}"
     elif launch "$1"; then
+        [ "${5:-}" != reserve ] || put "$receipt" accepted yes
         say "started ${1#*-}"
     elif [ "$kind" = plain ]; then
         rm -rf "$1"

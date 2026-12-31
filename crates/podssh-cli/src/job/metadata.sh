@@ -21,3 +21,32 @@ detail_row() {
     done
     printf '\n'
 }
+
+# A receipt lives beyond stop. mkdir selects one sender, including when
+# two connections arrive before the first has published its job record.
+reserve_start() {
+    rid=${1#*-}
+    receipt=.requests/$rid
+    mkdir -p .requests || { say "failed to open request history"; exit 0; }
+    if mkdir "$receipt" 2>/dev/null; then
+        if dir_of "$rid" >/dev/null; then
+            say "failed job ID already in use"
+            exit 0
+        fi
+        put "$receipt" command "$3" && put "$receipt" kind "$4" || {
+            say "failed to record request"
+            exit 0
+        }
+    elif [ -f "$receipt/kind" ] && {
+        [ "$(cat "$receipt/command")" != "$3" ] || [ "$(cat "$receipt/kind")" != "$4" ];
+    }; then
+        say "failed request ID already used for another command or runner"
+        exit 0
+    elif [ -f "$receipt/accepted" ]; then
+        say "accepted $rid"
+        exit 0
+    else
+        say "uncertain $rid"
+        exit 0
+    fi
+}

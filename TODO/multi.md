@@ -7907,3 +7907,17 @@ Include measured sizes, child identity and end time. Report unknown when release
 ## Prove
 
 Read old and new job records, including a command with tabs.
+
+# T-NEW-JOB-5: Reserve start requests and version replies
+
+## Premise
+
+An interrupted start can leave a running command without its reply.
+
+## Approach
+
+Atomically reserve caller IDs and retain receipts when a job is removed.
+
+## Prove
+
+Repeat a request concurrently and after removal. Count executions.

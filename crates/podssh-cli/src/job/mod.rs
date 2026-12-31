@@ -36,6 +36,7 @@ pub mod far;
 pub mod fetch;
 pub mod follow;
 pub mod list;
+mod machine;
 pub mod notify;
 pub mod queue;
 
@@ -69,6 +70,13 @@ pub(crate) fn plan(host: &str, args: &SshArgs, env: &Env) -> Result<Resolved, Re
 /// Run `podssh job`; the process exit code. The answers go to `out`: an ID,
 /// the list, a job's output; podssh's own words go to stderr.
 pub fn run_job(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.json {
+        return machine::run(args, out, err);
+    }
+    run(args, out, err)
+}
+
+fn run(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut action = match action(args) {
         Ok(action) => action,
         Err(why) => return Refusal::usage(why).report("job", err),
@@ -311,18 +319,8 @@ pub(crate) fn unexpected(host: &str, line: &str) -> String {
 /// One call on one connection: `start`, `list`, `log` or `stop`.
 async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &mut dyn Write) -> Result<(), String> {
     match action {
-        Action::Start { command, plain } => {
-            let id = new_id();
-            let name = list::dir_name(now_ms(), &id);
-            let kind = if *plain { "plain" } else { "tmux" };
-            let lines = far::lines(handle, host, &["start", name.as_str(), "-", command.as_str(), kind]).await?;
-            let first = first_line(host, &lines)?;
-            if first != format!("started {id}") {
-                return Err(unexpected(host, first));
-            }
-            said_id(out, &id, &format!("job {id} runs on {host}"));
-            log.verbose(&format!("job {id} runs on {host}: {command}"));
-            Ok(())
+        Action::Start { command, plain, request_id, json } => {
+            machine::start(handle, host, command, *plain, request_id.as_deref(), *json, out).await
         }
         Action::List { json: true } | Action::Activity | Action::Status(_) => {
             let id = match action {

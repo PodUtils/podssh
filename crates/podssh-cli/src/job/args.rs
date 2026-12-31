@@ -19,6 +19,7 @@ pub const MOST_SLOTS: u32 = 64;
 /// `job`'s command line as parsed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobArgs {
+    pub parse_error: Option<String>,
     pub subcommand: Option<String>,
     /// The host; for `submit`, a list of hosts too.
     pub host: Option<String>,
@@ -39,6 +40,7 @@ pub struct JobArgs {
     pub no_tmux: bool,
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
     pub since: Option<String>,
+    pub request_id: Option<String>,
     pub stdout: bool,
     pub stderr: bool,
     pub follow: bool,
@@ -65,6 +67,7 @@ impl JobArgs {
         let flag = |id: &str| m.try_get_one::<bool>(id).ok().flatten().copied().unwrap_or(false);
         let words = m.try_get_many::<String>("words").ok().flatten().map(|v| v.cloned().collect()).unwrap_or_default();
         JobArgs {
+            parse_error: None,
             subcommand: one("subcommand"),
             host: one("host"),
             words,
@@ -75,6 +78,7 @@ impl JobArgs {
             json: flag("json"),
             no_tmux: flag("no-tmux"),
             since: one("since"),
+            request_id: one("id"),
             stdout: flag("stdout"),
             stderr: flag("stderr"),
             follow: flag("follow"),
@@ -95,6 +99,8 @@ pub enum Action {
     /// Start the command now: its words joined with spaces, as OpenSSH
     /// joins them, for sh on the host; `plain` with `--no-tmux` (T-481).
     Start {
+        request_id: Option<String>,
+        json: bool,
         command: String,
         plain: bool,
     },
@@ -217,6 +223,9 @@ fn timeout(args: &JobArgs) -> Result<Option<Duration>, String> {
 
 /// The action of `args`, or why the command line is refused (64).
 pub fn action(args: &JobArgs) -> Result<Action, String> {
+    if let Some(message) = &args.parse_error {
+        return Err(message.clone());
+    }
     let Some(sub) = args.subcommand.as_deref() else {
         return Err(format!("give what to do and the host: podssh job {} HOST", SUBCOMMANDS.join("|")));
     };
@@ -231,7 +240,8 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
-        (args.json, "--json", &["list", "stop", "status", "activity"][..]),
+        (args.request_id.is_some(), "--id", &["start"][..]),
+        (args.json, "--json", &["list", "start", "stop", "status", "activity"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
         (args.since.is_some(), "--since", &["log"][..]),
         (args.stdout, "--stdout", &["log"][..]),
@@ -271,7 +281,12 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
     };
     let (words, plain) = (args.words.as_slice(), args.no_tmux);
     match (sub, words) {
-        ("start", _) => Ok(Action::Start { command: command(sub, words, args.dashed)?, plain }),
+        ("start", _) => Ok(Action::Start {
+            command: command(sub, words, args.dashed)?,
+            plain,
+            json: args.json,
+            request_id: args.request_id.as_deref().map(id).transpose()?,
+        }),
         ("submit", _) => {
             let slots = args.slots.as_deref().map(slots).transpose()?;
             Ok(Action::Submit { command: command(sub, words, args.dashed)?, slots, plain })

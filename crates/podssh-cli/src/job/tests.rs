@@ -13,7 +13,7 @@ fn args(words: &[&str], dashed: bool) -> JobArgs {
 #[test]
 fn each_action_is_read_from_its_words() {
     let start = action(&args(&["start", "web1", "sleep", "300"], true)).unwrap();
-    let want = Action::Start { command: "sleep 300".into(), plain: false };
+    let want = Action::Start { json: false, request_id: None, command: "sleep 300".into(), plain: false };
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
     assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into(), "out", None)));
@@ -94,7 +94,10 @@ fn a_flag_of_the_queue_is_refused_with_another_subcommand_or_a_bad_value() {
 fn no_tmux_makes_a_plain_start_or_submit() {
     let mut start = args(&["start", "web1", "make"], true);
     start.no_tmux = true;
-    assert_eq!(action(&start), Ok(Action::Start { command: "make".into(), plain: true }));
+    assert_eq!(
+        action(&start),
+        Ok(Action::Start { json: false, request_id: None, command: "make".into(), plain: true })
+    );
     let mut submit = args(&["submit", "web1", "make"], true);
     submit.no_tmux = true;
     assert_eq!(action(&submit), Ok(Action::Submit { command: "make".into(), slots: None, plain: true }));
