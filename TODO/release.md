@@ -1665,6 +1665,10 @@ A new run of the tag's job cannot repair the images of `v1.1.0-beta.5`, as it ta
 could: it compares the images with the published files, as `scripts/check-image.sh` does, and then attests their digest. Its signer is then
 that workflow and not `release.yml`, which the release page would have to say.
 
+2026-12-31: that workflow is `.github/workflows/image-attest.yml`, by hand on `main` with the tag as input. It also asks that each published
+file has its provenance from `release.yml` at the tag, and that each image holds what `packaging/ghcr/Dockerfile` makes and no more
+(`scripts/check-image-shape.sh`). The two checks of an image ran on a Linux host against a local registry. The workflow has not run.
+
 # T-1394: The release files are built with two versions of Rust
 
 **Source:** a check of the compiler of each file of v1.1.0-beta.4, 2026-12-29, no issue
