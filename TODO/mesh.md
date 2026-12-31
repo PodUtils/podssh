@@ -19670,7 +19670,7 @@ slim binary of one build.
   29,583,568 (another target and profile, so the two do not compare). The idle node took 17 MB (2.5 MB private) on one
   machine; 2.2 to 7.7 MB on others, which the trial did not trust.
 - Read: the release profile is `opt-level = "z"` with LTO and strip (`Cargo.toml:210-217`), and the slim binary is
-  `--no-default-features --features slim-serve` (`docs/development.md:1188-1200`).
+  `--no-default-features --features slim-serve` (`docs/development.md:1190-1202`).
 
 ## Approach
 

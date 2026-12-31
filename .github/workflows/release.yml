@@ -592,6 +592,8 @@ jobs:
           cp "$RUNNER_TEMP/notes/THIRD-PARTY-LICENSES.md" dist/THIRD-PARTY-LICENSES.md
           test -s dist/THIRD-PARTY-LICENSES.md
           test -s "$RUNNER_TEMP/notes/changes.md"
+      # The order of the steps below (T-1424): each file of the release is
+      # written before SHA256SUMS, so that SHA256SUMS names it.
       # The installer (the owner's ruling "Installer", T-793): podcrates'
       # core and pins.py at their pinned commit, each checked by its SHA-256;
       # podssh-install.sh with the pins of each binary, and the offline
@@ -618,85 +620,6 @@ jobs:
           echo "$again"
           echo "$again" | grep -q 'already installed'
           "$prefix/podssh" --version
-      # The release index (T-850, pod-release of podcrates): each file, its
-      # SHA-256, size and target, and the signer that SHA256SUMS names. It is
-      # written first, and SHA256SUMS holds its line, so the one signature of
-      # SHA256SUMS signs it too. The same commit gives the same bytes.
-      - name: checksums
-        run: |
-          set -eu
-          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
-          files=$(cd dist && ls podssh-*)
-          # shellcheck disable=SC2086 # one word for each file
-          python3 -I scripts/install/release-index.py --project "$GITHUB_REPOSITORY" --version "v$version" \
-            --dir dist --date "$(git log -1 --format=%ct)" --commit "$GITHUB_SHA" \
-            --out dist/release-index.json $files
-          cd dist
-          sha256sum podssh-* release-index.json > SHA256SUMS
-          cat SHA256SUMS
-      # The provenance of each binary (T-210): one attestation of SLSA,
-      # signed with Sigstore through the job's own token, that names each
-      # file, this workflow and the commit of the tag. Its bundle goes with
-      # the files, for a check with no network.
-      - name: the provenance of the binaries
-        id: attest
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/podssh-*
-      - name: the provenance's bundle, beside the files
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE" dist/provenance.sigstore.json
-      # Checked as a user checks it, before anything is published: each
-      # binary against the bundle, with this workflow and the tag; a changed
-      # copy must fail.
-      - name: the provenance, checked
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
-          verify() {
-            gh attestation verify "$1" --repo "$GITHUB_REPOSITORY" --bundle dist/provenance.sigstore.json \
-              --signer-workflow "$signer" --source-ref "$GITHUB_REF" > /dev/null
-          }
-          for f in dist/podssh-*; do
-            verify "$f"
-            echo "ok   $f"
-          done
-          cp dist/podssh-x86_64-unknown-linux-musl "$RUNNER_TEMP/changed"
-          echo changed >> "$RUNNER_TEMP/changed"
-          if verify "$RUNNER_TEMP/changed" 2> /dev/null; then echo "a changed copy verified"; exit 1; fi
-          echo "each binary names $signer at $GITHUB_REF; a changed copy fails"
-      # The signature of SHA256SUMS (T-211): keyless, with Sigstore, by the
-      # job's own token; its identity is this workflow at the tag. It is
-      # checked at once with that identity, and must fail on a changed copy
-      # and on the identity of a branch.
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v3.1.4
-      - name: the signature of the checksums
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          set -eu
-          cd dist
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
-          issuer=https://token.actions.githubusercontent.com
-          workflow="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml"
-          check() {
-            cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$1" \
-              --certificate-oidc-issuer "$issuer" "$2"
-          }
-          check "$workflow@$GITHUB_REF" SHA256SUMS
-          awk 'NR == 1 { $0 = (substr($0, 1, 1) == "0" ? "1" : "0") substr($0, 2) } { print }' SHA256SUMS \
-            > "$RUNNER_TEMP/changed"
-          if check "$workflow@$GITHUB_REF" "$RUNNER_TEMP/changed"; then echo "a changed copy verified"; exit 1; fi
-          if check "$workflow@refs/heads/main" SHA256SUMS; then echo "a branch's identity verified"; exit 1; fi
-          echo "signed by $workflow@$GITHUB_REF; a changed copy and a branch's identity fail"
       # The tag, or by hand the tag of Cargo.toml's version: they must agree.
       # The job tag makes a new tag only, which must not exist: a tag never
       # moves.
@@ -737,7 +660,7 @@ jobs:
           if [ "$(wc -c < "$RUNNER_TEMP/notes/changes.md")" -le "$budget" ]; then
             cat "$RUNNER_TEMP/notes/changes.md" >> "$RUNNER_TEMP/body.md"
           else
-            # After the checksums: CHANGES.md is not a binary.
+            # CHANGES.md gets its line of SHA256SUMS below.
             cp "$RUNNER_TEMP/notes/changes.md" dist/CHANGES.md
             printf 'The list is cut; CHANGES.md, among the files, holds each commit.\n\n' >> "$RUNNER_TEMP/body.md"
             head -c "$((budget - 200))" "$RUNNER_TEMP/notes/changes.md" | sed '$d' >> "$RUNNER_TEMP/body.md"
@@ -745,6 +668,95 @@ jobs:
           size=$(wc -c < "$RUNNER_TEMP/body.md")
           echo "the body: $size bytes; the list: $(grep -c '^- ' "$RUNNER_TEMP/notes/changes.md" || true) commits"
           test "$size" -lt 125000
+      # The provenance of each binary (T-210): one attestation of SLSA,
+      # signed with Sigstore through the job's own token, that names each
+      # file, this workflow and the commit of the tag. Its bundle goes with
+      # the files, for a check with no network.
+      - name: the provenance of the binaries
+        id: attest
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/podssh-*
+      - name: the provenance's bundle, beside the files
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/provenance.sigstore.json
+      # Checked as a user checks it, before anything is published: each
+      # binary against the bundle, with this workflow and the tag; a changed
+      # copy must fail.
+      - name: the provenance, checked
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          signer="$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          verify() {
+            gh attestation verify "$1" --repo "$GITHUB_REPOSITORY" --bundle dist/provenance.sigstore.json \
+              --signer-workflow "$signer" --source-ref "$GITHUB_REF" > /dev/null
+          }
+          for f in dist/podssh-*; do
+            verify "$f"
+            echo "ok   $f"
+          done
+          cp dist/podssh-x86_64-unknown-linux-musl "$RUNNER_TEMP/changed"
+          echo changed >> "$RUNNER_TEMP/changed"
+          if verify "$RUNNER_TEMP/changed" 2> /dev/null; then echo "a changed copy verified"; exit 1; fi
+          echo "each binary names $signer at $GITHUB_REF; a changed copy fails"
+      # The release index (T-850, pod-release of podcrates): each file, its
+      # SHA-256, size and target, and the signer that SHA256SUMS names. It is
+      # written first, and SHA256SUMS holds its line, so the one signature of
+      # SHA256SUMS signs it too. Both name each file of the release, but for
+      # themselves and the signature (T-1424): pod-release refuses a line of
+      # SHA256SUMS that the index does not name.
+      - name: checksums
+        run: |
+          set -eu
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          files=$(cd dist && ls podssh-*)
+          # A dry run has no provenance, and a short list no CHANGES.md.
+          for f in THIRD-PARTY-LICENSES.md provenance.sigstore.json CHANGES.md; do
+            if [ -f "dist/$f" ]; then files="$files $f"; fi
+          done
+          # shellcheck disable=SC2086 # one word for each file
+          python3 -I scripts/install/release-index.py --project "$GITHUB_REPOSITORY" --version "v$version" \
+            --dir dist --date "$(git log -1 --format=%ct)" --commit "$GITHUB_SHA" \
+            --out dist/release-index.json $files
+          cd dist
+          # shellcheck disable=SC2086 # one word for each file
+          sha256sum $files release-index.json > SHA256SUMS
+          cat SHA256SUMS
+      # The signature of SHA256SUMS (T-211): keyless, with Sigstore, by the
+      # job's own token; its identity is this workflow at the tag. It is
+      # checked at once with that identity, and must fail on a changed copy
+      # and on the identity of a branch.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: the signature of the checksums
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -eu
+          cd dist
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          issuer=https://token.actions.githubusercontent.com
+          workflow="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          check() {
+            cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$1" \
+              --certificate-oidc-issuer "$issuer" "$2"
+          }
+          check "$workflow@$GITHUB_REF" SHA256SUMS
+          awk 'NR == 1 { $0 = (substr($0, 1, 1) == "0" ? "1" : "0") substr($0, 2) } { print }' SHA256SUMS \
+            > "$RUNNER_TEMP/changed"
+          if check "$workflow@$GITHUB_REF" "$RUNNER_TEMP/changed"; then echo "a changed copy verified"; exit 1; fi
+          if check "$workflow@refs/heads/main" SHA256SUMS; then echo "a branch's identity verified"; exit 1; fi
+          echo "signed by $workflow@$GITHUB_REF; a changed copy and a branch's identity fail"
+      # Also in a dry run, before BODY.md, which no release holds.
+      - name: the checksums name each file of the release
+        run: sh scripts/check-sums-names.sh dist
       # On a tag's run, the tag that is there: one that git pushed, or one
       # that the job tag made.
       - name: publish

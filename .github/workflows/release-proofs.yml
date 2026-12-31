@@ -2,7 +2,7 @@ name: release proofs
 
 # The proofs of a published release, checked as its notes tell a user to
 # check them, on a fresh runner (T-210, T-211; the first checks of T-251
-# after a tag): SHA256SUMS against each binary; the provenance of each binary
+# after a tag): SHA256SUMS against each file; the provenance of each binary
 # (gh attestation verify, through the API and with the release's bundle)
 # names release.yml at the tag and the tag's commit; the signature of
 # SHA256SUMS names release.yml at the tag (cosign 3, and 2.6, as the notes
@@ -59,21 +59,32 @@ jobs:
           cd "$RUNNER_TEMP/release"
           timeout 300 gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
           ls -la
-      - name: SHA256SUMS against each binary
+      - name: SHA256SUMS against each file
         working-directory: ${{ runner.temp }}/release
         run: |
           set -eu
-          n=0
-          for f in podssh-* release-index.json; do
-            grep -q "  $f\$" SHA256SUMS || { echo "SHA256SUMS has no line for $f"; exit 1; }
-            n=$((n + 1))
-          done
-          lines=$(wc -l < SHA256SUMS)
-          test "$n" -eq "$lines" || { echo "SHA256SUMS has $lines lines, for $n files"; exit 1; }
+          # The releases up to v1.1.0-beta.5 have lines for the binaries and
+          # the index alone; each later one names each of its files (T-1424).
+          case "$TAG" in
+            v1.0.* | v1.1.0-beta.[1-5])
+              echo "SUMS_OF=binaries" >> "$GITHUB_ENV"
+              n=0
+              for f in podssh-* release-index.json; do
+                grep -q "  $f\$" SHA256SUMS || { echo "SHA256SUMS has no line for $f"; exit 1; }
+                n=$((n + 1))
+              done
+              lines=$(wc -l < SHA256SUMS)
+              test "$n" -eq "$lines" || { echo "SHA256SUMS has $lines lines, for $n files"; exit 1; }
+              ;;
+            *)
+              echo "SUMS_OF=files" >> "$GITHUB_ENV"
+              sh "$GITHUB_WORKSPACE/scripts/check-sums-names.sh" .
+              ;;
+          esac
           sha256sum -c SHA256SUMS
-          echo "ok   SHA256SUMS: each of the $n files"
+          echo "ok   SHA256SUMS: each line"
       # The release index (T-850): signed through its line of SHA256SUMS, it
-      # names this tag and each podssh-* file with its SHA-256 and size.
+      # names this tag and the files of the release with their SHA-256 and size.
       - name: the release index
         working-directory: ${{ runner.temp }}/release
         run: |
@@ -85,7 +96,12 @@ jobs:
           assert index["project"] == repo and index["version"] == tag, (index["project"], index["version"])
           assert index["signature"]["identity"].endswith("/.github/workflows/release.yml@refs/tags/" + tag)
           named = {f["name"]: f for f in index["files"]}
-          assert sorted(named) == sorted(glob.glob("podssh-*")), sorted(named)
+          if os.environ["SUMS_OF"] == "binaries":
+              want = glob.glob("podssh-*")
+          else:
+              own = ("release-index.json", "SHA256SUMS", "SHA256SUMS.sigstore.json")
+              want = [f for f in os.listdir(".") if f not in own]
+          assert sorted(named) == sorted(want), sorted(named)
           for name, f in named.items():
               data = open(name, "rb").read()
               assert f["sha256"] == hashlib.sha256(data).hexdigest() and f["size"] == len(data), name

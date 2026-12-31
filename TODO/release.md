@@ -1642,7 +1642,7 @@ The image is pushed, and the job ends before it attests it and writes its digest
 ## Premise
 
 - Measured, 2026-12-29: `cannot overwrite digest`. `docker create --platform` by the digest of the index fails on the runner for the second
-  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:778`).
+  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:790`).
 - Read from the registry: all four platforms hold the released files. A new run of the job takes the workflow of the tag and fails the same way.
 
 ## Approach
@@ -1719,3 +1719,9 @@ before the sums then, or the notes say why it has no line.
 
 A dry run of `.github/workflows/release.yml` compares the names in `SHA256SUMS` with the files that it would publish, and fails for one that
 is missing and not on the list of two.
+
+2026-12-31, not yet in a run at GitHub. `.github/workflows/release.yml` writes the body (and `CHANGES.md`) and the provenance before
+`SHA256SUMS`; the sums and `release-index.json` name each file. `scripts/check-sums-names.sh` compares the names with the files, also in a
+dry run. `.github/workflows/release-proofs.yml` asks for the lines from `v1.1.0-beta.6` on. The `podssh update` of `v1.1.0-beta.5` and the
+installer look up single lines, so more lines do not stop them (read in pod-release `v0.100.0` and in the installer's core, not run).
+`pod-release` refuses a line that the index does not name, so the index names the files too. Tried on a Linux host with small files.
