@@ -355,10 +355,20 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
                 }
             }
         }
-        Action::Stop(id) => {
+        Action::Stop(id, json) => {
             let lines = far::lines(handle, host, &["stop", id.as_str()]).await?;
             let first = first_line(host, &lines)?;
-            log.info(&stop_said(id, host, first)?);
+            let message = stop_said(id, host, first)?;
+            if *json {
+                let outcome = first.split_whitespace().next();
+                let result = serde_json::json!({
+                    "schema": 1, "id": id, "outcome": outcome,
+                    "descendants": if outcome == Some("removed") { "never_started" } else { "unknown" },
+                });
+                writeln!(out, "{result}").map_err(|e| e.to_string())?;
+            } else {
+                log.info(&message);
+            }
             Ok(())
         }
         Action::Submit { .. }

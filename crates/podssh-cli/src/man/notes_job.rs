@@ -2,6 +2,7 @@
 //! file stays short.
 
 pub const JOB: &[&str] = &[
+    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. A successful stop does not certify that a detached descendant has ended.",
     "job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.",
     "job log accepts --stdout or --stderr, including with --follow. With mkfifo and tee the runner keeps both streams and a combined log in arrival order at the copiers. Older jobs and minimal hosts have only the combined log.",
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \

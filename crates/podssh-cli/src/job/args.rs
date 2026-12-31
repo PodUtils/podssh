@@ -143,7 +143,7 @@ pub enum Action {
         dir: Option<String>,
         files: Option<String>,
     },
-    Stop(String),
+    Stop(String, bool),
 }
 
 /// An ID as `start` and `submit` printed it: 8 hex digits, in either case.
@@ -228,7 +228,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
-        (args.json, "--json", &["list"][..]),
+        (args.json, "--json", &["list", "stop"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
         (args.since.is_some(), "--since", &["log"][..]),
         (args.stdout, "--stdout", &["log"][..]),
@@ -284,7 +284,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             timeout: timeout(args)?,
         }),
         ("log", [one]) => Ok(Action::Log(id(one)?, stream, since)),
-        ("stop", [one]) => Ok(Action::Stop(id(one)?)),
+        ("stop", [one]) => Ok(Action::Stop(id(one)?, args.json)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {
             if args.notify_url.is_some() && args.notify_file.is_some() {

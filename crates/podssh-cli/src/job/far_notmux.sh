@@ -85,11 +85,26 @@ mine() {
     return 1
 }
 
+# Field 22 is ticks since boot. Drop the full parenthesized name first,
+# since a process name can contain spaces and closing parentheses.
+birth() {
+    IFS= read -r stat <"/proc/$1/stat" || return 1
+    stat=${stat##*) }
+    set -f
+    # shellcheck disable=SC2086 # the numeric fields after comm
+    set -- $stat
+    case ${20:-} in ''|*[!0-9]*) return 1 ;; esac
+    printf '%s' "${20}"
+}
+
 # Whether the job of directory $1 runs: with no tmux while its runner does;
 # else while its tmux session is in $live.
 runs() {
     if [ "$(kind_of "$1")" = plain ]; then
         p=$(cat "$1/pid" 2>/dev/null) || p=$(cat "$1/pid.start" 2>/dev/null)
+        if [ -f "$1/runner.birth" ]; then
+            [ "$(birth "$p" 2>/dev/null)" = "$(cat "$1/runner.birth")" ] || return 1
+        fi
         mine "$p"
     else
         alive "$(sess "$1")"
@@ -167,6 +182,7 @@ drain_logs() {
 runplain() {
     d=$q/$1
     c=$(cat "$d/cmd") || exit 1
+    born=$(birth "$$" 2>/dev/null) && put "$d" runner.birth "$born"
     put "$d" pid "$$"
     g=
     [ "$2" = lead ] && leads && g=yes

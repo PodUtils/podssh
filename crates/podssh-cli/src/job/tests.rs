@@ -17,7 +17,7 @@ fn each_action_is_read_from_its_words() {
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
     assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into(), "out", None)));
-    assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into())));
+    assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into(), false)));
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn a_flag_of_the_queue_is_refused_with_another_subcommand_or_a_bad_value() {
     };
     let why = with(&["list", "web1"], &|a| a.slots = Some("2".into()));
     assert!(why.contains("--slots goes with podssh job submit"), "{why}");
-    let why = with(&["stop", "web1", "abcd1234"], &|a| a.json = true);
+    let why = with(&["wait", "web1", "abcd1234"], &|a| a.json = true);
     assert!(why.contains("--json goes with podssh job list"), "{why}");
     // T-481: --no-tmux goes with the two that start a job.
     let why = with(&["list", "web1"], &|a| a.no_tmux = true);

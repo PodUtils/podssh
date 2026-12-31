@@ -7879,3 +7879,17 @@ Expose a cursor with binary-safe chunks and reject offsets beyond the file.
 ## Prove
 
 Resume each stream inside a chunk, at EOF and after reconnect.
+
+# T-NEW-JOB-3: Track ownership through stop
+
+## Premise
+
+A reparented process may leave its session and erase every user-space marker. A shell cannot atomically signal by PID and start time.
+
+## Approach
+
+Check runner birth on Linux and report uncertainty on stop. Full containment requires a delegated cgroup or a native supervisor which adopts orphans before starting the command.
+
+## Prove
+
+Exercise a stale runner record and keep stop results conservative.
