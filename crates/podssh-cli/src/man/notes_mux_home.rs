@@ -71,8 +71,9 @@ const HOME: &[&str] = &[
      none starts any more. 79: remaining or unnamed says what may still run or start. reason_code is then \
      drain_incomplete, and kind is unknown. A command of a connection that is lost already is not waited for. \
      A lock refusal has sent false and leaves no entry in remaining. A command on a silent connection is unknown. \
-     A process of an older podssh cannot drain. That gives 75, and nothing is changed: run podssh mux restart first. A process that \
-     was killed forgets its commands. Keep previous reports and exec results. Never resend an unknown command. \
+     A process of an older podssh cannot drain. That gives 75, and nothing is changed: run podssh mux restart first. A registered machine records each command ID before sending. \
+     If the process dies, drain reports outstanding IDs as unknown. A home that cannot record the ID refuses the command \
+     with 75, reason_code command_record and sent false. Never resend an unknown command. \
      A drain covers this mux and its reachable predecessors. Detached children can outlive an SSH session. \
      Wait for the end before starting or adding the name again. On 75 the daemon may still serve it.",
     "A NEW VERSION: put the new program in the place of the old one, then run podssh mux restart with it. On \

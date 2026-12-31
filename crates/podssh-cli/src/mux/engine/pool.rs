@@ -358,7 +358,27 @@ impl Pool {
                     };
                     if let Ok(true) = still {
                         conn.worked.store(true, Ordering::SeqCst);
+                        let mut id = id;
+                        let pending = if let Some(dir) = &self.sent.pending_dir {
+                            let id = id.get_or_insert_with(|| format!("{:016x}", rand::random::<u64>()));
+                            let record = crate::mux::home::pending::Pending::new(dir, id);
+                            let made = tokio::select! {
+                                biased;
+                                () = until(deadline) => Err(super::places::expired()),
+                                made = record => made,
+                            };
+                            match made {
+                                Ok(record) => Some(record),
+                                Err(why) => {
+                                    Russh::<Ssh>::close(channel);
+                                    return Err(why);
+                                }
+                            }
+                        } else {
+                            None
+                        };
                         let held = Held {
+                            pending,
                             deadline,
                             _command: command,
                             _place: place,

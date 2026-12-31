@@ -305,7 +305,9 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let sent = Arc::new(Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name))));
+        let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
+        sent.pending_dir = Some(self.home.off(&machine.name).with_extension("pending"));
+        let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
         Served { machine, tunnels, warm, sent, draining: 0, watch, restarts: 0 }

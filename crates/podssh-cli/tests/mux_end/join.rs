@@ -123,3 +123,46 @@ fn an_expired_request_cannot_use_a_ready_session() {
     assert_eq!(answer["code"], 75, "{answer}");
     assert!(ran(&lab).is_empty());
 }
+
+#[test]
+fn a_drain_remembers_a_command_after_its_owner_dies() {
+    use podssh_cli::mux::home::place::Who;
+
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    let rt = runtime();
+    let done = lab.dir.join("finish");
+    let work = writes(
+        &lab,
+        "counted",
+        &format!("while [ -d {} ] && [ ! -f {} ]; do sleep 0.1; done", lab.dir.display(), done.display()),
+    );
+    let job = rt.spawn(exec(lab.home.clone(), "m1", "counted".into(), work));
+    wait("the command has started", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    let owner = lab.pid(Who::All);
+    lab.kill(owner);
+    let result = rt.block_on(job).unwrap();
+    lab.all_up();
+    let (code, report) = lab.ask(&["stop", "m1", "--drain", "0"]);
+    std::fs::write(done, "").unwrap();
+    assert_eq!(result, Heard::Unknown);
+    assert_eq!(code, 79, "{report}");
+    assert!(super::named(&report).iter().any(|id| id == "counted"), "{report}");
+}
+
+#[test]
+fn an_unwritable_command_record_refuses_only_its_machine() {
+    let Some(lab) = Lab::new(2) else { return };
+    let records = lab.home.off("m1").with_extension("pending");
+    std::fs::write(&records, "").unwrap();
+    lab.start();
+    let file = lab.dir.join("result");
+    let run =
+        lab.typed(&["exec", "-n", "--result", file.to_str().unwrap(), "m1", &writes(&lab, "blocked", "true")], b"");
+    let result: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(run.status.code(), Some(75), "{result}");
+    assert_eq!(result["sent"], false);
+    assert_eq!(result["reason_code"], "command_record");
+    assert!(ran(&lab).is_empty());
+    assert!(lab.typed(&["exec", "-n", "m2", "true"], b"").status.success());
+}

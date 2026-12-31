@@ -17,6 +17,7 @@ use super::silent::{kept, silence};
 
 /// The place of a session, as its client holds it, and its connection.
 pub(super) struct Held {
+    pub pending: Option<crate::mux::home::pending::Pending>,
     pub deadline: Option<tokio::time::Instant>,
     pub _command: super::pool::answered::Command,
     pub id: Option<String>,
@@ -43,6 +44,9 @@ impl upstream::Place for Held {
         self.receipt = Some(self.sent.admit(self.id.take(), quiet).ok_or_else(|| {
             Refused::new("not_running", upstream::Kind::Refused, "the mux is ending; nothing was sent")
         })?);
+        if let Some(pending) = &mut self.pending {
+            pending.admitted = true;
+        }
         Ok(())
     }
 
@@ -54,6 +58,9 @@ impl upstream::Place for Held {
 
     fn over(&self) {
         if let Some(receipt) = &self.receipt {
+            if let Some(pending) = &self.pending {
+                pending.over();
+            }
             receipt.over();
         }
     }
