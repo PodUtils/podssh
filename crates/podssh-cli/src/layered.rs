@@ -224,6 +224,7 @@ pub async fn carry<A>(
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
+    carriage::leg(&first);
     let legs = crate::leg_end::Legs::new(first);
     let layer =
         crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
@@ -446,6 +447,7 @@ async fn next_leg(
     let config = OperatorConfig { limits: OperatorLimits { node_ends: Some(NODE_ENDS), ..config.limits }, ..*config };
     match legs::start(&config, leg_end).await {
         Ok(handle) => {
+            carriage::leg(&handle);
             *lock(legs) = Some(handle);
             crate::layered::roads::greeted(link).await
         }
