@@ -30,17 +30,6 @@ dependencies = [
 
 [[package]]
 name = "aes"
-version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0"
-dependencies = [
- "cfg-if",
- "cipher 0.4.4",
- "cpufeatures 0.2.17",
-]
-
-[[package]]
-name = "aes"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
@@ -53,30 +42,16 @@ dependencies = [
 
 [[package]]
 name = "aes-gcm"
-version = "0.10.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "831010a0f742e1209b3bcea8fab6a8e149051ba6099432c8cb2cc117dec3ead1"
-dependencies = [
- "aead 0.5.2",
- "aes 0.8.4",
- "cipher 0.4.4",
- "ctr 0.9.2",
- "ghash 0.5.1",
- "subtle",
-]
-
-[[package]]
-name = "aes-gcm"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f2b8006a0c83f52b62ba44a97b58bf76fe2f70a329e588f67f89691d93d498f"
 dependencies = [
  "aead 0.6.1",
- "aes 0.9.4",
+ "aes",
  "cipher 0.5.2",
- "ctr 0.10.1",
+ "ctr",
  "ctutils",
- "ghash 0.6.0",
+ "ghash",
  "zeroize",
 ]
 
@@ -247,10 +222,10 @@ dependencies = [
  "libc",
  "once_cell",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "safelog",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tor-async-utils",
  "tor-basic-utils",
@@ -299,7 +274,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
 ]
 
@@ -426,9 +401,9 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "aws-lc-rs"
-version = "1.19.0"
+version = "1.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "048006790404103c488e6c5616b3e7e702a71292aadda08e8f7698a9e0d2eb53"
+checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
 dependencies = [
  "aws-lc-sys",
  "untrusted 0.7.1",
@@ -437,14 +412,13 @@ dependencies = [
 
 [[package]]
 name = "aws-lc-sys"
-version = "0.47.0"
+version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bfbe32ac36b3c428696ce315464181bc4029d689fd58e3f2a4e58c252242f52"
+checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
 dependencies = [
  "cc",
  "cmake",
  "dunce",
- "fs_extra",
  "pkg-config",
 ]
 
@@ -800,9 +774,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.13.0"
+version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -880,9 +854,9 @@ dependencies = [
 
 [[package]]
 name = "chrono"
-version = "0.4.45"
+version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
  "js-sys",
@@ -987,7 +961,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -1173,9 +1147,9 @@ dependencies = [
 
 [[package]]
 name = "crypto-bigint"
-version = "0.7.11"
+version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "914c195c4d7fbc5ed7f88d14cbf85914d5c664967658d43404b263913a477e82"
+checksum = "c20ddcb723ddbfd26159cd407e040dcfd3b07b1021a0d9548a8a63d3bdd47ddd"
 dependencies = [
  "cpubits",
  "ctutils",
@@ -1216,7 +1190,7 @@ version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3633a51a39c69ebbaa4feaa694bd83d241e4093901c84a0963b19d9bb3f0cf8f"
 dependencies = [
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "rand_core 0.10.1",
 ]
 
@@ -1247,15 +1221,6 @@ dependencies = [
  "salsa20 0.10.2",
  "subtle",
  "zeroize",
-]
-
-[[package]]
-name = "ctr"
-version = "0.9.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0369ee1ad671834580515889b80f2ea915f23b8be8d0daa4bbaf2ac5c7590835"
-dependencies = [
- "cipher 0.4.4",
 ]
 
 [[package]]
@@ -1463,7 +1428,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -1494,7 +1459,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10d60334b3b2e7c9d91ef8150abfb6fa4c1c39ebbcf4a81c2e346aad939fee3e"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -1571,7 +1536,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "17933e749f2502cfcd1c27519292fbbea22e8fc64ce680e863f855e8cd8cce23"
 dependencies = [
  "heck",
- "indexmap 2.14.2",
+ "indexmap 1.9.3",
  "itertools 0.15.0",
  "proc-macro-crate",
  "proc-macro2",
@@ -1704,7 +1669,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1898,7 +1863,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
 dependencies = [
  "base16ct 1.0.0",
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "crypto-common 0.2.2",
  "digest 0.11.3",
  "ff 0.14.0",
@@ -2015,7 +1980,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2126,9 +2091,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
@@ -2213,16 +2178,10 @@ dependencies = [
  "libc",
  "pwd-grp",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "void",
  "walkdir",
 ]
-
-[[package]]
-name = "fs_extra"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42703706b716c37f96a77aea830392ad231f44c9e9a67872fa5548707e11b11c"
 
 [[package]]
 name = "fslock-guard"
@@ -2231,7 +2190,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8082ded4af6b2e8e75d0ff71848ad7649d1ddff369a718e8e1db918795967bce"
 dependencies = [
  "libc",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows-sys 0.61.2",
 ]
 
@@ -2456,21 +2415,11 @@ dependencies = [
 
 [[package]]
 name = "ghash"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
-dependencies = [
- "opaque-debug",
- "polyval 0.6.2",
-]
-
-[[package]]
-name = "ghash"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5"
 dependencies = [
- "polyval 0.7.3",
+ "polyval",
  "zeroize",
 ]
 
@@ -2806,9 +2755,9 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.13.0"
+version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
+checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -2843,9 +2792,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.21"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
+checksum = "3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2860,6 +2809,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2",
+ "sync_wrapper",
  "tokio",
  "tower-service",
  "tracing",
@@ -3160,7 +3110,7 @@ dependencies = [
  "papaya",
  "pin-project",
  "portable-atomic",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "rustc-hash",
  "rustls",
@@ -3180,9 +3130,9 @@ dependencies = [
 
 [[package]]
 name = "iroh-base"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0129286688a3e9430d7c57fd7e9804e02132b1cb4df3d28f70c465aaf569b5a6"
+checksum = "ab0fb09314c5b9f360363d7442fd8c0369e77f47bd47e8db9351e2cfd81a079e"
 dependencies = [
  "curve25519-dalek 5.1.0",
  "data-encoding",
@@ -3191,7 +3141,7 @@ dependencies = [
  "ed25519-dalek 3.0.0",
  "getrandom 0.4.3",
  "n0-error",
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "tracing",
  "url",
@@ -3200,9 +3150,9 @@ dependencies = [
 
 [[package]]
 name = "iroh-dns"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f8e73718589963ca7b990c12607742b3c49898acd76daa2a0d601e492c575ab"
+checksum = "1659d8230cca099eab268c83c681249f7c7d982574c4c8dbc8745ef02c9f858a"
 dependencies = [
  "arc-swap",
  "cfg_aliases",
@@ -3212,7 +3162,7 @@ dependencies = [
  "n0-error",
  "n0-future",
  "portable-atomic",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "simple-dns 0.13.1",
  "strum",
@@ -3285,7 +3235,7 @@ dependencies = [
  "percent-encoding",
  "pin-project",
  "postcard",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rcgen",
  "reloadable-state",
  "reqwest",
@@ -3342,7 +3292,7 @@ dependencies = [
  "rand 0.8.8",
  "rustc-hash",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tracing",
@@ -3510,7 +3460,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "walkdir",
  "windows-link 0.2.1",
 ]
@@ -3627,7 +3577,7 @@ dependencies = [
  "futures",
  "glob",
  "kameo",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
 ]
 
@@ -3701,9 +3651,9 @@ checksum = "a5314d1d545fce0307c770d791adf20d997e0b63b64e1ffeed8a920e290eabe4"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libm"
@@ -3739,7 +3689,7 @@ checksum = "4921e98edcda3ef4c0ab70af10e18c20fce9bed89def9aaf2c0414778e4a1769"
 dependencies = [
  "rustix",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
 ]
@@ -3896,9 +3846,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.3"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b18443e9c262bfe8fa82f51666e2642c53393f7e5c27b3e1aeab922cff5b9d8"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "log",
@@ -3968,7 +3918,7 @@ dependencies = [
  "n0-error",
  "n0-future",
  "ndk-context",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "rustc-hash",
  "rustls",
@@ -4116,7 +4066,7 @@ dependencies = [
  "log",
  "netlink-packet-core 0.8.2",
  "netlink-sys 0.8.8",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4131,7 +4081,7 @@ dependencies = [
  "log",
  "netlink-packet-core 0.9.0",
  "netlink-sys 0.9.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -4248,9 +4198,9 @@ checksum = "f6b8866ec53810a9a4b3d434a29801e78c707430a9ae11c2db4b8b62bb9675a0"
 
 [[package]]
 name = "noq"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "916613ad7057fd36e8a120f720b61c72e3680b78e7be614c09a89149129833b6"
+checksum = "89e91d0e85b20fd0d66cada5764e57c072812060005b731d4aa9513a11027753"
 dependencies = [
  "bytes",
  "cfg_aliases",
@@ -4261,7 +4211,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -4270,18 +4220,18 @@ dependencies = [
 
 [[package]]
 name = "noq-proto"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caa60875afd25ee7507525f76707a88aa2c2d05a0da0bd06f53d82317847450a"
+checksum = "554fa94a7dd9ef63d7b2dbf7d851466945d4ee6a0f76f512dba1f3a406d2a872"
 dependencies = [
- "aes-gcm 0.10.3",
+ "aes-gcm",
  "bytes",
  "derive_more",
  "enum-assoc",
  "getrandom 0.4.3",
  "identity-hash",
  "lru-slab",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_pcg",
  "ring",
  "rustc-hash",
@@ -4289,7 +4239,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-platform-verifier",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tinyvec",
  "tracing",
  "web-time",
@@ -4297,9 +4247,9 @@ dependencies = [
 
 [[package]]
 name = "noq-udp"
-version = "1.6.0"
+version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "347908018c1d53a09dc2ba512d74414e030f45c791467b69dae6b1aead2160dc"
+checksum = "644078bb3d5ba45fcc5319a86bef2edcfbfd513affa0ac0a4d81a0d7a9079684"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -4349,7 +4299,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4370,7 +4320,7 @@ checksum = "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0"
 dependencies = [
  "num-integer",
  "num-traits",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_core 0.10.1",
 ]
 
@@ -4725,9 +4675,9 @@ dependencies = [
  "delegate",
  "futures",
  "log",
- "rand 0.10.4",
+ "rand 0.10.5",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "windows",
  "windows-strings",
@@ -4806,7 +4756,7 @@ dependencies = [
  "libudx",
  "peeroxide-dht",
  "rand 0.9.5",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
 ]
@@ -4827,7 +4777,7 @@ dependencies = [
  "poly1305 0.8.0",
  "rand 0.9.5",
  "sha2 0.10.9",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "xsalsa20poly1305",
@@ -5025,8 +4975,8 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63d440a804ec8d6fafbb6b84471e013286658d373248927692ab3366686220ca"
 dependencies = [
- "aes 0.9.4",
- "aes-gcm 0.11.1",
+ "aes",
+ "aes-gcm",
  "cbc",
  "der 0.8.2",
  "des",
@@ -5123,7 +5073,7 @@ version = "0.100.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.100.0#741c6021fc75b841c8fca6f5ec417c45e8e7bbbf"
 dependencies = [
  "libc",
- "rand 0.10.4",
+ "rand 0.10.5",
  "tokio",
  "windows-sys 0.101.0",
 ]
@@ -5157,7 +5107,7 @@ dependencies = [
  "pod-services",
  "pod-session",
  "pod-ws",
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "tokio",
@@ -5209,7 +5159,7 @@ name = "pod-e2e"
 version = "0.100.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.100.0#741c6021fc75b841c8fca6f5ec417c45e8e7bbbf"
 dependencies = [
- "aes-gcm 0.11.1",
+ "aes-gcm",
  "chacha20poly1305 0.11.0",
  "hkdf 0.13.0",
  "hmac 0.13.0",
@@ -5228,7 +5178,7 @@ name = "pod-egress"
 version = "0.100.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.100.0#741c6021fc75b841c8fca6f5ec417c45e8e7bbbf"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "base64 0.23.1",
  "blake3",
  "bytes",
@@ -5410,7 +5360,7 @@ dependencies = [
  "pod-session",
  "pod-tls",
  "pod-ws",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "serde_json",
  "tokio",
@@ -5433,7 +5383,7 @@ dependencies = [
  "pod-session",
  "pod-tls",
  "pod-ws",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "sha2 0.11.3",
  "tokio",
@@ -5499,7 +5449,7 @@ dependencies = [
  "pod-tls",
  "pod-wormhole",
  "pod-ws",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls",
  "serde",
  "serde_json",
@@ -5538,7 +5488,7 @@ dependencies = [
  "pod-core",
  "pod-proxy",
  "pod-tls",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -5616,8 +5566,8 @@ name = "pod-tls"
 version = "0.100.0"
 source = "git+https://github.com/PodUtils/podcrates?tag=v0.100.0#741c6021fc75b841c8fca6f5ec417c45e8e7bbbf"
 dependencies = [
- "aes 0.9.4",
- "aes-gcm 0.11.1",
+ "aes",
+ "aes-gcm",
  "base64 0.23.1",
  "chacha20poly1305 0.11.0",
  "ed25519-dalek 3.0.0",
@@ -5628,7 +5578,7 @@ dependencies = [
  "p384 0.14.0",
  "pod-core",
  "pod-identity",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rsa 0.10.0",
  "rustls",
  "rustls-pki-types",
@@ -5700,7 +5650,7 @@ dependencies = [
  "pod-services",
  "pod-session",
  "pod-ws",
- "rand 0.10.4",
+ "rand 0.10.5",
  "sha2 0.11.3",
  "tokio",
  "zeroize",
@@ -5850,7 +5800,7 @@ dependencies = [
  "podssh-warp",
  "podssh-ws",
  "podssh-zerotier",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rcgen",
  "roxmltree",
  "russh 0.67.1",
@@ -5904,7 +5854,7 @@ dependencies = [
 name = "podssh-relay"
 version = "1.1.0-beta.5"
 dependencies = [
- "aes-gcm 0.11.1",
+ "aes-gcm",
  "base64 0.23.1",
  "blake2 0.10.6",
  "bytes",
@@ -5947,7 +5897,7 @@ dependencies = [
  "pod-wormhole",
  "podssh-ws",
  "proptest",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rcgen",
  "russh 0.67.1",
  "rustls",
@@ -5965,12 +5915,12 @@ dependencies = [
 name = "podssh-ssh"
 version = "1.1.0-beta.5"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
  "cbc",
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "des",
  "futures-util",
  "hmac 0.13.0",
@@ -5989,7 +5939,7 @@ dependencies = [
  "pod-tpm",
  "podssh-ws",
  "proptest",
- "rand 0.10.4",
+ "rand 0.10.5",
  "russh 0.67.1",
  "russh-sftp",
  "serde_json",
@@ -6040,7 +5990,7 @@ dependencies = [
 name = "podssh-ws"
 version = "1.1.0-beta.5"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "base64 0.23.1",
  "blake2 0.11.0",
  "bytes",
@@ -6105,18 +6055,6 @@ dependencies = [
  "cpufeatures 0.3.1",
  "universal-hash 0.6.1",
  "zeroize",
-]
-
-[[package]]
-name = "polyval"
-version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d1fe60d06143b2430aa532c94cfe9e29783047f06c0d7fd359a9a51b729fa25"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "opaque-debug",
- "universal-hash 0.5.1",
 ]
 
 [[package]]
@@ -6252,7 +6190,7 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4"
 dependencies = [
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "crypto-common 0.2.2",
  "ff 0.14.0",
  "rand_core 0.10.1",
@@ -6310,7 +6248,7 @@ dependencies = [
  "chacha20 0.10.2",
  "core_detect",
  "num-traits",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_xorshift",
  "regex-syntax",
  "unarray",
@@ -6325,7 +6263,7 @@ dependencies = [
  "derive-deftly",
  "libc",
  "paste",
- "thiserror 2.0.21",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -6397,9 +6335,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20 0.10.2",
  "getrandom 0.4.3",
@@ -6544,7 +6482,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6693,7 +6631,7 @@ version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
 dependencies = [
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "hmac 0.13.0",
 ]
 
@@ -6713,9 +6651,9 @@ dependencies = [
 
 [[package]]
 name = "roxmltree"
-version = "0.21.2"
+version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
 ]
@@ -6748,7 +6686,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699"
 dependencies = [
  "const-oid 0.10.2",
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "crypto-common 0.2.2",
  "crypto-primes",
  "digest 0.11.3",
@@ -6769,7 +6707,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
 dependencies = [
  "hashbrown 0.16.1",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -6817,7 +6755,7 @@ dependencies = [
 name = "russh"
 version = "0.67.1"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "aws-lc-rs",
  "bitflags 2.13.2",
  "block-padding",
@@ -6825,8 +6763,8 @@ dependencies = [
  "bytes",
  "cbc",
  "cipher 0.5.2",
- "crypto-bigint 0.7.11",
- "ctr 0.10.1",
+ "crypto-bigint 0.7.12",
+ "ctr",
  "curve25519-dalek 5.1.0",
  "data-encoding",
  "delegate",
@@ -6839,7 +6777,7 @@ dependencies = [
  "flate2",
  "futures",
  "getrandom 0.4.3",
- "ghash 0.6.0",
+ "ghash",
  "hex-literal",
  "hmac 0.13.0",
  "inout 0.2.2",
@@ -6858,8 +6796,8 @@ dependencies = [
  "pkcs1 0.8.0",
  "pkcs5",
  "pkcs8 0.11.0",
- "polyval 0.7.3",
- "rand 0.10.4",
+ "polyval",
+ "rand 0.10.5",
  "rand_core 0.10.1",
  "ring",
  "rsa 0.10.0",
@@ -6877,7 +6815,7 @@ dependencies = [
  "ssh-encoding",
  "ssh-key",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "typenum",
  "universal-hash 0.6.1",
@@ -6910,7 +6848,7 @@ dependencies = [
  "log",
  "serde",
  "serde_bytes",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "wasm-bindgen-futures",
@@ -6962,7 +6900,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6989,7 +6927,7 @@ checksum = "8bb47c2a50fdfdaf95b0ac8b12620fc327da1fd4adbb30d0c56d866b005873ff"
 dependencies = [
  "rustls-cert-read",
  "rustls-pki-types",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
 ]
 
@@ -7012,7 +6950,7 @@ dependencies = [
  "reloadable-state",
  "rustls",
  "rustls-cert-read",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -7055,7 +6993,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7098,7 +7036,7 @@ dependencies = [
  "educe",
  "either",
  "fluid-let",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -7651,7 +7589,7 @@ dependencies = [
  "paste",
  "serde",
  "slotmap",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
@@ -7712,10 +7650,10 @@ checksum = "86b48594a12d974c3918201c617b839e60a0a493fbc19a137047972b3fca5ff0"
 dependencies = [
  "ctutils",
  "hex",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_chacha 0.10.0",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "zeroize",
 ]
 
@@ -7815,8 +7753,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "42f7ada35b05fb4161cf275217828f28a54a3969e6b9abcac53a7d2c3c2a3e19"
 dependencies = [
  "aead 0.6.1",
- "aes 0.9.4",
- "aes-gcm 0.11.1",
+ "aes",
+ "aes-gcm",
  "chacha20 0.10.2",
  "cipher 0.5.2",
  "ctutils",
@@ -7855,7 +7793,7 @@ checksum = "fb8f66132fd504638c9d9ac637c076e8bf1f2a7f08b5a4391e420cf032f607b0"
 dependencies = [
  "base64ct",
  "bytes",
- "crypto-bigint 0.7.11",
+ "crypto-bigint 0.7.12",
  "ctutils",
  "digest 0.11.3",
  "pem-rfc7468 1.0.0",
@@ -8120,10 +8058,10 @@ dependencies = [
 name = "tailscale"
 version = "0.6.1"
 dependencies = [
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "ts_control",
@@ -8158,7 +8096,7 @@ dependencies = [
  "fastrand",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8172,11 +8110,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.27",
 ]
 
 [[package]]
@@ -8192,13 +8130,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -8260,20 +8199,19 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -8328,7 +8266,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tokio",
  "tokio-rustls",
@@ -8392,7 +8330,7 @@ dependencies = [
  "getrandom 0.4.3",
  "http",
  "httparse",
- "rand 0.10.4",
+ "rand 0.10.5",
  "ring",
  "rustls-pki-types",
  "sha1_smol",
@@ -8510,7 +8448,7 @@ dependencies = [
  "postage",
  "slotmap-careful",
  "sync_wrapper",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tor-basic-utils",
@@ -8535,12 +8473,12 @@ dependencies = [
  "itertools 0.15.0",
  "libc",
  "paste",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_chacha 0.10.0",
  "serde",
  "slab",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "weak-table",
  "web-time-compat",
@@ -8558,7 +8496,7 @@ dependencies = [
  "educe",
  "getrandom 0.4.3",
  "safelog",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-error",
  "tor-llcrypto",
  "zeroize",
@@ -8579,9 +8517,9 @@ dependencies = [
  "educe",
  "itertools 0.15.0",
  "paste",
- "rand 0.10.4",
+ "rand 0.10.5",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-basic-utils",
  "tor-bytes",
  "tor-cert",
@@ -8605,7 +8543,7 @@ dependencies = [
  "derive_builder_fork_arti",
  "derive_more",
  "digest 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-bytes",
  "tor-checkable",
  "tor-error",
@@ -8631,11 +8569,11 @@ dependencies = [
  "oneshot-fused-workaround",
  "percent-encoding",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "safelog",
  "serde",
  "serde_with",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-cell",
@@ -8665,7 +8603,7 @@ dependencies = [
  "humantime",
  "itertools 0.15.0",
  "signature 3.0.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-llcrypto",
  "web-time-compat",
 ]
@@ -8691,11 +8629,11 @@ dependencies = [
  "once_cell",
  "oneshot-fused-workaround",
  "pin-project",
- "rand 0.10.4",
+ "rand 0.10.5",
  "retry-error",
  "safelog",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-cell",
@@ -8746,7 +8684,7 @@ dependencies = [
  "serde-value",
  "serde_ignored",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "toml 1.2.3+spec-1.1.0",
  "tor-basic-utils",
  "tor-error",
@@ -8764,7 +8702,7 @@ dependencies = [
  "directories",
  "serde",
  "shellexpand",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-error",
  "tor-general-addr",
 ]
@@ -8780,7 +8718,7 @@ dependencies = [
  "hex",
  "imara-diff",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-error",
  "tor-llcrypto",
  "tor-netdoc",
@@ -8801,7 +8739,7 @@ dependencies = [
  "httparse",
  "httpdate",
  "itertools 0.15.0",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-circmgr",
  "tor-error",
  "tor-hscrypto",
@@ -8859,7 +8797,7 @@ dependencies = [
  "oneshot-fused-workaround",
  "paste",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rusqlite",
  "safelog",
  "saturating-time",
@@ -8869,7 +8807,7 @@ dependencies = [
  "signature 3.0.0",
  "static_assertions",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tor-async-utils",
  "tor-basic-utils",
@@ -8905,7 +8843,7 @@ dependencies = [
  "retry-error",
  "static_assertions",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tracing",
  "void",
  "web-time-compat",
@@ -8918,7 +8856,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09068bc76af4da4bbf0f17be95693c02253b12ed0aa2b4979bee786a1c7f24b5"
 dependencies = [
  "derive_more",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "void",
 ]
 
@@ -8943,12 +8881,12 @@ dependencies = [
  "oneshot-fused-workaround",
  "pin-project",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "safelog",
  "saturating-time",
  "serde",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-config",
@@ -8984,12 +8922,12 @@ dependencies = [
  "itertools 0.15.0",
  "oneshot-fused-workaround",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "retry-error",
  "safelog",
  "slotmap-careful",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-bytes",
@@ -9029,12 +8967,12 @@ dependencies = [
  "humantime",
  "itertools 0.15.0",
  "paste",
- "rand 0.10.4",
+ "rand 0.10.5",
  "safelog",
  "serde",
  "signature 3.0.0",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-basic-utils",
  "tor-bytes",
  "tor-error",
@@ -9072,14 +9010,14 @@ dependencies = [
  "once_cell",
  "oneshot-fused-workaround",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_core 0.10.1",
  "retry-error",
  "safelog",
  "serde",
  "serde_with",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-bytes",
@@ -9116,11 +9054,11 @@ dependencies = [
  "derive_more",
  "downcast-rs",
  "paste",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rsa 0.9.10",
  "signature 3.0.0",
  "ssh-key-fork-arti",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-bytes",
  "tor-cert",
  "tor-checkable",
@@ -9147,12 +9085,12 @@ dependencies = [
  "humantime",
  "inventory",
  "itertools 0.15.0",
- "rand 0.10.4",
+ "rand 0.10.5",
  "safelog",
  "serde",
  "signature 3.0.0",
  "ssh-key-fork-arti",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-basic-utils",
  "tor-bytes",
  "tor-config",
@@ -9187,7 +9125,7 @@ dependencies = [
  "serde",
  "serde_with",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-basic-utils",
  "tor-bytes",
  "tor-config",
@@ -9202,9 +9140,9 @@ version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1f114c13c14b0b2668304e2c9f102534ef95a2a004d1294ede969211c9bc60d"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "base64ct",
- "ctr 0.10.1",
+ "ctr",
  "curve25519-dalek 5.1.0",
  "der-parser",
  "derive-deftly",
@@ -9216,7 +9154,7 @@ dependencies = [
  "getrandom 0.3.4",
  "getrandom 0.4.3",
  "hex",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
  "rand_core 0.6.4",
@@ -9232,7 +9170,7 @@ dependencies = [
  "shake",
  "signature 3.0.0",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-error",
  "tor-memquota-cost",
  "visibility",
@@ -9248,7 +9186,7 @@ checksum = "eea1296076775d399e0b750117c2e1cfba7fe9463add26f056b7c1397c9a3357"
 dependencies = [
  "futures",
  "humantime",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-error",
  "tor-rtcompat",
  "tracing",
@@ -9276,7 +9214,7 @@ dependencies = [
  "slotmap-careful",
  "static_assertions",
  "sysinfo",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-config",
@@ -9315,10 +9253,10 @@ dependencies = [
  "humantime",
  "itertools 0.15.0",
  "num_enum",
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "strum",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tor-basic-utils",
  "tor-error",
@@ -9358,7 +9296,7 @@ dependencies = [
  "memchr",
  "paste",
  "phf",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rangemap",
  "saturating-time",
  "serde",
@@ -9367,7 +9305,7 @@ dependencies = [
  "smallvec",
  "strum",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tinystr",
  "tor-basic-utils",
@@ -9406,7 +9344,7 @@ dependencies = [
  "sanitize-filename",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
  "tor-basic-utils",
  "tor-error",
@@ -9421,7 +9359,7 @@ version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05ee0a62b16f6bde3e1dee30a20e6c6755c5cd912e781c01b96c9d451886848d"
 dependencies = [
- "aes 0.9.4",
+ "aes",
  "amplify",
  "async-trait",
  "asynchronous-codec",
@@ -9431,7 +9369,7 @@ dependencies = [
  "cfg-if",
  "cipher 0.5.2",
  "coarsetime",
- "ctr 0.10.1",
+ "ctr",
  "derive-deftly",
  "derive_builder_fork_arti",
  "derive_more",
@@ -9447,9 +9385,9 @@ dependencies = [
  "nonany",
  "oneshot-fused-workaround",
  "pin-project",
- "polyval 0.7.3",
+ "polyval",
  "postage",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_core 0.10.1",
  "safelog",
  "slotmap-careful",
@@ -9457,7 +9395,7 @@ dependencies = [
  "static_assertions",
  "strum",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tor-async-utils",
@@ -9496,7 +9434,7 @@ dependencies = [
  "itertools 0.15.0",
  "paste",
  "serde_with",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-basic-utils",
  "tor-bytes",
 ]
@@ -9516,7 +9454,7 @@ dependencies = [
  "itertools 0.15.0",
  "oneshot-fused-workaround",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-async-utils",
  "tor-basic-utils",
  "tor-chanmgr",
@@ -9537,7 +9475,7 @@ version = "0.49.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91947cd895147e04a4600103608a3e935541d399e1a0b1b400788ceb7583b6c5"
 dependencies = [
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "tor-basic-utils",
  "tor-linkspec",
@@ -9571,7 +9509,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-webpki",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tor-error",
@@ -9593,7 +9531,7 @@ dependencies = [
  "educe",
  "safelog",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-bytes",
  "tor-error",
 ]
@@ -9607,7 +9545,7 @@ dependencies = [
  "derive-deftly",
  "derive_more",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tor-memquota",
 ]
 
@@ -9659,9 +9597,9 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "log",
  "pin-project-lite",
@@ -9671,13 +9609,13 @@ dependencies = [
 
 [[package]]
 name = "tracing-attributes"
-version = "0.1.31"
+version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -9703,9 +9641,9 @@ dependencies = [
 
 [[package]]
 name = "tracing-subscriber"
-version = "0.3.23"
+version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
  "matchers",
  "nu-ansi-term",
@@ -9788,7 +9726,7 @@ dependencies = [
  "pin-project-lite",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tracing",
@@ -9818,7 +9756,7 @@ dependencies = [
  "futures-util",
  "pin-project-lite",
  "static_assertions",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tracing",
@@ -9876,7 +9814,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
@@ -9900,7 +9838,7 @@ dependencies = [
  "crypto_box",
  "num-derive",
  "num-traits",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "ts_keys",
  "ts_util",
  "zerocopy",
@@ -9926,7 +9864,7 @@ dependencies = [
  "httparse",
  "hyper",
  "hyper-util",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-util",
  "tracing",
@@ -9940,7 +9878,7 @@ version = "0.6.1"
 dependencies = [
  "crypto_box",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "x25519-dalek",
  "zerocopy",
  "zeroize",
@@ -9952,7 +9890,7 @@ version = "0.6.1"
 dependencies = [
  "bytes",
  "stun-rs",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
  "ts_control",
@@ -9996,7 +9934,7 @@ dependencies = [
  "futures-util",
  "heapless 0.9.4",
  "smoltcp",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tracing",
 ]
@@ -10085,10 +10023,10 @@ dependencies = [
  "itertools 0.14.0",
  "kameo",
  "kameo_actors",
- "rand 0.10.4",
+ "rand 0.10.5",
  "smallvec",
  "smol_str",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -10151,7 +10089,7 @@ dependencies = [
  "blake2 0.10.6",
  "chacha20poly1305 0.11.0",
  "itertools 0.14.0",
- "rand 0.10.4",
+ "rand 0.10.5",
  "tracing",
  "ts_keys",
  "ts_noise",
@@ -10589,7 +10527,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -10925,7 +10863,7 @@ dependencies = [
  "futures",
  "log",
  "serde",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "windows",
  "windows-core",
 ]
@@ -10961,7 +10899,7 @@ dependencies = [
  "pharos",
  "rustc_version",
  "send_wrapper",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -11002,7 +10940,7 @@ dependencies = [
  "oid-registry",
  "ring",
  "rusticata-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.27",
  "time",
 ]
 
