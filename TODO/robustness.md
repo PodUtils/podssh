@@ -2944,7 +2944,7 @@ spare took the session, the node replayed the same bytes into the same third par
 
 ## Premise
 
-- `crates/podssh-cli/src/layered.rs:93` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
+- `crates/podssh-cli/src/layered.rs:94` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
   opens spare links on each road but the iroh road's.
 
 ## Approach

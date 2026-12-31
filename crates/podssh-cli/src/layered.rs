@@ -57,9 +57,8 @@ pub struct Carried {
     /// key, a changed node key, a message that failed its check. It says
     /// more than the layer and the leg.
     pub channel: Option<(crate::exitmap::Fault, String)>,
-    /// The end-to-end channel ended cut, before its end (T-753): the last
-    /// bytes can be missing, so an end that reads as clean is no clean end.
-    pub cut: bool,
+    /// A link or channel was lost before the session ended. A definite leg error takes precedence.
+    pub cut: Option<String>,
     /// A signal ended the session that the node took, and it did not end in
     /// the time after it (T-586): its `CLOSE` went, and no answer is waited
     /// for, as nobody reads its bytes any more.
@@ -243,7 +242,7 @@ where
     // session outgrew a worker thread's stack in a debug build (T-586).
     let Some(started) = crate::hangup::unless(hangup.as_ref(), Box::pin(begun)).await else {
         let why = "a signal ended the session before the node took it".to_string();
-        return Carried { why: Some(why), leg: None, channel: None, cut: false, signalled: false };
+        return Carried { why: Some(why), leg: None, channel: None, cut: None, signalled: false };
     };
     let client = match started {
         Ok(client) => client,
@@ -252,7 +251,7 @@ where
                 why: Some(podssh_ws::text::said(&e)),
                 leg: last(&legs.active).await,
                 channel: None,
-                cut: false,
+                cut: None,
                 signalled: false,
             }
         }
@@ -300,13 +299,22 @@ where
         }
     };
     let Some(outcome) = crate::hangup::bounded(hangup.as_ref(), Box::pin(run)).await else {
-        return Carried { why: None, leg: None, channel: None, cut: false, signalled: true };
+        return Carried { why: None, leg: None, channel: None, cut: None, signalled: true };
     };
     // A loss that --no-resume did not carry over (T-612); the leg says how.
-    if let Some(line) = crate::no_resume::ended(&outcome) {
-        say(Line::Always(line));
+    let loss = crate::no_resume::ended(&outcome);
+    let signalled = hangup.as_ref().is_some_and(|signal| signal.has_come());
+    // SSH reports the loss here. A stream command reports it when judging the leg.
+    if let Some(line) = loss.as_ref().filter(|_| shell.is_some() && !signalled) {
+        say(Line::Always(line.clone()));
     }
-    Carried { why: why_ended(outcome), leg: last(&legs.active).await, channel: None, cut: false, signalled: false }
+    Carried {
+        why: why_ended(outcome),
+        leg: last(&legs.active).await,
+        channel: None,
+        cut: loss.filter(|_| !signalled),
+        signalled: false,
+    }
 }
 
 /// [`carry`], with the end-to-end channel of T-088 around `app` (none with
@@ -368,7 +376,9 @@ where
         if let Err(e) = outcome {
             // A signal's end closes the channel early too: that end is the user's.
             let signalled = crate::hangup::taken().is_some_and(|hangup| hangup.has_come());
-            carried.cut = matches!(e, podssh_relay::e2e::Error::Cut) && !signalled;
+            if matches!(e, podssh_relay::e2e::Error::Cut) && !signalled {
+                carried.cut = Some(e.to_string());
+            }
             carried.channel = crate::channel::judged(&e, me.as_deref());
         }
         carried

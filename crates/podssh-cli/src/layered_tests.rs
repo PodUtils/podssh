@@ -47,9 +47,9 @@ fn a_resume_deadline_is_a_time_from_a_minute_to_72_h() {
 /// session that the node took (T-586).
 #[test]
 fn a_session_cut_after_a_signal_is_a_clean_end() {
-    let cut = Carried { why: None, leg: None, channel: None, cut: false, signalled: true };
+    let cut = Carried { why: None, leg: None, channel: None, cut: None, signalled: true };
     assert_eq!(crate::operator::judged("lab", &cut), None);
-    let unended = Carried { why: None, leg: None, channel: None, cut: false, signalled: false };
+    let unended = Carried { why: None, leg: None, channel: None, cut: None, signalled: false };
     assert!(crate::operator::judged("lab", &unended).is_some(), "with no signal, the relay did not end it in time");
 }
 
@@ -140,4 +140,34 @@ fn each_road_s_layer_writes_records_of_8_kib_and_a_handover_keeps_it() {
         assert_eq!(layer.chunk, chunk, "{road}");
     }
     assert!(chunk < Settings::default().chunk, "the crate's default is larger, so the setting is no accident");
+}
+
+#[test]
+fn a_lost_session_overrides_only_a_clean_leg() {
+    let mut carried = Carried {
+        why: None,
+        leg: Some(LegOutcome::LocalEnd),
+        channel: None,
+        cut: Some("lost link".into()),
+        signalled: false,
+    };
+    for carrier in [false, true] {
+        let judge = |session: &Carried| {
+            if carrier {
+                crate::carrier::judged(session)
+            } else {
+                crate::operator::judged("lab", session)
+            }
+        };
+        carried.signalled = false;
+        carried.leg = Some(LegOutcome::LocalEnd);
+        assert_eq!(judge(&carried), Some((69, "lost link".into())));
+        carried.signalled = true;
+        assert_eq!(judge(&carried), None);
+        carried.signalled = false;
+        carried.leg = Some(LegOutcome::Ended { code: 1003, reason: "bad frame".into() });
+        let (code, why) = judge(&carried).unwrap();
+        assert_eq!(code, 70);
+        assert!(why.contains("bad frame"));
+    }
 }
