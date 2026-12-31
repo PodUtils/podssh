@@ -13,7 +13,7 @@ use std::time::Duration;
 use podssh_relay::reverse::closes::resumes;
 use podssh_relay::reverse::{legs, OperatorConfig, OperatorLimits, Outcome as LegOutcome, RelayClose};
 use podssh_relay::session::client::{self, Found};
-use podssh_relay::session::resume::{self, Next, Note};
+use podssh_relay::session::resume::{Next, Note};
 use podssh_relay::session::{
     deadline, hearing, replay, Ask, End, Ended, Hearing, OsEntropy, Settings, KEEP, SHELL_FEATURES,
 };
@@ -25,6 +25,8 @@ use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::task::JoinHandle;
 
 use crate::relay_settings::Refusal;
+#[path = "resume_roads.rs"]
+pub(crate) mod roads;
 
 /// Each direction of the pipe between the layer and a leg.
 const PIPE: usize = 256 * 1024;
@@ -196,7 +198,7 @@ pub fn folded(note: &Note, silence: Option<&Silence>) -> bool {
 /// greeting first (`podssh ssh --upgrade`, T-167).
 pub enum Begin {
     Link(DuplexStream),
-    Started(Box<client::Client<DuplexStream>>),
+    Started(Box<client::Client<client::Rewound<DuplexStream>>>),
 }
 
 impl From<DuplexStream> for Begin {
@@ -232,7 +234,9 @@ where
     let begun = async {
         match link.into() {
             Begin::Started(client) => Ok(*client),
-            Begin::Link(link) => client::start(link, Ask::New, layer, &mut OsEntropy).await,
+            Begin::Link(link) => {
+                client::start(client::Rewound::new(Vec::new(), link), Ask::New, layer, &mut OsEntropy).await
+            }
         }
     };
     // On the heap: with the signal's wait around it, the future of the
@@ -286,9 +290,8 @@ where
             say(line_of(note));
         }
     };
-    let mut entropy = OsEntropy;
     let app = crate::hangup::ending(app, hangup.as_ref());
-    let session = Box::pin(resume::run(client, app, connect, note, &mut entropy));
+    let session = Box::pin(crate::layered::roads::run(client, app, connect, note));
     let run = async move {
         tokio::pin!(session);
         tokio::select! {
@@ -419,7 +422,7 @@ async fn next_leg(
     config: &OperatorConfig<'_>,
     legs: &Mutex<Option<JoinHandle<LegOutcome>>>,
     previous: Option<JoinHandle<LegOutcome>>,
-) -> Next<DuplexStream> {
+) -> Next<client::Rewound<DuplexStream>> {
     if let Some(handle) = previous {
         if let Ok(Ok(outcome)) = tokio::time::timeout(LEG_WAIT, handle).await {
             if let Some(stop) = stops(&outcome) {
@@ -434,7 +437,7 @@ async fn next_leg(
     match legs::start(&config, leg_end).await {
         Ok(handle) => {
             *lock(legs) = Some(handle);
-            Next::Link(link)
+            crate::layered::roads::greeted(link).await
         }
         Err(e) if is_final(&e) => Next::Stop(podssh_ws::text::said(&e)),
         Err(e) => Next::Retry(podssh_ws::text::said(&e)),
