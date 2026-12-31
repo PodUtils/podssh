@@ -81,14 +81,8 @@ type Asked = (Value, oneshot::Sender<Value>);
 
 /// Run the guard of `home`; the exit code.
 pub async fn run(home: Home) -> i32 {
-    let log = Log::of(&home, "guard");
-    match start(home, &log).await {
-        Ok(code) => code,
-        Err(fail) => {
-            log.say(&fail.text);
-            fail.exit
-        }
-    }
+    let log = Log::of(&home, "guard").background();
+    log.done(start(home, &log).await).await
 }
 
 async fn start(home: Home, log: &Log) -> Done<i32> {
