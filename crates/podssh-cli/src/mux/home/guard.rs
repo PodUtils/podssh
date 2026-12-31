@@ -111,6 +111,9 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
         guard.reap_until_none().await;
         return Err(Fail::busy("a guard of this home runs already"));
     }
+    if guard.home.stopped().try_exists().map_err(|e| Fail::config(place::said(&e)))? {
+        return Err(Fail::not_running("this home was stopped before the guard started"));
+    }
     // The record says that this guard serves: that of the one before goes.
     place::remove(&guard.home.record(Who::Guard));
     listen::sweep(&guard.home.file("m"));
