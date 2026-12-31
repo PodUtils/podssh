@@ -308,26 +308,36 @@ fn a_stream_that_opens_under_the_lock_carries_nothing() {
         let mut got = Vec::new();
         stream.take(most).read_to_end(&mut got).map(|_| got)
     };
-    let first = through_it();
-    assert_eq!(heard(target.accept().unwrap().0, 5).unwrap(), b"hello");
-    drop(first);
-    let line = *pids(&k).last().unwrap();
-    // SAFETY: signals to the program that this test's own mux started.
-    let signal = |signal: i32| assert_eq!(unsafe { libc::kill(line, signal) }, 0);
-    // The request is out, and the server does not hear of it yet.
-    signal(libc::SIGSTOP);
-    // One of its threads hears of the signal first, and the others run on
-    // until it has a processor.
-    let stands = || std::fs::read_to_string(format!("/proc/{line}/stat")).unwrap().contains(") T ");
-    until("the line stands", stands);
-    let client = through_it();
-    std::thread::sleep(Duration::from_millis(700));
+    use std::os::fd::AsRawFd;
     target.set_nonblocking(true).unwrap();
-    assert!(target.accept().is_err(), "the server heard of it before the lock");
-    target.set_nonblocking(false).unwrap();
+    let accept = || wait("target accepted", SOON, || target.accept().ok().map(|(stream, _)| stream));
+    let first = through_it();
+    assert_eq!(heard(accept(), 5).unwrap(), b"hello");
+    drop(first);
+
+    // Hold the target connect, after the probe on the SSH connection has succeeded.
+    // Linux accepts one pending connection with backlog zero.
+    // SAFETY: this test owns the listening socket.
+    assert_eq!(unsafe { libc::listen(target.as_raw_fd(), 0) }, 0);
+    let address = target.local_addr().unwrap();
+    let filler = TcpStream::connect_timeout(&address, SOON).unwrap();
+    let client = through_it();
+    let loopback = u32::from_ne_bytes(std::net::Ipv4Addr::LOCALHOST.octets());
+    let port = format!("{loopback:08X}:{:04X}", address.port());
+    wait("the SSH server is connecting to the full listener", SOON, || {
+        std::fs::read_to_string("/proc/net/tcp")
+            .unwrap()
+            .lines()
+            .any(|line| {
+                let mut columns = line.split_whitespace().skip(2);
+                columns.next() == Some(&port) && columns.next() == Some("02")
+            })
+            .then_some(())
+    });
     lock(&file);
-    signal(libc::SIGCONT);
-    assert_eq!(heard(target.accept().unwrap().0, 5).unwrap(), b"", "bytes went under the lock");
+    drop(accept());
+    drop(filler);
+    assert_eq!(heard(accept(), 5).unwrap(), b"", "bytes went under the lock");
     assert_eq!(heard(client, 5).unwrap_or_default(), b"");
     // One that comes under the lock is not even opened at the server.
     assert_eq!(heard(through_it(), 5).unwrap_or_default(), b"");
