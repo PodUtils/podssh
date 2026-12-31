@@ -7,11 +7,11 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-30; the next session may resume on another host.
+Read on 2026-12-31; the next session may resume on another host.
 
 1. **The gate.** A push to `main` queues its gate behind the one before and off `main` a newer push cancels, so a
-   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `9b8588f03` CI run 52806900199 passed each job but
-   `macos-15-intel`, which was ended before its end.
+   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `caad10262` CI run 52855708984 passed each job,
+   `macos` among them (its second try: the first got no machine).
 2. **Releases.** The newest beta is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, tag run 52831282456: the door of a node
    follows the lists of its owner, T-1319, T-1372 and T-1412, and a mux and a session lose fewer roads, T-1376, T-1378,
    T-1413 to T-1417; PodUtils/podcrates `v0.100.0`). Its `image` job was red, so the image has no
@@ -69,9 +69,10 @@ Read on 2026-12-30; the next session may resume on another host.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers (2026-12-29).** `draft/w-t1290` and `draft/w-t1285` wait on GitHub. Parts of `v1.1.0-beta.5`
-   are on local branches (the lock file and #466, `mux connect` and `KnownHostsCommand`), and work runs on the DERP home
-   and on the acceptance rig. `docs/HANDOFF.md`, "Open branches and worktrees", lists them.
+8. **Drafts (2026-12-31).** No worker runs. `draft/w-t1290` and `draft/w-t1285` wait on GitHub. On the lead's machine, none of
+   them on `main`: the mux for programs (T-1348 to T-1350, T-1383 to T-1386), read once and then repaired, its whole test set
+   not run to the end; a node that starts on the roads that answer (T-1377), held by a reader for five faults; the node's half of
+   T-1414, which needs a change of podcrates; hostc's protocol 7 (T-1415), read by nobody. `docs/HANDOFF.md`, "Drafts", names the branches.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -232,7 +233,8 @@ None blocks a session. What is the operator's:
   stable (T-687).
 - At any time: require the status `all` of the workflow `build` for `main`, if a required check is wanted (T-212);
   `main` requires none today.
-- Dependabot's updates reach `main` through a session (`docs/decisions.md`).
+- Dependabot's updates reach `main` through a session (`docs/decisions.md`). On 2026-12-31 #448, #452 and #467 to #470 are open; the CI of three was red,
+  as their branches hold tests that `main` has repaired since: let Dependabot rebase them, then read their CI.
 - Setting `PODSSH_THROUGHPUT_SSH` and `PODSSH_THROUGHPUT_KEY` adds an optional run on the real path of Q38; the
   netem lab on Actions measures in its place.
 - The notes of `docs/relay-operator.md` for the operator of the default relay, at any time, with no entry waiting:
