@@ -31,27 +31,112 @@ pub(super) const PLIST_MARK: &str = "<!-- Written by podssh";
 
 /// The node's words for its service: NAME, each TARGET and the flags of this
 /// run, each file by its absolute path, as the service does not start in
-/// this directory; then `--env-file`.
+/// this directory; then `--env-file`. Each field is named here with no `..`,
+/// so that a new flag does not compile until somebody says what the service
+/// gets of it (T-1412).
 pub(super) fn service_args(args: &NodeArgs, name: &str, env_file: &Path) -> Result<Vec<String>, Refusal> {
+    let NodeArgs {
+        targets,
+        access_hosts,
+        relay_addr,
+        ca_file,
+        pair_file,
+        key,
+        allow,
+        revoked,
+        shares,
+        iroh_key,
+        iroh_allow,
+        iroh_relay,
+        derp_server,
+        gsr_secret_file,
+        frp,
+        pairs,
+        mint,
+        publish_tls,
+        acme,
+        acme_directory,
+        routes,
+        routes_exclude,
+        spares,
+        resume_deadline,
+        caller_line,
+        net_url,
+        net_owner,
+        net_ttl,
+        net_stale,
+        plain,
+        iroh,
+        derp,
+        opentunnel,
+        pinggy,
+        serveo,
+        ssh_j,
+        localhost_run,
+        sandhole,
+        srv_us,
+        tunnl_gg,
+        localtunnel,
+        hostc,
+        bore,
+        gsr,
+        quick_tunnel,
+        warp,
+        relay,
+        allow_private,
+        no_e2e,
+        sshd,
+        exit,
+        // What the installer reads itself.
+        name: _,
+        install: _,
+        uninstall: _,
+        print_unit: _,
+        system: _,
+        run_as: _,
+        unit_name: _,
+        env_file: _,
+        // What a run with --install refuses before this (`prepare`, `node_ask`,
+        // `node_carrier`, the grants of `node_grant` and the detached start).
+        temporary: _,
+        ephemeral_key: _,
+        iroh_ephemeral: _,
+        ask: _,
+        carrier: _,
+        grant_to: _,
+        grant_route: _,
+        grant_for: _,
+        detach: _,
+        detach_name: _,
+        refused: _,
+        // The service's manager starts the run again by itself.
+        restart: _,
+    } = args;
     let mut words = vec!["node".to_string(), name.to_string()];
-    words.extend(args.targets.iter().cloned());
+    words.extend(targets.iter().cloned());
+    let mint = mint.as_deref().map(mint_of).transpose()?;
     let values = [
-        ("--relay-addr", &args.relay_addr),
-        ("--iroh-relay", &args.iroh_relay),
-        ("--derp-server", &args.derp_server),
+        ("--relay-addr", relay_addr),
+        ("--iroh-relay", iroh_relay),
+        ("--derp-server", derp_server),
+        ("--resume-deadline", resume_deadline),
         // The exit's ranges (T-431).
-        ("--routes", &args.routes),
+        ("--routes", routes),
         // What `--routes auto` leaves out (T-1095): the service finds again at each start.
-        ("--routes-exclude", &args.routes_exclude),
+        ("--routes-exclude", routes_exclude),
         // The sessions that its relay readies ahead (T-650).
-        ("--spares", &args.spares),
+        ("--spares", spares),
         // The caller's line on a route to a Unix socket (T-714).
-        ("--caller-line", &args.caller_line),
+        ("--caller-line", caller_line),
+        ("--mint", &mint),
+        ("--publish-tls", publish_tls),
+        ("--acme", acme),
+        ("--acme-directory", acme_directory),
         // The net's document at a URL (T-715).
-        ("--net-url", &args.net_url),
-        ("--net-owner", &args.net_owner),
-        ("--net-ttl", &args.net_ttl),
-        ("--net-stale", &args.net_stale),
+        ("--net-url", net_url),
+        ("--net-owner", net_owner),
+        ("--net-ttl", net_ttl),
+        ("--net-stale", net_stale),
     ];
     for (flag, value) in values {
         if let Some(value) = value {
@@ -59,56 +144,87 @@ pub(super) fn service_args(args: &NodeArgs, name: &str, env_file: &Path) -> Resu
         }
     }
     let files = [
-        ("--ca-file", &args.ca_file),
-        ("--pair-file", &args.pair_file),
-        ("--key", &args.key),
-        ("--allow", &args.allow),
-        ("--iroh-key", &args.iroh_key),
-        ("--iroh-allow", &args.iroh_allow),
+        ("--ca-file", ca_file),
+        ("--pair-file", pair_file),
+        ("--key", key),
+        ("--allow", allow),
+        ("--revoked", revoked),
+        ("--iroh-key", iroh_key),
+        ("--iroh-allow", iroh_allow),
         // The node's share file (T-433), which `podssh share` edits.
-        ("--shares", &args.shares),
-        // The GSRN road's secret (T-707): its path, never its text.
-        ("--gsr-secret-file", &args.gsr_secret_file),
+        ("--shares", shares),
+        // The GSRN road's secret (T-707) and the frps' file: the path, never the text.
+        ("--gsr-secret-file", gsr_secret_file),
+        ("--frp", frp),
+        ("--pairs", pairs),
     ];
     for (flag, value) in files {
         if let Some(value) = value {
-            let path = std::path::absolute(value)
-                .map_err(|e| Refusal::config(format!("{flag} {value}: {}", podssh_ws::text::said(&e))))?;
-            words.extend([flag.to_string(), path.display().to_string()]);
+            words.extend([flag.to_string(), whole(flag, value)?]);
         }
     }
     // The hosts of Cloudflare Access (T-718): host names alone; the
     // credentials' files go in the file of variables.
-    for host in &args.access_hosts {
+    for host in access_hosts {
         words.extend(["--access-host".to_string(), host.clone()]);
     }
     let switches = [
-        ("--plain", args.plain),
-        ("--iroh", args.iroh),
-        ("--derp", args.derp),
-        ("--opentunnel", args.opentunnel),
-        ("--pinggy", args.pinggy),
-        ("--serveo", args.serveo),
-        ("--ssh-j", args.ssh_j),
-        ("--localhost-run", args.localhost_run),
-        ("--sandhole", args.sandhole),
-        ("--srv-us", args.srv_us),
-        ("--tunnl-gg", args.tunnl_gg),
-        ("--localtunnel", args.localtunnel),
-        ("--bore", args.bore),
-        ("--gsr", args.gsr),
-        ("--no-e2e", args.no_e2e),
-        ("--sshd", args.sshd),
-        ("--exit", args.exit),
+        ("--plain", plain),
+        ("--iroh", iroh),
+        ("--derp", derp),
+        ("--opentunnel", opentunnel),
+        ("--pinggy", pinggy),
+        ("--serveo", serveo),
+        ("--ssh-j", ssh_j),
+        ("--localhost-run", localhost_run),
+        ("--sandhole", sandhole),
+        ("--srv-us", srv_us),
+        ("--tunnl-gg", tunnl_gg),
+        ("--localtunnel", localtunnel),
+        ("--hostc", hostc),
+        ("--bore", bore),
+        ("--gsr", gsr),
+        ("--quick-tunnel", quick_tunnel),
+        ("--warp", warp),
+        ("--relay", relay),
+        ("--allow-private", allow_private),
+        ("--no-e2e", no_e2e),
+        ("--sshd", sshd),
+        ("--exit", exit),
     ];
     for (flag, on) in switches {
-        if on {
+        if *on {
             words.push(flag.to_string());
         }
     }
     words.extend(["--env-file".to_string(), env_file.display().to_string()]);
     one_line(&words)?;
     Ok(words)
+}
+
+/// The path `value` of `flag`, whole.
+fn whole(flag: &str, value: &str) -> Result<String, Refusal> {
+    std::path::absolute(value)
+        .map(|path| path.display().to_string())
+        .map_err(|e| Refusal::config(format!("{flag} {value}: {}", podssh_ws::text::said(&e))))
+}
+
+/// The word of `--mint` with the file of its `keys:FILE` by its whole path; a
+/// list at a URL, and each other word, stay.
+pub(super) fn mint_of(word: &str) -> Result<String, Refusal> {
+    match mint_file(word) {
+        Some((head, file)) => Ok(format!("{head}{}", whole("--mint", file)?)),
+        None => Ok(word.to_string()),
+    }
+}
+
+/// The head and the FILE of a `--mint` that names a file: none for another
+/// word and for a URL, whose scheme the relay role reads in any case.
+pub(super) fn mint_file(word: &str) -> Option<(&'static str, &str)> {
+    let (head, file) = ["keys:", "net,keys:"].into_iter().find_map(|head| Some((head, word.strip_prefix(head)?)))?;
+    let scheme = file.get(..8).unwrap_or(file).to_ascii_lowercase();
+    let url = scheme.starts_with("http://") || scheme == "https://";
+    (!file.is_empty() && !url).then_some((head, file))
 }
 
 /// No word with a line break, which no service's command can hold.

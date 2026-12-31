@@ -201,22 +201,22 @@ async fn a_document_of_another_owner_or_key_an_older_serial_or_a_large_answer_is
     // The first document, its owner another key: refused by --net-owner.
     served.serve(Ok(document(&other_line, &other, 1, &[0x31])));
     let why = net.refresh().await.unwrap_err();
-    assert!(why.contains("--net-owner"), "{why}");
+    assert!(matches!(&why, Miss::Wrong(why) if why.contains("--net-owner")), "{why}");
     assert!(store::held_at(&Place::File(dir.0.join("net.doc"))).unwrap().is_none(), "nothing is kept");
     assert!(net.closed().is_some(), "a refused document opens no door");
     // The owner's field, and another key's signature.
     served.serve(Ok(document(&line, &other, 1, &[0x31])));
     let why = net.refresh().await.unwrap_err();
-    assert!(why.contains("not by its owner"), "{why}");
+    assert!(matches!(&why, Miss::Wrong(why) if why.contains("not by its owner")), "{why}");
     // The owner's serial 3, then its serial 2: the older is refused.
     served.serve(Ok(document(&line, &owner, 2, &[0x31])));
     net.refresh().await.unwrap();
     served.serve(Ok(document(&line, &owner, 1, &[0x32])));
     let why = net.refresh().await.unwrap_err();
-    assert!(why.contains("not higher than 3"), "{why}");
+    assert!(matches!(&why, Miss::Later(why) if why.contains("not higher than 3")), "{why}");
     assert!(names(&dir, 0x31) && !names(&dir, 0x32), "the copy held stays");
     let large = vec![b' '; DOC_MOST + 1];
-    assert!(net.accept(&large).unwrap_err().contains("64 KiB"));
+    assert!(net.accept(&large).unwrap_err().to_string().contains("64 KiB"));
 }
 
 #[test]

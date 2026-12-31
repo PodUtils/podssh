@@ -105,3 +105,51 @@ fn each_unit_of_serve_keeps_what_the_manual_says_and_names_no_entry() {
         assert!(!id, "{form}: an id of the record: {text}");
     }
 }
+
+/// Each flag of `serve NAME` reaches its service, or the installer refuses it
+/// or reads it itself, as each of `node` does (T-1412).
+#[test]
+fn no_flag_of_serve_is_left_out_of_its_service() {
+    use crate::flags::{FlagKind, SERVE_FLAGS};
+    // What does not reach the service: the installer's own words, what goes
+    // with --listen or --stdio (refused by `label`), and other runs.
+    let other = [
+        "install",
+        "uninstall",
+        "print-unit",
+        "system",
+        "run-as",
+        "unit-name",
+        "env-file",
+        "detach",
+        "detach-name",
+        "restart",
+        "reap",
+        "stdio",
+        "listen",
+        "max-connections",
+        "pending-max",
+        "login-timeout",
+        "audit-verify",
+        "totp-new",
+        "ask",
+        "up",
+        "down",
+        "status",
+    ];
+    let mut kept = 0;
+    for row in SERVE_FLAGS.iter().filter(|row| row.kind == FlagKind::Supported && !other.contains(&row.long)) {
+        let flag = format!("--{}", row.long);
+        let mut argv = vec!["serve".to_string(), "lab".into(), flag.clone()];
+        argv.extend(row.arg.map(|_| "value".to_string()));
+        let crate::tree::Parsed::Serve(args) = crate::tree::parse(argv) else { panic!("{flag}: not serve") };
+        let words = super::print::serve_words(&args, "lab").unwrap_or_else(|e| panic!("{flag}: {}", e.message));
+        let at = words.iter().position(|w| *w == flag);
+        let at = at.unwrap_or_else(|| panic!("{flag} is left out of the service: {words:?}"));
+        if row.arg == Some("FILE") {
+            assert!(Path::new(&words[at + 1]).is_absolute(), "{flag}: {words:?}");
+        }
+        kept += 1;
+    }
+    assert!(kept >= 45, "only {kept} flags of serve were tried");
+}

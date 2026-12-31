@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 
 use super::policy::{self, Policy};
 use super::policy_words::Range;
+use super::removed::{self, Removed};
 
 /// The form of the document, its field `podssh-net`.
 pub const VERSION: u64 = 1;
@@ -91,6 +92,8 @@ pub struct Doc {
     pub members: Vec<Member>,
     /// Who may reach what (T-430); none: each member reaches each.
     pub policy: Option<Policy>,
+    /// The keys that the owner removed (T-1372): [`Doc::removed_key`] asks.
+    pub removed: Vec<Removed>,
     /// The whole object, with each field that this podssh does not know.
     whole: Map<String, Value>,
 }
@@ -209,7 +212,8 @@ impl Doc {
             members.push(member);
         }
         let policy = whole.get(policy::FIELD).map(Policy::read).transpose()?;
-        Ok(Doc { name, serial, issued, expires, owner, members, policy, whole })
+        let removed = removed::read(&whole)?;
+        Ok(Doc { name, serial, issued, expires, owner, members, policy, removed, whole })
     }
 
     /// The document's bytes, as the owner signs them: one line of JSON, its
@@ -237,7 +241,8 @@ impl Doc {
 
     /// The next document: the serial one higher, signed now, ending at
     /// `expires`, and `change` done to its members. Each field that this
-    /// podssh does not know stays.
+    /// podssh does not know stays, and a key that is no member's any more is
+    /// kept as removed (T-1372), by whichever command.
     pub fn next(&self, issued: i64, expires: i64, change: impl FnOnce(&mut Vec<Value>)) -> Result<Doc, String> {
         self.next_whole(issued, expires, |whole| {
             let mut list = whole.get("members").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -259,12 +264,23 @@ impl Doc {
         whole.insert("issued".into(), json!(issued));
         whole.insert("expires".into(), json!(expires));
         change(&mut whole);
-        let next = Doc::from_value(Value::Object(whole))?;
+        let next = Doc::from_value(Value::Object(whole))?.after(self)?;
         let size = next.to_bytes().len();
         if size > MAX_DOC {
             return Err(format!("the document would have {size} bytes, more than {MAX_DOC}"));
         }
         Ok(next)
+    }
+
+    /// This document, made from `before`, with its list of removed keys.
+    fn after(self, before: &Doc) -> Result<Doc, String> {
+        let list = removed::after(before, &self);
+        let mut whole = self.whole;
+        match list.is_empty() {
+            true => whole.remove(removed::FIELD),
+            false => whole.insert(removed::FIELD.into(), removed::value(&list)),
+        };
+        Doc::from_value(Value::Object(whole))
     }
 }
 

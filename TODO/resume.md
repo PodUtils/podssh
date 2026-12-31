@@ -801,7 +801,7 @@ no `GREETING`, and that the default node greets.
 as they are, with no resumable layer: the node's handler is then the TCP
 handler alone, which dials TARGET at `open`
 (`crates/podssh-cli/src/node.rs`, lines 152-163 at `8e31960`). The node's first line names its
-mode (`crates/podssh-cli/src/node.rs:355`). `--plain` with `--iroh` is
+mode (`crates/podssh-cli/src/node.rs:356`). `--plain` with `--iroh` is
 refused with 64 (`crates/podssh-cli/src/node_flags.rs:118-120`, moved from `node.rs` by T-531): the iroh road
 always runs the layer. The flag's row, the manual's note of `node`,
 `docs/reverse.md` and `docs/cli.md`.
@@ -1199,7 +1199,7 @@ road, and the same faults end a session of the forward road with 255
 # T-157: Throughput on each road and relay, by a committed method
 
 **Source:** ROADMAP M6 (throughput on each road and relay, in and out of a
-sandbox, before a default depends on it); `docs/design.md:1735-1755`; the two
+sandbox, before a default depends on it); `docs/design.md:1732-1752`; the two
 sandbox reports of 2026-10-08; GitHub #18 (warren's method) and GitHub #23
 (sshping: throughput up and down).
 **Category:** measurement
@@ -1223,7 +1223,7 @@ proxy (4 runs). Read in the report, not verified here: the script's target
 (thinkbroadband) gave `1011 write failed` and 0 bytes, and the relay's
 `/trace` showed that the relay could not reach it.
 Read: no iroh figure exists for a relay through a CONNECT proxy
-(`docs/design.md:1735-1755`). A session carries 64 MiB at most, both directions
+(`docs/design.md:1732-1752`). A session carries 64 MiB at most, both directions
 together (`docs/relay.md:696`).
 
 ## Approach
@@ -3318,7 +3318,7 @@ again: the next frame replaces it.
    also go through the Noise channel of T-088, or carry a MAC of their own, this entry decides.
 6. Only when both ends name it in the layer's features, after the UDP probe.
 
-**The donor study (2026-11-18, PodUtils/podssh#317), report 20.** (hashicorp/yamux at its pinned commit). Each session is its own QUIC stream with a lane by priority (`docs/design.md:1706-1714`), so no multiplexer of podssh's own owns a per-lane window, and yamux's credit rule (hashicorp/yamux:stream.go, the update at a half window) is not needed. If this entry puts screen frames and keys beside the session's bytes on one stream, three rules of yamux are the checks: a frame longer than what was advertised ends the session, with its own reason code (not a reset of one lane); the end of a lane is ordered behind its queued bytes; and a keepalive reply is written on a path that does not queue behind data, with the miss reported as a write stall (the 60 s bound of T-598) and not as a dead peer. Datagrams, as this entry plans them, need none of these. Revisit if a second ask for several lanes in one stream comes: it is an ask of podcrates (`pod-session`), not code of podssh.
+**The donor study (2026-11-18, PodUtils/podssh#317), report 20.** (hashicorp/yamux at its pinned commit). Each session is its own QUIC stream with a lane by priority (`docs/design.md:1703-1711`), so no multiplexer of podssh's own owns a per-lane window, and yamux's credit rule (hashicorp/yamux:stream.go, the update at a half window) is not needed. If this entry puts screen frames and keys beside the session's bytes on one stream, three rules of yamux are the checks: a frame longer than what was advertised ends the session, with its own reason code (not a reset of one lane); the end of a lane is ordered behind its queued bytes; and a keepalive reply is written on a path that does not queue behind data, with the miss reported as a write stall (the 60 s bound of T-598) and not as a dead peer. Datagrams, as this entry plans them, need none of these. Revisit if a second ask for several lanes in one stream comes: it is an ask of podcrates (`pod-session`), not code of podssh.
 
 ## Prove
 
@@ -6115,7 +6115,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:336`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:460`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:462`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:146`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
@@ -6443,3 +6443,56 @@ before the fix. It passed 20 times in 20 runs with the fix. The DNS test
 with the pending ACK fix in pod-link passed 20 times in groups of up to
 three and 20 times alone. The second command above passed 124 tests.
 It skipped four live tests. The operator reported a cut with exit 69.
+
+# T-1422: A resume with podcrates `v0.100.0` cuts each round of tries after 24 s
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Where the transit relay stays silent, the next last fallback of a round has 7 s in the place of 15. A road that needs more than 24 s to open and to
+greet resumes nothing.
+
+## Premise
+
+- Read: `pod-session` bounds each attempt with 6, 12 and then 24 s for a caller of `resume::run`; one that gives roads of its own bounds them
+  itself (`run_with_offers`).
+
+## Approach
+
+`ssh node://` gives its race as roads of its own, and bounds the greeting of a link that won.
+
+## Prove
+
+`cargo test -p podssh-cli --lib ssh::roads::` with a paused clock: a silent transit relay, then a fallback that needs 10 s, in one round.
+
+# T-1423: A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The line of the loss is said, and the exit is 0.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/layer_told.rs` gives no failure for a session that ends with its link, and the Close of its leg is clean.
+- `v1.1.0-beta.4` does the same. With the channel (the default) the cut is seen.
+
+## Approach
+
+A loss overrides a clean end of the leg.
+
+## Prove
+
+`cargo test -p podssh-cli --test operator_cut` with both flags: 69.

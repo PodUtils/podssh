@@ -4,7 +4,7 @@
 //! checked against `--net-owner`, then taken by the rule of `store::take` (the
 //! owner held, a higher serial, an end to come) in the place where each door
 //! reads the net, so the door follows it at the next session. It is fetched
-//! once before the node goes online (78 when that fails and no copy from the
+//! once before the node goes online (69 when that fails and no copy from the
 //! URL is held), then again each `--net-ttl` (300 s, never under 60 s) on a
 //! thread of its own, one read at a time, 64 KiB at most, through the host's
 //! proxy, with no redirect: the ninth exception of rule 2 (Q105). A copy older
@@ -26,6 +26,7 @@ use sha2::Digest;
 
 use super::sign;
 use super::store::{self, Place, Taken};
+use crate::exitmap::sysexits;
 use crate::node::NodeArgs;
 use crate::relay_serve::keys_url::{Https, Url};
 use crate::relay_settings::Refusal;
@@ -127,6 +128,35 @@ pub enum Got {
     Same(u64),
 }
 
+/// Why a fetch took no document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Miss {
+    /// The network, the server, the disk, the clock: a later fetch can work.
+    Later(String),
+    /// The document of another owner, or of no good signature: no start
+    /// changes it.
+    Wrong(String),
+}
+
+impl Miss {
+    /// The exit of a start with no copy: a service manager starts a run
+    /// again after 69, and not after 78, so a machine that boots before its
+    /// network must not end with 78 (T-1412).
+    fn code(&self) -> i32 {
+        match self {
+            Miss::Later(_) => sysexits::EX_UNAVAILABLE,
+            Miss::Wrong(_) => sysexits::EX_CONFIG,
+        }
+    }
+}
+
+impl std::fmt::Display for Miss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Miss::Later(why) | Miss::Wrong(why)) = self;
+        f.write_str(why)
+    }
+}
+
 impl Got {
     fn words(&self) -> String {
         match self {
@@ -212,23 +242,24 @@ impl Remote {
 
     /// Take `body`, the server's answer: the owner's document, by the rule of
     /// the store. Its owner is checked first, against `--net-owner`.
-    pub fn accept(&self, body: &[u8]) -> Result<Got, String> {
+    pub fn accept(&self, body: &[u8]) -> Result<Got, Miss> {
         if body.len() > DOC_MOST {
-            return Err("an answer of more than 64 KiB, which no net's document is".into());
+            return Err(Miss::Wrong("an answer of more than 64 KiB, which no net's document is".into()));
         }
-        let signed = sign::verify_signed(body)?;
-        owner_is(&signed, &self.owner)?;
+        let signed = sign::verify_signed(body).map_err(Miss::Wrong)?;
+        owner_is(&signed, &self.owner).map_err(Miss::Wrong)?;
         let serial = signed.doc.serial;
         match store::take_at(&self.place, &signed, Some(&self.owner), (self.clock)() / 1000) {
             Ok(Taken::Kept { before, .. }) => Ok(Got::New { serial, before }),
             Ok(Taken::Same) => Ok(Got::Same(serial)),
-            Err(why) => Err(format!("not taken: {why}")),
+            Err(why @ store::NotTaken::OtherOwner(_)) => Err(Miss::Wrong(format!("not taken: {why}"))),
+            Err(why) => Err(Miss::Later(format!("not taken: {why}"))),
         }
     }
 
     /// Fetch the document once, now, and take it; the record follows.
-    pub async fn refresh(&self) -> Result<Got, String> {
-        let got = self.from.fetch().await.and_then(|body| self.accept(&body));
+    pub async fn refresh(&self) -> Result<Got, Miss> {
+        let got = self.from.fetch().await.map_err(Miss::Later).and_then(|body| self.accept(&body));
         let now = (self.clock)();
         {
             let mut state = lock(&self.state);
@@ -236,7 +267,7 @@ impl Remote {
                 Ok(Got::New { serial, .. } | Got::Same(serial)) => {
                     *state = State { at_ms: Some(now), serial: Some(*serial), error: None, closed_said: false };
                 }
-                Err(why) => state.error = Some(why.clone()),
+                Err(why) => state.error = Some(why.to_string()),
             }
         }
         self.record(now);
@@ -337,7 +368,8 @@ pub fn door_closed() -> Option<String> {
 
 /// The net of `--net-url`, fetched before the node goes online, then kept
 /// on a thread of its own; nothing without the flag. A first fetch that
-/// fails with no copy from the URL held stops the start (78). A detached
+/// fails with no copy from the URL held stops the start (69, and 78 for a
+/// document that is not the owner's: [`Miss::code`]). A detached
 /// node's first process checks the words alone: its child fetches.
 pub(crate) fn start(args: &NodeArgs) -> Result<(), Refusal> {
     let label = args.name.clone().unwrap_or_default();
@@ -361,7 +393,10 @@ pub(crate) fn start_as(args: &NodeArgs, reader: Reader) -> Result<(), Refusal> {
     if REMOTE.get().is_some() {
         return Ok(());
     }
-    let Some(plan) = plan_with(args, crate::settings::here())? else { return Ok(()) };
+    // Settings that cannot be read may name the net that is the door (T-1412).
+    let settings = crate::settings::here();
+    settings.check()?;
+    let Some(plan) = plan_with(args, settings)? else { return Ok(()) };
     let place = match store::place() {
         Ok(Place::Off) => return Err(Refusal::config(format!("--net-url: {}=no turns the net off", store::ENV))),
         Ok(place) => place,
@@ -400,7 +435,9 @@ pub(crate) fn start_as(args: &NodeArgs, reader: Reader) -> Result<(), Refusal> {
         (Some(Err(why)), Some(age)) => {
             say(format!("the net from {shown}: {why}; its copy of {age} s ago is read; {read}"))
         }
-        (Some(Err(why)), None) => return Err(Refusal::config(format!("--net-url {shown}: {why}"))),
+        (Some(Err(why)), None) => {
+            return Err(Refusal { message: format!("--net-url {shown}: {why}"), code: why.code() });
+        }
         (None, None) => return Err(Refusal::config(format!("--net-url {shown}: no copy from it is held"))),
     }
     if let Some(why) = remote.closed() {

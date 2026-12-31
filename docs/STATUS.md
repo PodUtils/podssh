@@ -6,13 +6,13 @@ measured it.
 
 ## Where things stand
 
-Read on 2026-12-29; the rows below are the measurements.
+Read on 2026-12-30; the rows below are the measurements.
 
-- **Releases.** The newest is `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`, published 17:53Z); the newest stable is
-  `v1.0.1` (2026-11-03). Its runs: CI 52531861093 (20 of 20 jobs, `macos` among them), dry run 52531866817 (green, both
-  macOS files), tag run 52554989111. In the tag run one job was red, `image`: `docker create --platform` by the digest of
-  the index failed with "cannot overwrite digest" at the second platform, so the image is pushed with no attestation
-  (T-1393). `podssh update` of beta.3 refuses this version, as the repository moved, and the GitHub check of that is red.
+- **Releases.** The newest is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, published 21:05Z); the newest stable is
+  `v1.0.1` (2026-11-03). Its runs: CI 52806900199 (each job green but `macos-15-intel`, which was ended before its end;
+  `macos-15` and `gate (tor)` on their second try), dry run 52752522351 at `72d8dea66`, whose code outside the tests is
+  the same, tag run 52831282456. There the job `image` was red: the images equal the files, but have no attestation, as
+  the job logged out too early (T-1393). The 17 files: sums, attestations and signature checked; `release-proofs.yml` 52840428408 and `update-live.yml` 52840435099 green; the mux suite on Windows Server 2022 passed 16 of 17 (a command beside an upload is the known limit).
   `v1.1.0`, the release of M10, waits for the move of the shared crates to PodUtils/podcrates (T-684, T-446).
 - **What works.** The SSH client with the options of OpenSSH, screen frames (`--frames`, T-303),
   warm connections (`mux --home`, T-1293 to T-1304),
@@ -29,7 +29,7 @@ Read on 2026-12-29; the rows below are the measurements.
 - **Where the work is:** [TODO/PROGRESS.md](../TODO/PROGRESS.md) (the queue and the order) and
   [HANDOFF.md](HANDOFF.md) (the next step of each partial entry).
 
-The newest release is `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`), a beta;
+The newest release is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`), a beta;
 the newest that is not a beta is `v1.0.1` (2026-11-03, at `6ece1f9`). A row
 of work done after `v1.0.0` (at `35a0d19`) names in its first cell the first
 release that holds it, or says `unreleased`: no release holds it, and a
@@ -93,7 +93,7 @@ WARP's `warp://` refuse with exit code 70 in a build without their features.
   M10, is published (2026-11-03, at `5d95e5f`; `update-live.yml` run
   41604126246, `release-proofs.yml` run 41605128705; T-446), then
   `v1.1.0-beta.2` (2026-11-04, at `dbd0fac`) and `v1.1.0-beta.3` (2026-11-05,
-  at `6d30328`) and `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`). Until podssh is stable the expensive checks wait (Q88).
+  at `6d30328`) and `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`), `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`). Until podssh is stable the expensive checks wait (Q88).
 
 The open work, the defects included, is in [TODO/INDEX.md](../TODO/INDEX.md),
 and its order in [TODO/PROGRESS.md](../TODO/PROGRESS.md). The milestones are
@@ -523,12 +523,6 @@ gate's static x86_64 binary of `4bf0c26` (CI run 37783671123), 2026-10-08:
 | The box from the pinned images (T-206; `alpine:3.20` and `python:3.12-alpine` by the digests of `.github/images/`), the gate's binary of `b082b83`, 2026-10-09 | Each property of the probe matches; `podssh doctor --full` 30 ok, 0 FAIL; `scripts/sandbox-check.sh` 7 ok, 0 FAIL, 1 skip; exit 0. |
 
 ## The reverse road, measured
-
-2026-12-30 (T-1377), `cargo test -p podssh-cli --features iroh-test --test node_start --test iroh_road --test derp_road`.
-The pair served while DERP and iroh were silent. A late DERP road resumed the session after a cut.
-A live `podssh node NAME TARGET --derp --derp-server tc301a.ipn.dev --iroh` registered the pair at 1.13 s,
-DERP at 1.69 s and iroh at 5.72 s. Three separate `podssh ssh` logins, one per road to the same private
-loopback sshd, returned the expected output and exit 0. The node stopped and `podssh relay revoke NAME` returned 0.
 
 M4's exit (T-085), 2026-11-13: `sh scripts/reverse-in-boxes.sh target/x86_64-unknown-linux-musl/release/podssh`
 (`BOX_RUN=reverse` of `scripts/test_in_box.sh`; the binary of `scripts/box/build-podssh.sh`), exit 0. Two
@@ -1951,6 +1945,10 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 | `unreleased` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_lock`) | The eighth repetition exposed a race between opening a stock SSH session and starting its command. With both starts observed on the server, the complete lock suite passed ten consecutive ordinary runs. |
 | `unreleased` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_tunnels tunnels_are_back_after_their_connection_is_killed`) | Beta.4, the start branch, and the start branch configured with an absent lock file each passed ten ordinary and ten loaded runs. One joined run timed out before all three forwards were ready. Reserving ports for every concurrent lane removed a fixture allocation race. The revised fixture passed ten consecutive ordinary runs. |
 
+| `v1.1.0-beta.5`: a removed member loses its open session (T-1319, 2026-12-30, two network namespaces on Linux, the relay role with DERP and iroh, a stock `sshd`) | **Pass**: ended 0.15 to 1.7 s after the node had the list on the pair's road, DERP and iroh, and resumed nothing; the other member's session had gaps of 0.3 s at most. A list that was gone, damaged or not readable for 7 s ended nobody. Not run on Windows and macOS |
+| `v1.1.0-beta.5`: the published `v1.1.0-beta.4` updated in place with sessions open (T-1319, T-1412, 2026-12-30, Linux) | **Pass** in three cases with sessions, and on systemd with the files of the service there and missing |
+| `v1.1.0-beta.5`: `scripts/ways-rig/run.py --mode short`, the cases `ssh`, `cp`, `mux-ssh` and `mux-scp` (2026-12-30, Linux guest, podcrates `v0.100.0`) | **Pass**: 60 of 60 lines each, each command started once |
+| `v1.1.0-beta.5`: a mux keeps a resumable session while another connection answers (T-1413, 2026-12-30, Linux x86_64, static musl with iroh and warp). `cargo test -p podssh-cli --lib mux` passed 142 tests. The roads rig (`run.py --case mux-ssh` and `--case mux-scp`) cut the pair, DERP and transit, then restored DERP. | **Pass** in each full run with 600 lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs of each also passed with 60 lines and 5,000,000 bytes each. |
 ## Checks for beta.5
 
 2026-12-30. `cargo test -p podssh-cli --lib` exposed the change from four Tox relays to three.
@@ -1980,3 +1978,15 @@ fix the active leg gave a clean end in 20 of 20 runs. With the pending DNS
 ACK fix in pod-link, `cargo test -p podssh-cli --test carrier_dns an_operator_reaches`
 passed 20 times in groups of up to three and 20 times alone.
 `cargo test -p podssh-cli --test operator_cut` checked exit 69 on a cut.
+
+## Unix control master after v1.1.0-beta.4
+
+On 2026-12-30 for T-1417, `cargo test -p podssh-ssh --lib mux` passed 18 tests.
+An exec received without a reply and the ambiguous failure of an older master both recorded a lost session.
+The seven tests of `cargo test -p podssh-cli --test mux_master` passed on Linux with OpenSSH,
+including a channel refused before the command could go.
+
+## A miss at the DERP home
+
+2026-12-30. `cargo test -p podssh-cli --lib not_here_at_home_still` (T-1376) with the previous
+dialer failed at one login instead of three. The test checks the miss from each server.

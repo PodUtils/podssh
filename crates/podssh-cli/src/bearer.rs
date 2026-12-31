@@ -252,7 +252,7 @@ pub fn redeem(
     ask: &Ask,
     blob: &[u8],
     now: u64,
-) -> Result<String, String> {
+) -> Result<bearer::Verified, String> {
     redeem_in(&BEARERS, ends::binding().as_ref(), door, exit, peer, ask, blob, now)
 }
 
@@ -267,12 +267,9 @@ pub fn redeem_in(
     ask: &Ask,
     blob: &[u8],
     now: u64,
-) -> Result<String, String> {
+) -> Result<bearer::Verified, String> {
     let may = |signer: &PublicKey| signs(door, exit, signer, ask);
-    bearers
-        .verify(blob, binding, peer, may, now)
-        .map(|verified| verified.to_string())
-        .map_err(|refused| refused.to_string())
+    bearers.verify(blob, binding, peer, may, now).map_err(|refused| refused.to_string())
 }
 
 /// Whether `signer` may grant `ask` at `door`, as a grant's issuer may: the

@@ -80,7 +80,8 @@ pub const MUX: &[&str] = &[
      login. stdin, stdout and stderr are this process's; -n gives no stdin. The exit code is the command's, or 255 \
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
-     74, with one line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
+     74, with one line, as in podssh ssh. A reader that went away, as head does, is no failure: the command's status \
+     stays. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
      or -o ConnectTimeout=SECONDS bounds the wait for the result and blocked output. Expiry before submission gives 75. After submission an uncertain result gives 255, kind unknown. \
      With no such option it waits as long as it takes.",
     "A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends too, as does that of an ssh that goes \
@@ -192,8 +193,9 @@ pub const MUX: &[&str] = &[
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind say why podssh failed. kind is retry (nothing ran, try again), refused (nothing ran, \
      and it will not until something changes), unknown (it was sent and may have run: do not send it again by \
-     yourself) or usage. A field with no value is null. With no FILE at the end, exec itself was killed, and the \
-     command may have run.",
+     yourself) or usage. A field with no value is null. With no FILE at the end, the result is unknown and the \
+     command may have run. A Unix master that loses the answer to exec gives 255 and kind unknown. The command \
+     itself can exit with 69, 75 or 77. Check the result before deciding whether anything ran.",
     "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
      PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
      bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \

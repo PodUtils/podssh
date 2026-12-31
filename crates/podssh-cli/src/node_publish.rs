@@ -78,7 +78,7 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> Option<i32> {
 /// Each flag that a published site does not take: its sessions are a
 /// visitor's TLS, so no other road, no layer, no channel and no route of
 /// the node's serves them; a TARGET is the flag's own.
-fn refused(args: &NodeArgs) -> Result<(), Refusal> {
+pub(crate) fn refused(args: &NodeArgs) -> Result<(), Refusal> {
     let flags = crate::node_flags::key_flags(args)?;
     let others = [
         (!args.targets.is_empty(), "a TARGET beside it (--publish-tls names the one)"),

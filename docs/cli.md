@@ -4787,7 +4787,7 @@ commands. The rules behind them:
 - **`relay serve --mint keys:https://URL` (T-646).** The list of keys may
   be a URL's, for a role whose image has no writable volume: fetched through
   the host's proxy with the trust of `--ca-file`, before the role takes a
-  connection (a fetch that fails stops the start, 78), then each
+  connection (a fetch that fails stops the start, 69), then each
   `--list-ttl SECONDS` (300); a copy older than that and `--list-stale
   SECONDS` (3600) lets no key mint. An `http://` URL, and `--list-ttl` or
   `--list-stale` with no list of a URL, are usage errors (64); each line
@@ -4845,6 +4845,27 @@ commands. The rules behind them:
   the crontab with their mark, or the task, and the files of variables, of
   the lock and of the log: what `--install` and its runs wrote, and nothing
   else. `podssh serve NAME --install` takes the same module.
+- **The service is the run that was asked for (T-1412).** Each flag of
+  `node` and `serve` reaches the service, or `--install` refuses it by its
+  name: a new field of the arguments does not compile until the installer
+  names it. `--install` checks what the run checks and refuses with the
+  run's code: a road that needs a door with neither `--allow` nor a net
+  (64), settings or a file of `PODSSH_NET` that cannot be read (78), a
+  variable that no line of the file can hold (78). A variable that names a
+  file goes in by its whole path. A note says the service's door, and each
+  thing that is left out. The service reads the file of its variables
+  first, and then finds its settings (`settings::again`), so `NetUrl` of
+  the settings that `PODSSH_SETTINGS` names is the service's net. Where the
+  settings name the net, the file names the settings (`PODSSH_SETTINGS`):
+  settings that go later stop the service. A run of `--env-file` that ends
+  with 64 or 78 while a file that it names, or the cache, cannot be found
+  ends with 69 (`later.rs`): a disk that is mounted later in the boot is no
+  wrong setting, and a service manager starts again after 69. A first fetch
+  of the net that fails is 69 for the same reason; another owner's document
+  is 78. The file's first lines say
+  which podssh wrote it. A service whose file has no such line was
+  installed by an older podssh, which could leave out flags: it says so at
+  each start, and `--install` with all of its flags again ends it.
 - **A service that always starts again (T-393).** A server that only the
   tunnel reaches is locked out while the tunnel is down, so each way starts
   the run again whenever it ends, with no limit of starts. The unit has
@@ -4898,9 +4919,12 @@ commands. The rules behind them:
   `LockPersonality`, `MemoryDenyWriteExecute`,
   `SystemCallArchitectures=native`, `SystemCallFilter=@system-service` with
   `EPERM`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` and
-  `UMask=0077`. The directory of each file that a flag names is bound in
-  where `ProtectHome` hides it, or made writable where the run makes the
-  file (`--key`). `--exit`, `--routes` and `--iroh` add `AF_NETLINK`, as the
+  `UMask=0077`. The directory of each file that a flag or a carried variable
+  names is bound in where `ProtectHome` hides it, or made writable where the
+  run writes the file (`--key`, `--pairs`, and `PODSSH_NET` in a directory
+  of USER's). A variable that
+  names a file in root's home is refused (78), and so are root's own
+  settings when their `NetUrl` names the net, as the unit reads USER's. `--exit`, `--routes` and `--iroh` add `AF_NETLINK`, as the
   host's own addresses come by netlink, and the unit's comment says so; a
   roost (`--sshd`) dials an sshd of this host and relaxes nothing. serve's
   system unit leaves out each line that would change what a session may do
@@ -5522,34 +5546,6 @@ commands. The rules behind them:
   session for its deadline; a line says so too, and the client still does
   not resume. `ssh` and the copies refuse the flag with a destination that
   is no node (64), and so does a `pipe` with no side of a node.
-- **A node starts with the roads that answer** (T-1377). `node` and
-  `serve NAME` start the following roads together when combined: the pair's, `--derp`, `--iroh`,
-  and serve's tunnel. The first one that stands readies the node, and one
-  line `ready:` names each road, `online`, `connecting` or `ended`, with a reason
-  for each that is down. Online means the relay registered the node. The
-  door and SSH login checks still apply. A failed DERP sweep, iroh start
-  or tunnel request is tried again after 2 s, doubling to 5 minutes. The
-  pair and established transports keep their own reconnect timers. One
-  keeper holds the sessions of all, so a session goes on over a road that
-  came up later. A road gives one line at its first failure or its loss
-  (`derp lost: ...`) and its own line `online ...` when it stands; its tries
-  say nothing, and `last_failure` of `podssh status` has the last reason,
-  also once the road stands again. The node ends at its start only when the
-  first attempt of each road failed: `no road came online`, with each
-  reason. A first attempt is 30 s for the pair, one sweep of the list for
-  DERP, relay selection and a 30 s online wait plus a version check for
-  iroh, and the tunnel API request plus up to 25 s for registration at
-  the edge. If none registers, the exit is 69 even when the pair was
-  refused, so a supervisor can retry the other roads. A temporary API
-  refusal for a tunnel alone gives 75. A bad local setting ends the
-  start at once (64 or 78). A detached
-  `--restart` run returns its first failure to the caller before readiness.
-  After the first registration, even losing all roads leaves the node
-  running. A stopped, expired or refused pair ends its road with one line.
-  The node retries a pair held by another node (`409`).
-  For iroh, the home relay is the first of the list that answers `/ping` and
-  takes the endpoint's upgrade: a relay that wants a token answers the ping
-  alone, and a line names it as passed over.
 - **`node --iroh` needs no pair** (T-163, a build with the feature
   `iroh`). Its key is the node's key of each road (`--iroh-key` and
   `--iroh-ephemeral` are `--key` and `--ephemeral-key` by their earlier
@@ -5577,7 +5573,9 @@ commands. The rules behind them:
   node's line names the home's fleet; the node's key there is derived from its
   identity, so the ticket (`derp:...`, on stderr) stays while the home does.
   After 3 failed connections in a row to its home, the node calls the next
-  server of its list home that takes one, and prints the new ticket. A DERP
+  server of its list home that takes one, and prints the new ticket. It keeps
+  serving there while it tests its first home. When that server answers
+  again the node reports that it returned and prints its ticket. A DERP
   server lets any key send, so `--derp` needs the end-to-end channel and a
   door for it: `--no-e2e`, `--plain` and a `udp:` TARGET are refused (64),
   and so is `--derp` with `--quick-tunnel` or `--temporary`. With a pair,
@@ -5598,15 +5596,17 @@ commands. The rules behind them:
   (or an expired one), a door (an allowlist, or a net that names its key),
   and no `--iroh`, `--plain` or `--pair-file`, its first line says so.
   `PODSSH_DERP=no` turns that off, and the node refuses as before (78).
-- **`ssh derp:TICKET`** dials the node of the ticket: its server first,
-  then the rest of the list (`--derp-server`, else `PODSSH_DERP_SERVER`,
-  else the fleet) when the list holds that server. This client's key on
+- **`ssh derp:TICKET`** uses `--derp-server`, else `PODSSH_DERP_SERVER`,
+  else the fleet. It asks the ticket server first if listed, alongside the
+  last winner if known. The others start after 1.5 s or sooner on a miss,
+  then at 350 ms intervals. This client's key on
   the servers is new for each run; the node lets in the key that the
   end-to-end channel proves (`client.key`, or `--client-key`), so
   `--no-e2e` is refused (64). The host key is recorded under `derp:` and
-  the node's key in hex. A node silent for 15 s ends the run (255), and so
-  does at once a `NOT_HERE` of the ticket's server (T-1263): the node is
-  offline there. `-v` names each server missed, and why.
+  the node's key in hex. A `NOT_HERE` rules out just that server. The
+  node may have moved. Up to 12 servers get overlapping waits. An offline
+  node usually takes 11 to 12 s on the default fleet (exit 255). The limit
+  is 15 s or a shorter `ConnectTimeout`. `-v` names each miss and its cause.
 - **`ssh node://NAME --derp-ticket TICKET`** races the DERP road third:
   after the iroh road of `--iroh-ticket` and the pair's road, 250 ms after
   the one before it, or at once when the roads before it failed. The two
@@ -5615,8 +5615,8 @@ commands. The rules behind them:
   gives none dials it only once the roads before it failed, or alone when
   no pair is stored: the fallback of Q50, which `PODSSH_DERP=no` turns off.
   `--derp-ticket` with another destination, and `--derp-server` with a
-  destination that is no node, are usage errors (64). The road gives up at 15 s,
-  or at once at a `NOT_HERE` of the node's home server.
+  destination that is no node, are usage errors (64). The same search and time
+  limit apply even when the home server reports `NOT_HERE`.
 - **`node --opentunnel` serves the OpenTunnel road** (T-531, drafted
   2026-11-03), in each build: a blind TLS tunnel of `opentunnel.xyz` with
   no account, or of the service of `PODSSH_OPENTUNNEL`
@@ -6122,8 +6122,8 @@ that the owner's key signs, and that each end keeps.
   and a new end (`--days N`, 365 by default, at most 3650): `init NAME`,
   with `--owner-key FILE` or `~/.ssh/id_ed25519`; `add NAME KEY` with
   `--roles`, `--iroh-ticket` and `--derp-ticket`, which also changes a
-  member; `rm NAME`; `renew`. `add` of a member that the net has (T-1116)
-  changes the fields that it names and keeps each other one (roles, tickets,
+  member; `rm NAME` or `rm KEY`; `renew`. `add` of a member that the net has
+  (T-1116) changes the fields that it names and keeps each other one (roles, tickets,
   routes, relay host, shares, tunnel); an empty value (`--tunnel-host ''`)
   takes a field away, a new `--roles` drops a kept field of a role that it
   leaves out, and a new KEY drops a kept ticket that does not name it. Its
@@ -6232,12 +6232,71 @@ that the owner's key signs, and that each end keeps.
 - **A node whose key is a member** lets in each member of the document
   held, read again for each session, beside the keys of `--allow`; with no
   `--allow`, only the members. A member removed by a newer document is
-  refused at its next session, but for one with a grant that somebody gave
-  to its key (T-1372). A document that ended, or one that fails its
-  check, lets nobody in by the net. A node of no net keeps its door as
-  before. The node's first lines say its net. A node of the DERP road needs
+  refused from then on, with a grant or a bearer too, whoever signed
+  it (T-1372, below), and loses the session that is open (T-1319, below). A document that ended, or one that fails its
+  check, lets nobody in by the net, and so does a file that `PODSSH_NET`
+  names and that is not there, or a `PODSSH_NET` that names no place
+  (T-1412). Each fault refuses its own session alone. A node of no net keeps
+  its door as before; a node that a net named in this run, also in the
+  binary before an upgrade, lets nobody in by the wider door when that net
+  goes, until its owner adds it again. A document that ended keeps the node
+  online, as a member brings the newer one there. The node's first lines say its net. A node of the DERP road needs
   no `--allow` when its key is a member (T-452): the members are then its
   whole door, on each of its roads.
+- **An open session follows the lists** (T-1319). The node reads its net's
+  document, the file of `--allow` and that of `--revoked` each 2 s, and the
+  document at once when it takes a new one itself. When one changed, it asks
+  its door again for each open session, on each road: a key that the lists no
+  longer let in, a grant or a bearer whose serial is revoked, whose holder was
+  removed or whose issuer lost the right, ends. The node says each with its key
+  and the reason; the client sees a lost connection (255) and resumes nothing.
+  - The last good list counts for the sessions that are open. A list that is
+    gone, empty, damaged, or that cannot be read ends nobody, and lets nobody
+    new in by it; the node says it. A document that ended, or a copy of
+    `--net-url` that is too old, ends no open session either.
+  - A file of `--allow` or `--revoked` counts once it stood unchanged for
+    10 s, so that one that is written in parts ends nobody. A signed document
+    counts at once. To take a key away now, use `podssh net rm`.
+  - After an update in place from an older podssh the new binary asks for each
+    session that it took over. A removed key ends. A guest with a grant or a
+    bearer goes on only where no list changed since the node started; on
+    Windows and macOS each such guest ends once, as that start is not known.
+  - A login of `podssh serve` that came in by a rule `ssh` of the net ends
+    with its rule. The session of a client of an exit ends with its right to
+    the exit, not when a rule of one address changes.
+  - Not covered: with `--no-e2e` on the pair's road no key is proved, so no
+    list is asked; a login of the `sshd` behind the door is that server's own.
+- **A removed key** (T-1372). `rm NAME`, `rm KEY`, and a new KEY of a
+  member keep the key that left in the document's field `removed`: an object
+  of fingerprints, each with the serial that removed it. A node whose key is
+  a member refuses such a key on each road with every credential of somebody
+  else: a grant, a bearer, a rule of the policy. A guest who never was a
+  member still comes in by a grant. `add` of the key, `invite` or
+  `mint-token` takes it back; a key that is a member is never a removed one.
+  - A line of `--allow` stands: the owner of the node wrote it, and the net
+    rules the net's door, not that list. It gives a removed key what it
+    names and no more, and the node says so at each such session. The list
+    of the relay role's `--mint net,keys:FILE` stands in the same way.
+  - `rm KEY` also takes a key that is no member's, for one that a podssh
+    before `v1.1.0-beta.5` removed: that podssh kept no list.
+  - The list holds 256 keys. An entry has no end, as a node takes a grant of
+    any window that has one: `--grant-for` gives 30 days at most, and
+    `ssh-keygen -V` has no such bound. Past 256 the oldest go, and the
+    command names each: a grant for it that has not ended counts again.
+  - `requires` does not name the list, so that an earlier podssh takes the
+    document. A node of it refuses the key alone, as it did, and lets it in
+    with somebody's grant. An owner's earlier podssh keeps the list when it
+    signs, but its `rm` adds nothing to it: run `rm KEY` with this one after.
+  - A node in no net, or with `--no-e2e` (no key is proved), asks no list. A
+    document that fails its check, a file of `PODSSH_NET` that is not there,
+    and a net that went while the node ran let nobody in by a grant either,
+    as the list may name the key.
+  - A node whose own key is in the list says so as it starts, and lets nobody
+    in by the pair's token: only a key of `--allow`, or a grant of the node's
+    own key for a key that the list does not name. `add` takes the node back:
+    the next client that holds the newer document brings it, and it counts
+    for that session. `take` on the node's host does the same. A document of
+    before, with no list, changes nothing for a node that it does not name.
 - **The policy** (T-430), as Tailscale's ACLs: who may reach which node,
   route, exit and range. With none, each member reaches each other; once
   the document has one, only what a rule allows. It is the field `policy`:
@@ -8482,7 +8541,10 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
   before it does, so `sent` is never false for a command that ran. A FILE
   that cannot be written is 73 before anything is sent. Where the disk fills up while the command runs, a command that gave 0
-  gives 74, with a line.
+  gives 74, with a line. A Unix control master that cannot confirm the start
+  after submission gives the client 255, `sent` true and `kind` `unknown`.
+  The remote command itself can exit with 69, 75 or 77. Inspect the result
+  before deciding what happened. Never retry with a missing or unknown result.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host

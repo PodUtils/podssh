@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use crate::net::door::E2e;
 use podssh_core::chat::Record;
-use podssh_relay::e2e::ends;
 use podssh_relay::identity::file::{Key, Place};
 use podssh_relay::pair::Pair;
-use podssh_relay::reverse::{self, E2e, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
+use podssh_relay::reverse::{self, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
 use podssh_ws::{ProxyChoice, Trust};
 use serde_json::json;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
@@ -84,21 +84,11 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
     }
     let _ = writeln!(err, "podssh chat: {label}: {}", crate::channel::who_may(allow.as_deref()));
     let shown = label.clone();
-    let node = ends::Node {
-        identity: Arc::new(key.identity),
-        admit: crate::channel::admit_of(allow),
-        events: podssh_relay::e2e::events(Arc::new(move |line: String| {
-            podssh_ssh::err_line!("podssh chat: {shown}: {line}")
-        })),
-        // A chat lets in the keys of its allowlist, and no grant (T-226), and
-        // asks no person (T-638).
-        redeem: None,
-        leases: Default::default(),
-        gate: None,
-        docs: podssh_relay::e2e::net::process(),
-        holds: podssh_relay::e2e::hold::holds(),
-        chunk: podssh_relay::e2e::MAX_DATA,
-    };
+    let say = Arc::new(move |line: String| podssh_ssh::err_line!("podssh chat: {shown}: {line}"));
+    // A chat lets in the keys of its allowlist, and no grant (T-226), and
+    // asks no person (T-638).
+    let admit = crate::channel::admit_of(allow);
+    let node = podssh_relay::e2e::node(Arc::new(key.identity), admit, say, None, None);
     let (door, mut peers) = Door::new();
     let layer = crate::layered::settings();
     let rejoin = layer.resume_deadline;

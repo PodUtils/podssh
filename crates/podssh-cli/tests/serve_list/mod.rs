@@ -4,7 +4,7 @@
 //! alone; takes a key off after its TTL; keeps its copy while the server
 //! answers 503, until the TTL and the stale window pass, then lets no key
 //! mint until a fetch works; lets no key mint on an answer that is no list;
-//! and does not start (78) when its first fetch fails. No line shows the
+//! and does not start (69) when its first fetch fails. No line shows the
 //! URL's path. Unix, as `serve_certs` is.
 
 #![cfg(unix)]
@@ -144,7 +144,9 @@ fn a_role_mints_for_the_keys_of_a_list_at_a_url_until_its_copy_is_too_old() {
     podssh_ws::resolve::set_pins(podssh_ws::resolve::parse_pins(&format!("{NAME}=127.0.0.1")).unwrap());
     let trust = Trust::File(s.0.join("ca.pem"));
 
-    // The first fetch fails: no start (78), and no word of the path.
+    // The first fetch fails: no start, and no word of the path. The code is
+    // 69, which a service manager starts again: a relay that boots before its
+    // network comes back by itself (T-1412).
     lists.answer(503, "");
     let (log, port_file) = (s.0.join("refused.log"), s.0.join("refused.port"));
     let mut refused = Killed(role(&s, &url, &port_file, &log));
@@ -157,7 +159,7 @@ fn a_role_mints_for_the_keys_of_a_list_at_a_url_until_its_copy_is_too_old() {
         std::thread::sleep(Duration::from_millis(100));
     };
     let said = std::fs::read_to_string(&log).unwrap();
-    assert_eq!(code, Some(78), "{said}");
+    assert_eq!(code, Some(69), "{said}");
     let shown = format!("https://{NAME}:{}/...", lists.port);
     assert!(said.contains(&format!("--mint keys:{shown}: HTTP 503")) && !said.contains("SECRET"), "{said}");
 

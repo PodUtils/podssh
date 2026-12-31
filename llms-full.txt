@@ -761,19 +761,19 @@ podssh ssh
   Each resume races them again, and -v says which road answered first.
 
   [user@]derp:TICKET[/ROUTE] reaches a node of the DERP road (see podssh node
-  --derp), in each build: the ticket's server first. The rest of the list
-  follows in its order, when the list holds that server. The list is that of
-  --derp-server, PODSSH_DERP_SERVER or Tailscale's fleets (tailcat's, then the
-  main fleet unless PODSSH_DERP_MAIN=no). On that list a node whose home went
-  away calls the next server home. This client's key on the servers is new for
-  each run; the end-to-end channel runs to the node's key that the ticket
+  --derp), in each build: the ticket's server (if listed) and any last winner
+  first, then up to 12 servers in all with overlapping waits. The list is that
+  of --derp-server, PODSSH_DERP_SERVER or Tailscale's fleets (tailcat's, then
+  the main fleet unless PODSSH_DERP_MAIN=no). On that list a node whose home
+  went away calls the next server home. This client's key on the servers is new
+  for each run; the end-to-end channel runs to the node's key that the ticket
   names. The node lets this client's key (see --client-key) in by its
   allowlist, so --no-e2e is refused (64). The host key is recorded under derp:
   and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6,
   HostName and --direct cannot go with it. -v says each server tried or missed,
-  and which carried the session. A node silent for 15 s may be offline, and its
-  home server's answer that it is not there says it is: ssh exits 255 with a
-  line that says so.
+  and which carried the session. A reply that the node is absent rules out only
+  that server. An offline node usually takes 11 to 12 s on the default fleet
+  (exit 255). The limit is 15 s or a shorter ConnectTimeout.
 
   A first login to node://NAME waits up to 45 s if each road reports the node
   away. A line gives the seconds left. ConnectTimeout sets the total road wait,
@@ -785,12 +785,12 @@ podssh ssh
   node://NAME with --derp-ticket TICKET adds the DERP road to the race: the
   iroh road of --iroh-ticket first, the pair's road 250 ms later, the DERP road
   250 ms after that. Each starts at once when the roads before it failed. The
-  DERP road stops when the node does not answer in 15 s, or at once when its
-  home server says it is not there; then the next road starts. The tickets name
-  one node, or the run is refused (64). The ticket is kept under NAME in the
-  cache (derp-NAME.ticket). A later podssh ssh node://NAME that gives none
-  dials it only once the roads before it failed. It dials it as the only road,
-  too, when no pair is stored under NAME: the fallback that podssh takes, which
+  search continues if the home server says the node is absent. If no server
+  finds the node, the next road starts. The tickets name one node, or the run
+  is refused (64). The ticket is kept under NAME in the cache
+  (derp-NAME.ticket). A later podssh ssh node://NAME that gives none dials it
+  only once the roads before it failed. It dials it as the only road, too, when
+  no pair is stored under NAME: the fallback that podssh takes, which
   PODSSH_DERP=no turns off. -v says the order of the roads, and which answered
   first.
 
@@ -3404,9 +3404,10 @@ podssh run
   the same connection, and exits with the command's status. The far directory
   is DIR of HOST:DIR, under the home directory when it is relative; with none,
   ~/.podssh/run/NAME, NAME the name of the project here. A parent that is not
-  there is made, with mode 0700. The connection flags are those of podssh ssh,
-  and the Host blocks of ssh_config apply. HOST can be a node,
-  node://[user@]NAME, a name of the net, or an iroh: or derp: ticket.
+  there is made, with mode 0700. The connection flags are those of podssh ssh
+  but for --pair-file: a node's pair is the one kept under its NAME. The Host
+  blocks of ssh_config apply. HOST can be a node, node://[user@]NAME, a name of
+  the net, or an iroh: or derp: ticket.
 
   The copy is that of podssh cp for a directory, over SFTP, with the times
   kept: each file to a temporary name, verified by its digest, then renamed,
@@ -4799,7 +4800,9 @@ podssh node
   run only. The node says its fingerprint as it starts, and an operator pins it
   at the first sight. With --allow FILE, only the operator keys of FILE come
   in, on each road: one key on each line, as podssh keygen -y prints it, or its
-  fingerprint, read again for each session; a refused operator gets no byte of
+  fingerprint, read again for each session. A key taken out of FILE loses its
+  open sessions too, once FILE stood unchanged for 10 s. A FILE that is empty
+  or gone ends none, and lets nobody new in. A refused operator gets no byte of
   TARGET, and its key is said on stderr, as the line to add. The lines of FILE
   that are not keys are said by number as the node starts. A later read that
   finds other such lines says them once. With no allowlist, each operator with
@@ -4843,17 +4846,17 @@ podssh node
   target over 65,507 bytes is dropped, and the node says how many when the flow
   ends.
 
-  A pair-only node runs until Ctrl-C or SIGTERM (exit 0), or until the relay
-  ends the pair: stopped, expired, refused, or served by another node; each has
-  its code in EXIT STATUS. A pair lives 72 hours at most: the node says its
-  expiry 24 hours, 6 hours and 1 hour before it, with the command that makes
-  the next pair. That command is podssh relay pair NAME (see podssh relay). At
-  the expiry the node goes on with the pair stored under NAME since, if one
-  expires later; else it exits 77. A node of --pair-file needs a new FILE and a
-  new start. Where its relay renews pairs (podssh relay serve), the node renews
-  its own at the start of its last 24 hours instead. Then it tries each hour
-  until a renewal took, with its tokens the same, and says each renewal; the
-  store keeps the new expiry, and the lines above are said only where the relay
+  The node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the
+  pair: stopped, expired, refused, or served by another node; each has its code
+  in EXIT STATUS. A pair lives 72 hours at most: the node says its expiry 24
+  hours, 6 hours and 1 hour before it, with the command that makes the next
+  pair. That command is podssh relay pair NAME (see podssh relay). At the
+  expiry the node goes on with the pair stored under NAME since, if one expires
+  later; else it exits 77. A node of --pair-file needs a new FILE and a new
+  start. Where its relay renews pairs (podssh relay serve), the node renews its
+  own at the start of its last 24 hours instead. Then it tries each hour until
+  a renewal took, with its tokens the same, and says each renewal; the store
+  keeps the new expiry, and the lines above are said only where the relay
   renews none. A stopped node deletes the stored pair only while it is the
   node's own. A broken connection to the relay is made again, and a line says
   how it ended: the relay is restarting (1012, as podssh relay serve closes
@@ -4933,37 +4936,23 @@ podssh node
   a person's) ends at once with 0. It says so only on a terminal. A lock that
   this file system cannot take is said, and the run goes on without one.
 
-  When podssh node or podssh serve NAME starts several roads, the first
-  registration makes it ready. The ready: line lists the pair, DERP, iroh or
-  serve's tunnel as online, connecting or ended, with a reason for each that is
-  down. Online means registered. The allowlist and login checks still apply.
-  The roads share one keeper, so a session can resume on a road that joined
-  later. A failed DERP sweep, iroh start or tunnel request is tried again after
-  2 s, doubling to 5 minutes. The pair and established transports keep their
-  own reconnect timers. A loss and a return each give one line. A stopped,
-  expired or refused pair ends its own road. A held pair (409) is tried again.
-  If every first attempt failed, the node says no road came online and why
-  (69). A temporary refusal of a tunnel alone gives 75. A bad flag or local
-  setting still ends the start at once (64 or 78).
-
   With --iroh, in a build with the feature iroh, as each release binary is, the
   node serves TARGET over the iroh road, with no pair: QUIC between keys,
   through an iroh relay and HTTPS_PROXY, and directly when UDP works. The
-  relays are those of the built-in list, or of --iroh-relay. The first one that
-  answers and takes the node's session is the node's (see THE RELAY). A relay
-  that wants a token is passed over, with a line. The node's key is the same on
-  both roads (see above); --iroh-key and --iroh-ephemeral are --key and
+  relays are n0's public ones, or those of --iroh-relay, and the first that
+  answers is the node's (see THE RELAY). The node's key is the same on both
+  roads (see above); --iroh-key and --iroh-ephemeral are --key and
   --ephemeral-key by their earlier names. When it starts, the node prints its
-  key's fingerprint on stderr. Its ticket (iroh:...) follows once a relay took
-  the node, and a new one when its home relay changes; a client dials the
-  ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a
-  record of its roads at n0's server of pkarr: its home relay and, with --derp,
-  its DERP home. A client with an older ticket, or with the node's key alone,
-  finds them there (see iroh record in THE RELAY). When the pair NAME is stored
-  and good, or --pair-file gives one, the node serves the pair's road too. One
-  keeper of sessions serves both: a session resumes on either road, and podssh
-  ssh node://NAME --iroh-ticket TICKET races them. When the pair's road ends,
-  the node says why, and the iroh road goes on.
+  key's fingerprint and its ticket (iroh:...) on stderr, and a new ticket when
+  its home relay changes; a client dials the ticket with podssh ssh
+  iroh:TICKET. On n0's relays, the node also keeps a record of its roads at
+  n0's server of pkarr: its home relay and, with --derp, its DERP home. A
+  client with an older ticket, or with the node's key alone, finds them there
+  (see iroh record in THE RELAY). When the pair NAME is stored and good, or
+  --pair-file gives one, the node serves the pair's road too. One keeper of
+  sessions serves both: a session resumes on either road, and podssh ssh
+  node://NAME --iroh-ticket TICKET races them. When the pair's road ends, the
+  node says why, and the iroh road goes on.
 
   A client of the iroh road gets in only when its key, or the key's
   fingerprint, is a line of the file of --allow. --iroh-allow is its earlier
@@ -4987,22 +4976,22 @@ podssh node
   goes on to the next. Its key there is derived from the node's key. Its ticket
   (derp:...), which it prints on stderr, thus stays while its home does. After
   3 failed connections in a row to its home, the node calls the next server of
-  its list home that takes a connection. It then prints the new ticket. A
-  client dials the ticket with podssh ssh derp:TICKET, or races it with podssh
-  ssh node://NAME --derp-ticket TICKET. A DERP server lets any key send, so the
-  road needs the end-to-end channel and a door for it: --allow, or a node key
-  that is a member of the net held here and in force (see podssh net). The
-  net's members are then the door alone, on each road of the node, and the
-  first line says so. --no-e2e, --plain and a udp: TARGET are refused with it
-  (64), and so is --derp with neither door, before the node's key is made. A
-  node with no --allow that leaves its net lets nobody in. With the pair NAME
-  stored and good, or --pair-file, the node serves the pair's road too, and
-  with --iroh the iroh road. One keeper of sessions serves each road. A server
-  sees each end's key on it, the sizes and the times; the channel keeps the
-  bytes from it. With --iroh, the node's record of pkarr names its DERP home;
-  with no --iroh, in a build with the iroh road, it does too. That record is at
-  n0's server unless its variable names another or off (see iroh record in THE
-  RELAY).
+  its list home that takes a connection. It reports each move and return to the
+  first home with a new ticket. A client dials the ticket with podssh ssh
+  derp:TICKET, or races it with podssh ssh node://NAME --derp-ticket TICKET. A
+  DERP server lets any key send, so the road needs the end-to-end channel and a
+  door for it: --allow, or a node key that is a member of the net held here and
+  in force (see podssh net). The net's members are then the door alone, on each
+  road of the node, and the first line says so. --no-e2e, --plain and a udp:
+  TARGET are refused with it (64), and so is --derp with neither door, before
+  the node's key is made. A node with no --allow that leaves its net lets
+  nobody in. With the pair NAME stored and good, or --pair-file, the node
+  serves the pair's road too, and with --iroh the iroh road. One keeper of
+  sessions serves each road. A server sees each end's key on it, the sizes and
+  the times; the channel keeps the bytes from it. With --iroh, the node's
+  record of pkarr names its DERP home; with no --iroh, in a build with the iroh
+  road, it does too. That record is at n0's server unless its variable names
+  another or off (see iroh record in THE RELAY).
 
   A node may have no pair stored under NAME (or one that expired), no --iroh
   and no --plain, and a door. The door is an allowlist, or a key that the net
@@ -5558,18 +5547,20 @@ podssh node
   as used, in grants-NAME of the cache, synced, and only then lets the session
   in. A second use of it is thus refused, also after a restart, and a crash
   between the two spends it. A grant that leaks is worth nothing without its
-  key. The resumable layer carries the session on with no new check. podssh
-  node NAME --grant-to KEY prints one on stdout and serves nothing: the node's
-  key signs it for KEY (ssh-ed25519 BASE64, or its 64 hex digits), for its
-  TARGET or for --grant-route ROUTE. KEY may be a file of the line that podssh
-  keygen -y prints; a private key file is refused (exit 78). --grant-route
-  +exit names the node's exit: its caller goes out to public addresses alone,
-  never to a range of --routes. Port 25, private, loopback and metadata
-  addresses are refused as podssh relay serve refuses them. Its issuer is the
-  node's key, or a member that may go out through the exit itself. It is for
-  --grant-for TIME (1h by default), with a random serial; the operator gives it
-  with podssh operator --grant FILE. An issuer of --allow makes one with
-  OpenSSH: ssh-keygen -s ISSUER -I ID -n node:SHA256:... -O clear -O
+  key. The session outlives the window. It ends when a serial of --revoked, the
+  holder's removal from the net or the issuer's loss of the right takes it
+  back. A window of more than 30 days is refused. podssh node NAME --grant-to
+  KEY prints one on stdout and serves nothing: the node's key signs it for KEY
+  (ssh-ed25519 BASE64, or its 64 hex digits), for its TARGET or for
+  --grant-route ROUTE. KEY may be a file of the line that podssh keygen -y
+  prints; a private key file is refused (exit 78). --grant-route +exit names
+  the node's exit: its caller goes out to public addresses alone, never to a
+  range of --routes. Port 25, private, loopback and metadata addresses are
+  refused as podssh relay serve refuses them. Its issuer is the node's key, or
+  a member that may go out through the exit itself. It is for --grant-for TIME
+  (1h by default), with a random serial; the operator gives it with podssh
+  operator --grant FILE. An issuer of --allow makes one with OpenSSH:
+  ssh-keygen -s ISSUER -I ID -n node:SHA256:... -O clear -O
   critical:once@podssh -V +1h KEY.pub. With PODSSH_CACHE_DIR=none no use can be
   recorded, and each grant is refused. A node with no --allow and no net says
   that the pair's token alone is its door. A TARGET that is not SSH has no
@@ -5672,6 +5663,19 @@ podssh node
   which the kernel gives this host's own addresses. A comment of the unit names
   that line. A roost (--sshd) relaxes nothing. --uninstall --system, as root,
   removes the unit, stopped first, and the file of the variables with its lock.
+  The directory of each file that a flag or a variable names is let through to
+  the unit. A variable that names a file in root's home is refused (78). The
+  unit reads the settings of USER, never root's: a line says so, and root's
+  NetUrl with no --net-url is refused (78). --install, with --system or
+  without, checks who may come in, and a line says it. A road that needs
+  --allow or a net, with neither, is refused (64). Settings that cannot be
+  read, or a file of PODSSH_NET that is not there, are refused (78). A service
+  that ends with 64 or 78 stays down. When a file that it names is not there,
+  as on a disk not mounted yet, it ends with 69 instead. It is then started
+  again. A file of PODSSH_NET is replaced by a newer document only where USER
+  owns its directory. A service that an older podssh installed says so at each
+  start, as it could leave out flags: run --install again with all of its
+  flags.
 
   The names of each service of --install are neutral by default. The unit is
   pod-agent-VERB-NAME, the label of launchd dev.pod-agent.VERB.NAME, and the
@@ -5715,18 +5719,21 @@ podssh node
   key. One of another owner, with a bad signature, or with a serial not higher
   than the one held is refused; the copy held stays. A document that is taken
   goes where podssh net take puts one, and each door of the node reads it at
-  the next session. The node fetches it once before it goes online. A fetch
-  that fails stops the start (78) when no copy from the URL is held; else the
-  copy of before is read. Then it fetches it again each --net-ttl seconds (300,
-  at least 60), one fetch at a time. Each fetch is one GET through the proxy,
-  with the trust of --ca-file, 64 KiB at most, with no redirect. A fetch that
-  fails is a line, and the copy ages. Past --net-ttl and --net-stale (3600 s)
-  the net lets nobody in, and a line says so. Sessions that live go on, and the
-  keys of --allow still come in. A fetch that works opens the door again. The
-  record of the last fetch, net-url.json in the cache, names the URL by its
-  host alone. podssh status --net shows it. NetUrl and NetOwner of the settings
-  file stand in for the flags. --install writes them into the service, and
-  --temporary refuses them (64).
+  once. An open session of a member that it removed ends. The node fetches it
+  once before it goes online. A fetch that fails stops the start (69) when no
+  copy from the URL is held, and a service is started again; else the copy of
+  before is read. A document of another owner, or with a bad signature, gives
+  78 there. Then it fetches it again each --net-ttl seconds (300, at least 60),
+  one fetch at a time. Each fetch is one GET through the proxy, with the trust
+  of --ca-file, 64 KiB at most, with no redirect. A fetch that fails is a line,
+  and the copy ages. Past --net-ttl and --net-stale (3600 s) the net lets
+  nobody in, and a line says so. Sessions that live go on, and the keys of
+  --allow still come in. A fetch that works opens the door again. The record of
+  the last fetch, net-url.json in the cache, names the URL by its host alone.
+  podssh status --net shows it. NetUrl and NetOwner of the settings file stand
+  in for the flags. --install writes the flags into the service. Where NetUrl
+  is the settings file's, the service reads that file alone, and does not start
+  without it. --temporary refuses the flags (64).
 
   SIGUSR2 asks a node to take the binary now at its path, as podssh update
   leaves it, with its sessions: a node of the pair's road, with or without the
@@ -6642,24 +6649,24 @@ podssh net
 
   The owner's subcommands each sign a new document, its serial one higher: init
   NAME (the first, with --owner-key or ~/.ssh/id_ed25519); add NAME KEY (a
-  member, or a change of one); rm NAME; and renew (the same members, a new
-  end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and
-  a node's --shares. Those are the names of its shares, which podssh share
-  --net lists with ls. add of a member that the net has changes only the fields
-  that it names; each other one stays. Its line says each change, and what
-  stayed. An empty value takes a field away, as --tunnel-host '' or
-  --iroh-ticket ''. A new --roles drops each kept field of a role that it
-  leaves out. A new KEY drops each kept ticket that does not name it. A ticket
-  is read before it is signed: a word that is no ticket, or one of another key,
-  is refused (64). --days sets how long a document lasts, 365 days by default.
-  Each owner command signs its own end from now, so a renew --days 400 is
-  undone by the next command with no --days. A node no longer lets in by a
-  document after its end. Each end's: ls, one line for each member on stdout
-  (its name, roles, fingerprint and tickets, apart by tabs); show, the
-  document's bytes as signed, or with --signature its signature; take FILE, a
-  document from its owner, as FILE alone or as FILE and FILE.sig, as ssh-keygen
-  -Y sign writes them. A FILE that is no regular file, such as a FIFO, a device
-  or a directory, is refused at once (66).
+  member, or a change of one); rm NAME (or rm KEY); and renew (the same
+  members, a new end). add takes --roles, --iroh-ticket, --derp-ticket, an
+  exit's --routes and a node's --shares. Those are the names of its shares,
+  which podssh share --net lists with ls. add of a member that the net has
+  changes only the fields that it names; each other one stays. Its line says
+  each change, and what stayed. An empty value takes a field away, as
+  --tunnel-host '' or --iroh-ticket ''. A new --roles drops each kept field of
+  a role that it leaves out. A new KEY drops each kept ticket that does not
+  name it. A ticket is read before it is signed: a word that is no ticket, or
+  one of another key, is refused (64). --days sets how long a document lasts,
+  365 days by default. Each owner command signs its own end from now, so a
+  renew --days 400 is undone by the next command with no --days. A node no
+  longer lets in by a document after its end. Each end's: ls, one line for each
+  member on stdout (its name, roles, fingerprint and tickets, apart by tabs);
+  show, the document's bytes as signed, or with --signature its signature; take
+  FILE, a document from its owner, as FILE alone or as FILE and FILE.sig, as
+  ssh-keygen -Y sign writes them. A FILE that is no regular file, such as a
+  FIFO, a device or a directory, is refused at once (66).
 
   podssh net invite NAME, on the owner's host, adds a new device by a short
   code, as podssh relay pair gives a pair by one: the code, such as
@@ -6757,15 +6764,34 @@ podssh net
 
   A node whose key is a member lets in each member of the document held, beside
   the keys of podssh node --allow. It reads the document again for each
-  session; a member removed by a newer document is refused at its next session.
-  A grant that somebody gave to its key still lets it in, once, until the grant
-  ends or podssh node --revoked FILE names its serial. A node of no net keeps
-  its door as before. A document that ended, or one that is there and fails its
-  check, lets nobody in by the net. So a node that must not be locked out keeps
-  an allowlist too. A node of the DERP road (podssh node --derp, or unasked
-  with no pair) whose key is a member needs no podssh node --allow: the net's
-  members are then its door alone, on each of its roads, as a DERP server lets
-  any key send; its first line says so.
+  session. A member removed by a newer document is refused from then on, and
+  its open sessions end within some seconds. It resumes none of them. The node
+  says each with its key and the reason. The client sees a lost connection
+  (255). No grant and no bearer lets its key in then, whoever signed it. A
+  guest who never was a member still comes in by one. A line of podssh node
+  --allow is the word of the node's own owner: it lets in a removed key too,
+  and the node says so. A node of no net keeps its door as before. A node that
+  its own net removed lets in nobody by the pair's token. A key of podssh node
+  --allow still comes in, and so does a grant of the node's own key. podssh net
+  add takes the node back. A document that ended, or one that is there and
+  fails its check, lets nobody in by the net. Neither does a file that
+  PODSSH_NET names and that is not there. A net that named the node and goes
+  while it runs lets nobody in by a wider door. Its owner adds the node again,
+  then connects. So a node that must not be locked out keeps an allowlist too.
+  A node of the DERP road (podssh node --derp, or unasked with no pair) whose
+  key is a member needs no podssh node --allow: the net's members are then its
+  door alone, on each of its roads, as a DERP server lets any key send; its
+  first line says so.
+
+  podssh net rm keeps the key in the document, in its field removed, with the
+  serial that removed it. So does a new KEY of a member, for the old one.
+  podssh net add of the key takes it back. podssh net rm KEY also takes a key
+  that is no member's: one that a podssh before v1.1.0-beta.5 removed, which
+  kept no list. The list holds 256 keys. Past that the oldest goes, and the
+  command names it: a grant for it that has not ended counts again. An earlier
+  podssh keeps the list when it signs, but its own rm adds nothing to it. Its
+  node does not read the list. Each node needs the new document, and
+  v1.1.0-beta.5 or later, before it refuses such a grant.
 
   A member is the key of the end-to-end channel, never an SSH key. A client's
   is client.key in the cache, or the file of --client-key. podssh ssh makes
@@ -6935,13 +6961,13 @@ podssh net
         end's.
     [NAME|KEY|FILE]...
         init NAME, the net's; add NAME KEY, a member and its key or
-        fingerprint; rm NAME; invite NAME, a code for a new device, which join
-        takes; mint-token [NAME], a token for a new device, which join
-        --token-file takes; take FILE, a document that its owner signed; policy
-        check FROM TO, policy test FILE (its cases under the policy), policy
-        diff POLICY (what POLICY changes), policy show, policy set FILE, policy
-        clear; gateway set NAME FILE, a gateway's routes; gateway show NAME;
-        gateway rm NAME.
+        fingerprint; rm NAME, or rm KEY, whose key no credential lets in then;
+        invite NAME, a code for a new device, which join takes; mint-token
+        [NAME], a token for a new device, which join --token-file takes; take
+        FILE, a document that its owner signed; policy check FROM TO, policy
+        test FILE (its cases under the policy), policy diff POLICY (what POLICY
+        changes), policy show, policy set FILE, policy clear; gateway set NAME
+        FILE, a gateway's routes; gateway show NAME; gateway rm NAME.
 
   Options:
     --owner-key FILE
@@ -9467,7 +9493,7 @@ podssh relay
   no writable volume: the list is fetched through the host's proxy with the
   trust of --ca-file, 1 MiB at most. A fetch has 20 seconds and three redirects
   at most, to https:// alone. It is fetched once before the relay takes a
-  connection, which stops the start (78) when it fails. Then it is fetched
+  connection, which stops the start (69) when it fails. Then it is fetched
   again each --list-ttl SECONDS (300). A fetch that fails leaves the copy to
   age, and a line on stderr says so; a copy older than its TTL and --list-stale
   SECONDS (3600) lets no key mint until a fetch works. A file that cannot be
@@ -10295,14 +10321,13 @@ podssh status
   at_ms, pid, stale (true when the node wrote nothing for 90 s, so it stopped
   without a word), and roads: each road, pair, derp, tunnel or iroh, with its
   state (online; connecting, as its loop connects again; or ended), since_ms,
-  why, the road's last word on why it is not online, or null, and via, the
-  road's path, or null. last_failure is the last reason why the road was not
-  online. It stays once the road is online, and is null before the first. A
-  road's reconnect, or null, holds 409_since_ms, when the relay first answered
-  409 to the pair's road, until it is online. The iroh road is online while its
-  endpoint holds a connection to a home relay. Its via names that relay, and
-  whether direct paths may take UDP. A node writes it at each change and each
-  30 s, and removes it when it stops. The list is empty when no node runs here.
+  why, the line of the road that put it in that state, or null, and via, the
+  road's path, or null. A road's reconnect, or null, holds 409_since_ms, when
+  the relay first answered 409 to the pair's road, until it is online. The iroh
+  road is online while its endpoint holds a connection to a home relay. Its via
+  names that relay, and whether direct paths may take UDP. A node writes it at
+  each change and each 30 s, and removes it when it stops. The list is empty
+  when no node runs here.
 
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
@@ -12204,7 +12229,14 @@ podssh mux
   comes after 2 s with no byte from the host is held back until the host
   answers a question. The silent connection ends after 10 min with no answer,
   or once the second one answers for 30 s and it does not. After a long break
-  that time is longer. Where start gets ServerAliveInterval, that number times
+  that time is longer. A session with the resumable layer, as on node://, can
+  come back by itself. It stays with its commands while its road is away,
+  whoever else answers. It ends once the node's --resume-deadline (default 10
+  min) is over, or once the node does not know the session. An explicit silence
+  limit can end it sooner. Up to eight connections can stay while roads are
+  away. mux status and mux.log show how many commands wait, since when and
+  until when. A way through a program (exec:) cannot say so, and the 30 s hold
+  there. Where start gets ServerAliveInterval, that number times
   ServerAliveCountMax (3) is the limit in place of the 10 min; an interval of 0
   is no limit. -R, -L and -D serve on through all this. With no --home, a login
   that is refused later ends the mux, as it may need a person. A mux of a home
@@ -12249,10 +12281,11 @@ podssh mux
   mux of HOST answers or the mux ended before the command's status. A
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
-  line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home
-  and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how long the
-  command may wait to be sent. Past it exec gives 75, and nothing ran. With no
-  such option it waits as long as it takes.
+  line, as in podssh ssh. A reader that went away, as head does, is no failure:
+  the command's status stays. -t asks for a pty, on Unix only. With a mux of a
+  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how
+  long the command may wait to be sent. Past it exec gives 75, and nothing ran.
+  With no such option it waits as long as it takes.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
@@ -12428,8 +12461,10 @@ podssh mux
   reason_code and kind say why podssh failed. kind is retry (nothing ran, try
   again), refused (nothing ran, and it will not until something changes),
   unknown (it was sent and may have run: do not send it again by yourself) or
-  usage. A field with no value is null. With no FILE at the end, exec itself
-  was killed, and the command may have run.
+  usage. A field with no value is null. With no FILE at the end, the result is
+  unknown and the command may have run. A Unix master that loses the answer to
+  exec gives 255 and kind unknown. The command itself can exit with 69, 75 or
+  77. Check the result before deciding whether anything ran.
 
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
@@ -12702,8 +12737,8 @@ podssh mux
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
     --silent-limit TIME
-        add and change: how long a machine that does not answer keeps its
-        connection and its commands (default 10m; 0: for ever).
+        add and change: how long a silent machine keeps its commands (default
+        10m, longer while a session waits for its road, 0 for ever).
     --dial-limit TIME
         add and change: how long one try to reach the machine may take (default
         4m; 0: no limit).
@@ -13066,19 +13101,6 @@ podssh serve
   end-to-end channel proved, so --no-e2e turns that login off. With a net held,
   serve NAME starts with no authorized key: the rules ssh are then its only way
   in.
-
-  When podssh node or podssh serve NAME starts several roads, the first
-  registration makes it ready. The ready: line lists the pair, DERP, iroh or
-  serve's tunnel as online, connecting or ended, with a reason for each that is
-  down. Online means registered. The allowlist and login checks still apply.
-  The roads share one keeper, so a session can resume on a road that joined
-  later. A failed DERP sweep, iroh start or tunnel request is tried again after
-  2 s, doubling to 5 minutes. The pair and established transports keep their
-  own reconnect timers. A loss and a return each give one line. A stopped,
-  expired or refused pair ends its own road. A held pair (409) is tried again.
-  If every first attempt failed, the node says no road came online and why
-  (69). A temporary refusal of a tunnel alone gives 75. A bad flag or local
-  setting still ends the start at once (64 or 78).
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each
@@ -13796,7 +13818,8 @@ podssh serve
   in by its absolute path. The variables that serve reads (the proxy, the
   relay, the places of podssh's files) go into serve-NAME.env, a private file
   in the cache. The unit names it by --env-file; no token goes in the unit. A
-  pair that is not stored, where no other road serves NAME, gives 78. With
+  pair that is not stored, where no other road serves NAME, gives 78. Another
+  road (--derp, --quick-tunnel) with neither --allow nor a net gives 64. With
   --system --run-as USER, as root, it writes
   /etc/systemd/system/pod-agent-serve-NAME.service, with the probes and the
   codes of podssh node --install --system. The file of the variables is then
@@ -14434,9 +14457,13 @@ podssh update
   a quick tunnel's with the relay role behind it. It says so beside its record
   in the cache's detached directory. The signal goes while its run's lock is
   held and its record names its pid. The node takes the new binary with its
-  sessions (see the notes of podssh node); a line names each. A node that is no
-  run of --detach, as a unit of systemd, takes it by the signal USR2. kill or
-  systemctl kill sends it to its process or its unit; until then, and after
+  sessions (see the notes of podssh node); a line names each. The new binary
+  first reads the settings and the net that the node's variables name, as a
+  start does. Where one cannot be read, the node goes on with its own binary,
+  and its line says which and that update --rollback goes back; a restart takes
+  the new binary all the same, so put the file right before one. A node that is
+  no run of --detach, as a unit of systemd, takes it by the signal USR2. kill
+  or systemctl kill sends it to its process or its unit; until then, and after
   --rollback, a node goes on with its own binary.
 
   Exit 0 when the binary was replaced, or there was nothing to do; 69 when
@@ -17426,9 +17453,9 @@ than a word in clear that both ends read documents. A node of the net lets
 in each member that the document held names: whoever holds the owner's
 private key decides who reaches the user's nodes, so that key is kept as a
 login key is; a removed member is refused by each node that holds the newer
-document, but for a grant that somebody else made for its key: that opens one
-session until it ends or its serial is in `--revoked` (T-1372). A document that
-ended lets nobody in by the net.
+document, with a grant or a bearer too (T-1372), and loses its open session
+within seconds (T-1319). A line of the node's own `--allow` wins over the
+document. A document that ended lets nobody new in by the net.
 
 The net's membership opens a node's door, never its login, but one grant
 (T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy

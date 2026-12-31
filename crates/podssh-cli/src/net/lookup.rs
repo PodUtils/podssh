@@ -150,8 +150,12 @@ pub fn add_line_unless_held(name: &str, key: &podssh_relay::identity::PublicKey,
 }
 
 /// The check of a node's key by the net: `None` when the net does not name
-/// `label`; else whether `key` is the member's, and why not.
+/// `label`; else whether `key` is the member's, and why not. A net that
+/// cannot be read could name it, so no key passes then (T-1412).
 pub fn check_key(label: &str, key: &podssh_relay::identity::PublicKey) -> Option<Result<(), String>> {
+    if let Err(why) = store::door() {
+        return Some(Err(no_word(key, &why)));
+    }
     let member = member(label)?;
     Some(match member.key.matches(key) {
         true => Ok(()),
@@ -162,6 +166,14 @@ pub fn check_key(label: &str, key: &podssh_relay::identity::PublicKey) -> Option
             member.key
         )),
     })
+}
+
+/// Why no key passes by a net that cannot be read, and what to do.
+fn no_word(key: &podssh_relay::identity::PublicKey, why: &str) -> String {
+    format!(
+        "the net's document cannot be trusted, so the net cannot say whose key {key} is: {why}; repair it, or name \
+         the node's key with --node-key KEY"
+    )
 }
 
 #[cfg(test)]

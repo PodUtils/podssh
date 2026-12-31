@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:204-220`,
-  `scripts/gate.sh:414-417`). The help omits the work record, interop, the man
+  `scripts/gate.sh:419-422`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:143-451`).
+   (`scripts/gate.sh:143-456`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -1188,7 +1188,7 @@ Read:
    that CI runs the box.
 
 Pitfall: the live path can drop a session (179 of 180 short sessions,
-`docs/STATUS.md:558`). Run a failure again by hand and record it. Never retry
+`docs/STATUS.md:552`). Run a failure again by hand and record it. Never retry
 inside the job.
 
 ## Decision
@@ -2051,7 +2051,7 @@ Read, in the tree as it is now:
   build must fail at `/nonexistent`; the control, with `CC` alone, must not
   stop there.
 - `docs/development.md:348-350` states the rule with `CXX`, and
-  `docs/STATUS.md:980` records the measurement. Rule 4 of
+  `docs/STATUS.md:974` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
 - `.github/workflows/build.yml:149-157` runs the plant on each push.
@@ -2082,7 +2082,7 @@ the same script in its step "the no-C rule is load-bearing".
 (CXX=/nonexistent)"). Measured with `sh scripts/dev.sh plant` in
 `rust:1-alpine`: the C plant failed twice for the right reason, the C++ plant
 failed at `CXX=/nonexistent`, the control with `CC` alone was not stopped
-there, and the clean tree built (`docs/STATUS.md:980`). The CI run of
+there, and the clean tree built (`docs/STATUS.md:974`). The CI run of
 `eacd94e`, which contains `a378863`, passed, with its step "the no-C rule is
 load-bearing".
 
@@ -2475,7 +2475,7 @@ Read:
 
 - `scripts/box/seccomp.json:11-18`: `bind` fails with EACCES for each socket,
   whatever its family.
-- `docs/STATUS.md:549`: in sandbox A, `bind` is refused for AF_INET and
+- `docs/STATUS.md:543`: in sandbox A, `bind` is refused for AF_INET and
   allowed for AF_UNIX. In the KTM report (read there), `doctor` printed
   `Permission denied (os error 13)` for AF_INET, and "bound" for an AF_UNIX
   path and for the abstract namespace.
@@ -4968,7 +4968,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
   and said that "the real sandbox is not run yet"; `docs/irc.md` said "No command uses the IRC
   client yet", with T-097 and T-098 as its known defects; `docs/STATUS.md` said "Over IRC too
   (T-252, partial)". Each part is built: the reverse road (its rows, `docs/STATUS.md:180`, `:184`), two runs
-  in real sandboxes (T-001; `docs/STATUS.md:518-549`), and `podssh chat --irc` (T-252, done, as
+  in real sandboxes (T-001; `docs/STATUS.md:518-543`), and `podssh chat --irc` (T-252, done, as
   T-097 and T-098 are). Of the same kind: `docs/design.md`'s summary and the head of its section
   4, and the row of `podssh-terminal` in `docs/architecture.md`. The triage's commit corrected
   each in place.
@@ -4995,7 +4995,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 3. A status written beside an id in those documents (`T-NNN, partial`, `(T-NNN, open)`) agrees
    with the index, unless its paragraph reads at a date or at a commit, as the record's readings
    do (`TODO/RULES.md:159-164`): "T-099, partial" of 2026-10-10 is such a reading
-   (`docs/STATUS.md:930`).
+   (`docs/STATUS.md:924`).
 4. `TODO/RULES.md` says it, beside the rules of citations.
 
 ## Decision
@@ -7460,7 +7460,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   with `O_NOFOLLOW` and `create_new` and given `mode` whatever the umask; `Err` leaves the path as it was and no
   temporary file. pod-core's own cache write calls it with `0o600, false` and takes any `Ok` as written.
 - podssh's writes of a whole private file through a temporary one and a rename (five, not two):
-  - `crates/podssh-cli/src/net/store.rs:115` `fn replace` (the file of `PODSSH_NET`): `let tmp =
+  - `crates/podssh-cli/src/net/store.rs:160` `fn replace` (the file of `PODSSH_NET`): `let tmp =
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
   - `crates/podssh-cli/src/share/file.rs:309` `fn replace` (a node's share file): the same body, the rename at line
     315.
@@ -7474,7 +7474,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   None of the five syncs the directory after the rename.
 - The others that write through a new file, or sync a directory, are not such a replace (see `## Decision`):
   `crates/podssh-cli/src/keygen_cert.rs:153`, `crates/podssh-cli/src/keygen_change.rs:143`,
-  `crates/podssh-cli/src/node_install/system_install.rs:147` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
+  `crates/podssh-cli/src/node_install/system_install.rs:151` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
   with update/keep.rs:149 (in `pod-release` of podcrates since `v0.77.0`) (`pub fn sync_dir`), `crates/podssh-cli/src/chat/files.rs:81`,
   `crates/podssh-cli/src/cp/clobber.rs:328`, `crates/podssh-ssh/src/known_hosts/edit.rs:254`,
   `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs` line 97 at `d434da877` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
@@ -7540,7 +7540,7 @@ The same tests pass, and no copy of the replace is left (a search for the tempor
 
 ## Correction
 
-- The spent-grant record is not podssh's: `crates/podssh-cli/src/grants.rs:186` `spent_of` only names its place,
+- The spent-grant record is not podssh's: `crates/podssh-cli/src/grants.rs:231` `spent_of` only names its place,
   and `Spent::at` is `pod-relay`'s (`PodUtils/podcrates:crates/pod-relay/src/grant/spent.rs:110`, its `sync_dir`),
   which makes a new file for each grant (`create_new`) and fails when its directory's sync fails: not a replace, and
   not podssh's to change (Rule Q3). `cargo test -p podssh-cli --lib grants` stays in the Prove, untouched.
@@ -8982,7 +8982,7 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:421` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:425` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
@@ -9083,7 +9083,7 @@ Read at the code, 2026-12-10:
    user's trust; `tls_wrap.rs:24` and `ech.rs:206` know `trust` and called `connect_error` without it.
 4. `crates/podssh-cli/src/flags/session.rs`: no `pair-file` row, though `flags/mux.rs:50` and `ssh` have one; the
    child of `start` gets `args.argv` whole (`session/start.rs:61`), so the parser is the only gap.
-5. `crates/podssh-cli/src/channel.rs:255` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
+5. `crates/podssh-cli/src/channel.rs:234` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
    carries no reason, to `channel_said::not_allowed`, which always advised `net add`. The client knows its key and the
    net document that this process installed (`e2e::net::installed()`, `Docs::shares_with`).
 
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6331` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6390` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9454,7 +9454,7 @@ the suite on a `macos-15` runner have grown to the edge of the limit.
 
 ## Premise
 
-`.github/workflows/build.yml:424` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
+`.github/workflows/build.yml:427` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
 that hung: its lines move until the cut, and its longest pauses are the build's warnings (311 s, 154 s, 143 s) and tests
 of a minute (`a_stopped_node_is_restarted_by_its_heartbeat`, the 409 window).
 
@@ -9469,7 +9469,7 @@ The next gate's `macos` job passes within the limit.
 
 ## Done
 
-2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:426`). The next gates' `macos` passed: run 48511170432
+2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:429`). The next gates' `macos` passed: run 48511170432
 (the push of `65f58f7`, under the old limit) and run 48534873301 (`8d1429b`, the first under the new one, 58 minutes,
 each job green). The 58 minutes say the old limit had no room left; a split of the suite is the step after 90.
 

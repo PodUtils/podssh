@@ -311,20 +311,20 @@ const FIRST: &[&str] = &[
      other link ends before it sends anything, so it opens nothing at \
      the node's TARGET. Each resume races them again, and -v says which road answered first.",
     "[user@]derp:TICKET[/ROUTE] reaches a node of the DERP road (see podssh node --derp), in each build: the ticket's \
-     server first. The rest of the list follows in its order, when the list holds that server. The list is that of \
+     server (if listed) and any last winner first, then up to 12 servers in all with overlapping waits. The list is that of \
      --derp-server, PODSSH_DERP_SERVER or Tailscale's fleets (tailcat's, then the main fleet unless \
      PODSSH_DERP_MAIN=no). On that list a node whose home went away calls the next server home. This client's key on \
      the servers is new for each run; the end-to-end channel runs to the node's key that the ticket names. The node \
      lets this client's key (see --client-key) in by its allowlist, so --no-e2e is refused (64). The host key is \
      recorded under derp: and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6, HostName and \
-     --direct cannot go with it. -v says each server tried or missed, and which carried the session. A node silent for \
-     15 s may be offline, and its home server's answer that it is not there says it is: ssh exits 255 with a line that says so.",
+     --direct cannot go with it. -v says each server tried or missed, and which carried the session. A reply that the node is absent rules out only that server. \
+     An offline node usually takes 11 to 12 s on the default fleet (exit 255). The limit is 15 s or a shorter ConnectTimeout.",
     "A first login to node://NAME waits up to 45 s if each road reports the node away. A line gives the seconds left. \
      ConnectTimeout sets the total road wait, including dials. A shorter command timeout takes precedence. SSH, copies, run, job and a standalone mux use it. \
      A mux that already schedules retries keeps its pauses and its own wait limit. A key or node-door refusal ends the login.",
     "node://NAME with --derp-ticket TICKET adds the DERP road to the race: the iroh road of --iroh-ticket first, the \
      pair's road 250 ms later, the DERP road 250 ms after that. Each starts at once when the roads before it failed. \
-     The DERP road stops when the node does not answer in 15 s, or at once when its home server says it is not there; then the \
+     The search continues if the home server says the node is absent. If no server finds the node, the \
      next road starts. The tickets name one node, or the run is refused (64). The ticket is kept under NAME in the \
      cache (derp-NAME.ticket). A later podssh ssh node://NAME that gives none dials it only once the roads before it \
      failed. It dials it as the only road, too, when no pair is stored under NAME: the fallback that podssh takes, \

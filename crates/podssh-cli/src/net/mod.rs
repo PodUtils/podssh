@@ -9,7 +9,8 @@
 //! name is a destination (`lookup`); a relay role mints for the members
 //! (`mint`, T-455).
 //!
-//! The owner's commands (`edit`): `init NAME`, `add NAME KEY`, `rm NAME`,
+//! The owner's commands (`edit`): `init NAME`, `add NAME KEY`, `rm NAME` (or
+//! `rm KEY`, T-1372),
 //! `renew`, `policy set FILE` and `policy clear`; each signs a document with
 //! a higher serial. Each end's: `ls`, `show`, `take FILE`, `policy show` and
 //! `policy check FROM TO` (T-430, `policy`), which says what the policy lets
@@ -27,6 +28,9 @@
 
 pub mod admit;
 pub mod doc;
+mod docs;
+// The lists of a node's door, and each session's question of it (T-1319).
+pub mod door;
 mod edit;
 // A gateway's routes in the document (T-902), and its commands.
 pub mod gateway;
@@ -58,6 +62,8 @@ pub mod policy_ssh;
 pub mod token;
 // A node's net from a signed document at an https:// URL (T-715).
 pub mod remote;
+// The keys that the owner removed, which no credential lets in (T-1372).
+pub mod removed;
 // A destination tag:NAME, each member of the tag in turn (T-750).
 pub mod tag;
 // What a policy changes, and its expectations (T-749).
@@ -67,6 +73,8 @@ pub(crate) mod policy_words;
 pub mod reached;
 pub mod sign;
 pub mod state;
+// The question of an open session once a list of the door changed (T-1319).
+pub(crate) mod stays;
 pub mod store;
 
 use std::io::Write;
@@ -204,7 +212,7 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
     let (words, shape) = match word {
         "init" => (1, "init NAME"),
         "add" => (2, "add NAME KEY"),
-        "rm" => (1, "rm NAME"),
+        "rm" => (1, "rm NAME|KEY"),
         "take" => (1, "take FILE"),
         "invite" => (1, "invite NAME"),
         // NAME is the token's own choice when it is not given.
@@ -282,13 +290,17 @@ pub(crate) fn held() -> Result<store::Held, Refusal> {
 pub(crate) fn summary(held: &store::Held) -> String {
     let doc = &held.signed.doc;
     let state = if doc.expires <= now() { "ended" } else { "until" };
+    let members = match doc.removed.len() {
+        0 => format!("{} members", doc.members.len()),
+        n => format!("{} members, {n} removed keys", doc.members.len()),
+    };
     format!(
-        "the net {}, serial {}, of the owner {}, {state} {}, {} members ({})",
+        "the net {}, serial {}, of the owner {}, {state} {}, {} ({})",
         doc.name,
         doc.serial,
         sign::owner_fingerprint(&doc.owner),
         crate::pairs::utc(doc.expires * 1000),
-        doc.members.len(),
+        members,
         held.path.display()
     )
 }

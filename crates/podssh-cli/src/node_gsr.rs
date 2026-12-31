@@ -70,6 +70,16 @@ pub(crate) fn check(args: &NodeArgs) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// What a service of the road needs (T-1412): the road in this build (70),
+/// its flags (64) and the secret's file.
+pub(crate) fn ready(args: &NodeArgs) -> Result<(), Refusal> {
+    if !cfg!(feature = "gsr") {
+        let flag = if args.gsr { "--gsr" } else { "--gsr-secret-file" };
+        return Err(Refusal { message: crate::gsr::not_built(flag), code: EXIT_NOT_IMPLEMENTED });
+    }
+    check(args)
+}
+
 /// Each check of the node that needs no network, done.
 #[cfg_attr(not(feature = "gsr"), allow(dead_code))]
 pub(crate) struct Ready {

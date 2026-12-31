@@ -104,7 +104,7 @@ fn fetched(mint: &Mint) -> Option<&Arc<Fetched>> {
 /// The first copy of the list of a URL that `mint` names, fetched now, on a
 /// runtime of its own whose threads end before the role's starts, and
 /// before the role takes a connection: a fetch that fails stops the start
-/// (78), as a file that cannot be read does. The words of the first line,
+/// (69); a file that cannot be read stops it with 78. The words of the first line,
 /// after whom it mints for; none for a file.
 pub(crate) fn first(mint: &Mint) -> Result<String, Refusal> {
     let Some(copy) = fetched(mint) else { return Ok(String::new()) };
@@ -114,7 +114,11 @@ pub(crate) fn first(mint: &Mint) -> Result<String, Refusal> {
         .map_err(|e| Refusal::config(format!("could not start the async runtime: {}", podssh_ws::text::said(&e))))?;
     let came = runtime.block_on(copy.refresh());
     runtime.shutdown_timeout(FETCH_TIMEOUT);
-    let list = came.map_err(|why| Refusal::config(format!("--mint keys:{}: {why}", copy.shown())))?;
+    // The network can come later, and a service manager starts again after 69.
+    let list = came.map_err(|why| Refusal {
+        message: format!("--mint keys:{}: {why}", copy.shown()),
+        code: crate::exitmap::sysexits::EX_UNAVAILABLE,
+    })?;
     let bad = match list.bad_lines() {
         [] => String::new(),
         lines => format!("; {}, and let nobody in", podssh_relay::identity::allow::bad_lines_said(lines)),

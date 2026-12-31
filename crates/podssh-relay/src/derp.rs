@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 pub use pod_derp::{
-    carry, client, conn, far, frame, key, link, packet, recv, rtt, send, ticket, Conn, Dialer, Key, Link, Names, Node,
-    Secret, Server, Ticket, FEATURES,
+    carry, client, conn, far, frame, key, link, packet, recv, rtt, search, send, ticket, Conn, Dialer, Key, Link,
+    Names, Node, Secret, Server, Ticket, FEATURES,
 };
 
 /// Where the lines of a connection go, for the user.

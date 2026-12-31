@@ -59,6 +59,9 @@ impl server::Handler for Far {
         data: &[u8],
         session: &mut ServerSession,
     ) -> Result<(), Self::Error> {
+        if data == b"no answer" {
+            return session.close(channel);
+        }
         session.channel_success(channel)?;
         let command = String::from_utf8_lossy(data).into_owned();
         let code = command.strip_prefix("exit ").and_then(|n| n.parse().ok()).unwrap_or(0);
@@ -218,6 +221,11 @@ async fn mux_master_serves_check_a_session_and_a_stdio_forward() {
             let c = client::connect(&path).await.expect("a master");
             let fds = [stdin_r.as_raw_fd(), out_w.as_raw_fd(), err_w.as_raw_fd()];
             assert_eq!(c.session_on(request, fds, &log).await, 3, "the session's status");
+            // An exec can arrive even when the server sends no success.
+            let request = SessionRequest { command: b"no answer".to_vec(), ..Default::default() };
+            let c = client::connect(&path).await.expect("a master");
+            let (code, record) = crate::outcome::scoped(c.session_on(request, fds, &log)).await;
+            assert_eq!((code, record.facts.end), (255, Some("lost")));
             // The master made them non-blocking while it used them, and put
             // the flags back: they are the client's terminal too.
             for fd in fds {

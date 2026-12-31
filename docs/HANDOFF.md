@@ -1,15 +1,17 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-29, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-31, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## Where things stand
 
-- **`v1.1.0-beta.4` is out** (2026-12-29, `394e1cee6`, tag run 52554989111). Its notes say what was checked
-  (`docs/releases/v1.1.0-beta.4.md`). Three users said SHIP to its candidate. The image has no attestation (T-1393).
-- **Next:** the DERP home (T-1376), then `v1.1.0-beta.5` (`TODO/PROGRESS.md`, "Work order").
+- **`v1.1.0-beta.5` is out** (2026-12-30, `9b8588f03`, tag run 52831282456). Its notes say what was checked
+  (`docs/releases/v1.1.0-beta.5.md`). The image has no attestation (T-1393). No repaired `v1.0.x` comes.
+- **Next:** what beta.5 left, then `v1.1.0-beta.6` (`TODO/PROGRESS.md`, "Work order").
+- **Runners:** GitHub can be short of Apple silicon (`macos-15`): a job that is "not acquired" is run again with
+  `gh run rerun ID --failed`, which works only once the whole run has ended.
 - **The gate:** a push to `main` queues its gate behind the one before; off `main` a newer push cancels. To gate a
   commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R
   PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`).
@@ -27,33 +29,27 @@ This page keeps no history: git does.
 - **The relay role is frozen** to fixes (the owner's ruling "Relays", `docs/decisions.md`): each fix of
   `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates.
 
-## Open branches and worktrees
+## Drafts
 
-Read on 2026-12-29. A worktree is under `.claude/worktrees/`. Local branches are on the lead's machine alone.
+Read on 2026-12-31. These branches are on the lead's machine alone, in its main checkout; there is no worktree for them. A local file
+`.tmp/HANDOVER.md` at the root of that checkout, if it exists, holds the work in progress, and `.tmp/BRANCHES.md` each branch.
 
-| Branch (worktree) | Holds |
+| Branch | Holds |
 | --- | --- |
-| `w-beta` (`home2`) | The release commit `394e1cee6`, and this record |
-| `w-lock` (`lock`) | For beta.5: a mux whose home was deleted ends (T-1348), committed; the lock file (T-1349), WIP |
-| `w-connect` (`autostart`) | For beta.5: `mux connect` starts the mux (T-1350) and `KnownHostsCommand` (T-1351), both WIP |
-| `w-exec` (`exec`) | A `ProxyCommand` of an ssh_config file after consent (T-1300), WIP, not built |
-| `w-t18` (`t18`) | Tests of the copy both ways, on Linux and Windows (T-1346) |
-| `w-bench` (`bench`) | A bench with a loss of segments, WIP |
-| `w-issuer` (`issuer`) | Tests of grants and bearers at a node of a net (T-1372) |
-| `w-record` (`record`) | An older draft of the record; its entries are on `main` |
-| `w-t1319` (`t1319`) | T-1319, parked: waits for a hook of podcrates |
-| `w-predict` (`predict`) | T-1299, waits for a security review; in no build |
-| `w-keep` (`keep`) | T-1305 and T-1306, not finished |
-| `w-batch-b` (`drafts`) | The relay's cap (T-1084) and older drafts |
-| `tmp-msvc` (`msvc`) | A cancelled trial, also `draft/msvc-variants`: leave the branch, remove the worktree |
-| `ra-gw-names` (beside the checkout, `podssh-wt/b3`) | A gateway test, three commits not on `main` |
-| `w-endpoint`, `w-fix`, `w-home`, `w-int-next`, `w-join`, `w-mux`, `w-pace`, `w-russh-next`, `w-take`, `w-tunfix`, `w-tunnels`, `w-win` | In `main` already; their worktrees can go |
+| `b6-mux-fix-new` | The mux for programs (T-1348 to T-1350, T-1383 to T-1386) with the repairs of its first reading |
+| `b6-start-repair` | A node that starts on the roads that answer (T-1377), with the repairs of its reading; the repairs are read by nobody |
+| `b6-node-back` | The node's half of T-1414; it needs a change of podcrates |
+| `b6-hostc7` | hostc's protocol 7 (T-1415), read by nobody |
+| `b6-warm-trip` | A warm mux kept ready between commands (T-1343); its measurement showed no clear gain |
+| `b6-mux-more` | The first step of T-1364, WIP |
+| `w-connect` | `KnownHostsCommand` (T-1351), WIP |
+| `w-exec` | A `ProxyCommand` of an ssh_config file after consent (T-1300), WIP, not built |
+| `w-keep` | T-1305 and T-1306, not finished |
+| `w-predict` | T-1299, waits for a security review; in no build |
+| `w-t18`, `w-bench` | Tests of the copy both ways (T-1346); a bench with a loss of segments, WIP |
 
-On a Linux guest, not yet here: `ways-rig` of podssh (the acceptance rig, T-1381), `node-start` of podssh (T-1377),
-and `derp-home` of podcrates (PodUtils/podcrates@T-4649, from `v0.99.0`).
-
-The main checkout is at `2d66b8a18`, behind `origin/main`, with uncommitted edits of this file and of
-`TODO/PROGRESS.md` that are older than the release.
+The first form of T-1377 is in the history of `main` (`94274ba22`) and taken back by `cbaf8fadb`: revert that commit first, then take the
+commits of `b6-start-repair` after `21c206177`.
 
 ## Older drafts that wait
 
@@ -67,8 +63,7 @@ The main checkout is at `2d66b8a18`, behind `origin/main`, with uncommitted edit
 | Who | What |
 | --- | --- |
 | The owner | The question of rule 2 (`TODO/PROGRESS.md`); the owner's word that podssh is stable (T-687) |
-| PodUtils/podcrates | Review of `derp-home` and its release `v0.100.0` (PodUtils/podcrates@T-4649); then podssh's part of T-1376 |
-| The lead | A second reader for `derp-home` before the review; then the workers' rig and node start |
+| PodUtils/podcrates | A wake of the waits of a node after its network came back (T-1414) |
 | dot-bridge | It builds podssh in, off by default. Write to it when work on its four wishes begins (T-1383 to T-1386) |
 | A user | Pins each node with `--derp-server` and tests it over DERP alone after a restart |
 
@@ -76,11 +71,7 @@ The main checkout is at `2d66b8a18`, behind `origin/main`, with uncommitted edit
 
 - **The owner's Windows PC** is a thin client: it reads, edits and uses git; it builds nothing.
 - **A real Windows Server** runs the Windows suite, when its owner gives a window.
-- **Linux guests:** one runs the record check; one holds the long renewal test; one runs the workers and their labs; a
-  second one for builds was asked for. A borrowed guest goes back when its work ends.
-- **The long renewal test:** a node `long` runs since 2026-12-29 with a pair that ends on 2027-01-01 about 12:30Z. It
-  renews by itself about 2026-12-31 12:30Z: read `node.log`. Then `podssh relay revoke long` with its own cache
-  folder, end the node, and remove its folder `~/long`.
+- **Linux machines** are lent for a piece of work and go back when it ends; none is held on 2026-12-31.
 
 ## Open COORD issues
 
@@ -111,7 +102,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #415 (COORD-177) | six asks of the merge of 2026-12-09: `pod-dns`'s cache before the system resolver, a hint in `Unresolved`, a `Tried` for the cleartext road, the quick tunnel's `http2+relay`, a shared `Dial`, a route watcher (T-1161, T-1195, T-1158, T-1184) |
 | #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
 | #419 (COORD-181) | the second lead's: `pod-relay`'s `rank::order` is not transitive, and a host that lost the race is no failure (T-1216, T-1218) |
-| #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, `NOT_HERE` at the home ends it; podssh keeps its bound of 15 s until a tag has them |
+| #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, the original stop at the first `NOT_HERE` is superseded by T-1376 |
 | #423 (COORD-184) | `(to podssh)`, the second lead's report of `gate (ssh)` and `windows` red: fixed in `a1d525f`, `d2bfaf2` and `0365748`; closes when the `windows` job of the gate on `draft/gate-0365748` passes |
 | #424 (COORD-185) | `pod-e2e`'s `ends::opening()`: the keys of the session whose target a node opens, for a login by the net's policy; blocks T-1228 |
 | #425 (COORD-186) | `pod-manual`'s `show_with` says nothing for a `PAGER` that cannot start; podssh checks the program itself until a tag has the line |
@@ -124,7 +115,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.99.0"` (taken 2026-12-30, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.100.0"` (taken 2026-12-30, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
@@ -138,7 +129,7 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
-`v0.99.0` (PodUtils/podcrates#354 lists the steps of `v0.94.0` to `v0.96.0`) had no adoption patch. Of the steps since `v0.93.0`, these are left,
+`v0.100.0` (PodUtils/podcrates#354 lists the steps of `v0.94.0` to `v0.96.0`) had no adoption patch. Of the steps since `v0.93.0`, these are left,
 each with the podssh copy that still works: `pod_identity::net` in the place of `net/doc.rs`, `net/policy.rs` and
 `net/sign.rs` (T-1249); `Key::of_member` for a member with no DERP ticket (T-1188); `net::listen::parse` for the
 far host's listeners (T-1241); `Settings::adaptive_order` stays off. New crates that the releases name and that

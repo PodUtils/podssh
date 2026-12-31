@@ -39,7 +39,9 @@ fn a_stopped_node_ends_the_derp_road_at_connect_timeout_with_the_line_that_says_
         LIMIT,
     );
     assert_eq!(rc, 255);
-    assert!(error.lines().last().unwrap().ends_with("in 2 s: it may be offline (ConnectTimeout)"), "{error}");
+    // The server's own wait can end at the same moment, and is then named too.
+    let last = error.lines().last().unwrap();
+    assert!(last.contains("in 2 s: it may be offline") && last.ends_with("(ConnectTimeout)"), "{error}");
     drop(lab.runtime);
 }
 

@@ -128,7 +128,16 @@ pub(crate) fn asked() -> bool {
 /// gives it the role `exit`. Each road calls it.
 pub(crate) fn ready(label: &str, me: &PublicKey) -> Result<(), Refusal> {
     let Some(plan) = PLAN.get() else { return Ok(()) };
-    let (line, listed) = crate::net::admit::exit_ready(me).map_err(|why| Refusal::config(format!("--exit: {why}")))?;
+    let (line, listed) = match crate::net::admit::exit_ready(me) {
+        Ok(ready) => ready,
+        // A service goes on with its other roads: each session of the exit
+        // asks the net again, and is refused until it lets it out (T-1412).
+        Err(why) if crate::node_install::env::service() => {
+            podssh_ssh::err_line!("podssh node: {label}: --exit: {why}; until then the exit lets nobody out");
+            return Ok(());
+        }
+        Err(why) => return Err(Refusal::config(format!("--exit: {why}"))),
+    };
     let dialled = dialled(plan);
     let ranges: Vec<&str> = dialled.iter().map(|(word, _)| word.as_str()).collect();
     let inside = match ranges.is_empty() {

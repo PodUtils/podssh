@@ -46,6 +46,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::net::door::E2e;
 use podssh_relay::identity::file;
 use podssh_relay::quick::keep::{self, Gone, Keep, Say};
 use podssh_relay::quick::origin::Visitors;
@@ -53,7 +54,7 @@ use podssh_relay::quick::register::Connector;
 use podssh_relay::quick::{api, token};
 use podssh_relay::reverse::framing::SessionId;
 use podssh_relay::reverse::routes::Route;
-use podssh_relay::reverse::{self, E2e, Handler, Layered};
+use podssh_relay::reverse::{self, Handler, Layered};
 use podssh_ws::ProxyChoice;
 use tokio::io::DuplexStream;
 use tokio::sync::watch;
@@ -334,6 +335,9 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
             let channel = channel_of(&label, key, door, err);
             // With keep.v1 where serve NAME keeps shells (T-1075).
             let (settings, budget) = (crate::node_serve::layer().off_the_pair(), reverse::layered::NODE_BUDGET);
+            // Before the keeper, which asks what each session of an older binary
+            // can have asked (T-1319).
+            crate::net::door::older::serves(&targets);
             // The upgrade's keeper: the sessions of the binary before this
             // one, and those that go to the next (T-679).
             let keeper = crate::node_upgrade::channel_keeper(&channel, settings.resume_deadline);
@@ -387,7 +391,7 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let ready = Box::new(move || {
         let _ = registered.send(());
     });
-    let told = crate::node_health::tunnel_say(say.clone(), None);
+    let told = crate::node_health::tunnel_say(say.clone());
     let keep = Keep { connector, visit, roads, say: told, ready, connections: CONNECTIONS };
     let keeping = keep::keep(keep, stopped);
     tokio::pin!(keeping);

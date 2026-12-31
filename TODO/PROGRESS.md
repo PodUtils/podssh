@@ -7,13 +7,14 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-29; the next session may resume on another host.
+Read on 2026-12-31; the next session may resume on another host.
 
 1. **The gate.** A push to `main` queues its gate behind the one before and off `main` a newer push cancels, so a
-   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `394e1cee6` CI run 52531861093 passed 20 of 20 jobs,
-   `macos` among them.
-2. **Releases.** The newest beta is `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`, tag run 52554989111: the warm SSH of
-   T-1293 to T-1304, `russh` 0.67.1 of T-1318, PodUtils/podcrates `v0.98.1`). Its `image` job was red, so the image has no
+   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `caad10262` CI run 52855708984 passed each job,
+   `macos` among them (its second try: the first got no machine).
+2. **Releases.** The newest beta is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, tag run 52831282456: the door of a node
+   follows the lists of its owner, T-1319, T-1372 and T-1412, and a mux and a session lose fewer roads, T-1376, T-1378,
+   T-1413 to T-1417; PodUtils/podcrates `v0.100.0`). Its `image` job was red, so the image has no
    attestation (T-1393). The newest stable is `v1.0.1` (2026-11-03, at `6ece1f9`). A beta goes out whenever it is needed
    and waits for no migration (the owner, 2026-12-25), after its gate and a black-box pass (T-809). podssh stays a beta
    until the owner calls it stable, and nothing goes to crates.io (T-687).
@@ -39,7 +40,7 @@ Read on 2026-12-29; the next session may resume on another host.
    T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
    #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
    (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
-   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1319 (podcrates' `ends::Door`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
+   COORD-172 #409, PodUtils/podcrates@T-3856), T-1358 (podcrates' `pod-dial`), T-1371 (podcrates' `pod-ws`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
    is an RFC), T-1207 and T-1208, filed by T-1164's run (2026-12-09), are done.
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
@@ -51,7 +52,7 @@ Read on 2026-12-29; the next session may resume on another host.
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.98.1` (taken 2026-12-26, T-684;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.100.0` (taken 2026-12-30, T-684;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -68,9 +69,10 @@ Read on 2026-12-29; the next session may resume on another host.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers (2026-12-29).** `draft/w-t1290` and `draft/w-t1285` wait on GitHub. Parts of `v1.1.0-beta.5`
-   are on local branches (the lock file and #466, `mux connect` and `KnownHostsCommand`), and work runs on the DERP home
-   and on the acceptance rig. `docs/HANDOFF.md`, "Open branches and worktrees", lists them.
+8. **Drafts (2026-12-31).** No worker runs. `draft/w-t1290` and `draft/w-t1285` wait on GitHub. On the lead's machine, none of
+   them on `main`: the mux for programs (T-1348 to T-1350, T-1383 to T-1386), read once and then repaired, its whole test set
+   not run to the end; a node that starts on the roads that answer (T-1377), whose repairs nobody has read; the node's half of
+   T-1414, which needs a change of podcrates; hostc's protocol 7 (T-1415), read by nobody. `docs/HANDOFF.md`, "Drafts", names the branches.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -91,8 +93,8 @@ Read on 2026-12-29; the next session may resume on another host.
 
 ## Next
 
-In order (2026-12-29): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) the "Work order" below:
-the DERP home, `v1.1.0-beta.5`, `v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
+In order (2026-12-30): (1) a red job of the gate, and what testers find in `v1.1.0-beta.5`; (2) the "Work order" below:
+`v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
 T-1289, T-1290; (4) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement
 of memory and copies with 40 machines.
 
@@ -107,7 +109,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1346 entries: 88 open, 25 partial, 27 blocked, 1206 done.
+`TODO/INDEX.md` holds 1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -119,30 +121,34 @@ operator interrupts it.
 
 After a red gate and a test that fails at random:
 
-**First the DERP home** (T-1376): a node that lost its way out is found again. The search itself is PodUtils/podcrates@T-4649.
+**First what `v1.1.0-beta.5` left**, in this order: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
+(T-1419; then its ignored test of `carrier_dns` runs again); the finds of the last readers, a false "not sent" first (T-1420, then T-1421 to
+T-1423).
 
-Then `v1.1.0-beta.5`, in this order (2026-12-29):
+Then `v1.1.0-beta.6`, in this order (2026-12-31):
 
-2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
+1. The mux for programs, a draft (State, item 8): the lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what
+   is under way (T-1383), the promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody
+   ended (T-1386). `mux connect` starts the mux (T-1350), and #466 (T-1348). Then `KnownHostsCommand` (T-1351).
+2. A node that starts on the roads that answer (T-1377), a draft too.
+3. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
+4. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
-3. The mux for programs, what is left of it: `mux connect` starts the mux also on Windows (T-1350), `KnownHostsCommand`
-   (T-1351).
-4. All roads on by default, and "fewer than three stand" shown (T-1379).
-5. Each last resort proven alone (T-1380).
-6. Speed: bulk beside commands (T-1340), commands with no pause between them and the first login below 2 s (T-1354), the
+5. All roads on by default, and "fewer than three stand" shown (T-1379).
+6. Each last resort proven alone (T-1380).
+7. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
    slow start of a download (T-1405).
-7. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
+8. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
    T-1352, T-1363 and T-1364.
 
-**The gate of beta.5:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
+**The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
 and a copy of 1 GB, on two guests.
 
 Behind it:
 
-2. `v1.1.0-beta.6`: `pod-dial` as one of the ways (T-1358); the same host key again, and another one stops (T-1360); profiles and two
+2. `pod-dial` as one of the ways (T-1358); the same host key again, and another one stops (T-1360); profiles and two
    versions side by side (T-1361); the hand-over at an update (T-1362, T-1365).
-3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind `v1.1.0-beta.6`: T-1319 (a removed
-   member keeps its access; blocked on podcrates), T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
+3. `podssh net` (machines of one owner reach each other by name with the PC off), directly behind them: T-1320 (stock tools by name), T-1321 (a failed renewal shown, a test at the public relay), T-1322 (blocked on podcrates), T-1323,
    T-1324, T-1325 to T-1329, T-1330.
 4. Copies with resume and several streams (T-1309, T-1311), forwards that end alone (in beta.4; a further fault is an entry),
    the weight for 60 machines (T-1339, T-1330, T-1368), then T-1366 and T-1367.
@@ -229,7 +235,8 @@ None blocks a session. What is the operator's:
   stable (T-687).
 - At any time: require the status `all` of the workflow `build` for `main`, if a required check is wanted (T-212);
   `main` requires none today.
-- Dependabot's updates reach `main` through a session (`docs/decisions.md`).
+- Dependabot's updates reach `main` through a session (`docs/decisions.md`). On 2026-12-31 #448, #452 and #467 to #470 are open; the CI of three was red,
+  as their branches hold tests that `main` has repaired since: let Dependabot rebase them, then read their CI.
 - Setting `PODSSH_THROUGHPUT_SSH` and `PODSSH_THROUGHPUT_KEY` adds an optional run on the real path of Q38; the
   netem lab on Actions measures in its place.
 - The notes of `docs/relay-operator.md` for the operator of the default relay, at any time, with no entry waiting:

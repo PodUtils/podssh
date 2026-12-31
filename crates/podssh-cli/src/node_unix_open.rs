@@ -114,7 +114,7 @@ impl Routed {
     /// once `admit` allows it.
     fn serve(&self, admit: Admit) -> Opening<DuplexStream> {
         let (ours, theirs) = tokio::io::duplex(PIPE);
-        let (routes, node) = (self.routes.clone(), self.node.clone());
+        let (routes, node) = (self.routes.clone(), crate::net::door::seated(&self.node));
         // A handover finds the channel by the layer's id of its session.
         let holds = node.holds.clone();
         tokio::spawn(holds.holding(async move {

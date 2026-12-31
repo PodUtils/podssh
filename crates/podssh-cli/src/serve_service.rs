@@ -58,6 +58,11 @@ impl ServiceFlags {
 /// A run of `podssh serve` after its other answers (`--print-unit`,
 /// `--audit-verify`, `--totp-new`): its code.
 pub fn run(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let code = ran(args, out, err);
+    crate::node_install::later::code("serve", code, err)
+}
+
+fn ran(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let service = &args.service;
     if args.name.as_deref() == Some(crate::serve_reload::WORD) {
         return crate::serve_reload::send(args, err);
@@ -111,7 +116,7 @@ pub fn run(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 /// `PODSSH_LISTEN=no`), as `serve::run` makes them again: here they come
 /// before the reaper's child, the child of `--detach` and the lock of
 /// `--env-file`, so that a run that serve would refuse starts none of them.
-fn usage(args: &ServeArgs) -> Result<(), Refusal> {
+pub(crate) fn usage(args: &ServeArgs) -> Result<(), Refusal> {
     crate::serve::one_mode(args).and_then(|()| crate::serve_node::check(args))?;
     let caps = crate::serve_listen::Caps {
         max_connections: args.max_connections.as_deref(),

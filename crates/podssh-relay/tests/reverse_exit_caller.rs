@@ -104,10 +104,11 @@ fn exit_node(tag: &str) -> Node {
     });
     let none: Arc<grant::Issuers> =
         Arc::new(|_: &PublicKey, _: &Ask| -> Result<(), String> { Err("no other issuer in this test".into()) });
-    let door = Door { node: identity(NODE).public(), issuers: none, spent: Spent::at(spent_dir(tag)), revoked: None };
+    let (me, spent) = (identity(NODE).public(), Spent::at(spent_dir(tag)));
+    let door = Door { node: me, issuers: none, spent, revoked: None, longest: podssh_relay::grant::LONGEST };
     let exit = door.clone();
     node.redeem = Some(Arc::new(move |peer: &PublicKey, ask: &Ask, blob: &[u8]| {
-        ends::Redemption::grant(exit_caller::redeem(&door, Some(&exit), peer, ask, blob, now()).map(|r| r.to_string()))
+        ends::Redemption::grant(exit_caller::redeem(&door, Some(&exit), peer, ask, blob, now()))
     }));
     node
 }

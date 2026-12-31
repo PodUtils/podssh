@@ -458,8 +458,8 @@
 450 issue open
 451 issue closed
 452 pull open
-453 pull open
-454 pull open
+453 pull closed
+454 pull closed
 455 issue closed
 456 issue closed
 457 issue closed
@@ -471,4 +471,8 @@
 463 issue open
 464 pull closed
 465 issue closed
-466 issue closed
+466 issue open
+467 pull open
+468 pull open
+469 pull open
+470 pull open

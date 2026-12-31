@@ -252,12 +252,18 @@ impl MuxClient {
                 log.error(&format!("Master refused session request: Permission denied: {reason}"));
                 None
             }
+            // An older master also sends this failure on a lost SSH reply.
+            Ok(Some(Message::Failure { reason, .. })) if reason == "the server refused to start the session" => {
+                log.error("control master: no confirmed start, the command may have run");
+                crate::outcome::shared_ended("lost");
+                None
+            }
             Ok(Some(Message::Failure { reason, .. })) => {
                 log.error(&format!("Master refused session request: {reason}"));
                 None
             }
             other => {
-                log.error(&format!("control master: an unexpected answer to the session request: {other:?}"));
+                log.error(&format!("control master: unexpected session reply {other:?}, the command may have run"));
                 // A master that went after it had the request may have sent it.
                 crate::outcome::shared_ended("lost");
                 None
@@ -289,6 +295,7 @@ impl MuxClient {
                     }
                     Ok(Some(other)) => {
                         log.error(&format!("control master: unexpected {other:?}"));
+                        crate::outcome::shared_ended("lost");
                         crate::outcome::failed("session");
                         return crate::run::EXIT_FAILURE;
                     }
@@ -344,5 +351,27 @@ fn refused(answer: Message) -> String {
         Message::PermissionDenied { reason, .. } => format!("permission denied: {reason}"),
         Message::Failure { reason, .. } => reason,
         other => format!("an unexpected answer: {other:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_a_definite_refusal_allows_another_try() {
+        for (reason, end) in
+            [("the server refused to start the session", Some("lost")), ("Session open refused by peer: no room", None)]
+        {
+            let (stream, mut peer) = UnixStream::pair().unwrap();
+            let mut client = MuxClient { stream, rid: 0, extensions: Vec::new() };
+            let log = Log::new(crate::LogLevel::Quiet);
+            let work = async {
+                wire::write(&mut peer, &Message::Failure { rid: 1, reason: reason.into() }).await.unwrap();
+                client.opened(1, &log).await
+            };
+            let (sid, record) = super::super::tests::bounded(crate::outcome::scoped(work)).await;
+            assert_eq!((sid, record.facts.end), (None, end));
+        }
     }
 }

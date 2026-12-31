@@ -79,6 +79,10 @@ pub(super) fn label(args: &ServeArgs, flag: &str) -> Result<String, Refusal> {
     if let Some(unit) = &service.unit_name {
         super::names::check(unit)?;
     }
+    if !service.uninstall {
+        // The words that a run of serve NAME refuses, before a service of them.
+        crate::serve_service::usage(args)?;
+    }
     Ok(name)
 }
 
@@ -90,7 +94,16 @@ pub(super) fn spec(args: &ServeArgs, name: &str, env_file: PathBuf) -> Result<Sp
     text::one_line(&words)?;
     let exe = super::this_binary()?;
     let unit_name = args.service.unit_name.clone();
-    Ok(Spec { kind: Kind::Serve, name: name.to_string(), exe, args: words, dir: None, env_file, unit_name })
+    Ok(Spec {
+        kind: Kind::Serve,
+        name: name.to_string(),
+        exe,
+        args: words,
+        dir: None,
+        env_file,
+        unit_name,
+        named: Vec::new(),
+    })
 }
 
 /// This user's service: the pair is read first, as a pair that is missing
@@ -100,6 +113,9 @@ fn user_service(args: &ServeArgs) -> Result<(Spec, Vec<String>), Refusal> {
     let name = label(args, "--install")?;
     unit_checks(args, &name)?;
     let mut notes = Vec::new();
+    let node = crate::serve_node::node_of(args, &name);
+    super::door::sources(&node, &super::Target::User, &mut notes)?;
+    super::door::of_serve(&node, &name, &super::Target::User, &mut notes)?;
     if let Ok(pair) = crate::pairs::stored(&name) {
         notes.push(format!(
             "the pair expires at {}: then serve exits with 77, and the service starts it again, in vain until a new \
@@ -107,7 +123,10 @@ fn user_service(args: &ServeArgs) -> Result<(Spec, Vec<String>), Refusal> {
             crate::pairs::utc(pair.expires_ms)
         ));
     }
-    let env_file = super::env_file(Kind::Serve, &name, &mut notes)?;
+    let pin = super::door::pin(node.net_url.is_some());
+    // The words are refused before the file is written.
+    super::print::serve_words(args, &name)?;
+    let env_file = super::env_file(Kind::Serve, &name, pin, &mut notes)?;
     Ok((spec(args, &name, env_file)?, notes))
 }
 

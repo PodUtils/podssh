@@ -312,7 +312,7 @@ pub const RELAY: &[&str] = &[
     "FILE of --mint keys:FILE may be an https:// URL, for a relay whose image has no writable volume: the list is \
     fetched through the host's proxy with the trust of --ca-file, 1 MiB at most. A fetch has 20 seconds and three \
     redirects at most, to https:// alone. It is fetched once before the relay takes a connection, which stops the \
-    start (78) when it fails. Then it is fetched again each --list-ttl SECONDS (300). A fetch that fails leaves \
+    start (69) when it fails. Then it is fetched again each --list-ttl SECONDS (300). A fetch that fails leaves \
     the copy to age, and a line on stderr says so; a copy older than its TTL and --list-stale SECONDS (3600) lets \
     no key mint until a fetch works. A file that cannot be read does the same. An answer of the server is the \
     list, whatever it holds: a page that is no list lets no key mint. A key taken off the list mints until the \

@@ -23,6 +23,8 @@ mod cleanup;
 // ConnectTimeout and the road's bound; `derp:derp:` (T-1278).
 mod derp_bound;
 mod derp_croc;
+// A removed member, and each other change of the door, while a session is open (T-1319).
+mod derp_door;
 mod derp_each;
 #[cfg(feature = "hyperdht")]
 mod derp_hyperdht;
@@ -46,6 +48,7 @@ mod derp_ygg;
 #[cfg(feature = "zerotier-test")]
 mod derp_zerotier;
 mod held_port;
+mod open_cat;
 mod ssh_harness;
 mod upgrade_support;
 // The TLS acceptor of the test's own CA.
@@ -186,7 +189,11 @@ fn lines_of(node: &mut Child) -> mpsc::Receiver<String> {
 /// The lines of `lines` up to the first that holds `needle`, that one last,
 /// within the limit.
 fn wait_for(lines: &mpsc::Receiver<String>, needle: &str) -> Vec<String> {
-    let deadline = Instant::now() + LIMIT;
+    wait_within(lines, needle, LIMIT)
+}
+
+fn wait_within(lines: &mpsc::Receiver<String>, needle: &str, limit: Duration) -> Vec<String> {
+    let deadline = Instant::now() + limit;
     let mut seen = Vec::new();
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -198,7 +205,7 @@ fn wait_for(lines: &mpsc::Receiver<String>, needle: &str) -> Vec<String> {
                     return seen;
                 }
             }
-            Err(_) => panic!("no line with {needle:?} from the node within {} s: {seen:#?}", LIMIT.as_secs()),
+            Err(_) => panic!("no line with {needle:?} from the node within {} s: {seen:#?}", limit.as_secs()),
         }
     }
 }

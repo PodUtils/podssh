@@ -26,7 +26,9 @@ use crate::exitmap::sysexits::{EX_CANTCREAT, EX_CONFIG, EX_NOPERM, EX_UNAVAILABL
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
 
-mod env;
+mod door;
+pub(crate) mod env;
+pub(crate) mod later;
 #[cfg(unix)]
 mod linger;
 pub(crate) mod lock;
@@ -42,6 +44,8 @@ mod system_text;
 mod text;
 mod ways;
 
+#[cfg(test)]
+mod door_tests;
 #[cfg(all(test, unix))]
 mod pod_unit_tests;
 #[cfg(all(test, unix))]
@@ -119,6 +123,8 @@ pub(crate) struct Spec {
     /// The name of `--unit-name` (T-1175); none: the neutral names of
     /// [`names::Names`].
     pub unit_name: Option<String>,
+    /// The files that its variables name, which a system unit lets through.
+    pub named: Vec<(String, PathBuf)>,
 }
 
 /// Whose service it is: this user's, or a system unit that runs as the
@@ -146,9 +152,14 @@ pub(crate) use ways::{install, install_with, uninstall};
 /// `podssh node`: the variables of `--env-file` and the lock of its service
 /// first, then the node, or its install or uninstall.
 pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    // The hosts of Cloudflare Access on the pair's road (T-718).
-    if let Err(refusal) = crate::access::take_flags(&args.access_hosts) {
-        return refusal.report("node", err);
+    let code = dispatched(args, out, err);
+    later::code("node", code, err)
+}
+
+fn dispatched(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.grant_to.is_some() && (args.install || args.print_unit) {
+        let why = "--grant-to mints one grant and ends: it goes with no --install and no --print-unit";
+        return Refusal::usage(why).report("node", err);
     }
     // Grants used once (T-226): one minted with the node's key, which serves
     // nothing, and the serials that a node refuses, on each road.
@@ -187,6 +198,11 @@ pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
                 return code;
             }
         }
+    }
+    // The hosts of Cloudflare Access on the pair's road (T-718), whose
+    // credentials a service has from the file above.
+    if let Err(refusal) = crate::access::take_flags(&args.access_hosts) {
+        return refusal.report("node", err);
     }
     if args.detach && (installing || removing || printing || args.temporary.is_some()) {
         let why = "--detach sends this run into the background: it goes with no --install, --uninstall, --print-unit \
@@ -248,9 +264,20 @@ pub(crate) fn this_binary() -> Result<PathBuf, Refusal> {
 
 /// The private file of the variables of `kind`'s service NAME, written now,
 /// and the notes on what it carries.
-pub(crate) fn env_file(kind: Kind, name: &str, notes: &mut Vec<String>) -> Result<PathBuf, Refusal> {
-    let (body, left) = env::body();
+/// `pin`: the settings file that the service reads and no other
+/// ([`door::pinned_settings`]).
+pub(crate) fn env_file(
+    kind: Kind,
+    name: &str,
+    pin: Option<PathBuf>,
+    notes: &mut Vec<String>,
+) -> Result<PathBuf, Refusal> {
+    let (mut body, left) = env::body();
     note_left(left, notes);
+    if let Some(path) = pin {
+        body.push_str(&format!("{}={}\n", crate::settings::SETTINGS_ENV, path.display()));
+        notes.push(format!("it reads the settings of {} alone", path.display()));
+    }
     let file = podssh_relay::cache::store_file(&env::file_name(kind, name), body.as_bytes())
         .map_err(|e| Refusal::config(format!("the file of the service's variables: {}", podssh_ws::text::said(&e))))?;
     notes.push(format!(
@@ -266,6 +293,9 @@ pub(super) fn note_left(left: Vec<String>, notes: &mut Vec<String>) {
         // A retired name says what replaced it (T-634); else it is a token.
         let why = match crate::retired::named(crate::retired::RETIRED, &variable) {
             Some(row) => row.refusal(),
+            None if env::NOT_CARRIED.contains(&variable.as_str()) => {
+                "a service that connects nowhere serves nothing".into()
+            }
             None => "a service keeps no token of the environment".to_string(),
         };
         notes.push(format!("{variable} is set and is not carried: {why}"));
@@ -287,6 +317,11 @@ fn prepare(args: &NodeArgs, target: &Target, print: bool) -> Result<(Spec, Vec<S
             "each start of the service would bring a new key, which an operator that pinned the node's key refuses",
         ),
         (args.iroh_ephemeral, "--iroh-ephemeral", "each start of the service would bring a new key and a new ticket"),
+        (
+            args.detach_name.is_some(),
+            "--detach-name",
+            "it names a detached run, and a service has the name of its node",
+        ),
     ];
     if let Some((_, named, why)) = refused.iter().find(|(given, ..)| *given) {
         return Err(Refusal::usage(format!("{flag} with {named}: {why}")));
@@ -300,6 +335,10 @@ fn prepare(args: &NodeArgs, target: &Target, print: bool) -> Result<(Spec, Vec<S
         let (cache, user) = (account.cache_dir(), &account.user);
         notes.push(format!("it reads the pair {name} and its keys from {}, the cache of {user}", cache.display()));
     }
+    if args.restart {
+        notes.push("--restart is left out: the service's manager starts it again after each end".to_string());
+    }
+    door::sources(args, target, &mut notes)?;
     // A pair that is missing or has expired makes a service that fails at
     // each start: it is read now, for this user's own service, also for a
     // unit that is only printed (T-1024).
@@ -307,12 +346,23 @@ fn prepare(args: &NodeArgs, target: &Target, print: bool) -> Result<(Spec, Vec<S
     // ssh-j's, localhost.run's, localtunnel's and bore's serve with no pair
     // (T-379, T-531, T-548, T-549, T-570, T-565, T-568, T-569).
     let tunnel = args.tunnel_asked();
-    let paired = !(args.iroh || args.derp || tunnel);
-    // The TARGETs first, as the node's own run checks them (64), then the
-    // pair (78).
-    if paired {
-        check_targets(args)?;
+    // So do a quick tunnel, the user's own frps and the GSRN road (T-300,
+    // T-498, T-707).
+    let gsr = args.gsr || args.gsr_secret_file.is_some();
+    let frp = !gsr && door::frp(args);
+    let paired = args.publish_tls.is_some() || !(args.iroh || args.derp || tunnel || args.quick_tunnel || frp || gsr);
+    if gsr {
+        crate::node_gsr::ready(args)?;
     }
+    // The TARGETs first, as the node's own run checks them (64), then the
+    // door, then the pair (78).
+    match args.publish_tls {
+        // Its TARGET is the flag's own.
+        Some(_) => crate::node_publish::refused(args)?,
+        None if paired => check_targets(args)?,
+        None => {}
+    }
+    door::check(args, &name, frp, target, &mut notes)?;
     let own = matches!(target, Target::User);
     let pair = match (&args.pair_file, !paired || !own) {
         (_, true) => None,
@@ -330,11 +380,12 @@ fn prepare(args: &NodeArgs, target: &Target, print: bool) -> Result<(Spec, Vec<S
     let env_file = match target {
         Target::System(_) => system_text::env_path(Kind::Node, &name),
         Target::User if print => env::planned(Kind::Node, &name)?,
-        Target::User => env_file(Kind::Node, &name, &mut notes)?,
+        Target::User => env_file(Kind::Node, &name, door::pin(args.net_url.is_some()), &mut notes)?,
     };
+    let named = env::files_here();
     let words = text::service_args(args, &name, &env_file)?;
     let unit_name = args.unit_name.clone();
-    Ok((Spec { kind: Kind::Node, name, exe, args: words, dir: None, env_file, unit_name }, notes))
+    Ok((Spec { kind: Kind::Node, name, exe, args: words, dir: None, env_file, unit_name, named }, notes))
 }
 
 /// The TARGETs of a node of the pair's road, as its run checks them (64): a

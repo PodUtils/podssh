@@ -22,20 +22,20 @@ use tokio::sync::oneshot;
 use tokio::task::AbortHandle;
 
 use crate::derp_croc::store_pair;
-use crate::{lines_of, wait_for, Lab, Node};
+use crate::{lines_of, wait_for, wait_within, Lab, Node};
 
 /// A way to the DERP server at `to`. The node's connections, those until
 /// `node_in`, stay; the others end with [`Gate::shut`], and new ones are
 /// refused until [`Gate::open`].
-struct Gate {
-    port: u16,
-    node_in: Arc<AtomicBool>,
+pub(crate) struct Gate {
+    pub(crate) port: u16,
+    pub(crate) node_in: Arc<AtomicBool>,
     shut: Arc<AtomicBool>,
     clients: Arc<Mutex<Vec<AbortHandle>>>,
 }
 
 impl Gate {
-    async fn start(to: u16) -> Gate {
+    pub(crate) async fn start(to: u16) -> Gate {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (shut, clients) = (Arc::new(AtomicBool::new(false)), Arc::<Mutex<Vec<AbortHandle>>>::default());
@@ -58,12 +58,12 @@ impl Gate {
         Gate { port, node_in, shut, clients }
     }
 
-    fn shut(&self) {
+    pub(crate) fn shut(&self) {
         self.shut.store(true, Ordering::SeqCst);
         self.clients.lock().unwrap().drain(..).for_each(|copy| copy.abort());
     }
 
-    fn open(&self) {
+    pub(crate) fn open(&self) {
         self.shut.store(false, Ordering::SeqCst);
     }
 }
@@ -399,7 +399,8 @@ fn podssh_transit_no_holds_at_a_resume_too() {
     let mut rig = Rig::new("resume-off", &[("PODSSH_TRANSIT", "no")], &["--resume-deadline", "1m"]);
     rig.gate.shut();
     rig.types(1);
-    let said = wait_for(&rig.said, "no new link within 60 s");
+    // podssh tries for the whole minute of --resume-deadline before it says so.
+    let said = wait_within(&rig.said, "no new link within 60 s", Duration::from_secs(90));
     assert_eq!(rig.transit.met(), 0, "{said:#?}");
     assert!(!said.iter().any(|line| line.contains("last fallback")), "{said:#?}");
     drop(rig.client);

@@ -54,7 +54,6 @@ pub const SERVE: &[&str] = &[
      then ends at once (75), with the first's pid, where it would meet the relay's 409.",
     // The flags of podssh node, and two roads at once (T-1075).
     super::notes_serve_node::NODE,
-    super::notes_serve_node::START,
     "Only public keys and user certificates (below) log in, with a one-time code after the key where --totp asks \
      for one (below). The keys \
      are each --authorized-key, and the lines of each --authorized-keys file; with neither, \

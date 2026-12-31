@@ -27,6 +27,7 @@ fn spec(kind: Kind, name: &str, words: &[String]) -> Spec {
         dir: None,
         env_file: PathBuf::from("/c/node-lab.env"),
         unit_name: None,
+        named: Vec::new(),
     }
 }
 

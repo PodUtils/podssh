@@ -1658,10 +1658,7 @@ the one that a node's ticket names for the run. With none that answers,
 iroh gets them all, and its own probes are the fallback. A client asks the
 ticket's relays first; iroh dials a peer's relay when it is in no list
 (READ: the relay actor reads its map only for a token). `podssh doctor`
-says the `/ping` of each relay, and the home relay. A node also sends the
-endpoint's upgrade before it takes a relay, and goes on to the next where it
-is refused (T-1377): a relay that wants a token of each client answers
-`/ping` and gives the endpoint 401.
+says the `/ping` of each relay, and the home relay.
 
 MEASURED offline (`cargo test -p podssh-iroh --test relays`, and
 `cargo test -p podssh-cli --features iroh-test --test iroh_road`): with a

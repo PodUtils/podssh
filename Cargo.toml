@@ -288,4 +288,4 @@ opt-level = 3
 [patch.crates-io]
 russh = { path = "vendor/russh" }
 russh-0-65 = { package = "russh", path = "vendor/russh-0.65" }
-iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.99.0" }
+iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.100.0" }

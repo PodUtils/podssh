@@ -141,3 +141,90 @@ fn a_system_unit_of_a_user_with_no_passwd_entry_is_refused_with_78() {
     assert!(err.contains("/etc/passwd") && err.contains("no-such-user-t709"), "{err}");
     assert!(out.is_empty(), "{out}");
 }
+
+/// Each flag that a service does not take is refused by `--install` itself,
+/// with its code and its name, and so is a road that the run would refuse
+/// (T-1412): nothing is installed with 0 to fail at each start.
+#[test]
+fn an_install_refuses_what_its_service_would_refuse() {
+    let home = scratch("t1412-refused");
+    store(&home, "lab", 0);
+    let node = ["node", "lab", "127.0.0.1:22"];
+    let serve = ["serve", "lab"];
+    let table: &[(&[&str], &[&str], i32, &str)] = &[
+        (&node, &["--temporary", "k"], 64, "--temporary"),
+        (&node, &["--ephemeral-key"], 64, "--ephemeral-key"),
+        (&node, &["--iroh", "--iroh-ephemeral"], 64, "--iroh-ephemeral"),
+        (&node, &["--ask"], 64, "--ask"),
+        (&node, &["--carrier", "stdio"], 64, "--carrier"),
+        (&node, &["--grant-to", "k"], 64, "--grant-to"),
+        (&node, &["--grant-route", "r"], 64, "--grant-route"),
+        (&node, &["--grant-for", "1h"], 64, "--grant-for"),
+        (&node, &["--detach"], 64, "--detach"),
+        (&node, &["--detach-name", "x"], 64, "--detach-name"),
+        (&node, &["--env-file", "x"], 64, "--env-file"),
+        // A published site has the TARGET of its flag.
+        (&node, &["--publish-tls", "127.0.0.1:443"], 64, "--publish-tls"),
+        // A road that needs a door, with neither --allow nor a net.
+        (&node, &["--quick-tunnel"], 64, "--allow"),
+        (&node, &["--derp"], 64, "--allow"),
+        (&node, &["--bore"], 64, "--allow"),
+        (&node, &["--frp", "f"], 64, "--allow"),
+        (&serve, &["--login-timeout", "9"], 64, "--login-timeout"),
+        (&serve, &["--max-connections", "4"], 64, "--max-connections"),
+        (&serve, &["--pending-max", "4"], 64, "--pending-max"),
+        (&serve, &["--stdio"], 64, "--stdio"),
+        (&serve, &["--listen", "127.0.0.1:0"], 64, "--listen"),
+        (&serve, &["--ask"], 64, "--ask"),
+    ];
+    let before = files(&home);
+    // No program is on PATH, so that a run that is not refused installs nothing.
+    let bin = home.join("none").display().to_string();
+    for (run, flags, code, says) in table {
+        for verb in ["--install", "--print-unit"] {
+            let args = [run, *flags, &[verb]].concat();
+            let (rc, out, err) = podssh(&home, &args, &[("PATH", &bin)]);
+            assert_eq!(rc, *code, "{args:?}: {out}{err}");
+            assert!(err.contains(says) && out.is_empty(), "{args:?}: {out}{err}");
+        }
+    }
+    // serve's login guards the pair's road; another road needs the node's door.
+    for road in ["--derp", "--quick-tunnel"] {
+        let (rc, out, err) = podssh(&home, &["serve", "lab", road, "--install"], &[("PATH", &bin)]);
+        assert!(rc == 64 && err.contains("--allow") && out.is_empty(), "{road}: {rc}: {out}{err}");
+    }
+    assert_eq!(files(&home), before, "a refused install writes nothing");
+    let site = ["node", "lab", "--publish-tls", "127.0.0.1:443", "--print-unit"];
+    let (rc, out, err) = podssh(&home, &site, &[]);
+    assert!(rc == 0 && out.contains("--publish-tls 127.0.0.1:443"), "{out}{err}");
+    // The GSRN road needs no pair: a build with none says so.
+    let gsr = ["node", "alone", "127.0.0.1:22", "--gsr", "--allow", "keys", "--print-unit"];
+    let (rc, _, err) = podssh(&home, &gsr, &[]);
+    assert!(rc != 78 && !err.contains("no pair"), "{rc}: {err}");
+}
+
+/// The settings and the net of an install are what its service reads: one
+/// that cannot be read stops the install (78), and names the file.
+#[test]
+fn an_install_with_a_net_or_settings_that_cannot_be_read_is_refused() {
+    let home = scratch("t1412-net");
+    store(&home, "lab", 0);
+    let gone = home.join("gone").display().to_string();
+    // A value that no line of the service's file holds is no value left out.
+    let two = "a\nb";
+    for (name, value) in [
+        ("PODSSH_NET", gone.as_str()),
+        ("PODSSH_NET", "net.doc"),
+        ("PODSSH_SETTINGS", &gone),
+        ("PODSSH_RELAY_RANK", two),
+        ("NO_PROXY", two),
+    ] {
+        for run in [&["node", "lab", "127.0.0.1:22", "--print-unit"][..], &["serve", "lab", "--print-unit"]] {
+            let (rc, out, err) = podssh(&home, run, &[(name, value)]);
+            assert_eq!(rc, 78, "{name}={value} {run:?}: {out}{err}");
+            assert!(err.contains(name) && out.is_empty(), "{name}={value} {run:?}: {out}{err}");
+        }
+    }
+    let (rc, out, err) = podssh(&home, &["node", "lab", "127.0.0.1:22", "--print-unit"], &[("PODSSH_NET", "no")]);
+    assert!(rc == 0 && !out.is_empty(), "{err}");
+}

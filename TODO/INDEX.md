@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1346 entries: 88 open, 25 partial, 27 blocked, 1206 done.**
+**1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 6 | 6 |
-| P1 | 19 | 7 | 7 | 182 | 215 |
-| P2 | 49 | 15 | 9 | 461 | 534 |
+| P0 | 0 | 0 | 0 | 8 | 8 |
+| P1 | 25 | 7 | 6 | 178 | 216 |
+| P2 | 55 | 15 | 10 | 460 | 540 |
 | P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 88 | 25 | 27 | 1206 | 1346 |
+| **All** | 100 | 25 | 27 | 1203 | 1355 |
 
 ## Entries
 
@@ -1325,7 +1325,7 @@ repository and CI).
 | [T-1316](repo.md) | P2 | S | M10 | chore | open | Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install |
 | [T-1317](relay.md) | P1 | S | M10 | defect | open | The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again |
 | [T-1318](ssh.md) | P1 | M | M10 | defect | done | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |
-| [T-1319](mesh.md) | P1 | M | M10 | defect | blocked | A member that the owner removed keeps its open sessions, and resumes them |
+| [T-1319](mesh.md) | P1 | M | M10 | defect | done | A member that the owner removed keeps its open sessions, and resumes them |
 | [T-1320](mesh.md) | P1 | L | M10 | feature | open | Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair |
 | [T-1321](mesh.md) | P2 | M | M10 | feature | open | A pair ends after 72 h, and the default relay renews none |
 | [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
@@ -1378,12 +1378,12 @@ repository and CI).
 | [T-1369](repo.md) | P2 | S | M10 | chore | open | The weekly check of the upstreams is red: cloudflared 2026.12.2 and tailscale-rs 0.8.1 |
 | [T-1370](multi.md) | P2 | S | M10 | defect | open | What the review of the held commands (T-1343) left |
 | [T-1371](ws.md) | P2 | S | M10 | defect | partial | A session through a relay can stand still when both ends send at full speed and read slowly |
-| [T-1372](mesh.md) | P1 | M | M10 | defect | open | A removed member comes in with a grant that somebody else gave it |
+| [T-1372](mesh.md) | P1 | M | M10 | defect | done | A removed member comes in with a grant that somebody else gave it |
 | [T-1373](copy.md) | P0 | S | M10 | defect | done | A recursive copy changes the mode of a directory that was there, and from Windows it locks it |
 | [T-1374](multi.md) | P2 | S | M10 | defect | open | A machine of a home does not find a login key that was given by a relative path, and does not say so |
 | [T-1375](ssh.md) | P0 | S | M10 | defect | done | A line that ends during the login is told as a refused key |
-| [T-1376](mesh.md) | P1 | M | M10 | defect | open | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
-| [T-1377](mesh.md) | P1 | S | M10 | defect | done | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
+| [T-1376](mesh.md) | P1 | M | M10 | defect | partial | A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it |
+| [T-1377](mesh.md) | P1 | S | M10 | defect | open | `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand |
 | [T-1378](mesh.md) | P1 | S | M10 | defect | done | A resume races no last fallback that did not carry the session, so the transit relay does not take over |
 | [T-1379](mesh.md) | P1 | M | M10 | feature | open | A node does not start three roads by default, and nothing says that fewer than three stand |
 | [T-1380](mesh.md) | P1 | M | M10 | measurement | open | No last resort is proven alone, and ZeroTier's road of a node ends and starts again every few seconds |
@@ -1418,7 +1418,16 @@ repository and CI).
 | [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
 | [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
+| [T-1412](mesh.md) | P0 | M | M10 | defect | done | The service of a node names each flag and each file of the node that it was installed for |
 | [T-1413](multi.md) | P1 | M | M10 | defect | done | The mux ends a session that would come back, because a new connection answers over another road |
 | [T-1414](multi.md) | P2 | S | M10 | defect | partial | A login in the first seconds after a road came back fails at once, where a wait of seconds would do |
 | [T-1415](roads.md) | P3 | M | M10 | defect | open | hostc's protocol 7: the hosted server refuses version 6, so podssh's hostc road fails |
 | [T-1416](resume.md) | P1 | S | M10 | defect | done | A layered operator waits for a spare after its session ended |
+| [T-1417](multi.md) | P0 | S | M10 | defect | done | A control master can report a command as unsent after losing its answer |
+| [T-1418](cli.md) | P2 | M | M10 | feature | open | podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name |
+| [T-1419](roads.md) | P2 | S | M10 | defect | blocked | The node of a DNS road can end with 69 after a session that was whole |
+| [T-1420](multi.md) | P1 | S | M10 | defect | open | `mux exec` can say `no_answer` and `sent` false in the moment in which the command goes out |
+| [T-1421](multi.md) | P2 | M | M10 | defect | open | A road that a mux gave up goes on dialing until its session ends |
+| [T-1422](resume.md) | P2 | S | M10 | defect | open | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
+| [T-1423](resume.md) | P2 | S | M10 | defect | open | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |
+| [T-1424](release.md) | P2 | S | M10 | chore | open | Two files of a release are not in `SHA256SUMS` |

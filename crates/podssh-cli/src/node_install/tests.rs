@@ -23,6 +23,7 @@ fn spec(args: &[&str]) -> Spec {
         dir: None,
         env_file: PathBuf::from("/c/node-lab.env"),
         unit_name: None,
+        named: Vec::new(),
     }
 }
 
@@ -313,7 +314,7 @@ fn the_file_of_variables_carries_the_proxy_and_never_a_token() {
     for absent in ["a-token", "NO_PROXY", "PODSSH_OFFLINE", "PATH", "EDITOR"] {
         assert!(!text.contains(absent), "{absent}: {text}");
     }
-    assert_eq!(left, ["PODSSH_RELAY_TOKEN"]);
+    assert_eq!(left, ["PODSSH_OFFLINE", "PODSSH_RELAY_TOKEN"]);
     // What it wrote, it reads back, in the order of the names.
     let read = parse(&text).unwrap();
     assert_eq!(read, [pair("PODSSH_CACHE_DIR", "/c"), pair("https_proxy", "http://proxy.example:3128")]);
@@ -330,14 +331,18 @@ fn the_file_of_variables_carries_the_proxy_and_never_a_token() {
 #[test]
 fn the_file_of_variables_carries_the_files_of_access_and_never_its_secret() {
     let pair = |n: &str, v: &str| (n.to_string(), v.to_string());
+    // A whole path of this system: the file holds each path whole, and on
+    // Windows `/etc` is not one, as it names no drive.
+    let dir = if cfg!(windows) { r"C:\podssh\" } else { "/etc/podssh/" };
+    let (id, secret) = (format!("{dir}access-id"), format!("{dir}access-secret"));
     let env = [
-        pair("PODSSH_CF_ACCESS_CLIENT_ID_FILE", "/etc/podssh/access-id"),
-        pair("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", "/etc/podssh/access-secret"),
+        pair("PODSSH_CF_ACCESS_CLIENT_ID_FILE", &id),
+        pair("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", &secret),
         pair("PODSSH_CF_ACCESS_CLIENT_SECRET", "the-secret-of-this-test"),
     ];
     let (text, left) = body_of(env.into_iter());
-    assert!(text.contains("\nPODSSH_CF_ACCESS_CLIENT_ID_FILE=/etc/podssh/access-id\n"), "{text}");
-    assert!(text.contains("\nPODSSH_CF_ACCESS_CLIENT_SECRET_FILE=/etc/podssh/access-secret\n"), "{text}");
+    assert!(text.contains(&format!("\nPODSSH_CF_ACCESS_CLIENT_ID_FILE={id}\n")), "{text}");
+    assert!(text.contains(&format!("\nPODSSH_CF_ACCESS_CLIENT_SECRET_FILE={secret}\n")), "{text}");
     assert!(!text.contains("the-secret-of-this-test"), "{text}");
     assert_eq!(left, ["PODSSH_CF_ACCESS_CLIENT_SECRET"]);
     assert_eq!(parse(&text).unwrap().len(), 2, "it reads the paths back");
@@ -395,4 +400,101 @@ fn the_service_of_a_node_keeps_its_hosts_of_access() {
     };
     let sys_unit = super::system_text::unit(&access_spec, &account).expect("a system unit");
     assert!(sys_unit.contains("RestartPreventExitStatus=64 77 78\n"), "{sys_unit}");
+}
+
+/// Each flag of `node` reaches its service, or the installer refuses it or
+/// reads it itself (T-1412).
+#[test]
+fn no_flag_of_a_node_is_left_out_of_its_service() {
+    use crate::flags::{FlagKind, NODE_FLAGS};
+    // What does not reach the service, and why.
+    let own = ["install", "uninstall", "print-unit", "system", "run-as", "unit-name", "env-file", "restart"];
+    let refused = [
+        "temporary",
+        "ephemeral-key",
+        "iroh-ephemeral",
+        "ask",
+        "carrier",
+        "grant-to",
+        "grant-route",
+        "grant-for",
+        "detach",
+        "detach-name",
+    ];
+    let mut kept = 0;
+    for row in NODE_FLAGS.iter().filter(|row| row.kind == FlagKind::Supported) {
+        let flag = format!("--{}", row.long);
+        let value = if row.long == "mint" { "keys:list" } else { "value" };
+        let mut argv = vec!["node".to_string(), "lab".into(), "127.0.0.1:22".into(), flag.clone()];
+        argv.extend(row.arg.map(|_| value.to_string()));
+        let crate::tree::Parsed::Node(args) = crate::tree::parse(argv) else { panic!("{flag}: not a node") };
+        let words = super::text::service_args(&args, "lab", Path::new("/e/node-lab.env")).unwrap();
+        let at = words.iter().position(|w| *w == flag);
+        if own.contains(&row.long) || refused.contains(&row.long) {
+            assert!(at.is_none() || row.long == "env-file", "{flag}: {words:?}");
+            continue;
+        }
+        let at = at.unwrap_or_else(|| panic!("{flag} is left out of the service: {words:?}"));
+        if row.arg.is_some() {
+            assert!(words[at + 1].contains(value.trim_start_matches("keys:")), "{flag}: {words:?}");
+        }
+        // Each file by its whole path, which a system unit lets through (T-1412).
+        if row.arg == Some("FILE") {
+            assert!(Path::new(&words[at + 1]).is_absolute(), "{flag}: {words:?}");
+            use super::system_text::{MADE, READ};
+            let lists = [MADE, READ].iter().filter(|list| list.contains(&flag.as_str())).count();
+            assert_eq!(lists, 1, "{flag} is a file, and a system unit must know whether it is read or made");
+        }
+        kept += 1;
+    }
+    assert!(kept >= 45, "only {kept} flags of node were tried");
+    let of = |word: &str| super::text::mint_of(word).unwrap();
+    for same in ["anyone", "keys:https://a.example/l", "net,keys:HTTPS://a.example/l", "keys:http://a.example/l"] {
+        assert_eq!(of(same), same, "a word and a URL stay");
+    }
+    for head in ["keys:", "net,keys:"] {
+        assert!(Path::new(of(&format!("{head}list")).strip_prefix(head).unwrap()).is_absolute(), "{head}");
+    }
+}
+
+/// The file of variables says which podssh wrote it, and one that an older
+/// podssh wrote is known; one of a person's own is not taken for it.
+#[test]
+fn a_file_of_variables_of_an_older_podssh_is_known() {
+    use super::env::{of_older, OLDER};
+    let (text, _) = body_of([("PODSSH_RELAY".to_string(), "r.example".to_string())].into_iter());
+    assert!(text.lines().any(|l| l == concat!("# podssh ", env!("CARGO_PKG_VERSION"))), "{text}");
+    assert!(!of_older(&text), "{text}");
+    let older = "# The variables of a service of podssh: podssh --install wrote them.\nPODSSH_RELAY=r.example\n";
+    assert!(of_older(older));
+    assert!(!of_older("PODSSH_RELAY=r.example\n") && !of_older(""));
+    assert!(OLDER.contains("older podssh") && OLDER.contains("--install again"));
+}
+
+/// A variable that names a file names it by its whole path in the service's
+/// file; a net, the settings and a word of the home stay as typed.
+#[test]
+fn a_file_that_a_variable_names_is_whole_in_the_service_s_file() {
+    let pair = |n: &str, v: &str| (n.to_string(), v.to_string());
+    let set = [
+        pair("PODSSH_FRP", "frp.conf"),
+        pair("PODSSH_GSR_SECRET_FILE", "secret"),
+        pair("PODSSH_NET", "no"),
+        pair("PODSSH_SETTINGS", "none"),
+        pair("PODSSH_VIA_AUTH_FILE", "~/via"),
+        pair("PODSSH_RELAY", "r.example"),
+        pair("SSL_CERT_FILE", "ca.pem"),
+    ];
+    let (text, left) = body_of(set.into_iter());
+    assert!(left.is_empty(), "{left:?}");
+    for (name, value) in parse(&text).unwrap() {
+        match name.as_str() {
+            "PODSSH_FRP" | "PODSSH_GSR_SECRET_FILE" | "SSL_CERT_FILE" => {
+                assert!(Path::new(&value).is_absolute(), "{name}={value}")
+            }
+            _ => assert!(["no", "none", "~/via", "r.example"].contains(&value.as_str()), "{name}={value}"),
+        }
+    }
+    let files: Vec<String> = super::env::files_of(&text).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(files, ["PODSSH_FRP", "PODSSH_GSR_SECRET_FILE", "SSL_CERT_FILE"]);
 }

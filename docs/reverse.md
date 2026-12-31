@@ -289,9 +289,10 @@ and the relay never sees it (`crates/podssh-relay/src/grant/`):
 5. Revocation: the issuer's line goes from `--allow`, or its serial goes in
    the file of `--revoked`, read again for each grant; a file that is
    missing lets no grant in. A member that `podssh net rm` removed is no
-   issuer any more, but the node does not ask the net for the key that a
-   grant is FOR: one that a member who stayed, or the node's own key, made
-   for it still opens one session until it ends (T-1372). `ssh-keygen -L -f
+   issuer any more, and no grant and no bearer lets its key in, whoever
+   signed it: the node asks the net's list of removed keys before it reads
+   the credential, so that the grant is not spent (T-1372). A key that
+   `--allow` names too keeps what its line gives. `ssh-keygen -L -f
    GRANT` shows the serial. A node that runs with no `--revoked` must be
    started again with it.
 

@@ -79,7 +79,8 @@ pub(super) fn run(
         return EXIT_USAGE;
     }
     if let Some(args) = ssh {
-        return crate::ssh::run_ssh(args, tty, s.err);
+        let code = crate::ssh::run_ssh(args, tty, s.err);
+        return crate::node_install::later::code("ssh", code, s.err);
     }
     if let Some(args) = keygen {
         // Each write of the answer is checked: 74 when it fails (T-965).
@@ -120,9 +121,14 @@ pub(super) fn help(section: &str, out: &mut dyn Write) -> i32 {
 
 /// `--version`, and the word that a node asks for (T-668).
 pub(super) fn version(out: &mut dyn Write) -> i32 {
-    let _ = writeln!(out, "{}", crate::version::line());
     // A node that would hand its sessions to this binary asks.
-    if std::env::var_os(crate::node_upgrade::VARIABLE).is_some_and(|v| v == crate::node_upgrade::PROBE) {
+    let asked = std::env::var_os(crate::node_upgrade::VARIABLE).is_some_and(|v| v == crate::node_upgrade::PROBE);
+    if let Some(why) = asked.then(crate::node_upgrade::fit::unfit).flatten() {
+        let _ = writeln!(out, "{}", crate::node_upgrade::fit::answer(&crate::version::line(), &why));
+        return 0;
+    }
+    let _ = writeln!(out, "{}", crate::version::line());
+    if asked {
         let (word, version) = (crate::node_upgrade::PROBE_WORD, crate::node_upgrade::HANDOVER_VERSION);
         let _ = writeln!(out, "{word}{version}");
     }

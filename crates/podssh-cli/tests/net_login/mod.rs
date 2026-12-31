@@ -190,6 +190,86 @@ fn a_member_logs_in_to_serve_by_a_rule_ssh_with_no_key_and_another_is_told_the_r
     s.revoke_later("lab");
 }
 
+/// A login by the net ends once no rule lets it in more (T-1319); a session
+/// whose login was by an authorized key goes on with no rule at all, as does
+/// one of a member whose rule stays.
+#[cfg(unix)]
+#[test]
+fn a_login_by_the_net_ends_with_its_rule_and_one_by_a_key_does_not() {
+    let s = Session::start("net-login-ends");
+    let cell = match Cell::fake_relay_mode(&s, "normal", "the stand-in relay") {
+        Ok(cell) => cell,
+        Err((_, why)) => {
+            eprintln!("did not run: {why}");
+            return;
+        }
+    };
+    let Some((account, _)) = account() else {
+        eprintln!("did not run: id gives no name of this account");
+        return;
+    };
+    let at = |flag: &str| cell.args.iter().position(|a| a == flag).map(|i| cell.args[i + 1].clone()).unwrap();
+    let (relay, ca) = (at("--relay-host"), at("--ca-file"));
+    let dir = s.home.join("private");
+    podssh_relay::cache::private_dir(&dir).unwrap();
+    let doc = dir.join("net.doc");
+    let (owner, _) = owner_key(&dir, "owner");
+    let o = owner.display().to_string();
+    let owner_says = |args: &[&str]| {
+        let (rc, _, err) = net(&s.home, &doc, args);
+        assert_eq!(rc, 0, "{args:?}: {err}");
+    };
+    owner_says(&["net", "init", "home", "--owner-key", &o]);
+    for (name, seed) in [("lab", 0x21), ("off", 0x31), ("on", 0x41), ("keyed", 0x51)] {
+        owner_says(&["net", "add", name, &key_hex(seed), "--owner-key", &o]);
+    }
+    let policy = dir.join("policy.json");
+    let set = |by_net: &str| {
+        let text = format!(
+            r#"{{"rules": [{{"from": [{by_net}], "to": ["lab"], "ssh": ["{account}"]}},
+            {{"from": ["off", "on", "keyed"], "to": ["lab"]}}]}}"#
+        );
+        std::fs::write(&policy, text).unwrap();
+        owner_says(&["net", "policy", "set", &policy.display().to_string(), "--owner-key", &o]);
+    };
+    set(r#""off", "on""#);
+    let end = |args: &[String]| {
+        let mut cmd = s.stand_in(args, &ca);
+        cmd.env("PODSSH_RELAY_ADDR", "relay-a.test=127.0.0.1").env("PODSSH_NET", &doc);
+        cmd
+    };
+    let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let (rc, _, err) = crate::ran(&mut end(&words(&["relay", "pair", "lab", "--relay-host", &relay])));
+    assert_eq!(rc, 0, "podssh relay pair: {err}");
+    let ssh_key = dir.join("listed").display().to_string();
+    let made = crate::ran(&mut s.command(&words(&["keygen", "-q", "-t", "ed25519", "-N", "", "-f", &ssh_key])));
+    assert_eq!(made.0, 0, "podssh keygen");
+    let (node_key, listed) = (key_file(&dir, "node.key", 0x21), format!("{ssh_key}.pub"));
+    let serve = ["serve", "lab", "--key", &node_key, "--shell", "/bin/sh", "--authorized-keys", &listed];
+    let mut node = end(&words(&serve)).stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+    let lines = lines_of(&mut node);
+    s.keep(node);
+    wait_for(&lines, "online").expect("the node is online");
+    let open = |seed: u8, name: &str, keyed: bool| {
+        let key = key_file(&dir, &format!("{name}.key"), seed);
+        let mut args = words(&["ssh", "--client-key", &key, "-o", "IdentitiesOnly=yes"]);
+        if keyed {
+            args.extend(words(&["-i", &ssh_key, "-o", "PreferredAuthentications=publickey"]));
+        }
+        args.extend(s.common());
+        args.extend(words(&["tester@lab", "cat"]));
+        crate::open_cat::Open::new(&mut end(&args))
+    };
+    let (mut off, mut on, mut keyed) = (open(0x31, "off", false), open(0x41, "on", false), open(0x51, "keyed", true));
+    set(r#""on""#);
+    assert_ne!(off.ended().0, 0);
+    let line = wait_for(&lines, "its login by the net").expect("the node says the end of the login");
+    assert!(line.contains("no rule ssh of the net home's policy"), "{line}");
+    assert!(on.echoes(), "the login of a rule that stays ended");
+    assert!(keyed.echoes(), "a login by an authorized key ended with the rule");
+    s.revoke_later("lab");
+}
+
 /// This account's name, and whether it is root; None where `id` says none.
 #[cfg(unix)]
 fn account() -> Option<(String, bool)> {

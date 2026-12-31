@@ -17,10 +17,6 @@
 //! take UDP as its path (`via`). A cache that takes no write loses the field
 //! of `status` alone: the roads go on.
 
-// One startup decision over the same set of roads (T-1377).
-#[path = "node_start.rs"]
-pub(crate) mod start;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -44,9 +40,6 @@ const BEAT_MS: i64 = 30_000;
 const STALE_MS: i64 = 3 * BEAT_MS;
 /// The most characters of a road's last line kept.
 const WHY_MOST: usize = 200;
-/// What the iroh road says while it dials its first relay.
-const DIALLING: &str = "dialling the iroh relay";
-const NO_HOME: &str = "no home relay";
 /// The prefix and the suffix of each node's file.
 const PREFIX: &str = "roads-";
 const SUFFIX: &str = ".json";
@@ -79,8 +72,6 @@ struct Road {
     state: State,
     since_ms: i64,
     why: Option<String>,
-    /// The last reason why it was not online, kept once it is (T-1377).
-    last_failure: Option<String>,
     via: Option<String>,
     /// When the relay first answered `409` to the road, until it is online
     /// (T-1154): `reconnect.409_since_ms` in the file.
@@ -148,13 +139,13 @@ fn body(kept: &Kept, at_ms: i64) -> Value {
     let roads = kept.roads.iter().map(|(name, road)| {
         let (state, since_ms) = (road.state.word(), road.since_ms);
         let reconnect = road.conflict_since_ms.map(|ms| json!({ "409_since_ms": ms }));
-        json!({ "road": name, "state": state, "since_ms": since_ms, "why": road.why, "last_failure": road.last_failure, "via": road.via, "reconnect": reconnect })
+        json!({ "road": name, "state": state, "since_ms": since_ms, "why": road.why, "via": road.via, "reconnect": reconnect })
     });
     json!({ "label": kept.label, "at_ms": at_ms, "pid": std::process::id(), "roads": roads.collect::<Vec<_>>() })
 }
 
-/// The road `road` is now in `state`, for `why`. A retry can change the reason
-/// without moving the start of the outage.
+/// The road `road` is now in `state`, for `why`. The first line of a state
+/// stays its why, as the lines of a retry say the same again.
 pub(crate) fn tell(road: &'static str, state: State, why: Option<&str>) {
     tell_via(road, state, why, None);
 }
@@ -164,30 +155,16 @@ pub(crate) fn tell(road: &'static str, state: State, why: Option<&str>) {
 fn tell_via(road: &'static str, state: State, why: Option<&str>, via: Option<String>) {
     let Some(mut guard) = kept() else { return };
     let kept = &mut *guard;
-    let old = kept.roads.get(road);
-    let next = after(old, state, why, via, crate::pairs::now_ms());
-    if old == Some(&next) {
+    if let Some(now) = kept.roads.get_mut(road).filter(|now| now.state == state) {
+        if now.via != via {
+            now.via = via;
+            kept.changes += 1;
+        }
         return;
     }
-    kept.roads.insert(road, next);
+    let why = why.map(|line| line.chars().take(WHY_MOST).collect::<String>());
+    kept.roads.insert(road, Road { state, since_ms: crate::pairs::now_ms(), why, via, conflict_since_ms: None });
     kept.changes += 1;
-}
-
-/// The road `old` once it is told of `state` at `now_ms`: the same state
-/// keeps its start and takes the newer reason, and the last failure stays
-/// across a recovery.
-fn after(old: Option<&Road>, state: State, why: Option<&str>, via: Option<String>, now_ms: i64) -> Road {
-    let same = old.filter(|road| road.state == state);
-    let why = why
-        .map(|line| pod_core::text::one_line(line).chars().take(WHY_MOST).collect::<String>())
-        .or_else(|| same.and_then(|road| road.why.clone()));
-    // The words of a dial that is under way are no failure.
-    let last_failure = why
-        .clone()
-        .filter(|line| !line.starts_with(DIALLING) && line != NO_HOME)
-        .or_else(|| old.and_then(|road| road.last_failure.clone()));
-    let since_ms = same.map_or(now_ms, |road| road.since_ms);
-    Road { state, why, via, last_failure, since_ms, conflict_since_ms: same.and_then(|road| road.conflict_since_ms) }
 }
 
 /// The node stopped: its file goes now, and nothing more is written.
@@ -205,16 +182,6 @@ pub(crate) fn forget() {
 /// Rust's "(os error N)": said, and kept for `podssh status`, without it
 /// (T-1126).
 pub(crate) fn pair_say(label: &str, say: crate::node_expiry::Say) -> crate::node_expiry::Say {
-    pair_say_to(label, say.clone(), say)
-}
-
-/// [`pair_say`] with the node's own line of a held name, once a minute
-/// (T-1154), to `aged`: beside other roads `say` passes a loss once (T-1377).
-pub(crate) fn pair_say_to(
-    label: &str,
-    say: crate::node_expiry::Say,
-    aged: crate::node_expiry::Say,
-) -> crate::node_expiry::Say {
     keep(label);
     tell(PAIR, State::Connecting, None);
     let conflict = Mutex::new(crate::node_conflict::Conflict::default());
@@ -239,7 +206,7 @@ pub(crate) fn pair_say_to(
         }
         say(line);
         if let Some(own) = noted.1 {
-            aged(own)
+            say(own)
         }
     })
 }
@@ -265,17 +232,12 @@ fn state_of_pair_line(line: &str) -> State {
 
 /// The DERP road's events as lines of `say`, as `derp::events` makes them,
 /// each telling the road's health too.
-pub(crate) fn derp_events(say: derp::Say, start: crate::node_health::start::Start) -> Arc<dyn pod_core::Events> {
+pub(crate) fn derp_events(say: derp::Say) -> Arc<dyn pod_core::Events> {
     tell(DERP, State::Connecting, None);
     Arc::new(move |event: pod_core::Event| {
         if let Some(state) = state_of_derp(event.kind) {
             let why = (state != State::Online).then_some(event.text.as_str());
             tell(DERP, state, why);
-            start.change(DERP, state == State::Online, &event.text);
-            return;
-        }
-        if event.kind == far::RETRY {
-            return;
         }
         say(event.text)
     })
@@ -294,10 +256,7 @@ fn state_of_derp(kind: &str) -> Option<State> {
 /// The lines of a tunnel of Cloudflare's (`quick::keep`), `say` beside
 /// them: the road is online while one of its two connections (T-402) is
 /// registered, and connecting while none is.
-pub(crate) fn tunnel_say(
-    say: podssh_relay::quick::keep::Say,
-    start: Option<crate::node_health::start::Start>,
-) -> podssh_relay::quick::keep::Say {
+pub(crate) fn tunnel_say(say: podssh_relay::quick::keep::Say) -> podssh_relay::quick::keep::Say {
     tell(TUNNEL, State::Connecting, None);
     let up = Mutex::new([false; 2]);
     Arc::new(move |line: String| {
@@ -308,10 +267,6 @@ pub(crate) fn tunnel_say(
                 true => tell(TUNNEL, State::Online, None),
                 false => tell(TUNNEL, State::Connecting, Some(&line)),
             }
-            if let Some(start) = &start {
-                start.change(TUNNEL, up.iter().any(|up| *up), &line);
-                return;
-            }
         }
         say(line)
     })
@@ -319,7 +274,7 @@ pub(crate) fn tunnel_say(
 
 /// The connection that a line of the tunnel names, 0 or 1, and whether it
 /// is registered now; none for a line that changes neither (a road that gave
-/// way to the winner of a race). A line of the
+/// way, a GOAWAY, whose next connection says its own line). A line of the
 /// first connection names none; another's starts `connection N: `, and N
 /// moves to its pair's index (0 and 2, 1 and 3) after a GOAWAY.
 fn tunnel_line(line: &str) -> Option<(usize, bool)> {
@@ -331,10 +286,7 @@ fn tunnel_line(line: &str) -> Option<(usize, bool)> {
         return Some((connection, true));
     }
     let again = words.ends_with(" s") && (words.contains("connecting again in ") || words.contains("trying again in "));
-    // A draining link carries existing visitors but accepts no new ones.
-    let draining = words.contains(": a new connection now; its visitors stay up to ");
-    let down =
-        again || draining || words.starts_with("unregistered") || words.ends_with("the node keeps one connection");
+    let down = again || words.starts_with("unregistered") || words.ends_with("the node keeps one connection");
     down.then_some((connection, false))
 }
 
@@ -352,14 +304,7 @@ pub(crate) struct Look {
 /// endpoint keeps UDP sockets for direct paths (its probe at the start).
 #[cfg_attr(not(feature = "iroh"), allow(dead_code))]
 pub(crate) fn iroh_look(looks: &[Look], udp: bool) {
-    let (state, mut why, via) = iroh_state(looks, udp);
-    // A dial alone is no failure, unless it follows a live connection.
-    if state == State::Connecting
-        && kept().is_some_and(|k| k.roads.get(IROH).is_some_and(|r| r.state == State::Online))
-        && !looks.iter().any(|l| l.error.is_some())
-    {
-        why = Some("the iroh relay connection ended".into());
-    }
+    let (state, why, via) = iroh_state(looks, udp);
     tell_via(IROH, state, why.as_deref(), via);
 }
 
@@ -377,8 +322,8 @@ fn iroh_state(looks: &[Look], udp: bool) -> (State, Option<String>, Option<Strin
     }
     let why = match looks.iter().find(|look| look.error.is_some()).or(looks.first()) {
         Some(Look { host, error: Some(error), .. }) => format!("no connection to the iroh relay {host}: {error}"),
-        Some(look) => format!("{DIALLING} {}", look.host),
-        None => NO_HOME.to_string(),
+        Some(look) => format!("dialling the iroh relay {}", look.host),
+        None => "no home relay".to_string(),
     };
     (State::Connecting, Some(why), None)
 }

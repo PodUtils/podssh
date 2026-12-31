@@ -178,6 +178,21 @@ fn a_file_that_is_there_keeps_its_mode() {
             assert_eq!(lab.mode("far"), bits, "{road}{verb} {flags:?}: {:o}", lab.mode("far"));
         }
     }
+    // A link gives way to the copy, which has the mode of the link's file.
+    for (road, verb, flags) in ROADS.into_iter().filter(|(_, _, flags)| !flags.contains(&"--inplace")) {
+        for bits in [0o600, 0o640] {
+            let secret = lab.file("secret", b"old", bits);
+            let link = lab.home.join("link");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&secret, &link).unwrap();
+            lab.run(verb, &[flags, &["new", &format!("{road}umask022-u@127.0.0.1:link")]].concat());
+            assert_eq!(
+                (std::fs::read(&link).unwrap() == new, std::fs::read(&secret).unwrap()),
+                (true, b"old".to_vec())
+            );
+            assert_eq!(lab.mode("link"), bits, "{road}{verb} {flags:?}, a link: {:o}", lab.mode("link"));
+        }
+    }
     // The batch, a move, and an edit of a file that is there.
     for bits in [0o600, 0o640] {
         lab.file("far", b"old", bits);
@@ -397,4 +412,50 @@ fn a_default_acl_decides_for_its_directory() {
     lab.run("cp", &["-r", "src/.", to]);
     let modes = ["none", "read", "shut", "wide", "named"].map(|dir| lab.mode(&format!("far/{dir}/f")));
     assert_eq!(modes, [0o644, 0o640, 0o600, 0o664, 0o660]);
+}
+
+/// The part of a copy in a directory whose default ACL lets others read: it is
+/// private from its first byte on each road, from a host with bits too, and
+/// the end gives the mode of its own. The connection ends in the middle of the
+/// bytes, so the part stands still there.
+#[test]
+fn a_part_is_private_under_a_default_acl() {
+    need_server!();
+    let lab = Lab::new("part");
+    let set = Command::new("setfacl").args(["-d", "-m", "u::rwx,g::r,o::r"]).arg(&lab.home).status();
+    if !set.is_ok_and(|status| status.success()) {
+        return did_not_run(line!(), "no setfacl here, or a file system with no ACL");
+    }
+    let data = bytes(3_000_000);
+    lab.file("big", &data, 0o640);
+    for (i, road) in ["", "nosftp-"].into_iter().enumerate() {
+        for own in [true, false] {
+            for there in [false, true] {
+                let far = format!("far-{i}-{own}-{there}");
+                if there {
+                    lab.file(&far, b"old", 0o600);
+                }
+                let to = format!("cut-2000000-{road}umask022-u@127.0.0.1:{far}");
+                lab.watch.armed.store(false, Ordering::SeqCst);
+                lab.watch.refuse.store(true, Ordering::SeqCst);
+                let (rc, err) = lab.run_as(own, "cp", &["big", &to]);
+                assert!(rc != 0, "{far}: {err}");
+                let part = lab.part();
+                assert!(std::fs::metadata(&part).unwrap().len() > 0, "{far}: in the middle of its bytes");
+                assert_eq!(mode(&part), 0o600, "{far}: the part: {:o}", mode(&part));
+                lab.watch.refuse.store(false, Ordering::SeqCst);
+                let (rc, err) = lab.run_as(own, "cp", &["big", &to]);
+                assert_eq!(rc, 0, "{far}: {err}");
+                assert!(std::fs::read(lab.home.join(&far)).unwrap() == data, "{far}: the bytes");
+                let want = if own {
+                    0o640
+                } else if there {
+                    0o600
+                } else {
+                    0o644
+                };
+                assert_eq!(lab.mode(&far), want, "{far}: {:o}", lab.mode(&far));
+            }
+        }
+    }
 }

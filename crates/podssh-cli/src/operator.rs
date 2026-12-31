@@ -288,6 +288,9 @@ fn verdict(label: &str, outcome: &Outcome) -> Option<(Fault, String)> {
             (Fault::SessionFault, format!("the relay closed the session for a fault (relay close {code}): {reason}"))
         }
         Outcome::Ended { code, reason } => (Fault::RelayUnreachable, pairs::session_end(*code, reason)),
+        Outcome::Interrupted { reason, .. } => {
+            (Fault::RelayUnreachable, format!("the node ended the session: {reason}"))
+        }
     };
     Some((fault, why))
 }

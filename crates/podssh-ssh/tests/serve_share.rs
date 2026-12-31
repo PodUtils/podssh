@@ -127,15 +127,19 @@ async fn writers_on(tty: Tty) {
     // Whatever draws the line (the kernel, the discipline and its prompt),
     // no byte of one writer sits beside a byte of the other.
     let text = owner.seen.lock().unwrap().text();
-    // From the first writer's own bytes: a shell's line editor may redraw the
-    // typed command (`exec ca`, an erase, `t` on macOS), and a prompt can hold
-    // `ab` (the host's name), so neither marks where the writers begin.
-    let typed = &text[text.find("aaa").unwrap_or(0)..];
+    // From the end of the command's line: a prompt can hold `ab`, `aaa` or
+    // `bbb` (a container's name is random hex), and a shell's line editor may
+    // redraw the typed command (`exec ca`, an erase, `t` on macOS).
+    let command = text.rfind("exec").expect("the shell echoed the command");
+    let typed = &text[command..];
+    let typed = &typed[typed.find('\n').expect("the command's line ended")..];
     assert!(typed.matches("aaaaaa").count() >= 2, "{tty:?}: the first writer's line is whole: {typed:?}");
     assert!(!typed.contains("ab") && !typed.contains("ba"), "{tty:?}: interleaved: {typed:?}");
     if tty != Tty::Line {
         let lines = owner.seen.lock().unwrap().lines();
-        let typed = lines.iter().filter(|l| l.contains("aaa") || l.contains("bbb"));
+        // From the first whole line on: one that is mixed is then missing.
+        let typed = lines.iter().skip_while(|l| *l != "aaaaaa" && *l != "bbbbbb");
+        let typed = typed.filter(|l| l.contains("aaa") || l.contains("bbb"));
         assert!(typed.clone().all(|l| l == "aaaaaa" || l == "bbbbbb"), "{tty:?}: interleaved: {lines:?}");
         assert_eq!(typed.count(), 4, "{tty:?}: the echo and cat's copy of each line: {lines:?}");
     }

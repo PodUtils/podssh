@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:183` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:184` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -6391,9 +6391,9 @@ the net that already names them.
 
 ## Premise
 
-- `crates/podssh-cli/src/node_quick.rs:174`, where the node with no `--allow` was refused: its
+- `crates/podssh-cli/src/node_quick.rs:175`, where the node with no `--allow` was refused: its
   name is public, so only the operator keys of the file came in.
-- `crates/podssh-cli/src/node_derp.rs:113` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
+- `crates/podssh-cli/src/node_derp.rs:112` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
   the door of T-452 that the quick tunnel's node can take too.
 
 ## Approach
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:321-333`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:322-334`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:332-333`), and needs the net's role exit, signed by
-  its owner (`:327-328`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:333-334`), and needs the net's role exit, signed by
+  its owner (`:328-329`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:178`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -11533,7 +11533,7 @@ Read at `b02d8c4` (2026-11-03), for the draft:
 - The Premise holds at each cited line; the citation of the manual takes the sentence of the
   carrier that this change adds to it.
 - The rule of the exit is checked at the node by code that each road shares: the net's verdict
-  (`crates/podssh-cli/src/net/admit.rs:71`) at the channel's admission and again for each address
+  (`crates/podssh-cli/src/net/admit.rs:80`) at the channel's admission and again for each address
   of the dial (`crates/podssh-cli/src/node_exit.rs`). So the node of a carrier needed none of its
   own: T-595 refused `--exit` beside `--carrier` (`node_carrier::check`), and the node's part is
   to lift it and say the exit's line as each road does. The plant of the Prove, "the exit's rule
@@ -12096,7 +12096,7 @@ other items hold, with three facts that the Approach did not know:
   `crates/podssh-relay/src/serve/mailbox/table.rs:29`):
   `crates/podssh-relay/src/serve/mailbox/table.rs:31` says "pub const BODY_MOST: usize = 16 * 1024;"
   while a document may have more bytes than that:
-  `crates/podssh-cli/src/net/doc.rs:35` says "pub const MAX_DOC: usize = 60 * 1024;"
+  `crates/podssh-cli/src/net/doc.rs:36` says "pub const MAX_DOC: usize = 60 * 1024;"
   The last words carry the document in parts of 6 KiB.
 - The agent's signature, `crates/podssh-cli/src/keygen_sign.rs:314`, starts a runtime of its own
   (`:318`), which cannot start inside the exchange's: the owner's host signs on a thread of its
@@ -13158,8 +13158,8 @@ Read at `2042200`:
 - The admission is a function of a key and its ask
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:47`), read again for each session
   (`PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:102-106`); the doors are made in
-  `crates/podssh-cli/src/net/admit.rs:117`, `crates/podssh-cli/src/net/admit.rs:241` and
-  `crates/podssh-cli/src/channel.rs:373`.
+  `crates/podssh-cli/src/net/admit.rs:150`, `crates/podssh-cli/src/net/admit.rs:414` and
+  `crates/podssh-cli/src/channel.rs:341`.
 - The verdict: a grant decides first (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:162` says "A grant decides
   alone"), and else the door (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:174`).
 - The issue reads the grant's arm as a way past the door that widens a credential. It is not: the grant's
@@ -13767,9 +13767,9 @@ that a person copies (`net join`, `net invite`).
 
 - Read: the node takes its door from `--allow FILE` or from the net held on its host
   (`crates/podssh-cli/src/flags/node.rs:147`, `crates/podssh-cli/src/node_members.rs:1-10`,
-  `crates/podssh-cli/src/net/store.rs:62`).
+  `crates/podssh-cli/src/net/store.rs:72`).
 - Read: `store::take(signed, owner, now)` verifies a document against its owner's key and its end
-  (`crates/podssh-cli/src/net/store.rs:172`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
+  (`crates/podssh-cli/src/net/store.rs:217`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
 - Read: the relay role reads a list from a file or an `https://` URL with `--list-ttl` and `--list-stale`
   (T-646, `TODO/relay.md`): a copy older than TTL plus stale limit lets no one in. The source is a trait with
   a file and a URL behind it. Reuse it.
@@ -17055,7 +17055,7 @@ road's FILE was not.
 ## Premise
 
 - Read: the settings file is refused when others can change it, by `crate::ssh::config::owner_alone_writes`
-  (`crates/podssh-cli/src/ssh/config.rs:359`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:212`).
+  (`crates/podssh-cli/src/ssh/config.rs:358`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:227`).
 - Read at `b981f5f`: `read` of `crates/podssh-cli/src/carrier_dns.rs` opened FILE and read it with no check of its
   owner or mode.
 
@@ -17112,7 +17112,7 @@ does not name, while `pipe` says "The bind is the probe: a host that refuses it 
 
 ## Premise
 
-- Read: `serve` of `crates/podssh-cli/src/node_carrier.rs:187` prints the serving line; at `b981f5f` the DNS road's
+- Read: `serve` of `crates/podssh-cli/src/node_carrier.rs:188` prints the serving line; at `b981f5f` the DNS road's
   listener was bound later, in `accept` of `crates/podssh-cli/src/carrier_dns.rs`, after the waiting line.
 - Read: `pipe`'s listeners map a failed bind by `code` (`crates/podssh-cli/src/pipe/listen.rs:70`): PermissionDenied
   is 77, each other error 69.
@@ -17121,7 +17121,7 @@ does not name, while `pipe` says "The bind is the probe: a host that refuses it 
 
 1. Split the node's side in two: `bind` (`crates/podssh-cli/src/carrier_dns.rs:318`) checks FILE for its end,
    `PODSSH_LISTEN` (78), reads the key (78) and binds; `accept` (`crates/podssh-cli/src/carrier_dns.rs:347`) waits
-   on that listener. `serve` calls `bind` before its serving line (`crates/podssh-cli/src/node_carrier.rs:179`).
+   on that listener. `serve` calls `bind` before its serving line (`crates/podssh-cli/src/node_carrier.rs:180`).
 2. `bind_code` (`crates/podssh-cli/src/carrier_dns.rs:308`) maps as `pipe` does: a bind that the host refuses
    (pod-link's `Refused`, or PermissionDenied) is 77 with "this host refuses the listener"; an address in use, or
    not of this host, is 69.
@@ -17407,9 +17407,9 @@ of these for those commands.
 ## Premise
 
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
-  (`crates/podssh-cli/src/net/doc.rs:207`), a document that `take` refuses, a false case of `policy test` and a
+  (`crates/podssh-cli/src/net/doc.rs:210`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:322`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:130`)
+  (`crates/podssh-cli/src/net/mod.rs:334`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:130`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:138`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -18686,7 +18686,7 @@ FILE stops the start (78)".
 
 ## Premise
 
-`take` of `crates/podssh-cli/src/net/mod.rs:322-331` checks `path.exists()`, then `std::fs::read(path)`: no type, no
+`take` of `crates/podssh-cli/src/net/mod.rs:334-343` checks `path.exists()`, then `std::fs::read(path)`: no type, no
 bound. The class is each read of a file that a user names and that holds nothing secret, read with `std::fs::read` or
 `read_to_string`.
 
@@ -18881,7 +18881,7 @@ podssh's `net` has its own reader of the signed net document and its own rule of
 
 ## Premise
 
-`crates/podssh-cli/src/net/doc.rs:99` (`NAME_MOST`), `:110` (`check_name`), and its `Doc`; `net/sign.rs` and `net/policy.rs` read it.
+`crates/podssh-cli/src/net/doc.rs:102` (`NAME_MOST`), `:113` (`check_name`), and its `Doc`; `net/sign.rs` and `net/policy.rs` read it.
 
 ## Approach
 
@@ -19010,7 +19010,7 @@ same in each command, with what the name may hold named rightly; a table test of
 - **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
   share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
   `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
-  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:153`). A label
+  dot (`crates/podssh-cli/src/net/doc.rs:114`, the manual at `crates/podssh-cli/src/man/notes_net.rs:166`). A label
   that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
   and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
   wider or narrower, and that such a pair is no member's.
@@ -19181,7 +19181,7 @@ serve_by_channel`.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -19194,7 +19194,7 @@ new link. A member that has not seen the new list also still lets it in (T-1322 
   gave output 10 minutes later (b3), and on main more than 3 h after the node took the new list. A removed member's
   session resumed on a new link while a new login of it was refused (1 of 1). A member that had not seen the new list
   let it in.
-- Read: the door is asked at the open of a session only (`crates/podssh-cli/src/net/admit.rs:117-126`), and the file
+- Read: the door is asked at the open of a session only (`crates/podssh-cli/src/net/admit.rs:150-176`), and the file
   says so (`crates/podssh-cli/src/net/admit.rs:3-6`).
 - Read: a newer list from a peer is stored and said, and nothing else follows
   (`crates/podssh-cli/src/net/admit.rs:314-343`).
@@ -19208,17 +19208,21 @@ those that the list lacks, with one line each. An ended session is dropped from 
 no resume finds it. A member's leg at a relay member ends the same way. Where `pod-e2e` or `pod-session` has to offer
 the end of a session, ask PodUtils/podcrates by a COORD issue.
 
+## Decision
+
+- One door for the process and one thread that reads the lists each 2 s, so that each road and each list has one rule. A question at each
+  byte costs too much, and a watch by the system's notices fails on shares.
+- The last good list counts for an open session. A list that cannot be read ends nobody: a full disk must not shut the owner out.
+- An unsigned file counts after 10 s without a change, a signed document at once.
+- After an update in place from an older podssh each session is asked again, and a guest goes on only where no list changed since the
+  start of the node. Where that start is not known the guest ends.
+
 ## Prove
 
 `cargo test -p podssh-cli --test net`: a session is open, the owner removes its key and the node takes the list; the
 session ends within 5 s, a resume of it is refused, and another member's session goes on. The test fails without the
 change. Two more tests: a list that cannot be read ends no session, and a route that a removed member named in its session is
 refused.
-
-## Blocker
-
-PodUtils/podcrates: a version after `v0.99.0` with the hook of PodUtils/podcrates@T-4593 (on a branch there, its tests pass, a
-security review runs). The form of `Redemption` can still change until podcrates releases it.
 
 ## Correction
 
@@ -19239,11 +19243,20 @@ carry, which gives the reason of the end. podssh's part then asks the door again
 5. A change of the list asks the admission once for each open session, on the runtime, and each error is a no. So it answers from the
    last good list in memory: in that call it reads no file and checks no signature.
 6. Each `ends::Node` literal of the process shares one door: a node with its own default door is never asked. The iroh road with
-   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:392`), outside this door, and needs its
+   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:385`), outside this door, and needs its
    own answer.
 
 The member sees a cut session with no reason. The node's event has it: `e2e.ended`, or `e2e.refused` where the target was still
 opening.
+
+## Done
+
+2026-12-30, with podcrates `v0.100.0` (PodUtils/podcrates@T-4593). Two network namespaces on Linux, the relay role with DERP and iroh, a
+stock `sshd`: a member that the owner removed lost its open session 0.15 to 1.7 s after the node took the list, on the pair's road, DERP
+and iroh, and resumed none. The session of another member had gaps of 0.3 s at most. A list that was gone, damaged or not readable for 7 s
+ended nobody and let nobody new in. The published binary of `v1.1.0-beta.4`, updated in place in three cases, kept and ended what the
+rule says. `cargo test -p podssh-cli --test derp_road`, `--test net` and, with `podssh-cli/iroh-test`, `--test iroh_road` hold the
+tests. Not run: Windows and macOS, many sessions at once.
 
 # T-1320: Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair
 
@@ -19268,7 +19281,7 @@ With the net alone, stock `ssh` cannot reach `box2`. Each direction needs a pair
   `crates/podssh-cli/src/operator.rs:262`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
   `podssh ssh` races the roads of a member (`crates/podssh-cli/src/ssh/road_member.rs:65-74`).
 - Read: a name of a member takes 63 characters (`NAME_MOST` of `pod-identity`, used by
-  `crates/podssh-cli/src/net/doc.rs:103`), and no dot (`crates/podssh-cli/src/net/lookup.rs:26-33`).
+  `crates/podssh-cli/src/net/doc.rs:106`), and no dot (`crates/podssh-cli/src/net/lookup.rs:26-33`).
 
 ## Approach
 
@@ -19387,8 +19400,8 @@ by hand on each machine.
 
 - Measured by podnet, 2026-12-25 (b3): `host key verification failed: 'node://box2' is not a known host and BatchMode
   forbids asking`; stock `ssh`: `Host key verification failed.`
-- Read: a member of the document holds no SSH host key and no user key (`crates/podssh-cli/src/net/doc.rs:40-67`).
-- Read: a rule `ssh` lets a member log in with no key at `podssh serve` only (`crates/podssh-cli/src/net/login.rs:1-16`);
+- Read: a member of the document holds no SSH host key and no user key (`crates/podssh-cli/src/net/doc.rs:41-68`).
+- Read: a rule `ssh` lets a member log in with no key at `podssh serve` only (`crates/podssh-cli/src/net/login.rs:1-17`);
   a stock sshd needs `authorized_keys`.
 
 ## Approach
@@ -19420,10 +19433,10 @@ the fields that a later one wrote into that member.
 ## Premise
 
 - Read: a field of the whole document that podssh does not know stays when the owner signs
-  (`crates/podssh-cli/src/net/doc.rs:9-14`, `crates/podssh-cli/src/net/doc.rs:241-247`), and a document whose `requires`
-  names an unknown part is refused, so that the held one stays (`crates/podssh-cli/src/net/doc.rs:172-182`).
+  (`crates/podssh-cli/src/net/doc.rs:9-14`, `crates/podssh-cli/src/net/doc.rs:246-252`), and a document whose `requires`
+  names an unknown part is refused, so that the held one stays (`crates/podssh-cli/src/net/doc.rs:175-185`).
 - Read: a member is rebuilt from the known fields alone when `net add` or `net invite` names it
-  (`crates/podssh-cli/src/net/merge.rs:114`, `crates/podssh-cli/src/net/doc.rs:272-297`): an unknown field inside a
+  (`crates/podssh-cli/src/net/merge.rs:114`, `crates/podssh-cli/src/net/doc.rs:288-313`): an unknown field inside a
   member is lost.
 
 ## Approach
@@ -19463,7 +19476,7 @@ target's SSH server reaches, on loopback too.
   each forward (`crates/podssh-ssh/src/server/handler/auth.rs:317`,
   `crates/podssh-ssh/src/server/handler_forward.rs:27-45`).
 - Read: the manual says that a rule only allows, with no word of the forwards inside SSH
-  (`crates/podssh-cli/src/man/notes_net.rs:107`).
+  (`crates/podssh-cli/src/man/notes_net.rs:120`).
 
 ## Approach
 
@@ -19583,8 +19596,8 @@ pair, and one removed and added again from `ls` falls into this.
 
 - Measured by podnet, 2026-12-25: b3 says `no pair is stored under "box2"`; main waits 46 s, tries serveo.net, ssh-j.com,
   localtunnel.me and bore.pub, then `no road reached the node`. With the key's 64 hex digits it works in 4.7 s.
-- Read: `net add` takes a key or a fingerprint (`crates/podssh-cli/src/net/edit.rs:145-150`); `net ls` prints the
-  fingerprint (`crates/podssh-cli/src/net/mod.rs:305`); the road through a relay member and the node's record ask by the
+- Read: `net add` takes a key or a fingerprint (`crates/podssh-cli/src/net/edit.rs:160-165`); `net ls` prints the
+  fingerprint (`crates/podssh-cli/src/net/mod.rs:317`); the road through a relay member and the node's record ask by the
   full key alone (`crates/podssh-cli/src/ssh/road_member.rs:67`, `crates/podssh-cli/src/ssh/iroh/record.rs:75`).
 
 ## Approach
@@ -19676,7 +19689,7 @@ The figures with their commands and date are in `docs/STATUS.md`.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19685,7 +19698,7 @@ key, still lets it in. An owner who removes somebody means that this one stays o
 
 ## Premise
 
-- Read: the door asks the net for the issuer (`crates/podssh-cli/src/grants.rs:166-181`), and for the key that a grant is for only
+- Read: the door asks the net for the issuer (`crates/podssh-cli/src/grants.rs:205-213`), and for the key that a grant is for only
   whether the channel proved it. A grant can be for a guest who never was a member, so "not on the list" cannot be a no.
 - A grant opens one session, once, and ends by its window. `--revoked` withdraws it by its serial.
 - Measured, 2026-12-29, a real `node` and `ssh` over a stand-in relay, after `net rm` and again after the node's handover: a grant that a
@@ -19698,10 +19711,22 @@ key, still lets it in. An owner who removes somebody means that this one stays o
 `net rm` writes the key into the signed list as removed, and the door refuses such a key with every credential. `net add` takes it
 back. The list of removed keys has a bound, and an older podssh reads the document as before.
 
+## Decision
+
+The signed list keeps the keys that left it, 1000 at most, each with the serial that removed it. A list of refused grants was no way: the
+owner does not know which grants others signed. A line of `--allow` stays the word of the node's own owner and lets in a removed key, and
+the node says so.
+
 ## Prove
 
 A test with two nodes: after `net rm` a session is refused with a grant of a member who stayed, with one of the node's own key and with
 a bearer; a guest who never was a member still comes in; after `net add` the key comes in again.
+
+## Done
+
+2026-12-30. `net rm` writes the key into the document as removed, `net add` takes it back, and an older podssh reads the document as before.
+A node that its own net removed lets nobody in by the pair's token. `cargo test -p podssh-cli --test net_removed` holds the cases of the
+Prove.
 
 # T-1376: A node that loses its way out can move to another DERP server, and a client over DERP alone no longer finds it
 
@@ -19710,7 +19735,7 @@ a bearer; a guest who never was a member still comes in; after `net add` the key
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -19742,6 +19767,13 @@ The search over several servers is repaired once, in PodUtils/podcrates. Connect
 The node's way is gone for 80 s, and in a second run for 4 minutes. A client with the old ticket and no pair logs in within 15 s after
 the way is back. `podssh status` names the server.
 
+## Done
+
+2026-12-30, local PodUtils/podcrates@T-4649 preview. A NOT_HERE at home leaves the other servers in the search.
+The ordinary fleet search for a silent node takes about 11 to 12 s under the existing 15 s limit.
+The callback distinguishes a return to the original server from a move and updates the ticket on both.
+Still to prove on the release tag are the two outages above. The signed hint and status work remain open.
+
 # T-1377: `podssh node --iroh` ends with 69 where the iroh road does not answer, also when other roads stand
 
 **Source:** a user's trial of 2026-12-29 with a build of `394e1cee6`, no issue
@@ -19749,7 +19781,7 @@ the way is back. `podssh status` names the server.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** done
+**Status:** open
 
 ## Problem
 
@@ -19757,7 +19789,7 @@ A node has its pair and its DERP road. With `--iroh`, and no answer from an iroh
 
 ## Premise
 
-- Read: the node waits `ONLINE_LIMIT`, 30 s (`crates/podssh-cli/src/node_iroh.rs:56`), and then ends.
+- Read: the node waits `ONLINE_LIMIT`, 30 s (`crates/podssh-cli/src/node_iroh.rs:55`), and then ends.
 - Measured, 2026-12-29: the same on a second host, after 33 s, while `curl` to an iroh relay got 200. That host has proxy variables set.
 
 ## Approach
@@ -19768,16 +19800,6 @@ the proxy variables first.
 ## Prove
 
 A node with `--iroh` and a stand-in relay that says nothing serves its pair, names the road that is away, and takes it when it answers.
-
-## Done
-
-2026-12-30: `podssh node` and `serve NAME` start their pair, DERP, iroh and tunnel together under one keeper of sessions, and are ready with the first
-road that stands; the first line says which stand and why the others do not yet. Each missing road is tried again by itself, 2 s to 5
-minutes apart, with one line for a loss and one for a return. The run ends with 69 only when no road stood within the time of before, and
-with 64, 77 or 78 at once for a wrong setting. The iroh road takes a relay that lets the node in: podssh's own relays answered the ping and refused
-the node (401), so the road looked dead. Tests with stand-ins (`cargo test -p podssh-cli --test node_start`): a silent iroh, a silent DERP, a
-refused pair, no road at all, a road that comes after a minute, ten cuts. Live, with the pair, `tc301a.ipn.dev` and iroh: ready after 1.1 s, 1.7 s and 5.7 s,
-and a login over each road alone. Not run: systemd, a proxy, Windows.
 
 # T-1378: A resume races no last fallback that did not carry the session, so the transit relay does not take over
 
@@ -19946,7 +19968,7 @@ A service that needs variables of its own cannot get them at its install.
 ## Premise
 
 - Read: the two together are refused (64): the file is the one that `--install` writes
-  (`crates/podssh-cli/src/node_install/mod.rs:176`). Asked by a user, 2026-12-29.
+  (`crates/podssh-cli/src/node_install/mod.rs:187`). Asked by a user, 2026-12-29.
 
 ## Approach
 
@@ -20034,3 +20056,40 @@ Correct each text. `docs/cli.md`, `docs/relay.md` and `docs/reverse.md` are corr
 ## Prove
 
 `cargo test -p podssh-cli --lib`, and a search of the crates for "renews none" that finds only the case of a relay with no renewal.
+
+# T-1412: The service of a node names each flag and each file of the node that it was installed for
+
+**Source:** a reading of `node --install`, 2026-12-29, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** M
+**Status:** done
+
+## Problem
+
+The service that `podssh node NAME --install` writes has to be the node that was asked for, with its door.
+
+## Premise
+
+- Read: `--print-unit` prints the unit that `--install` writes, so a test can compare each flag with it.
+
+## Approach
+
+Each flag goes into the service or is refused by its name. The service names the files of the shell that installed it. A document or
+settings that are named and cannot be read keep the door shut.
+
+## Decision
+
+A door that cannot be read stays shut, as an open one lets in whom the owner removed. So that no update shuts out an owner, a node asks
+the new binary before a hand-over in place whether it can read the files, and goes on with its own where it cannot.
+
+## Prove
+
+A table of each flag of `node` and `serve` against the unit; a service on systemd of the published `v1.1.0-beta.4`, updated in place with its
+files there and missing.
+
+## Done
+
+2026-12-30. `cargo test -p podssh-cli --test node_install --test upgrade_fit` and `--lib net::` pass, and the four cases on systemd went as the
+Decision says.

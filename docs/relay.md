@@ -1194,7 +1194,7 @@ could add a key.
   20 s and through three redirects to `https://` alone, as a subscription
   of Shadowsocks is fetched: once after its listener is bound and its start
   gave up its privileges, before it takes a connection, and a fetch that
-  fails stops the start (78); then again each `--list-ttl SECS` (300, from
+  fails stops the start (69); then again each `--list-ttl SECS` (300, from
   1 to 86400). A request reads the copy in memory, with no wait
   (`crates/podssh-relay/src/serve/keys/list.rs`), so a key taken off the
   list mints until the next fetch, where a file's mints until its next

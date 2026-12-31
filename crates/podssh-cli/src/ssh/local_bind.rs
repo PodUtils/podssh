@@ -339,6 +339,13 @@ mod tests {
             let why = forwards.held(port).expect("it is held");
             assert!(why.contains(&podssh_ws::dial::authority(address, port)), "{why}");
             drop(holder);
+            // A test beside this one can have the port for a moment: a listener
+            // of its own, or a child that has not yet started its program.
+            let mut left = 50;
+            while forwards.held(port).is_some() && left > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                left -= 1;
+            }
             assert_eq!(forwards.held(port), None, "{address}: free again");
         }
     }

@@ -48,6 +48,7 @@ pub(crate) async fn probe(targets: &[Route], roost: bool) -> Result<Vec<String>,
 /// file whether or not it holds one now, so that a share added while it
 /// runs is reached with no restart: each road serves it through routes.
 pub(crate) fn routes_of(targets: &[Route], grant: Arc<Grant>, roost: bool, me: Option<PublicKey>) -> Option<Routes> {
+    crate::net::door::older::serves(targets);
     let exit = me.and_then(crate::node_exit::dial);
     let shared = crate::share::serve::shared();
     // A route to a Unix socket is a route too (T-714).

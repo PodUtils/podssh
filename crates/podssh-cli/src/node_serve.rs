@@ -14,9 +14,10 @@
 
 use std::sync::{Arc, OnceLock};
 
+use crate::net::door::E2e;
 use podssh_relay::e2e::ends::Node;
 use podssh_relay::quick::api;
-use podssh_relay::reverse::{self, E2e, Exit, Handler, Layered, NodeConfig, Opening, SessionId};
+use podssh_relay::reverse::{self, Exit, Handler, Layered, NodeConfig, Opening, SessionId};
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::server::{Control, Keys, Settings};
 use tokio::io::DuplexStream;
@@ -162,10 +163,15 @@ fn served_pipe() -> Result<DuplexStream, String> {
     let (settings, control) = (served.settings.clone(), served.control.clone());
     // Read here: the channel's keys are a task-local of this open, which
     // serve's spawned task would not see.
-    let by_net = crate::net::login::by_channel();
+    let by_net = crate::net::login::by_channel().and_then(crate::net::login::lost);
     tokio::spawn(async move {
         let ended = match by_net {
-            Some(net) => podssh_ssh::server::serve_by_channel(far, key, keys, settings, control, net).await,
+            Some((net, lost)) => {
+                let far = crate::net::door::until::Until::new(far, async move {
+                    podssh_ssh::err_line!("podssh serve: {}", lost.await);
+                });
+                podssh_ssh::server::serve_by_channel(far, key, keys, settings, control, net).await
+            }
             None => podssh_ssh::server::serve_under(far, key, keys, settings, control).await,
         };
         if let Err(why) = ended {

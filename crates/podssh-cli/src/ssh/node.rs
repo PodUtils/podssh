@@ -422,5 +422,6 @@ pub(super) fn explain(outcome: &LegOutcome) -> Option<String> {
         LegOutcome::NeverReady { code: None, reason } => Some(format!("the node did not take the session: {reason}")),
         LegOutcome::Ended { code: 1000, .. } | LegOutcome::LocalEnd => None,
         LegOutcome::Ended { code, reason } => Some(crate::pairs::session_end(*code, reason)),
+        LegOutcome::Interrupted { reason, .. } => Some(format!("the node ended the session: {reason}")),
     }
 }

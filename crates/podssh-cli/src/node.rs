@@ -28,9 +28,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::net::door::E2e;
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::Route;
-use podssh_relay::reverse::{self, E2e, Exit, Layered, NodeConfig, Wire};
+use podssh_relay::reverse::{self, Exit, Layered, NodeConfig, Wire};
 use podssh_ws::dial::ProxyChoice;
 use podssh_ws::Trust;
 

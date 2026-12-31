@@ -14,7 +14,6 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use podssh_relay::e2e::ends;
 use podssh_relay::reverse;
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::session::record::Role;
@@ -171,20 +170,9 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         Door::Allow(path) => Some(path),
         Door::Net(_) => None,
     };
-    let redeem = crate::grants::door(&label, public, allow.clone());
-    let (admit, grant) = crate::net::admit::doors(allow, public, true);
-    let gate = crate::node_ask::gate();
-    let channel = ends::Node {
-        identity: identity.clone(),
-        admit,
-        events: podssh_relay::e2e::events(say.clone()),
-        redeem,
-        leases: Default::default(),
-        gate,
-        docs: podssh_relay::e2e::net::process(),
-        holds: podssh_relay::e2e::hold::holds(),
-        chunk: podssh_relay::e2e::MAX_DATA,
-    };
+    // The net's members or the allowlist, grants used once (T-226), and the
+    // person of --ask (T-638), as on the node's other roads.
+    let (channel, grant) = crate::net::door::end::of(&label, identity.clone(), allow, say.clone());
     let routes = crate::node::routes_of(&targets, grant, roost, Some(public));
     let first = crate::node_exit::first(&targets);
     let (host, port) = (first.host, first.port);

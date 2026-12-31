@@ -88,12 +88,6 @@ pub struct Session {
 }
 
 impl Session {
-    /// Cut one process while the rest of the lab stays alive.
-    pub fn cut_child(&self, index: usize) {
-        let mut children = self.children.lock().unwrap();
-        children[index].kill().unwrap();
-        children[index].wait().unwrap();
-    }
     pub fn start(tag: &str) -> Session {
         let scratch = scratch(tag);
         let home = scratch.0.clone();

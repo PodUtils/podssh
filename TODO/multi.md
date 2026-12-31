@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8135-8138`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8194-8197`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8925-9040`); they cannot define a group.
+  (`docs/cli.md:8883-8998`); they cannot define a group.
 
 ## Approach
 
@@ -904,7 +904,7 @@ short numbered list helps a person; a script must still get the usage error.
 - Measured: `podssh ssh </dev/null` exits 64 with "missing destination"
   (`crates/podssh-cli/src/ssh/resolve.rs:90`).
 - Read: `run_ssh` gets no terminal state
-  (`crates/podssh-cli/src/dispatch.rs:436-438`), and the entry point of the
+  (`crates/podssh-cli/src/dispatch.rs:439-441`), and the entry point of the
   tests has none on purpose (`crates/podssh-cli/src/dispatch.rs:30-38`,
   `PodUtils/podcrates:crates/pod-manual/src/pager.rs`, its `Tty`).
 - Read: the names can come only from the `Host` lines of ssh_config (T-043,
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8135-8138`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8194-8197`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1812,9 +1812,9 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:432-483`.
+  `crates/podssh-cli/src/dispatch.rs:435-492`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8135-8138`), which is not a failure of podssh.
+  status (`docs/cli.md:8194-8197`), which is not a failure of podssh.
 
 ## Approach
 
@@ -1924,7 +1924,7 @@ The premise of two writers is not whole. `Log` writes to the file of `-E`
 in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:139-171`),
 and `podssh node`, `operator`, `chat`, `pipe` and `agent` write their lines
 while they serve with `eprintln!`, which is neither writer
-(`crates/podssh-cli/src/node.rs:355`). The report keeps what goes through
+(`crates/podssh-cli/src/node.rs:356`). The report keeps what goes through
 the two writers, the file of `-E` too; the lines of `eprintln!` are not
 kept, and `docs/cli.md` says so.
 
@@ -7567,7 +7567,7 @@ A program under `Program Files` is hard to name, and the wrong form gives a line
 ## Premise
 
 - Measured, 2026-12-29, by a user, on Windows.
-- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6784`).
+- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6843`).
 
 ## Approach
 
@@ -7834,3 +7834,92 @@ Once a road wins, unused connections close. The winning socket retires with its 
 
 2026-12-30: The client half waits after a unanimous absence. The node half remains open:
 interrupt its reconnect pause when its network changes or another road reaches home.
+
+# T-1417: A control master can report a command as unsent after losing its answer
+
+**Source:** Review of the mux for programs, 2026-12-30
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** done
+
+## Problem
+
+An exec reaches the server. A missing reply looks like a refusal, so a caller could repeat the command.
+
+## Premise
+
+In `crates/podssh-ssh/src/mux/msession.rs`, the master sends FAILURE for both a missing answer and a refusal.
+In `crates/podssh-ssh/src/mux/client.rs`, neither records an end. The Unix client then writes sent false.
+
+## Approach
+
+End the control stream for a podssh client when a submitted request has no confirmed start.
+Recognize the ambiguous failure of an older master too. Keep a refusal to open the channel distinct.
+
+## Prove
+
+`cargo test -p podssh-ssh --lib mux` with a server that receives exec and closes without acknowledgment.
+`cargo test -p podssh-cli --test mux_master` with OpenSSH, including a refused channel.
+
+## Done
+
+2026-12-30, in the commit for T-1417. The Unix client records the uncertain start as lost, including
+the failure text of beta.4. A master closes the stream for clients that requested loss reporting if
+it submitted the request and cannot confirm the start. No new message is needed.
+The SSH library mux tests passed (18), including the unanswered exec and the older reply.
+All seven mux_master tests passed with OpenSSH, including the refusal before exec.
+
+# T-1420: `mux exec` can say `no_answer` and `sent` false in the moment in which the command goes out
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A client whose patience ends reports 75 with `sent` false. If the mux writes its word "sent" in that moment, the command runs all the same, and a
+program that believes the result sends it again.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/client_exec.rs`: the timer can win after a read that was pending, and nothing is read after it.
+
+## Approach
+
+Once the request was written whole, the end of the patience is `unknown`. Or the mux waits for a word of the client before it sends the
+command, so that 75 stays certain.
+
+## Prove
+
+A stand-in of the mux that writes "sent" as the time ends: the result never says `sent` false. `cargo test -p podssh-cli --test mux_home`.
+
+# T-1421: A road that a mux gave up goes on dialing until its session ends
+
+**Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A mux that ends a connection by a silence limit of the user cuts its SSH alone. The task that carries the session in the layer resumes on, beside
+the new login, up to 10 minutes.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/transport/carriage.rs` has no way to cancel, and the guard of the login ends with the hand-over.
+
+## Approach
+
+The owner of the SSH connection holds the way to end the carriage: its `CLOSE` within a bound, then the end of the task.
+
+## Prove
+
+A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.

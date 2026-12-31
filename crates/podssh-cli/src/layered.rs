@@ -448,6 +448,8 @@ pub(crate) fn stops(outcome: &LegOutcome) -> Option<String> {
         LegOutcome::Ended { code, reason } => (*code, reason.as_str()),
         LegOutcome::NeverReady { code: Some(code), reason } => (*code, reason.as_str()),
         LegOutcome::NeverReady { code: None, .. } | LegOutcome::LocalEnd => return None,
+        // The node comes back.
+        LegOutcome::Interrupted { .. } => return None,
     };
     let close = RelayClose { code, reason: reason.to_string(), clean: true };
     (!resumes(&close)).then(|| crate::pairs::session_end(code, reason))

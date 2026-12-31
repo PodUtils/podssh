@@ -67,11 +67,11 @@ pub(super) const NODE: &[&str] = &[
      is missing; --ephemeral-key makes one for this run only. The node says its \
      fingerprint as it starts, and an operator pins it at the first sight. With --allow FILE, only the \
      operator keys of FILE come in, on each road: one key on each line, as podssh keygen -y prints it, or its \
-     fingerprint, read again for each session; a refused operator gets no byte of TARGET, and its key is said on stderr, as the \
-     line to add. The lines of FILE that are not keys are said by number as the node starts. A later read \
+     fingerprint, read again for each session. A key taken out of FILE loses its open sessions too, once FILE stood \
+     unchanged for 10 s. A FILE that is empty or gone ends none, and lets nobody new in. A refused operator gets no byte \
+     of TARGET, and its key is said on stderr, as the line to add. The lines of FILE that are not keys are said by number as the node starts. A later read \
      that finds other such lines says them once. With no allowlist, each operator with the pair's connect token \
-     comes in, and its key \
-     is said. A node that is a member of a net, with no allowlist, lets in the net's members alone, and says \
+     comes in, and its key is said. A node that is a member of a net, with no allowlist, lets in the net's members alone, and says \
      so. TARGET is dialled only once the operator's key is let in. --no-e2e carries the bytes with \
      no channel, to operators run with --no-e2e too: the relay then sees them.",
     "Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432 offers each TARGET under its route, \
@@ -97,7 +97,7 @@ pub(super) const NODE: &[&str] = &[
      and a name with no address 69. A UDP TARGET is the node's only one, with no route, and not on \
      the iroh road. A datagram of the target over 65,507 bytes is dropped, and the node says how \
      many when the flow ends.",
-    "A pair-only node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the pair: stopped, \
+    "The node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the pair: stopped, \
      expired, refused, or served by another node; each has its code in EXIT STATUS. A pair lives 72 \
      hours at most: the node says its expiry 24 hours, 6 hours and 1 hour before it, with the command that makes \
      the next pair. That command is podssh relay pair NAME (see podssh relay). At the expiry the node goes on \
@@ -161,14 +161,15 @@ pub(super) const NODE: &[&str] = &[
      it, for as long as it runs: a second run with the same FILE (the crontab's each 5 minutes, or a person's) \
      ends at once with 0. It says so only on a terminal. A lock that this file system cannot \
      take is said, and the run goes on without one.",
-    super::notes_serve_node::START,
     "With --iroh, in a build with the feature iroh, as each release binary is, the node serves TARGET over the \
-     iroh road, with no pair: QUIC between keys, through an iroh relay and HTTPS_PROXY, and directly when UDP works. \
-     The relays are those of the built-in list, or of --iroh-relay. The first one that answers and takes the \
-     node's session is the node's (see THE RELAY). A relay that wants a token is passed over, with a line. The node's key is the same on both roads (see above); --iroh-key and \
+     iroh road, with no \
+     pair: QUIC between keys, through an iroh relay and HTTPS_PROXY, and directly when UDP works. The \
+     relays are n0's public ones, or those of --iroh-relay, and the first that answers is the node's \
+     (see THE RELAY). The node's key is the same on both roads (see above); --iroh-key and \
      --iroh-ephemeral are --key and --ephemeral-key by their earlier names. When it starts, the node \
-     prints its key's fingerprint on stderr. Its ticket (iroh:...) follows once a relay took the node, and a new \
-     one when its home relay changes; a client dials the ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a \
+     prints its key's \
+     fingerprint and its ticket (iroh:...) on stderr, and a new ticket when its home \
+     relay changes; a client dials the ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a \
      record of its roads at n0's server of pkarr: its home relay and, with --derp, its DERP home. A client with \
      an older ticket, or with the node's key alone, finds them there (see iroh record in THE RELAY). When the \
      pair NAME is stored and good, or --pair-file gives one, the node serves the pair's road too. One keeper of \
@@ -189,7 +190,7 @@ pub(super) const NODE: &[&str] = &[
      5 s and whose DERP handshake takes the node's key. Where a server closes after the handshake, the node goes \
      on to the next. Its key there is derived from the node's key. Its ticket (derp:...), which it prints on \
      stderr, thus stays while its home does. After 3 failed connections in a row to its home, the node calls the \
-     next server of its list home that takes a connection. It then prints the new ticket. A client dials the \
+     next server of its list home that takes a connection. It reports each move and return to the first home with a new ticket. A client dials the \
      ticket with podssh ssh derp:TICKET, or races it with podssh ssh node://NAME --derp-ticket TICKET. A DERP \
      server lets any key send, so the road needs the end-to-end channel and a door for it: --allow, or a node \
      key that is a member of the net held here and in force (see podssh net). The net's members are then the \
