@@ -69,7 +69,7 @@ Read on 2026-12-31; the next session may resume on another host.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts (2026-12-31).** No worker runs. `draft/w-t1290` and `draft/w-t1285` wait on GitHub. On the lead's machine, none of
+8. **Drafts (2026-12-31).** Workers build further drafts on the lead's machine and on lent machines. `draft/w-t1290` and `draft/w-t1285` wait on GitHub. On the lead's machine, none of
    them on `main`: the mux for programs (T-1348 to T-1350, T-1383 to T-1386), read once and then repaired, its whole test set
    not run to the end; a node that starts on the roads that answer (T-1377), whose repairs nobody has read; the node's half of
    T-1414, which needs a change of podcrates; hostc's protocol 7 (T-1415), read by nobody. `docs/HANDOFF.md`, "Drafts", names the branches.
@@ -109,7 +109,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.
+`TODO/INDEX.md` holds 1374 entries: 119 open, 25 partial, 26 blocked, 1204 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -122,12 +122,12 @@ operator interrupts it.
 After a red gate and a test that fails at random:
 
 **First what `v1.1.0-beta.5` left**, in this order: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
-(T-1419; then its ignored test of `carrier_dns` runs again); the finds of the last readers, a false "not sent" first (T-1420, then T-1421 to
+(T-1419, not blocked: the tag is out; then its ignored test of `carrier_dns` runs again); the finds of the last readers, a false "not sent" first (T-1420, then T-1421 to
 T-1423).
 
 Then `v1.1.0-beta.6`, in this order (2026-12-31):
 
-1. The mux for programs, a draft (State, item 8): the lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what
+1. The mux for programs, a draft (State, item 8), with a Windows that notices a new network and a wake (T-1434) and a dial cap that is a setting (T-1436): the lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what
    is under way (T-1383), the promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody
    ended (T-1386). `mux connect` starts the mux (T-1350), and #466 (T-1348). Then `KnownHostsCommand` (T-1351).
 2. A node that starts on the roads that answer (T-1377), a draft too.
@@ -143,6 +143,22 @@ Then `v1.1.0-beta.6`, in this order (2026-12-31):
 
 **The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
 and a copy of 1 GB, on two guests.
+
+**The gaps of ToolKit's wrappers** (2026-12-31), beside the list above, those that delete the most code of ToolKit first:
+
+1. Copies between two machines, with resume (T-1425, with T-1309 and T-1311).
+2. `job` in the place of ToolKit's own (T-1306, T-1305).
+3. The default backend: `mux exec -t`, `KnownHostsCommand`, an `exec:` road in a file, `connect` that starts the mux (T-1352, T-1351,
+   T-1300, T-1350), with one document of what this podssh can do (T-1427) and one line for each failure (T-1364).
+4. A server from a roster, and a key taken away with no signal (T-1432, T-1431).
+5. The way in with no helper process (T-1358), and what an `exec:` road tells (T-1429, T-1442).
+6. The wrapper around the mux: T-1349, T-1383 to T-1386, T-1355, T-1426, T-1428.
+7. Several ways and jumps (T-1353, T-1430).
+8. Events, and 60 machines with tunnels (T-1310, T-1368).
+9. Parity with the older tools: the names `ssh`, `scp`, `sftp` (T-1418), scripts and limits (T-1307, T-1308), one call for many
+   machines (T-1437, T-1438).
+
+Then the improvements of the same day: T-1443, T-1433, T-1435, T-1439, T-1440, T-1441.
 
 Behind it:
 
@@ -235,8 +251,9 @@ None blocks a session. What is the operator's:
   stable (T-687).
 - At any time: require the status `all` of the workflow `build` for `main`, if a required check is wanted (T-212);
   `main` requires none today.
-- Dependabot's updates reach `main` through a session (`docs/decisions.md`). On 2026-12-31 #448, #452 and #467 to #470 are open; the CI of three was red,
-  as their branches hold tests that `main` has repaired since: let Dependabot rebase them, then read their CI.
+- Dependabot's updates reach `main` through a session (`docs/decisions.md`). On 2026-12-31 #448, #452 and #467 to #470 are open.
+  #448 and #469 stand on the newest `main` and are red for reasons of their own: a race of a FIFO test on macOS (#448), and
+  citations of lines of `Cargo.lock` that move with each bump (#469). The others ran on older bases; read their CI again.
 - Setting `PODSSH_THROUGHPUT_SSH` and `PODSSH_THROUGHPUT_KEY` adds an optional run on the real path of Q38; the
   netem lab on Actions measures in its place.
 - The notes of `docs/relay-operator.md` for the operator of the default relay, at any time, with no entry waiting:

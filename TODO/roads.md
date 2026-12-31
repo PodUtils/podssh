@@ -11554,6 +11554,11 @@ podssh links `pod-dial` of PodUtils/podcrates: the config, the credentials from 
 connection held ahead in the process and its renewal, and typed errors for 64, 69, 75, 77 and 78. It is one more kind of dial of
 `podssh mux`, beside the dial program. No side program is added.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): the headers and a cookie come from a command, the relay dials lazily
+(`?dial=lazy`), a redirect is refused, a proxy with a CA of its own works, and a keepalive goes while a send is blocked. The same road
+as a `ProxyCommand` form `wss:URL` with header files serves a portal that is not podportal, so that no helper process runs for each
+machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:53`).
+
 ## Prove
 
 On Windows at 277 ms: a first login takes 2.7 s with nothing ahead and 1.8 s with one connection ahead, or less. A session through a
@@ -11598,7 +11603,7 @@ Read hostc's version 7 as T-1093 read 6, and write its messages beside those of 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -11618,6 +11623,8 @@ A session over `--carrier dns:FILE` is whole and the client ends with 0. The nod
 
 `cargo test -p podssh-cli --test carrier_dns` with the test that is ignored now, 20 times.
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: a version after `v0.100.0` with that change in the DNS link of `pod-link`. The patch is made and tested.
+2026-12-31: PodUtils/podcrates `v0.101.0` is out and holds the change in `pod-link`, so the entry is not blocked. Left: take the tag
+and run the test of the Prove.
+

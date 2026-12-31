@@ -9773,3 +9773,55 @@ Where the session ended, say that the connection ended during the login.
 ## Prove
 
 A door that cuts the login: no line of a loss holds "authentication failed". A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+# T-1439: A key file that is a pipe is refused when its writer has not opened it yet
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program that writes a key into a FIFO can be slower than podssh. podssh refuses the pipe, and the writer gets SIGPIPE.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/key_text.rs:49` refuses at the first read that gives an end of file.
+
+## Approach
+
+Wait a short time for a writer before the line "no program writes to". A pipe with no writer still ends with that line.
+
+## Prove
+
+A test where the writer opens 100 ms late: the key is read. With no writer: the refusal within the wait. `cargo test -p podssh-ssh`.
+
+# T-1442: An exec road refuses ProxyCommand lines that work in OpenSSH
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A line of `ProxyCommand` that works in OpenSSH fails in podssh, so a user writes it again.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:53` allows `%n`, `%h` and `%p` only as a whole argument, and no `%r`.
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:37` also asks for strict settings of the host key.
+
+## Approach
+
+Expand `%h`, `%n`, `%p`, `%r` and `%%` inside a word, with no shell. Say for each refused setting which one is missing. The settings of
+the host key stay as they are. T-1300 holds the consent for a line of a file.
+
+## Prove
+
+A table of lines that OpenSSH accepts, each with the same arguments at the program. Run with `cargo test -p podssh-cli`.
