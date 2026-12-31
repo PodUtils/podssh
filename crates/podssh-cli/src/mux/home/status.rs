@@ -75,18 +75,6 @@ pub struct RoadWait {
     pub commands: u64,
 }
 
-/// A connection that waits for its road.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct RoadWait {
-    pub connection: u64,
-    pub since: Option<String>,
-    /// When it ends at the latest; none where its road does not know it.
-    pub until: Option<String>,
-    /// The commands and streams on it.
-    pub commands: u64,
-}
-
 /// One tunnel, as `mux tunnel list --json` gives it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
