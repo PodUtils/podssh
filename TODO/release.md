@@ -1719,3 +1719,30 @@ before the sums then, or the notes say why it has no line.
 
 A dry run of `.github/workflows/release.yml` compares the names in `SHA256SUMS` with the files that it would publish, and fails for one that
 is missing and not on the list of two.
+
+# T-1443: update swaps the binary with no check of the installed services
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A service of `serve` or `node` that does not start with the new binary locks its owner out of a machine.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/update/mod.rs` swaps the file and looks at no installed service; the notes of `v1.1.0-beta.5` say so.
+
+## Approach
+
+Before the swap, the new binary reads the settings of each installed service and says which would not start. It stops the update then,
+with a way to force it; `--rollback` stays.
+
+## Prove
+
+A service with a setting that the new binary refuses: the update stops with one line and the old binary stays. Run with
+`cargo test -p podssh-cli`.

@@ -19294,6 +19294,9 @@ the block, and T-1323 writes it.
 
 The suffix is the net's name. Lost: a block `Host *`, which takes each host that the user reaches.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): a lent machine keeps one name when it is replaced, and stock `ssh` reaches
+it by that name with no tailnet.
+
 ## Prove
 
 With OpenSSH's `ssh`, `scp`, `rsync` and `git` and one `Host *.NET` block, a member with a name of 63 characters is
@@ -19343,6 +19346,9 @@ before the end with a stand-in relay, and a failed renewal is in `status` (`carg
 (`RENEW_WINDOW`, `crates/podssh-cli/src/node_expiry.rs:43`): with a stored pair whose end was set to 20 h it did so within seconds. Not seen
 yet: a pair that is really two days old. Such a node runs since 2026-12-29, and its renewal is due about 2026-12-31 12:30Z. A machine
 that is off for more than 72 h still loses its pair.
+
+2026-12-31: seen. A node that ran since 2026-12-29 renewed its pair at the public relay in the pair's last day, to
+2027-01-03 12:28Z. Item 1 of the Approach is left for `podrelay` alone.
 
 # T-1322: A new list does not reach an idle member while the owner's host is off
 

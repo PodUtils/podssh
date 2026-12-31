@@ -6953,7 +6953,7 @@ targets (75 passed, 0 failed); clippy and fmt of the gate clean; the binary: ite
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6970,6 +6970,14 @@ Draft the list of needed behaviour first. Then take the verb from the name that 
 ## Prove
 
 Under each name, the calls of the list behave as OpenSSH's, against OpenSSH as the judge. A unit test with a stand-in: `cargo test -p podssh-cli`.
+
+## Correction
+
+2026-12-31: the same wish as T-1418. Its points are in T-1418.
+
+## Done
+
+2026-12-31: closed as a duplicate of T-1418, with no code. The Prove above is not run here; it is the one of T-1418.
 
 # T-1418: podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name
 
@@ -6994,6 +7002,38 @@ it is no drop-in for them without a script.
 A link or a copy named `ssh`, `scp` or `sftp` runs that verb. An option that podssh refuses names the real program, which is started only
 where the user asked for that way back. Never a loop where podssh finds itself as the real program.
 
+Also: `rsync` is asked (`rsync -e` above), and the list of the needed behaviour is drafted first (merged from T-1410, 2026-12-31).
+From the gap list of ToolKit's wrappers: under the name `ssh`, a name of a mux home goes through that warm connection, as a user of
+`ssh NAME COMMAND` expects.
+
 ## Prove
 
 `rsync -e`, `git` and `scp` through links in a PATH of their own against `sshd`: the same exit codes and bytes as with OpenSSH.
+
+# T-1427: No one document gives the capabilities, the JSON versions and the exit codes of this podssh
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program probes flags with `--help` and reads stderr to learn what a version of podssh can do. An update can change what it parses.
+
+## Premise
+
+- Read: each object has its own `schema` number (`crates/podssh-cli/src/mux/outcome.rs:86`); no command lists them.
+- Read: no directory of JSON schema files is in the repository.
+
+## Approach
+
+`podssh compat --json`: the verbs and flags that a program may rely on, the `schema` of each JSON form, the reason words and the exit
+table. A JSON schema file for each form, held to the code by a test. `--json` on `mux exec`, `check`, `list` and `connect`
+(T-1364 holds the failure line).
+
+## Prove
+
+A test that a form which changes without a new `schema` number fails. Run with `cargo test -p podssh-cli`.
