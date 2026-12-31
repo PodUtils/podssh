@@ -17,6 +17,7 @@ use super::silent::{kept, silence};
 
 /// The place of a session, as its client holds it, and its connection.
 pub(super) struct Held {
+    pub deadline: Option<tokio::time::Instant>,
     pub _command: super::pool::answered::Command,
     pub id: Option<String>,
     pub sent: Arc<Sent>,
@@ -30,6 +31,9 @@ pub(super) struct Held {
 
 impl upstream::Place for Held {
     fn admit(&mut self) -> Result<(), Refused> {
+        if self.deadline.is_some_and(|at| at <= tokio::time::Instant::now()) {
+            return Err(expired());
+        }
         let link = self.link.clone();
         let conn = self.conn.clone();
         let quiet = Box::new(move || {
@@ -69,6 +73,10 @@ impl upstream::Place for Held {
     fn allows(&self) -> Result<(), Refused> {
         self.gate.check()
     }
+}
+
+pub(super) fn expired() -> Refused {
+    Refused::new("sessions_full", upstream::Kind::Retry, "the command was still waiting to be sent at its deadline")
 }
 
 pub(super) fn ending() -> Refused {

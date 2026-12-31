@@ -359,6 +359,7 @@ impl Pool {
                     if let Ok(true) = still {
                         conn.worked.store(true, Ordering::SeqCst);
                         let held = Held {
+                            deadline,
                             _command: command,
                             _place: place,
                             _inner: inner,
@@ -428,7 +429,7 @@ fn refusal(why: link::Refused) -> Refused {
     Refused::new(why.code, kind, why.text)
 }
 
-async fn until(at: Option<Instant>) {
+pub(super) async fn until(at: Option<Instant>) {
     match at {
         Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,

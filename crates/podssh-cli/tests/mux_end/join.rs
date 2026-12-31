@@ -100,3 +100,26 @@ fn removing_a_machine_waiting_for_its_line_names_the_uncertain_command() {
     assert_eq!(rt.block_on(run).unwrap(), Heard::Unknown);
     assert_eq!(ran(&lab), vec!["once"]);
 }
+
+#[test]
+fn an_expired_request_cannot_use_a_ready_session() {
+    use podssh_cli::mux::frame::Kind;
+    use podssh_cli::mux::home::{client, wire};
+
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    assert!(lab.typed(&["exec", "-n", "m1", "true"], b"").status.success());
+    let answer = runtime().block_on(async {
+        let mut talk = client::reach(&lab.home, "m1", LIMIT).await.unwrap();
+        let command = writes(&lab, "expired", "true");
+        let ask = wire::request("exec", serde_json::json!({"command": command, "within": 0}));
+        tokio::time::timeout(LIMIT, async {
+            talk.send(Kind::Request, &ask).await.unwrap();
+            talk.next(Kind::Reply).await.unwrap().unwrap()
+        })
+        .await
+        .unwrap()
+    });
+    assert_eq!(answer["code"], 75, "{answer}");
+    assert!(ran(&lab).is_empty());
+}
