@@ -18,9 +18,18 @@ FIRST = ("import subprocess, sys\nsys.stdin.readline()\n"
 
 def clients():
     """The stock clients of this Windows, by name."""
-    found = {"Git's ssh": os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Git", "usr", "bin", "ssh.exe"),
+    programs = os.environ.get("ProgramFiles", r"C:\Program Files")
+    newer = sorted(name for name in os.listdir(programs) if name.lower().startswith("openssh"))
+    found = {"Git's ssh": os.path.join(programs, "Git", "usr", "bin", "ssh.exe"),
              "Windows' ssh": os.path.join(os.environ["SystemRoot"], "System32", "OpenSSH", "ssh.exe")}
+    found.update({name: os.path.join(programs, name, "ssh.exe") for name in newer})
     return {name: path for name, path in found.items() if os.path.exists(path)}
+
+
+def ends(lab, client):
+    """Whether this ssh ends by itself at the lab's sshd with no podssh between: the one of Windows (9.5p2) did not, run
+    from a service's session."""
+    return lab.run([client, "-F", lab.dir + "/config", HOST, "echo direct"], limit=10).rc == 0
 
 
 def flags(lab):
@@ -60,7 +69,8 @@ def begins(lab, report, client, name):
     bad = ["%d: %r" % (i, r) for i, r in enumerate(runs) if r.rc != 0 or r.out.split() != [b"%d" % i]]
     one = until(lambda: len(lab.daemons()) == 1, 15)
     logins = len(win32.children(lab.sshd.pid))
-    report.check(not bad and one and logins == 1, "%s: 40 at once with no mux: each works, one mux, one login" % name,
+    # Ten sessions go over one login; 40 need four, and those that wait open one or two ahead.
+    report.check(not bad and one and logins <= 6, "%s: 40 at once with no mux: each works, one mux, few logins" % name,
                  "%.1f s, %d failed, %d processes, %d logins %s" % (took, len(bad), len(lab.daemons()), logins, bad[:1]))
 
 
@@ -137,7 +147,10 @@ def body(lab, report):
     made = block(lab)
     report.check(made.rc == 0 and b" --start " in made.out, "the block begins its mux", json.dumps(made.out.decode()[:300]))
     for name, client in found.items():
-        begins(lab, report, client, name)
+        if ends(lab, client):
+            begins(lab, report, client, name)
+        else:
+            report.note("%s does not end at the lab's sshd without podssh either: left out" % name)
     client = next(iter(found.values()))
     held(lab, report, client)
     locked(lab, report, client)
