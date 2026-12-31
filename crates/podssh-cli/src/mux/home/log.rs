@@ -43,9 +43,13 @@ impl Log {
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+            options.mode(0o600).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
         }
-        options.open(&self.path)
+        let file = options.open(&self.path)?;
+        if !file.metadata()?.is_file() {
+            return Err(std::io::Error::other("the mux log is not a regular file"));
+        }
+        Ok(file)
     }
 
     pub fn say(&self, text: &str) {
@@ -77,6 +81,22 @@ impl Log {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_cannot_become_the_shared_log() {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        let dir = super::super::tests::scratch("log-pipe");
+        let home = Home::open(&dir, true).unwrap();
+        let log = Log::of(&home, "guard");
+        assert!(std::process::Command::new("mkfifo").arg(log.path()).status().unwrap().success());
+        // A reader makes even a blocking open finish on the previous implementation.
+        let _reader = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(log.path()).unwrap();
+        let opened = log.file();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(opened.is_err(), "a slow reader could stop the engine");
+    }
 
     /// The two files together stay within twice the limit, each line is
     /// whole, and a control character does not make a second line.
