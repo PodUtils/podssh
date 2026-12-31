@@ -71,7 +71,7 @@ Read on 2026-12-31; the next session may resume on another host.
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts (2026-12-31).** No worker runs. `draft/w-t1290` and `draft/w-t1285` wait on GitHub. On the lead's machine, none of
    them on `main`: the mux for programs (T-1348 to T-1350, T-1383 to T-1386), read once and then repaired, its whole test set
-   not run to the end; a node that starts on the roads that answer (T-1377), held by a reader for five faults; the node's half of
+   not run to the end; a node that starts on the roads that answer (T-1377), whose repairs nobody has read; the node's half of
    T-1414, which needs a change of podcrates; hostc's protocol 7 (T-1415), read by nobody. `docs/HANDOFF.md`, "Drafts", names the branches.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files

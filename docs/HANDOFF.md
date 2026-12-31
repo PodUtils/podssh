@@ -37,6 +37,7 @@ Read on 2026-12-31. These branches are on the lead's machine alone, in its main 
 | Branch | Holds |
 | --- | --- |
 | `b6-mux-fix-new` | The mux for programs (T-1348 to T-1350, T-1383 to T-1386) with the repairs of its first reading |
+| `b6-start-repair` | A node that starts on the roads that answer (T-1377), with the repairs of its reading; the repairs are read by nobody |
 | `b6-node-back` | The node's half of T-1414; it needs a change of podcrates |
 | `b6-hostc7` | hostc's protocol 7 (T-1415), read by nobody |
 | `b6-warm-trip` | A warm mux kept ready between commands (T-1343); its measurement showed no clear gain |
@@ -47,7 +48,8 @@ Read on 2026-12-31. These branches are on the lead's machine alone, in its main 
 | `w-predict` | T-1299, waits for a security review; in no build |
 | `w-t18`, `w-bench` | Tests of the copy both ways (T-1346); a bench with a loss of segments, WIP |
 
-T-1377 is in the history of `main` (`94274ba22`) and taken back by `cbaf8fadb`: revert that commit to go on with it.
+The first form of T-1377 is in the history of `main` (`94274ba22`) and taken back by `cbaf8fadb`: revert that commit first, then take the
+commits of `b6-start-repair` after `21c206177`.
 
 ## Older drafts that wait
 
