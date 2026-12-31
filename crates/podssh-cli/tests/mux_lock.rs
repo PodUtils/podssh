@@ -288,10 +288,10 @@ fn no_command_slips_past_the_file() {
     assert!(runs > 0 && refusals >= 75);
 }
 
-/// The channel of a stream is opened by the server after the lock came: the
-/// target sees a connection, and no byte of the client.
+/// A stream that waits for the line as the lock comes: the server is not
+/// asked for it, and its client hears the end.
 #[test]
-fn a_stream_that_opens_under_the_lock_carries_nothing() {
+fn a_stream_that_waits_as_the_lock_comes_is_never_opened() {
     let Some(k) = kit("l-late", "") else { return };
     let (near, file) = (free_port(), k.dir.join("lock"));
     let target = TcpListener::bind("127.0.0.1:0").unwrap();
