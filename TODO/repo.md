@@ -9812,3 +9812,30 @@ Log in as a user that the profile has.
 ## Prove
 
 The lane runs on a host with a locked root. Run `scripts/pod-lab-serve-lane.sh` there.
+
+# T-1433: No command checks a release with the drills that a user of podssh runs
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that pins a release runs its own drills (a cut road, 40 commands at once, a stall of 60 s, an abort) before it moves the pin.
+Each user writes them again.
+
+## Premise
+
+- Read: the drills of the release are scripts of this repository (`scripts/interop*.sh`, T-1381), not part of the binary.
+
+## Approach
+
+`podssh verify HOST`: the drills against a throwaway host of the user, with one JSON report and a nonzero exit on a failed row. It
+reuses the acceptance rig of T-1381.
+
+## Prove
+
+The report passes against `sshd`, and a planted fault (a command sent twice) fails its row. Run with `cargo test -p podssh-cli`.
