@@ -124,6 +124,7 @@ pub fn line_event(bytes: &[u8]) -> serde_json::Value {
 /// the state last read, for the end at a `--timeout`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Place {
+    pub stream: &'static str,
     pub from: Option<u64>,
     pub state: Option<String>,
 }
@@ -186,7 +187,7 @@ async fn watch(
         let from = place.from.map_or_else(|| "end".to_string(), |n| n.to_string());
         let mut start = None;
         sink.came = 0;
-        let words = ["follow", id, from.as_str()];
+        let words = ["follow", id, from.as_str(), place.stream];
         let called = far::stream(handle, host, &words, "out", &mut *sink, true, &mut start).await;
         if sink.gone {
             return Some(gone(sink, host, id, log));

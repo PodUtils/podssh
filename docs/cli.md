@@ -2541,6 +2541,8 @@ a host, then runs a command in it, with the command's exit status (T-192,
 
 ## `podssh job`
 
+job log accepts --stdout or --stderr, including with --follow. With mkfifo and tee the runner keeps both streams and a combined log in arrival order at the copiers. Older jobs and minimal hosts have only the combined log.
+
 `podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]` keeps jobs
 on a far host that go on after the connection ends (T-193), and a queue of
 them (T-197; `crates/podssh-cli/src/job/`).

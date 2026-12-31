@@ -37,6 +37,8 @@ pub struct JobArgs {
     /// nohup, for a host where tmux cannot be installed.
     pub no_tmux: bool,
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
+    pub stdout: bool,
+    pub stderr: bool,
     pub follow: bool,
     pub from_end: bool,
     pub jsonl: bool,
@@ -70,6 +72,8 @@ impl JobArgs {
             files: one("files"),
             json: flag("json"),
             no_tmux: flag("no-tmux"),
+            stdout: flag("stdout"),
+            stderr: flag("stderr"),
             follow: flag("follow"),
             from_end: flag("from-end"),
             jsonl: flag("jsonl"),
@@ -101,12 +105,13 @@ pub enum Action {
     List {
         json: bool,
     },
-    Log(String),
+    Log(String, &'static str),
     /// `log --follow` (T-485): the output as it comes, from the start or,
     /// with `--from-end`, from its size now; `jsonl`, one object for each
     /// line; `timeout` at most.
     Follow {
         id: String,
+        stream: &'static str,
         from_end: bool,
         jsonl: bool,
         timeout: Option<Duration>,
@@ -222,6 +227,8 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.files.is_some(), "--files", &["fetch"][..]),
         (args.json, "--json", &["list"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
+        (args.stdout, "--stdout", &["log"][..]),
+        (args.stderr, "--stderr", &["log"][..]),
         (args.follow, "--follow", &["log"][..]),
         (args.from_end, "--from-end", &["log --follow"][..]),
         (args.jsonl, "--jsonl", &["log --follow"][..]),
@@ -236,6 +243,12 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             return Err(format!("{flag} goes with podssh job {}, not with {with}", only.join(" or ")));
         }
     }
+    let stream = match (args.stdout, args.stderr) {
+        (true, true) => return Err("choose one of --stdout and --stderr".into()),
+        (true, false) => "stdout",
+        (false, true) => "stderr",
+        _ => "out",
+    };
     let (words, plain) = (args.words.as_slice(), args.no_tmux);
     match (sub, words) {
         ("start", _) => Ok(Action::Start { command: command(sub, words, args.dashed)?, plain }),
@@ -245,10 +258,14 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         }
         ("list", []) => Ok(Action::List { json: args.json }),
         ("list", [extra, ..]) => Err(format!("list takes no word after the host: {extra}")),
-        ("log", [one]) if args.follow => {
-            Ok(Action::Follow { id: id(one)?, from_end: args.from_end, jsonl: args.jsonl, timeout: timeout(args)? })
-        }
-        ("log", [one]) => Ok(Action::Log(id(one)?)),
+        ("log", [one]) if args.follow => Ok(Action::Follow {
+            id: id(one)?,
+            stream,
+            from_end: args.from_end,
+            jsonl: args.jsonl,
+            timeout: timeout(args)?,
+        }),
+        ("log", [one]) => Ok(Action::Log(id(one)?, stream)),
         ("stop", [one]) => Ok(Action::Stop(id(one)?)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {

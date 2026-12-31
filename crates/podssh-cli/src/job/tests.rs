@@ -16,7 +16,7 @@ fn each_action_is_read_from_its_words() {
     let want = Action::Start { command: "sleep 300".into(), plain: false };
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
-    assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into())));
+    assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into(), "out")));
     assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into())));
 }
 
@@ -107,13 +107,13 @@ fn no_tmux_makes_a_plain_start_or_submit() {
 fn log_follow_reads_its_flags_and_refuses_them_without_it() {
     let mut follow = args(&["log", "web1", "ABCD1234"], false);
     follow.follow = true;
-    let want = Action::Follow { id: "abcd1234".into(), from_end: false, jsonl: false, timeout: None };
+    let want = Action::Follow { id: "abcd1234".into(), stream: "out", from_end: false, jsonl: false, timeout: None };
     assert_eq!(action(&follow), Ok(want));
     follow.from_end = true;
     follow.jsonl = true;
     follow.timeout = Some("2s".into());
     let timeout = Some(Duration::from_secs(2));
-    let want = Action::Follow { id: "abcd1234".into(), from_end: true, jsonl: true, timeout };
+    let want = Action::Follow { id: "abcd1234".into(), stream: "out", from_end: true, jsonl: true, timeout };
     assert_eq!(action(&follow), Ok(want));
     let refused = |set: &dyn Fn(&mut JobArgs)| {
         let mut a = args(&["log", "web1", "abcd1234"], false);

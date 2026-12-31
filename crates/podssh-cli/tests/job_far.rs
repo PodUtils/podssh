@@ -463,3 +463,20 @@ fn a_blocked_job_is_told_by_the_protocol_alone_and_posts_its_hook() {
     assert!(err.contains("the notification to http://127.0.0.1:") && err.contains("failed"), "{err}");
     assert!(!err.contains("secret"), "no path of the URL: {err}");
 }
+
+#[test]
+fn separate_logs_keep_the_commands_status_and_both_streams() {
+    let mut tools = plain_tools(true);
+    tools.extend(["mkfifo", "tee", "wc", "tail"]);
+    let bin = bin_of("split-bin", &tools, &[]);
+    let far = Far::new("split", bin.display().to_string(), None);
+    let id = start_plain(&far, "printf hello; printf error >&2; exit 23");
+    assert_eq!(far.job("wait", &[&id, "--timeout", "20s"]).0, 23);
+    for (stream, want) in [("--stdout", "hello"), ("--stderr", "error")] {
+        let (code, data, err) = far.job("log", &[&id, stream]);
+        assert_eq!((code, data.as_str()), (0, want), "{err}");
+    }
+    let (code, data, err) = far.job("log", &[&id]);
+    assert_eq!(code, 0, "{err}");
+    assert!(matches!(data.as_str(), "helloerror" | "errorhello"));
+}

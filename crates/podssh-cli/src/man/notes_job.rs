@@ -2,6 +2,7 @@
 //! file stays short.
 
 pub const JOB: &[&str] = &[
+    "job log accepts --stdout or --stderr, including with --follow. With mkfifo and tee the runner keeps both streams and a combined log in arrival order at the copiers. Older jobs and minimal hosts have only the combined log.",
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \
      and prints the ID on stdout: 8 hex digits. When stdout cannot take it, start and submit exit 74; the line names \
      the job, its ID and its host. The job runs on after the connection ends. The command runs in sh, \

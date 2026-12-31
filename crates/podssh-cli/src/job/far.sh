@@ -208,6 +208,16 @@ size() {
     esac
 }
 
+select_log() {
+    case $1 in
+    out) ;;
+    stdout|stderr)
+        [ -f "$d/$1" ] || { say "failed the job has no separate $1 log"; exit 0; } ;;
+    *) say "failed unknown log stream"; exit 0 ;;
+    esac
+    file=$d/$1
+}
+
 case $a in
 start | submit)
     # $4: plain for a job with no tmux (T-481), which the user asked for;
@@ -257,8 +267,10 @@ job)
     d=$q/$1
     c=$(cat "$d/cmd") || exit 1
     cd || exit 1
-    sh -c "$c" </dev/null >"$d/out" 2>&1
+    start_command
+    wait "$kid"
     s=$?
+    drain_logs
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"
     ;;
@@ -332,9 +344,10 @@ log)
         say "no-job $1"
         exit 0
     }
-    if [ -f "$d/out" ]; then
+    select_log "${2:-out}"
+    if [ -f "$file" ]; then
         say out
-        cat "$d/out"
+        cat "$file"
     else
         sessions
         say "no-out $(state_of "$d")"
@@ -352,11 +365,12 @@ follow)
         say "no-job $1"
         exit 0
     }
+    select_log "${3:-out}"
     need tail wc sleep cat rm
     n=$2
     if [ "$n" = end ]; then
         n=0
-        [ -f "$d/out" ] && n=$(size "$d/out")
+        [ -f "$file" ] && n=$(size "$file")
     fi
     case $n in
     '' | *[!0-9]*)
@@ -371,8 +385,8 @@ follow)
         ended=
         [ -f "$d/status" ] && ended=yes
         g=0
-        if [ -f "$d/out" ]; then
-            tail -c "+$((n + 1))" "$d/out" >"$p" 2>/dev/null
+        if [ -f "$file" ]; then
+            tail -c "+$((n + 1))" "$file" >"$p" 2>/dev/null
             g=$(size "$p")
             [ "$g" -eq 0 ] || cat "$p"
             n=$((n + g))

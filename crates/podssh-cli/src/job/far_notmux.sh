@@ -130,6 +130,32 @@ leads() {
     [ "$3" = "$$" ]
 }
 
+# Keep the old combined file for existing clients. Each copier opens it
+# with append, so concurrent writes cannot overwrite one another.
+start_command() {
+    copy_out=
+    if command -v tee >/dev/null && command -v mkfifo >/dev/null &&
+        mkfifo "$d/o.pipe" "$d/e.pipe"; then
+        : >"$d/stdout"
+        : >"$d/stderr"
+        (trap '' TERM; exec tee "$d/stdout" <"$d/o.pipe" >>"$d/out") &
+        copy_out=$!
+        (trap '' TERM; exec tee "$d/stderr" <"$d/e.pipe" >>"$d/out") &
+        copy_err=$!
+        sh -c "$c" </dev/null >"$d/o.pipe" 2>"$d/e.pipe" &
+    else
+        sh -c "$c" </dev/null >"$d/out" 2>&1 &
+    fi
+    kid=$!
+}
+
+drain_logs() {
+    [ -n "$copy_out" ] || return 0
+    wait "$copy_out"
+    wait "$copy_err"
+    rm -f "$d/o.pipe" "$d/e.pipe"
+}
+
 # The runner of the job of directory $1 with no tmux ($2: lead when setsid
 # started it). It starts the command in sh, in the home directory, keeps
 # its PID, and waits; each second a watcher of its own asks it (USR1) to
@@ -149,8 +175,7 @@ runplain() {
     cd || exit 1
     asked=
     trap 'asked=1' USR1
-    sh -c "$c" </dev/null >"$d/out" 2>&1 &
-    kid=$!
+    start_command
     r=$$
     # The watcher ends with the runner, or with the job's directory, as a
     # runner killed from outside may stay a zombie where nothing reaps it.
@@ -183,6 +208,7 @@ runplain() {
         n=$((n + 1))
     done
     kill -KILL "$tick" 2>/dev/null
+    drain_logs
     put "$d" status "$s"
     printf 'done\n' >"$d/state"
 }

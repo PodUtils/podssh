@@ -7851,3 +7851,17 @@ The owner of the SSH connection holds the way to end the carriage: its `CLOSE` w
 ## Prove
 
 A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.
+
+# T-NEW-JOB-1: Keep separate job streams
+
+## Premise
+
+The runner redirects both streams to out.
+
+## Approach
+
+Drain each stream into its own file and append to the combined log.
+
+## Prove
+
+Read each stream and check the combined byte count and the saved exit status.
