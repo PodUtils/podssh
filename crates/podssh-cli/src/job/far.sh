@@ -277,6 +277,7 @@ job)
     wait "$kid"
     s=$?
     drain_logs
+    record_end
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"
     ;;
@@ -308,11 +309,13 @@ runner)
         sleep 1
     done
     ;;
-list)
+list | details)
     sessions
     waits=
     for d in *-*; do
         [ -f "$d/cmd" ] || continue
+        [ -z "${1:-}" ] || [ "${d#*-}" = "$1" ] || continue
+        [ "$a" != details ] || detail_row
         s=-
         [ -f "$d/status" ] && s=$(cat "$d/status")
         st=$(state_of "$d")

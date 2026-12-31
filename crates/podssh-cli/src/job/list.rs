@@ -85,6 +85,34 @@ pub fn json(host: &str, jobs: &[Job]) -> serde_json::Value {
     serde_json::json!({ "host": host, "jobs": jobs })
 }
 
+/// Decode pairs together so a truncated metadata row can never describe the next job.
+pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
+    let (end, rows) = lines.split_last()?;
+    if end != "end" || !rows.len().is_multiple_of(2) {
+        return None;
+    }
+    let mut result = Vec::new();
+    for pair in rows.chunks_exact(2) {
+        let meta: Vec<_> = pair[0].split('\t').collect();
+        if meta.len() != 7 || meta[0] != "meta" {
+            return None;
+        }
+        let number = |n: usize| match meta[n].trim() {
+            "-" => Some(None),
+            word => word.parse::<u64>().ok().map(Some),
+        };
+        let job = parse_line(&pair[1])?;
+        result.push(serde_json::json!({
+            "id": job.id, "command": job.command, "started_ms": job.started_ms,
+            "state": job.state, "status": job.status, "pid": number(1)?,
+            "pid_start_ticks": number(2)?, "ended_s": number(3)?, "bytes": number(4)?,
+            "stdout_bytes": number(5)?, "stderr_bytes": number(6)?,
+            "exit_code": job.status.filter(|s| *s < 128), "signal": null,
+        }));
+    }
+    Some(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

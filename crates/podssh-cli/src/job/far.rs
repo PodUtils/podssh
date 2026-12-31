@@ -21,7 +21,7 @@ use crate::ssh::resolve::Resolved;
 
 /// The far script: the functions of the jobs with no tmux (T-481), then the
 /// rest and each action, as one file on the host.
-pub const SCRIPT: &str = concat!(include_str!("far_notmux.sh"), include_str!("far.sh"));
+pub const SCRIPT: &str = concat!(include_str!("metadata.sh"), include_str!("far_notmux.sh"), include_str!("far.sh"));
 
 /// What the login shell starts: the script from stdin into a new name, then
 /// a rename onto `jobs.sh`, so that a runner of tmux that reads the old file

@@ -324,11 +324,30 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             log.verbose(&format!("job {id} runs on {host}: {command}"));
             Ok(())
         }
-        Action::List { json } => {
+        Action::List { json: true } | Action::Activity | Action::Status(_) => {
+            let id = match action {
+                Action::Status(id) => Some(id.as_str()),
+                _ => None,
+            };
+            let lines = far::lines(handle, host, &["details", id.unwrap_or("")]).await?;
+            first_line(host, &lines)?;
+            let jobs = list::details(&lines).ok_or_else(|| format!("{host}: incomplete job metadata"))?;
+            let value = if let Some(id) = id {
+                let job = jobs.first().ok_or_else(|| format!("{host} has no job {id}"))?;
+                serde_json::json!({"schema": 1, "job": job})
+            } else if matches!(action, Action::Activity) {
+                let busy = jobs.iter().any(|job| matches!(job["state"].as_str(), Some("running" | "queued")));
+                serde_json::json!({"schema": 1, "activity": if busy { "busy" } else { "unknown" }})
+            } else {
+                serde_json::json!({"schema": 1, "host": host, "jobs": jobs})
+            };
+            writeln!(out, "{value}").map_err(|e| e.to_string())
+        }
+        Action::List { json: false } => {
             let lines = far::lines(handle, host, &["list"]).await?;
             first_line(host, &lines)?;
             let jobs = list::parse(&lines).ok_or_else(|| format!("{host}: the list of its jobs came cut"))?;
-            let text = if *json { format!("{}\n", list::json(host, &jobs)) } else { list::text(&jobs) };
+            let text = list::text(&jobs);
             let _ = out.write_all(text.as_bytes());
             Ok(())
         }

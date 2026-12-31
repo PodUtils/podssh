@@ -9,7 +9,8 @@ use clap::ArgMatches;
 use crate::ssh::args::SshArgs;
 
 /// The subcommands, in the order of the manual.
-pub const SUBCOMMANDS: &[&str] = &["start", "submit", "list", "log", "wait", "events", "fetch", "stop"];
+pub const SUBCOMMANDS: &[&str] =
+    &["start", "submit", "list", "status", "activity", "log", "wait", "events", "fetch", "stop"];
 /// The hex digits of an ID.
 pub const ID_LEN: usize = 8;
 /// The most jobs of the queue that `--slots` lets run at once.
@@ -107,6 +108,8 @@ pub enum Action {
     List {
         json: bool,
     },
+    Status(String),
+    Activity,
     Log(String, &'static str, Option<u64>),
     /// `log --follow` (T-485): the output as it comes, from the start or,
     /// with `--from-end`, from its size now; `jsonl`, one object for each
@@ -228,7 +231,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
-        (args.json, "--json", &["list", "stop"][..]),
+        (args.json, "--json", &["list", "stop", "status", "activity"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
         (args.since.is_some(), "--since", &["log"][..]),
         (args.stdout, "--stdout", &["log"][..]),
@@ -273,6 +276,8 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             let slots = args.slots.as_deref().map(slots).transpose()?;
             Ok(Action::Submit { command: command(sub, words, args.dashed)?, slots, plain })
         }
+        ("status", [one]) => Ok(Action::Status(id(one)?)),
+        ("activity", []) => Ok(Action::Activity),
         ("list", []) => Ok(Action::List { json: args.json }),
         ("list", [extra, ..]) => Err(format!("list takes no word after the host: {extra}")),
         ("log", [one]) if args.follow => Ok(Action::Follow {

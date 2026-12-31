@@ -7893,3 +7893,17 @@ Check runner birth on Linux and report uncertainty on stop. Full containment req
 ## Prove
 
 Exercise a stale runner record and keep stop results conservative.
+
+# T-NEW-JOB-4: Inspect jobs and machine activity
+
+## Premise
+
+The list has a command, state, start and shell status.
+
+## Approach
+
+Include measured sizes, child identity and end time. Report unknown when release safety cannot be established.
+
+## Prove
+
+Read old and new job records, including a command with tabs.

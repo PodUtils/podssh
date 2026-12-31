@@ -162,6 +162,8 @@ start_command() {
         sh -c "$c" </dev/null >"$d/out" 2>&1 &
     fi
     kid=$!
+    born=$(birth "$kid" 2>/dev/null) && put "$d" child.birth "$born"
+    put "$d" child.pid "$kid"
 }
 
 drain_logs() {
@@ -225,6 +227,7 @@ runplain() {
     done
     kill -KILL "$tick" 2>/dev/null
     drain_logs
+    record_end
     put "$d" status "$s"
     printf 'done\n' >"$d/state"
 }
