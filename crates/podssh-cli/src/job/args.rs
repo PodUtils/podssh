@@ -37,6 +37,7 @@ pub struct JobArgs {
     /// nohup, for a host where tmux cannot be installed.
     pub no_tmux: bool,
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
+    pub since: Option<String>,
     pub stdout: bool,
     pub stderr: bool,
     pub follow: bool,
@@ -72,6 +73,7 @@ impl JobArgs {
             files: one("files"),
             json: flag("json"),
             no_tmux: flag("no-tmux"),
+            since: one("since"),
             stdout: flag("stdout"),
             stderr: flag("stderr"),
             follow: flag("follow"),
@@ -105,13 +107,14 @@ pub enum Action {
     List {
         json: bool,
     },
-    Log(String, &'static str),
+    Log(String, &'static str, Option<u64>),
     /// `log --follow` (T-485): the output as it comes, from the start or,
     /// with `--from-end`, from its size now; `jsonl`, one object for each
     /// line; `timeout` at most.
     Follow {
         id: String,
         stream: &'static str,
+        since: Option<u64>,
         from_end: bool,
         jsonl: bool,
         timeout: Option<Duration>,
@@ -227,6 +230,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.files.is_some(), "--files", &["fetch"][..]),
         (args.json, "--json", &["list"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
+        (args.since.is_some(), "--since", &["log"][..]),
         (args.stdout, "--stdout", &["log"][..]),
         (args.stderr, "--stderr", &["log"][..]),
         (args.follow, "--follow", &["log"][..]),
@@ -243,6 +247,19 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             return Err(format!("{flag} goes with podssh job {}, not with {with}", only.join(" or ")));
         }
     }
+    if args.since.is_some() && (args.from_end || args.jsonl) {
+        return Err("--since selects byte records and an absolute start".into());
+    }
+    let since = args
+        .since
+        .as_deref()
+        .map(|word| {
+            word.parse::<u64>()
+                .ok()
+                .filter(|n| *n < i64::MAX as u64)
+                .ok_or_else(|| "--since needs a nonnegative byte offset below 2^63-1".to_owned())
+        })
+        .transpose()?;
     let stream = match (args.stdout, args.stderr) {
         (true, true) => return Err("choose one of --stdout and --stderr".into()),
         (true, false) => "stdout",
@@ -261,11 +278,12 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         ("log", [one]) if args.follow => Ok(Action::Follow {
             id: id(one)?,
             stream,
+            since,
             from_end: args.from_end,
             jsonl: args.jsonl,
             timeout: timeout(args)?,
         }),
-        ("log", [one]) => Ok(Action::Log(id(one)?, stream)),
+        ("log", [one]) => Ok(Action::Log(id(one)?, stream, since)),
         ("stop", [one]) => Ok(Action::Stop(id(one)?)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {

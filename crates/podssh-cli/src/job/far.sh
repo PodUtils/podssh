@@ -208,6 +208,12 @@ size() {
     esac
 }
 
+check_offset() {
+    length=0
+    [ ! -f "$file" ] || length=$(size "$file")
+    [ "$1" -le "$length" ] || { say "failed offset exceeds log size"; exit 0; }
+}
+
 select_log() {
     case $1 in
     out) ;;
@@ -339,12 +345,19 @@ state)
         say "state $st $s"
     fi
     ;;
-log)
+page | log)
     d=$(dir_of "$1") || {
         say "no-job $1"
         exit 0
     }
     select_log "${2:-out}"
+    if [ "$a" = page ]; then
+        need tail wc
+        check_offset "$3"
+        say out
+        [ ! -f "$file" ] || tail -c "+$(($3 + 1))" "$file"
+        exit $?
+    fi
     if [ -f "$file" ]; then
         say out
         cat "$file"
@@ -378,6 +391,7 @@ follow)
         exit 0
         ;;
     esac
+    check_offset "$n"
     say "out $n"
     p=$d/follow.$$
     t=0

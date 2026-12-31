@@ -7865,3 +7865,17 @@ Drain each stream into its own file and append to the combined log.
 ## Prove
 
 Read each stream and check the combined byte count and the saved exit status.
+
+# T-NEW-JOB-2: Resume a byte stream
+
+## Premise
+
+Follow counts bytes internally. A new client cannot specify its position.
+
+## Approach
+
+Expose a cursor with binary-safe chunks and reject offsets beyond the file.
+
+## Prove
+
+Resume each stream inside a chunk, at EOF and after reconnect.

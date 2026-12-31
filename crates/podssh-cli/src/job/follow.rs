@@ -30,6 +30,7 @@ pub struct Sink<'a> {
     line: Vec<u8>,
     /// The bytes of the call that runs, given to the reader.
     pub came: u64,
+    pub cursor: Option<u64>,
     /// The reader went away (`| head`): the follow ends.
     pub gone: bool,
     /// The kind of the write that failed, and its words: a reader that went
@@ -39,7 +40,7 @@ pub struct Sink<'a> {
 
 impl<'a> Sink<'a> {
     pub fn new(out: &'a mut dyn Write, jsonl: bool) -> Sink<'a> {
-        Sink { out, jsonl, line: Vec::new(), came: 0, gone: false, failed: None }
+        Sink { out, jsonl, cursor: None, line: Vec::new(), came: 0, gone: false, failed: None }
     }
 
     /// Each whole line of `data` as an object, the rest kept for the next.
@@ -55,6 +56,18 @@ impl<'a> Sink<'a> {
             let line = std::mem::take(&mut self.line);
             self.event(&line_event(&line))?;
         }
+        Ok(())
+    }
+
+    pub fn checkpoint(&mut self) -> io::Result<()> {
+        self.event(&json!({"schema": 1, "event": "cursor", "next": self.cursor}))
+    }
+
+    fn bytes(&mut self, at: u64, data: &[u8]) -> io::Result<()> {
+        let next = at.checked_add(data.len() as u64).ok_or_else(|| io::Error::other("offset overflow"))?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+        self.event(&json!({"schema": 1, "event": "bytes", "at": at, "next": next, "base64": encoded}))?;
+        self.cursor = Some(next);
         Ok(())
     }
 
@@ -77,6 +90,9 @@ impl<'a> Sink<'a> {
     }
 
     fn close(&mut self, event: &str, state: Option<&str>, status: Option<i32>) {
+        if self.cursor.is_some() && !self.gone {
+            let _ = self.checkpoint();
+        }
         if !self.jsonl || self.gone {
             let _ = self.out.flush();
             return;
@@ -95,8 +111,13 @@ impl Write for Sink<'_> {
             return Err(io::Error::from(io::ErrorKind::BrokenPipe));
         }
         self.came += data.len() as u64;
-        let given =
-            if self.jsonl { self.lines(data) } else { self.out.write_all(data).and_then(|()| self.out.flush()) };
+        let given = if let Some(at) = self.cursor {
+            self.bytes(at, data)
+        } else if self.jsonl {
+            self.lines(data)
+        } else {
+            self.out.write_all(data).and_then(|()| self.out.flush())
+        };
         if let Err(e) = given {
             self.gone = true;
             self.failed = Some((e.kind(), podssh_ws::text::said(&e)));

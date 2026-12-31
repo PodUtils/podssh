@@ -16,6 +16,8 @@ pub const JOB_FLAGS: &[FlagRow] = &[
     // The output as it comes, on one connection (T-485).
     row(None, "follow", None, FlagKind::Supported,
         "log: the output as it comes, on one connection, until the job ends; its status is then the exit", None),
+    row(None, "since", Some("OFFSET"), FlagKind::Supported,
+        "log: JSON lines of bytes from OFFSET, with the next byte offset in each line", None),
     row(None, "stdout", None, FlagKind::Supported,
         "log: read only the job's standard output", None),
     row(None, "stderr", None, FlagKind::Supported,

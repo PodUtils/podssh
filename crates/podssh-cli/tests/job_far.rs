@@ -476,6 +476,18 @@ fn separate_logs_keep_the_commands_status_and_both_streams() {
         let (code, data, err) = far.job("log", &[&id, stream]);
         assert_eq!((code, data.as_str()), (0, want), "{err}");
     }
+    for follow in [false, true] {
+        let mut words = vec![id.as_str(), "--stdout", "--since", "2"];
+        if follow {
+            words.push("--follow");
+        }
+        let (code, data, err) = far.job("log", &words);
+        assert_eq!(code, if follow { 23 } else { 0 }, "{err}");
+        let rows: Vec<serde_json::Value> = data.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+        assert_eq!(rows[0]["at"], 2);
+        assert_eq!(rows[0]["base64"], "bGxv");
+        assert_eq!(rows.last().unwrap()["next"], 5);
+    }
     let (code, data, err) = far.job("log", &[&id]);
     assert_eq!(code, 0, "{err}");
     assert!(matches!(data.as_str(), "helloerror" | "errorhello"));

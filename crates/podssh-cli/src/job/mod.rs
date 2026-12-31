@@ -183,9 +183,10 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
             let dir = PathBuf::from(dir.clone().unwrap_or_else(|| format!("podssh-job-{id}")));
             fetch::fetch(resolved, host, id, &dir, files.as_deref(), log).await
         }
-        Action::Follow { id, stream, from_end, jsonl, timeout } => {
+        Action::Follow { id, stream, since, from_end, jsonl, timeout } => {
             let mut sink = follow::Sink::new(&mut *out, *jsonl);
-            let mut place = follow::Place { stream, from: (!*from_end).then_some(0), state: None };
+            sink.cursor = *since;
+            let mut place = follow::Place { stream, from: since.or((!*from_end).then_some(0)), state: None };
             let followed = follow::follow(resolved, host, id, &mut sink, &mut place, log);
             let Some(limit) = timeout else { return followed.await };
             // The follow is dropped at the limit, and its sink says the end.
@@ -331,7 +332,17 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             let _ = out.write_all(text.as_bytes());
             Ok(())
         }
-        Action::Log(id, stream) => {
+        Action::Log(id, stream, Some(since)) => {
+            let mut sink = follow::Sink::new(out, false);
+            sink.cursor = Some(*since);
+            let offset = since.to_string();
+            let words = ["page", id.as_str(), *stream, &offset];
+            match far::stream(handle, host, &words, "out", &mut sink, true, &mut None).await? {
+                far::Streamed::Out => sink.checkpoint().map_err(|e| e.to_string()),
+                far::Streamed::Other(line) => Err(far::refusal(host, &line).unwrap_or_else(|| unexpected(host, &line))),
+            }
+        }
+        Action::Log(id, stream, None) => {
             match far::stream(handle, host, &["log", id.as_str(), stream], "out", out, false, &mut None).await? {
                 far::Streamed::Out => Ok(()),
                 far::Streamed::Other(line) => {
