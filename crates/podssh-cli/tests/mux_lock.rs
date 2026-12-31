@@ -314,7 +314,7 @@ fn a_stream_that_opens_under_the_lock_carries_nothing() {
     let line = *pids(&k).last().unwrap();
     // SAFETY: signals to the program that this test's own mux started.
     let signal = |signal: i32| assert_eq!(unsafe { libc::kill(line, signal) }, 0);
-    // The request is out, and the server does not hear of it yet.
+    // The line carries nothing now.
     signal(libc::SIGSTOP);
     // One of its threads hears of the signal first, and the others run on
     // until it has a processor.
@@ -327,12 +327,12 @@ fn a_stream_that_opens_under_the_lock_carries_nothing() {
     target.set_nonblocking(false).unwrap();
     lock(&file);
     signal(libc::SIGCONT);
-    assert_eq!(heard(target.accept().unwrap().0, 5).unwrap(), b"", "bytes went under the lock");
+    // The connection is asked before the open, and the lock comes meanwhile:
+    // the server is not asked for this one, nor for one that comes later.
     assert_eq!(heard(client, 5).unwrap_or_default(), b"");
-    // One that comes under the lock is not even opened at the server.
     assert_eq!(heard(through_it(), 5).unwrap_or_default(), b"");
     target.set_nonblocking(true).unwrap();
-    assert!(target.accept().is_err(), "the server was asked for it");
+    assert!(target.accept().is_err(), "the server was asked for a stream under the lock");
 }
 
 /// One machine of a home is locked and the other is not; `change` gives and
