@@ -11,10 +11,16 @@ mod live_harness;
 use std::io::Write;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit::{gone_within, kit, ran, text, until, waited, Kit};
+
+/// One test of this file at a time: some measure time, one fills the processors.
+fn alone() -> MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// `n` commands of `seconds` at once: each runs, and says its own number;
 /// how long all took.
@@ -44,6 +50,7 @@ fn connections(k: &Kit) -> u64 {
 /// the link.
 #[test]
 fn more_commands_than_sessions_run_beside_each_other() {
+    let _alone = alone();
     #[rustfmt::skip]
     let rows = [
         ("few", "MaxSessions 3\n", 8, 2.0, 5.0),
@@ -69,6 +76,7 @@ fn more_commands_than_sessions_run_beside_each_other() {
 /// and each place is free at once, also those of the connections inside.
 #[test]
 fn many_killed_callers_give_their_places_back_at_once() {
+    let _alone = alone();
     let Some(k) = kit("killed", "MaxStartups 100\n") else { return };
     k.started(&[]);
     let pids = k.dir.join("pids");
@@ -99,6 +107,7 @@ fn many_killed_callers_give_their_places_back_at_once() {
 #[test]
 #[ignore = "takes more than two minutes"]
 fn a_quiet_time_ends_the_connections_inside() {
+    let _alone = alone();
     let Some(k) = kit("quiet", "MaxStartups 100\n") else { return };
     k.started(&[]);
     at_once(&k, 30, 1.0);
@@ -116,6 +125,7 @@ fn a_quiet_time_ends_the_connections_inside() {
 /// over the same one (T-1340).
 #[test]
 fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
+    let _alone = alone();
     for (name, more, apart) in [("bulk-win", "VersionAddendum OpenSSH_for_Windows\n", true), ("bulk", "", false)] {
         let Some(k) = kit(name, more) else { return };
         k.started(&[]);

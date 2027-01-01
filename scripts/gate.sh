@@ -353,15 +353,18 @@ step_mux() {
 }
 
 # The programs of the tests that start podssh's relay role or its stand-in, a
-# Python program with a certificate of openssl's: nodes, nets, the reverse
-# road, doctor at a relay. Without these tools each says that it did not run,
-# and passes; here a missing one fails (PODSSH_TEST_RELAY, T-1453).
+# Python program with a certificate of openssl's (nodes, nets, the reverse
+# road, doctor at a relay), or an sshd that the step mux does not need.
+# Without these tools each says that it did not run, and passes; here a
+# missing one fails (PODSSH_TEST_RELAY, PODSSH_TEST_SSHD, T-1453).
 step_relay() {
     run "Python, openssl and OpenSSH, for the relay role and its stand-in" retry3 apk add --no-cache \
         python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
-    _names=$(grep -l throughput_harness crates/podssh-cli/tests/*.rs | sed 's#.*/##; s#\.rs$##')
+    # Each program of these two harnesses that no step names.
+    _names=$(grep -lE 'throughput_harness|live_harness' crates/podssh-cli/tests/*.rs | sed 's#.*/##; s#\.rs$##' |
+        while read -r _n; do grep -qE -- "--test $_n( |\$)" scripts/gate.sh || echo "$_n"; done)
     # shellcheck disable=SC2046,SC2086  # a list of names
-    tests "nodes, nets and sessions through the relay role and its stand-in: tests" \
+    tests "nodes, nets and sessions through the relay role, its stand-in or an sshd: tests" \
         env PODSSH_TEST_RELAY=need PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli \
         $(printf -- '--test %s ' $_names)
 }
