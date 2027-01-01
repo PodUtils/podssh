@@ -17,6 +17,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::log::Log;
+use super::pending::Records;
 use super::place::Home;
 use super::registry::{Machine, Registry, Settings as KeptSettings, Tunnel};
 use super::slots::{pause, Slots};
@@ -306,7 +307,7 @@ impl Machines {
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
         let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
-        sent.pending_dir = Some(self.home.off(&machine.name).with_extension("pending"));
+        sent.records = Some(Records::of(self.home.pending(&machine.name)));
         let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
@@ -477,7 +478,9 @@ impl Machines {
     pub async fn end(&self) {
         let warms = self.warms();
         // With each goes what would start it again.
-        self.all().clear();
+        let all = std::mem::take(&mut *self.all());
         futures_util::future::join_all(warms.iter().map(|warm| warm.end())).await;
+        // The next process must not find a command that is over.
+        futures_util::future::join_all(all.values().map(|served| served.sent.written())).await;
     }
 }

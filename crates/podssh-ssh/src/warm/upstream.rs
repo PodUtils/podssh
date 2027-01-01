@@ -31,6 +31,11 @@ pub trait Place: Send + Sync {
         Box::pin(async { self.allows().map(|()| None) })
     }
 
+    /// Until all that the work needs is there; the last look comes after it.
+    fn ready(&mut self) -> BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(async { Ok(()) })
+    }
+
     /// Record the work that is about to go out, if admission is still open.
     fn admit(&mut self) -> Result<(), Refused> {
         Ok(())
@@ -61,6 +66,7 @@ pub async fn submit(channel: &Channel<Msg>, place: &mut dyn Place, msg: russh::C
 }
 
 pub async fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
+    place.ready().await?;
     let _permission = place.check().await?;
     place.admit()?;
     send();
