@@ -12382,10 +12382,9 @@ podssh mux
   When stdout cannot take the output, a command that gave 0 gives 74, with one
   line, as in podssh ssh. A reader that went away, as head does, is no failure:
   the command's status stays. With a mux of a home and on Windows, --wait
-  SECONDS or -o ConnectTimeout=SECONDS bounds the wait for the result and
-  blocked output. Expiry before submission gives 75. After submission an
-  uncertain result gives 255, kind unknown. With no such option it waits as
-  long as it takes.
+  SECONDS or -o ConnectTimeout=SECONDS bounds the wait until the command is
+  sent: 75 then, and nothing ran. A command that was sent has the time that it
+  takes, and so has whoever reads its output.
 
   A TERMINAL: podssh mux exec HOST, with no command, opens the login shell of
   HOST through the mux. It has a pty where stdin is a terminal. -t asks for a
