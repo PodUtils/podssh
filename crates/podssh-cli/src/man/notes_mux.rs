@@ -40,7 +40,8 @@ pub const MUX: &[&str] = &[
     "A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again by itself. It tries at once, then \
      after pauses that grow from half a second to a minute. A pause is a tenth of the time \
      that the host is away. A start or a \
-     command that comes is a try at once, where the last one is over 5 s ago. A command that was not sent yet waits, and says why each \
+     command that comes is a try at once, where the last one is over 5 s ago. \
+     When this host wakes or changes its network, each connection is asked at once. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
      takes the new ones. A command that comes after 2 s with no byte from the host is held back until the host answers a question. The silent connection ends after 10 min with no \

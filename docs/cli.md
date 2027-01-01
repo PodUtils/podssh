@@ -8603,8 +8603,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   ended with its commands. A way whose program carries the connection (`exec:`,
   `ProxyCommand`), and `--no-resume`, cannot say that: there the rule of 30 s
   holds. After a sleep of
-  this host, or a change of its default route (Linux), each connection is
-  asked at once. `-L` and `-D` serve on over the next connection. A mux with
+  this host, or a change of its default route or of its address there, each connection is
+  asked at once (`crates/podssh-cli/src/mux/engine/host_watch.rs`). Windows and macOS tell of the change
+  themselves; Linux, and each system beside that, is looked at every 2 s. `-L` and `-D` serve on over the next connection. A mux with
   no home (Windows) ends when a later login is refused, as it may need a
   person. In a home the mux stays, and its `start` waits for a host that is
   away. `start --no-reconnect` ends the mux with its first connection (255).

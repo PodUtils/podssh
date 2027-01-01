@@ -278,6 +278,9 @@ pod-enter = { git = "https://github.com/PodUtils/podcrates", tag = "v0.102.0" }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    # The notices of a changed network and of a sleep (mux/engine/host_watch).
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
@@ -287,10 +290,13 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_IO",
     # The job that ends a node's next binary with the one before it (T-678).
     "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
     "Win32_System_Pipes",
     # The entry of the sign-in of `podssh mux autostart`.
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
 ] }
 
 [dev-dependencies]

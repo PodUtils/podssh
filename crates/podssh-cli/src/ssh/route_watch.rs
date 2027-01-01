@@ -42,6 +42,15 @@ pub fn fingerprint(v4: Option<&str>, v6: Option<&str>) -> Option<String> {
     Some(routes.join("\n"))
 }
 
+/// The interfaces that `routes`, a [`fingerprint`], names.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn interfaces(routes: &str) -> Vec<&str> {
+    let mut names: Vec<&str> = routes.lines().filter_map(|line| line.split(' ').nth(1)).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 /// The table now, or `None` where it cannot be read.
 pub async fn snapshot() -> Option<String> {
     if !cfg!(target_os = "linux") {
@@ -95,6 +104,8 @@ mod tests {
     fn the_fingerprint_follows_the_default_route_only() {
         let base = fingerprint(Some(V4), None);
         assert!(base.as_deref().is_some_and(|b| b.contains("wlan0 0100A8C0 600")));
+        assert_eq!(interfaces(base.as_deref().unwrap()), ["wlan0"]);
+        assert!(interfaces("").is_empty());
         let other_net = V4.replace("0000A8C0\t00000000", "0000A9C0\t00000000");
         assert_eq!(fingerprint(Some(&other_net), None), base);
         let new_gw = V4.replace("0100A8C0", "0100000A");
