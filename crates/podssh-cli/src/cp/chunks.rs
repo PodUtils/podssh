@@ -353,6 +353,10 @@ async fn up_task(
     let _ = sftp.close_session();
 }
 
+#[path = "chunks_across.rs"]
+mod across;
+pub(super) use across::across;
+
 #[cfg(test)]
 mod tests {
     use podssh_ssh::sftp::MAX_IN_FLIGHT;

@@ -66,6 +66,9 @@ pub(crate) mod result;
 pub(crate) mod resume;
 pub(crate) mod session;
 mod signals;
+// From one server to another with no file here (T-1425).
+mod stream;
+mod stream_tree;
 // Many small files at once over one SFTP session (T-1309).
 mod small;
 // A destination that is a device or a FIFO: written into, never replaced

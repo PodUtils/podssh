@@ -33,6 +33,10 @@ fn named(source: &Operand, dest: &Operand, many: bool) -> Option<String> {
             let (_, name) = transfer::split_remote(from.path.trim_end_matches('/'));
             Some(std::path::Path::new(to).join(name).display().to_string())
         }
+        (Operand::Remote(from), Operand::Remote(to)) => {
+            let (_, name) = transfer::split_remote(from.path.trim_end_matches('/'));
+            Some(tree_copy::remote_join(&to.path, name))
+        }
         _ => None,
     }
 }
@@ -87,6 +91,11 @@ async fn one(link: &Link, sftp: &Sftp, (source, dest): &(Operand, Operand), run:
     let entry = run.journal.done(&target, &before.key())?;
     let same = match dest {
         Operand::Remote(_) => {
+            // Between two servers the destination is on the second one.
+            let (link, sftp) = match run.to {
+                None => (link, sftp),
+                Some(to) => (to, tree_copy::sftp_on(to)?),
+            };
             let now = sftp.lstat(&target).await.ok()?;
             now.is_regular()
                 && now.size == Some(entry.size)

@@ -51,8 +51,10 @@ pub(super) struct Run<'a> {
     /// What the run has done, for the same command again.
     pub(super) journal: &'a Journal,
     /// The login and the port, for the names of the side files.
-    server: String,
-    port: u16,
+    pub(super) server: String,
+    pub(super) port: u16,
+    /// The second server of a copy between two (T-1425); none up or down.
+    pub(super) to: Option<&'a Link>,
 }
 
 /// One file, and what its copy has done.
@@ -74,7 +76,7 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    fn new(at: usize) -> Slot {
+    pub(super) fn new(at: usize) -> Slot {
         Slot { at, odd: false, progress: None, first: None, continued: false, restarted: false, best: 0 }
     }
 
@@ -151,7 +153,7 @@ pub(super) async fn files(
     journal: &Journal,
 ) -> Vec<Option<Answer>> {
     let server = format!("{}@{}", resolved.options.user, resolved.options.destination.host);
-    let run = Run { files, many, log, journal, server, port: resolved.options.destination.port };
+    let run = Run { files, many, log, journal, server, port: resolved.options.destination.port, to: None };
     let mut answers: Vec<Option<Answer>> = files.iter().map(|_| None).collect();
     let mut large = Vec::new();
     let mut waiting: Vec<Slot> = (0..files.len()).map(Slot::new).collect();

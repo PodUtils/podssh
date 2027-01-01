@@ -408,6 +408,25 @@ pub fn current() -> Option<(String, String)> {
     CURRENT.lock().unwrap().last().map(|(_, temp, side)| (temp.clone(), side.clone()))
 }
 
+/// The part of the copy whose side file is `side`, when it holds bytes.
+pub(super) fn part_of(side: &str) -> Option<(String, String)> {
+    let current = CURRENT.lock().unwrap();
+    current.iter().find(|(name, ..)| name == side).map(|(_, temp, path)| (temp.clone(), path.clone()))
+}
+
+/// The bytes that the side files of the copies in progress name: more of them
+/// than before shows that the way carried some.
+pub(super) fn bytes_in_parts() -> u64 {
+    let paths: Vec<String> = CURRENT.lock().unwrap().iter().map(|(.., path)| path.clone()).collect();
+    let kept = paths.iter().filter_map(|path| std::fs::read_to_string(path).ok());
+    let kept = kept.filter_map(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    kept.map(|v| {
+        let chunks = v["chunks"].as_array().map_or(0, Vec::len) as u64;
+        v["offset"].as_u64().unwrap_or(0) + chunks * v["chunk"].as_u64().unwrap_or(0)
+    })
+    .sum()
+}
+
 /// The temporary file and the side file of each copy in progress.
 pub fn each_current() -> Vec<(String, String)> {
     CURRENT.lock().unwrap().iter().map(|(_, temp, side)| (temp.clone(), side.clone())).collect()

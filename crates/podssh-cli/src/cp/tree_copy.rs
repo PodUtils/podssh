@@ -69,7 +69,7 @@ pub(super) fn under(lost: &[String], rel: &str) -> bool {
 
 /// The failure of the far directory `target`'s mkdir: where the directory
 /// above it is missing, the line says that, as a file's copy does (T-1039).
-async fn far_dir_failed(sftp: &Sftp, target: &str, e: podssh_ssh::sftp::SftpError) -> Failed {
+pub(super) async fn far_dir_failed(sftp: &Sftp, target: &str, e: podssh_ssh::sftp::SftpError) -> Failed {
     let mut failed = transfer::from_sftp(e, Side::Destination);
     let (above, _) = transfer::split_remote(target);
     let missing = !above.is_empty() && !sftp.stat(above).await.is_ok_and(|a| a.is_dir());
@@ -77,6 +77,14 @@ async fn far_dir_failed(sftp: &Sftp, target: &str, e: podssh_ssh::sftp::SftpErro
         failed.message = transfer::not_made(target, above, true, &failed.message);
     }
     failed
+}
+
+/// The SFTP session of `link`.
+pub(super) fn sftp_on(link: &Link) -> Option<&Sftp> {
+    match &link.road {
+        Road::Sftp(sftp) => Some(sftp),
+        Road::Exec(_) => None,
+    }
 }
 
 /// The SFTP session of the connection, while it lasts.

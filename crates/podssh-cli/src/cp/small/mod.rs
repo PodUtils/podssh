@@ -246,9 +246,7 @@ async fn downward(
     loop {
         while ended.stop.is_none() && held < HELD && way.free() {
             let Some(slot) = queue.pop_front() else { break };
-            let (Operand::Remote(from), Operand::Local(_)) = &run.files[slot.at] else {
-                unreachable!("files go down")
-            };
+            let Operand::Remote(from) = &run.files[slot.at].0 else { unreachable!("files go down") };
             way.went(0);
             flying.push(async move {
                 let began = Instant::now();
@@ -262,14 +260,21 @@ async fn downward(
             let batch = std::mem::take(&mut unsummed);
             summing.push(sums.compare(batch));
         }
-        while storing.len() < STORING {
+        // The disk here takes a few at once, a second server as many as it likes.
+        while storing.len() < if run.to.is_some() { MOST } else { STORING } {
             let Some((slot, got)) = ready.pop_front() else { break };
-            let (Operand::Remote(from), Operand::Local(to)) = &run.files[slot.at] else {
-                unreachable!("files go down")
-            };
+            let file = &run.files[slot.at];
             storing.push(async move {
                 let size = got.data.len() as u64;
-                let stored = one_here(&from.path, to, got, run, shape, journal).await;
+                let stored = match (file, run.to) {
+                    ((Operand::Remote(from), Operand::Local(to)), _) => {
+                        one_here(&from.path, to, got, run, shape, journal).await
+                    }
+                    ((Operand::Remote(from), Operand::Remote(to)), Some(link)) => {
+                        one_there(link, &from.path, &to.path, got, run, shape, journal).await
+                    }
+                    _ => unreachable!("files go down, or to a second server"),
+                };
                 (slot, size, stored)
             });
         }
@@ -303,6 +308,48 @@ async fn downward(
         }
     }
     ended.again.extend(queue);
+}
+
+/// The bytes of one small file of a server onto their name on another
+/// (T-1425): no byte of them on a disk here.
+async fn one_there(
+    link: &Link,
+    from: &str,
+    to: &str,
+    got: Fetched,
+    run: &Run<'_>,
+    shape: Shape,
+    journal: &Journal,
+) -> Result<super::session::Answer, Not> {
+    let sftp = super::tree_copy::sftp_on(link).ok_or(Not::Plain)?;
+    if got.data.len() as u64 > largest(sftp) {
+        return Err(Not::Plain);
+    }
+    if let Some(spent) = link.meter.spent(2 * got.data.len() as u64) {
+        return Err(Not::Again(spent));
+    }
+    let (dir, leaf) = transfer::split_remote(to);
+    let mut bar = Gauge::new(from, got.data.len() as u64, 0);
+    let stamp = Stamp::of_far(&got.attrs, 0o777);
+    let temp = format!("{dir}{}", journal.temp(leaf));
+    let goes = store::Goes { data: &got.data, stamp, target: to, temp, left_before: journal.went_on() };
+    let stored = store::store(sftp, &link.meter.new_files, &goes, shape.keep, || true, run.log).await?;
+    let size = got.data.len() as u64;
+    bar.set(size);
+    let before = resume::Before::Sftp { size: Some(size), mtime: stamp.mtime };
+    let entry = Entry { size, mtime: stored.mtime.map(u128::from), sum: stored.sum };
+    journal.add(to, &before.key(), &entry);
+    let done = Done {
+        source: from.into(),
+        destination: to.into(),
+        bytes: size,
+        sum: Some(stored.sum),
+        verified_by: stored.how.into(),
+        not_atomic: stored.not_atomic,
+        mode: stamp.mode,
+        ..Done::default()
+    };
+    Ok(Ok((done, before)))
 }
 
 /// The bytes of one small far file onto their local name.

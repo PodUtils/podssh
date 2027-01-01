@@ -377,10 +377,10 @@ fn small_files_report_the_first_failure_in_the_order_of_their_sources() {
     assert_eq!(leftovers(&home.join("far")), Vec::<String>::new());
 }
 
-/// With no `--parallel` (T-474): a tree of 20 small files goes several at
-/// once, the default at most, and no line names the flag; so do the sources
-/// of a command line, down. `--parallel 1` copies one at a time and names
-/// nothing; one file of 25 MiB goes in one stream.
+/// With no `--parallel` (T-474, T-1309): a tree of 20 small files goes many at
+/// once over the connection's one SFTP session, and no line names the flag; so
+/// do the sources of a command line, down. `--parallel 1` copies one at a time
+/// and names nothing; one file of 25 MiB goes in the default's chunks.
 #[test]
 fn small_files_go_at_once_with_no_parallel() {
     if no_sftp_server() {
@@ -393,14 +393,14 @@ fn small_files_go_at_once_with_no_parallel() {
     std::fs::create_dir(home.join("far")).unwrap();
     let ran = cp_jsonl(&home, port, &["-r", "tree", "u@127.0.0.1:far/"]);
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(ran.stderr.contains(&format!("20 files, {default} at once")), "{}", ran.stderr);
+    assert!(ran.stderr.contains("small ones at once"), "{}", ran.stderr);
     assert!(!ran.stderr.contains("--parallel"), "no line names the flag: {}", ran.stderr);
     assert_eq!(ran.done.len(), 20, "{}", ran.stderr);
     for name in &names {
         same(&home.join(name), &home.join("far").join(name));
     }
     let most = watch.most.load(Ordering::SeqCst);
-    assert!((2..=default).contains(&most), "{most} SFTP sessions at once on the connection");
+    assert_eq!(most, 1, "SFTP sessions at once on the connection");
     assert_eq!(connections.load(Ordering::SeqCst), 1, "one connection");
     // The sources of a command line, down, the same.
     watch.most.store(0, Ordering::SeqCst);
@@ -414,7 +414,7 @@ fn small_files_go_at_once_with_no_parallel() {
         same(&home.join(name), &home.join("back").join(leaf(name)));
     }
     let most = watch.most.load(Ordering::SeqCst);
-    assert!((2..=default).contains(&most), "{most} SFTP sessions at once, down");
+    assert_eq!(most, 1, "SFTP sessions at once, down");
     // --parallel 1: the user chose one at a time.
     watch.most.store(0, Ordering::SeqCst);
     std::fs::create_dir(home.join("one")).unwrap();
@@ -425,13 +425,13 @@ fn small_files_go_at_once_with_no_parallel() {
     for name in &names {
         same(&home.join(name), &home.join("one").join(name));
     }
-    // A file of more than one chunk, with no --parallel: one stream.
+    // A file of more than one chunk, with no --parallel: four at once, beside
+    // the connection's own session.
     watch.most.store(0, Ordering::SeqCst);
     std::fs::write(home.join("big.bin"), bytes_of(5, 25 << 20)).unwrap();
     let ran = cp_jsonl(&home, port, &["big.bin", "u@127.0.0.1:far/big.bin"]);
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(!ran.stderr.contains("chunks of"), "{}", ran.stderr);
-    assert_eq!(watch.most.load(Ordering::SeqCst), 1, "one SFTP session: {}", ran.stderr);
+    assert!(ran.stderr.contains(&format!("chunks of 8388608 bytes, {default} at once")), "{}", ran.stderr);
     same(&home.join("big.bin"), &home.join("far").join("big.bin"));
 }
 

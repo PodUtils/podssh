@@ -1,12 +1,14 @@
 //! A copy or a move from one server to another, or within one server: a
 //! module of its own so that `cp/mod.rs` stays short. Within one server a
 //! move is the server's rename, and a copy on a server with `copy-data`
-//! stays there; else down to a local temporary file, then up from it, one
-//! connection at a time (`AGENTS.md`, rule 2), each copy verified; a move
-//! then removes the source in a third. `--no-clobber` and `--update` look
+//! stays there; else its bytes go through this process, over a connection to
+//! each server at once ([`super::stream`], T-1425). Where a server has no SFTP,
+//! or a flag asks it, they go down to a local temporary file, then up from it,
+//! one connection at a time, each copy verified; a move then removes the source
+//! in a third. `--no-clobber` and `--update` look
 //! at the second server, before any byte goes there (T-473). A directory
-//! goes up or down only: `-r` from one server to another refuses it after a
-//! look (T-1128).
+//! needs SFTP on both servers: without it `-r` refuses one after a look
+//! (T-1128).
 
 use std::sync::Arc;
 
@@ -36,7 +38,8 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
     let moving = after == After::Remove;
     // --dry-run: the plan of the copy or the move, and nothing changed:
     // no rename, no copy and no delete (T-924, T-1128).
-    if plan.dry_run {
+    // A folder's plan needs a look at both servers.
+    if plan.dry_run && plan.tree.is_none() {
         let mut outcome = Outcome::default();
         let (a, b) = (from.path.clone(), to.path.clone());
         match (moving, from.same_server(to)) {
@@ -50,7 +53,7 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
         return outcome;
     }
     if from.same_server(to) {
-        if moving {
+        if moving && !plan.dry_run {
             // mv -r renames a directory too (T-933).
             let dirs = plan.tree.is_some();
             if let Some(outcome) = rename_session(from, to, &resolved[0], plan.shape.clobber, dirs, log).await {
@@ -62,10 +65,17 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
                 from.path
             ));
         }
-        if let Some(outcome) = session(plan, &resolved[0], log, None, after).await {
-            return outcome;
+        // A file with copy-data stays on the server; a folder goes by here.
+        if plan.tree.is_none() {
+            if let Some(outcome) = session(plan, &resolved[0], log, None, after).await {
+                return outcome;
+            }
+            log.verbose("the server has no copy-data: the copy goes through this host");
         }
-        log.verbose("the server has no copy-data: the copy goes through this host");
+    }
+    // The bytes of both servers pass this process, and no disk here (T-1425).
+    if let Some(outcome) = super::stream_tree::through(plan, resolved, log, after).await {
+        return outcome;
     }
     // -r: a directory goes up or down only, said before any byte goes, as
     // within one server (T-1128).

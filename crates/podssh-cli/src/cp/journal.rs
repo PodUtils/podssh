@@ -22,14 +22,14 @@ use super::resume::{held, SideLock};
 /// A file that is done, as its destination was left: its size, its time of
 /// change where the copy saw it (seconds there, nanoseconds here), its digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Entry {
+pub(crate) struct Entry {
     pub size: u64,
     pub mtime: Option<u128>,
     pub sum: Sum,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Journal {
+pub(crate) struct Journal {
     tag: String,
     went_on: bool,
     /// By destination: the state of the source, and the entry.
