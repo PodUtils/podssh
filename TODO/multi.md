@@ -6480,6 +6480,10 @@ with its reason.
 
 Twenty hosts, one dead and one that hangs: 18 results and two clear errors, in the time of the limit. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+The deadlines test distinguishes an expired queue, an unsent command and a command with output whose end is unknown. Output files use new names exclusively and mode 0600 on Unix. The file test checks refusal before a second run and preservation of the previous results.
+
 # T-1310: No events for a program: a lost or restarted machine and its tunnels are said nowhere
 
 **Source:** dot-bridge's needs, 2026-12-25 (S18), no issue
