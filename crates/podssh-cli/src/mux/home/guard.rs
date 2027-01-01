@@ -192,7 +192,7 @@ impl Guard {
                 },
                 Some((request, reply)) = asked.recv() => {
                     let op = request["op"].as_str().unwrap_or_default().to_string();
-                    if op == "reload" {
+                    if op == "reload" && request["used"] != false {
                         life.used();
                     }
                     let answer = match op.as_str() {

@@ -8205,6 +8205,11 @@ change. A second call with the same file changes nothing.
 
 A test: apply, apply again, then a changed file; the registry equals the file each time. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux apply FILE [--prune]`, `-` for stdin. `cargo test -p podssh-cli --test mux_apply`: 60 machines and a tunnel in one
+call, the same again with no byte of the registry changed, a changed one, and seven documents with a fault that change nothing.
+
 # T-1438: mux exec takes one machine, so a command for many starts one process for each
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
@@ -8230,6 +8235,12 @@ each and for all. T-1311 gives `each` the warm connection; this is the verb of t
 ## Prove
 
 Twenty machines with one dead: 19 results and one clear error within the limit. Run with `cargo test -p podssh-cli`.
+
+**Measured on Linux.**
+
+2027-01-01: `mux exec --each NAME,NAME COMMAND` and `--all`. A limit for all is not there, as each machine has its own from the
+same moment. `cargo test -p podssh-cli --test mux_each`: twenty machines ran side by side beside one that is away, one whose
+time is over and a name that is none, each with its line within the limit.
 
 # T-1440: Each dial program of a mux on Windows has its own console host
 

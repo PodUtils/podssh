@@ -120,6 +120,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "add and change: the one host key that is taken from the machine: a public key's line, or a file that holds it", None),
     row(None, "until-idle", Some("TIME"), FlagKind::Supported,
         "start: the home ends by itself, the guard too, once nothing used it for TIME (90, 10m, 1h); a standing tunnel is use; none ends that", None),
+    row(None, "prune", None, FlagKind::Supported,
+        "apply: remove each machine and tunnel that the file does not name", None),
     row(None, "replace", None, FlagKind::Supported,
         "add: where NAME is another machine already, put this one in its place in one step; what waits for the old one is not sent", None),
     row(None, "while-pid", Some("PID"), FlagKind::Supported,

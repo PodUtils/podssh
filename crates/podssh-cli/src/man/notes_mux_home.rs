@@ -76,6 +76,10 @@ const HOME: &[&str] = &[
      the dial limit in seconds, ahead and lock file or null. Append the string idle_limit and its seconds if nonzero, \
      then the string valid_until and its seconds since 1970 if set. Use JSON short escapes for controls where possible \
      and lowercase hex for the rest. Leave non-ASCII characters and slashes unescaped.",
+    "podssh mux apply FILE makes the home what one JSON document says; - is stdin. It has machines, each with name, \
+     args and host_key, and tunnels, each with machine, kind and spec. The other fields of a machine are the flags of add, such as \
+     idle_limit. What is the same is not touched. With --prune each machine and tunnel that FILE does not name is removed. \
+     A fault in FILE changes nothing. The answer has one line for each: added, changed, unchanged or removed.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \

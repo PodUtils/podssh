@@ -3,6 +3,10 @@ use crate::mux::home::tests::scratch;
 
 const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ";
 
+pub(in crate::mux::home) fn test_key() -> &'static str {
+    KEY
+}
+
 fn machine(name: &str, aliases: &[&str]) -> Machine {
     Machine {
         revision: 0,

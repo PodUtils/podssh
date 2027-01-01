@@ -160,6 +160,7 @@ mod tests {
             "drain",
             "processes",
             "host-key",
+            "prune",
             "replace",
             "while-pid",
             "until-idle",

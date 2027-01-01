@@ -46,7 +46,9 @@ pub(super) async fn serve_or_supervise(
                     // The caller sends these to the engine too, where the
                     // normal drain and stop protocol still applies.
                     Some("reload") => {
-                        life.used();
+                        if request["used"] != false {
+                            life.used();
+                        }
                         match Registry::load(&guard.home) {
                             Ok(registry) => guard.registry = registry,
                             Err(fail) => guard.log.say(&fail.text),

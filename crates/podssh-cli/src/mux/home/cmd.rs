@@ -70,7 +70,7 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
 }
 
 /// The words of a way, read as `podssh ssh` reads them: a host, no command.
-fn check_way(words: &[String]) -> Done<()> {
+pub(super) fn check_way(words: &[String]) -> Done<()> {
     let shown = words.join(" ");
     let parsed = crate::tree::parse(std::iter::once("ssh".to_string()).chain(words.iter().cloned()));
     let crate::parsed::Parsed::Command { refused, ssh: Some(ssh), .. } = parsed else {

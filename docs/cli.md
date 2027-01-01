@@ -8868,6 +8868,20 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   one takes the place in one step. Each client keeps the revision it selected, even across a retry. Other words, fallbacks or another key are another machine: what waited for the old one gives 69, `sent`
   false, and what runs there is cut, as by `remove`; `remove --drain` waits first. With the same words only
   the settings change, and nothing ends.
+- **`mux apply FILE [--prune]`** (T-1437, `crates/podssh-cli/src/mux/home/apply.rs`): the machines and the tunnels of a home
+  from one JSON document of at most 8 MiB, `-` for stdin. The whole document is read and compared before one write of
+  the registry, so a fault in it changes nothing (64, or 78 for a key, a file or a name). Nothing starts: `mux start --all` does.
+
+  | Field | What |
+  | --- | --- |
+  | `schema` | 1; it can be left out |
+  | `machines` | each with `name`, `args` (the words after `podssh ssh`, an array) and `host_key` (the line, or a file) |
+  | | and, as the flags of `add`: `aliases` (names), `fallbacks` (each an array of words, or one text), `silent_limit`, `dial_limit`, `idle_limit`, `valid_until` (a number of seconds, or the text of the flag), `lock_file`, `ahead` |
+  | `tunnels` | each with `machine`, `kind` (`R`, `L`, `D`) and `spec`; it can be left out |
+
+  A field that is not in this table is refused. A setting that a machine leaves out has its default, also where the home had another. A machine that is
+  the same is not touched; one that differs changes as by `add --replace`; a tunnel at the same place with another
+  target takes that place. Repeating an unchanged document synchronizes running processes without resetting the home idle timer. `--prune` removes each machine and tunnel that the document does not name, and cuts what runs there.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.
@@ -8961,6 +8975,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
     `\r`, `\t`), `\u00xx` for other controls, and nothing else is escaped. This form stays: a later podssh puts
     the name and the value of a new setting at the end, and only where that is not its default. So far that is
     `"idle_limit",SECONDS`, then `"valid_until",SECONDS`, the latter since 1970.
+  - `mux apply`: `applied` (something of the home runs, and took it), `machines`, each with `name`, `action` (`added`, `changed`,
+    `unchanged`, `removed`) and `settings_hash` (`null` once removed), and `tunnels`, each with `machine`, `kind`, `spec` and `action`.
   - `mux check`: the machine's row of `mux status` without `settings_hash` and `start_time`, with `ok` true where a command goes out now, and `place`. A
     control master (no home, on Unix) has `name`, `state`, `connected`, `pid` and `place`.
   - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,

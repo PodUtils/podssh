@@ -252,13 +252,18 @@ pub async fn request(home: &Home, name: &str, request: &Value, bound: Duration) 
 /// Tell the home that the registry changed; whether anything of it runs.
 /// Where the guard died and the machines live on, it is started again.
 pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
+    reload(home, registry, true).await
+}
+
+/// Even an unchanged document must reach processes which missed its first reload.
+pub(super) async fn reload(home: &Home, registry: &Registry, used: bool) -> Done<bool> {
     if !home.runs(registry.names().iter().map(String::as_str)) {
         return Ok(false);
     }
     if !home.stopped().exists() {
         ensure_guard(home).await?;
     }
-    let reload = wire::request("reload", Value::Null);
+    let reload = wire::request("reload", json!({"used": used}));
     let answer = wire::ask(home, Who::Guard, &reload, ASK).await;
     let guard = answer.as_ref().is_ok_and(wire::yes);
     if Life::has_end(registry) && !answer.is_ok_and(|a| a["lifetime"] == true) {

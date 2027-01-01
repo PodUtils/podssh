@@ -6,6 +6,7 @@
 //! runs (`takeover`).
 
 pub mod answer;
+mod apply;
 mod autostart;
 pub mod client;
 mod cmd;
@@ -63,6 +64,7 @@ pub struct HomeFlags {
     pub all: bool,
     pub host_key: Option<String>,
     pub until_idle: Option<String>,
+    pub prune: bool,
     pub replace: bool,
     pub while_pid: Option<String>,
     pub idle_limit: Option<String>,
@@ -85,6 +87,7 @@ impl HomeFlags {
             all: m.get_flag("all"),
             host_key: one("host-key"),
             until_idle: one("until-idle"),
+            prune: m.get_flag("prune"),
             replace: m.get_flag("replace"),
             while_pid: one("while-pid"),
             idle_limit: one("idle-limit"),
@@ -100,7 +103,7 @@ impl HomeFlags {
 }
 
 /// The subcommands that only a home has.
-const OWN: &[&str] = &["add", "change", "remove", "status", "tunnel", "restart", "autostart", "run", "guard"];
+const OWN: &[&str] = &["apply", "add", "change", "remove", "status", "tunnel", "restart", "autostart", "run", "guard"];
 
 /// Run the command line where it is one of a home; none: it is one of the
 /// mux of a single host.
@@ -202,6 +205,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     for (given, flag, takes) in [
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.until_idle.is_some(), "--until-idle", &["start"][..]),
+        (flags.prune, "--prune", &["apply"][..]),
         (flags.replace, "--replace", &["add"][..]),
         (flags.while_pid.is_some(), "--while-pid", &["start"][..]),
         (flags.idle_limit.is_some(), "--idle-limit", entry),
@@ -253,6 +257,7 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         alone()?;
     }
     match sub {
+        "apply" => apply::run(&home, need()?, flags.prune, said).await,
         "add" => cmd::add(&home, flags, &more, need()?, words, said).await,
         "change" => cmd::change(&home, flags, &more, need()?, words, said).await,
         "remove" => cmd_end::remove(&home, need()?, drain(flags)?, said).await,
