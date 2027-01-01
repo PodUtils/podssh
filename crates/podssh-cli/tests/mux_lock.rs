@@ -339,7 +339,7 @@ fn a_stream_that_waits_as_the_lock_comes_is_never_opened() {
 /// target sees a connection, and no byte of the client.
 #[test]
 fn a_stream_that_opens_under_the_lock_carries_nothing() {
-    let Some(k) = kit("l-late", "") else { return };
+    let Some(k) = kit("l-held", "") else { return };
     let (near, file) = (free_port(), k.dir.join("lock"));
     let target = TcpListener::bind("127.0.0.1:0").unwrap();
     let local = format!("127.0.0.1:{near}:127.0.0.1:{}", target.local_addr().unwrap().port());
