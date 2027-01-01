@@ -335,3 +335,49 @@ fn jump_a_secret_of_the_dial_program_is_shown_nowhere() {
     assert!(looked > 3);
     assert!(!String::from_utf8_lossy(&seen).contains(secret), "the secret is shown somewhere");
 }
+
+/// An agent that takes the question and never answers: no login with the
+/// method `none` opens it, at the carrier or at the machine, and a login with
+/// a key file says so once and goes on with the file.
+#[test]
+fn jump_a_silent_agent_holds_no_login() {
+    let Some(mut lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let carrier = rt.block_on(ssh_harness::start(&lab.dir.join("id")));
+    let socket = lab.dir.join("agent");
+    let agent = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    agent.set_nonblocking(true).unwrap();
+    let asked = || std::iter::from_fn(|| agent.accept().ok()).count();
+    let known = |file: &str, key: String| {
+        std::fs::write(lab.dir.join(file), format!("alias {key}\n")).unwrap();
+        format!("UserKnownHostsFile={}", lab.dir.join(file).display())
+    };
+    let own = std::fs::read_to_string(lab.dir.join("id.pub")).unwrap();
+    let pins = [known("carrier-key", own), known("machine-key", lab.key(&lab.dir))];
+    let strict = ["BatchMode=yes", "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=none", "HostKeyAlias=alias"];
+    let at = socket.display();
+    let line = format!("the SSH agent at {at} gave no answer within 5 s: the login goes on without it");
+    let rows = [
+        // The carrier itself stands in for a machine that takes `none`.
+        (&["--login-method", "none"][..], carrier, &pins[0], "greet", ssh_harness::GREETING, 0),
+        (&[], lab.port(), &pins[1], "echo up", "up\n", 1),
+    ];
+    for (more, port, pin, command, out, asks) in rows {
+        let options: Vec<&str> = strict.iter().chain([&pin.as_str()]).flat_map(|o| ["-o", o]).collect();
+        let mut run = std::process::Command::new(program());
+        run.arg("ssh").args(options).args(jump(carrier, more, lab.words(port))).arg(command);
+        run.env("SSH_AUTH_SOCK", &socket).env("HOME", &lab.dir).stdin(Stdio::null());
+        let began = Instant::now();
+        let ran = run.output().unwrap();
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert_eq!((String::from_utf8_lossy(&ran.stdout).as_ref(), asked()), (out, asks), "{said}");
+        assert_eq!(said.matches(&line).count(), asks, "{said}");
+        assert_eq!(said.lines().count(), asks, "and nothing of the carrier's key: {said}");
+        assert!(began.elapsed() < Duration::from_secs(20));
+    }
+    lab.put(&["change", "m1"], &jump(carrier, &[], lab.words(lab.port())));
+    lab.env.push(("SSH_AUTH_SOCK".into(), socket.display().to_string()));
+    lab.good(&["start", "--all", "--processes", "solo", "--wait", "20"]);
+    assert_eq!(rt.block_on(exec(&lab.home, "m1", "echo up")).unwrap().out, "up");
+    assert!(asked() <= 1, "the carrier's login asks no agent");
+}

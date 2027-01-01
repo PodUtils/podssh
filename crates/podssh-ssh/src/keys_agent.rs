@@ -8,11 +8,13 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use russh::client::Handle;
 use russh::keys::agent::AgentIdentity;
 use russh::keys::{Certificate, HashAlg, PublicKey};
+use tokio::time::Instant;
 
 use super::cert_of::unix_now;
 use super::{connect_agent, AgentState, PublicKeys};
@@ -20,10 +22,38 @@ use crate::answer::{within_signing, AgentTime, Timed};
 use crate::auth::Step;
 use crate::handler::Client;
 use crate::known_hosts::{fingerprint, key_type};
+use crate::options::Agent;
 use crate::sk::signer::Announced;
 
 /// The words of a line for a certificate that the agent holds.
 const IN_AGENT: &str = "in the agent";
+
+/// The time of an agent for the list of its keys: somebody may have to unlock
+/// it first.
+const LISTS: Duration = Duration::from_secs(30);
+/// The same where nobody is there for that, and a key file can go on.
+const LISTS_ALONE: Duration = Duration::from_secs(5);
+/// An agent that was silent is not asked again for so long where a key file
+/// can go on: each login of a mux would wait for it anew.
+const LEFT_ALONE: Duration = Duration::from_secs(300);
+
+/// The agents that gave no answer, and since when.
+static SILENT: Mutex<Vec<(Agent, Instant)>> = Mutex::new(Vec::new());
+
+fn was_silent(agent: &Agent) -> bool {
+    let mut silent = SILENT.lock().unwrap_or_else(PoisonError::into_inner);
+    silent.retain(|(_, at)| at.elapsed() < LEFT_ALONE);
+    silent.iter().any(|(its, _)| its == agent)
+}
+
+/// The place of the agent, for a line.
+fn place(agent: &Agent) -> String {
+    let named = match agent {
+        Agent::Path(path) => Some(path.display().to_string()),
+        _ => std::env::var_os("SSH_AUTH_SOCK").filter(|v| !v.is_empty()).map(|v| v.to_string_lossy().into_owned()),
+    };
+    named.map(|at| format!(" at {}", podssh_ws::text::one_line(&at))).unwrap_or_default()
+}
 
 impl PublicKeys {
     /// Offer the agent's next identity; `None` when the agent has none left
@@ -104,18 +134,38 @@ impl PublicKeys {
     /// certificate before the plain keys, else in the agent's order; with
     /// `IdentitiesOnly`, those whose key a key file holds.
     async fn open_agent(&mut self) -> AgentState {
-        let mut agent = match connect_agent(&self.agent_choice).await {
-            Ok(Some(agent)) => agent,
-            Ok(None) => return AgentState::Done,
-            Err(why) => {
-                self.log.verbose(&format!("no agent: {why}"));
+        let choice = self.agent_choice.clone();
+        let has_file = self.all_files.iter().any(|file| file.exists());
+        if has_file && was_silent(&choice) {
+            self.log.verbose("the SSH agent gave no answer a short time ago: this login does not ask it");
+            return AgentState::Done;
+        }
+        // An agent that takes the question and never answers would hold the
+        // login for ever.
+        let ask = async {
+            let Some(mut agent) = connect_agent(&choice).await.map_err(|why| format!("no agent: {why}"))? else {
+                return Ok(None);
+            };
+            let listed = agent.request_identities().await;
+            let listed =
+                listed.map_err(|e| format!("the agent did not list its keys: {}", podssh_ws::text::said(&e)))?;
+            Ok::<_, String>(Some((agent, listed)))
+        };
+        let limit = if has_file && !self.can_prompt { LISTS_ALONE } else { LISTS };
+        let (agent, listed) = match tokio::time::timeout(limit, ask).await {
+            Ok(Ok(Some(ready))) => ready,
+            Ok(Ok(None)) => return AgentState::Done,
+            Ok(Err(why)) => {
+                self.log.verbose(&why);
                 return AgentState::Done;
             }
-        };
-        let listed = match agent.request_identities().await {
-            Ok(listed) => listed,
-            Err(e) => {
-                self.log.verbose(&format!("the agent did not list its keys: {}", podssh_ws::text::said(&e)));
+            Err(_) => {
+                SILENT.lock().unwrap_or_else(PoisonError::into_inner).push((choice.clone(), Instant::now()));
+                self.log.info(&format!(
+                    "the SSH agent{} gave no answer within {} s: the login goes on without it",
+                    place(&choice),
+                    limit.as_secs()
+                ));
                 return AgentState::Done;
             }
         };
@@ -222,3 +272,7 @@ where
         }
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "keys_agent_tests.rs"]
+mod tests;
