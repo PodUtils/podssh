@@ -3147,9 +3147,15 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   step with no reply keeps the temporary file, and a new connection writes
   on at the offset below which each byte is in it; by exec, once the far
   file stands still (two sizes 2 s apart), up with `cat >>` and down with
-  `tail -c`. At most 5 attempts in a row with no new byte, with the relay
-  opener's backoff between them; a refused login, a host key other than
+  `tail -c`. With `--retry-for DURATION`, the time without progress after
+  a break defaults to 5 minutes. Backoff between attempts stops at 10 seconds.
+  The overall `--timeout` still applies. A refused login, a host key other than
   the first connection's, or another answer ends it at once.
+- A private tree journal keeps the original destination layout and SHA-256
+  of completed files. On restart the client checks both sides before reusing
+  a file, even when sizes and modification times match. An interrupted file
+  continues from the saved offset or completed chunks. A file too small to
+  checkpoint is sent again. No cache means no persistent restart record.
 - The offset is kept across runs too, in a private side file of the cache
   directories (`podssh-cp-*.resume`, never a byte of the file): the same
   command, run again, goes on while the source is as it was; else it

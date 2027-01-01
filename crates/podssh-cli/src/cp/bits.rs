@@ -57,7 +57,9 @@ pub(super) fn of_local(meta: &Metadata) -> Option<u32> {
 /// one connection learned them; `None` where it told none, or refuses to set
 /// one: a file is then left as its open made it.
 #[derive(Debug, Clone, Default)]
-pub struct NewFiles(Arc<Mutex<BTreeMap<String, Option<u32>>>>);
+pub struct NewFiles(Arc<Mutex<BTreeMap<String, Learned>>>);
+
+type Learned = Arc<tokio::sync::Mutex<Option<Option<u32>>>>;
 
 /// The permission bits that a server told of a file. One that knows none can
 /// say 0, which would shut the file to its owner too: it told none.
@@ -79,11 +81,15 @@ pub async fn open(
 ) -> Result<(FileHandle, Option<u32>), SftpError> {
     let private = || FileAttributes { permissions: Some(0o600), ..FileAttributes::default() };
     let (dir, _) = transfer::split_remote(path);
-    let known = match learn {
-        None => Some(None),
-        Some(new) => new.0.lock().unwrap().get(dir).copied(),
+    let Some(new) = learn else {
+        return Ok((sftp.open_file(path, flags, private()).await?, None));
     };
-    if let Some(bits) = known {
+    // Only the first open needs to learn the mode. Other directories need
+    // not wait for this one, and a cancelled open leaves no stale answer.
+    let learned = new.0.lock().unwrap().entry(dir.to_owned()).or_default().clone();
+    let mut guard = learned.lock().await;
+    if let Some(bits) = *guard {
+        drop(guard);
         return Ok((sftp.open_file(path, flags, private()).await?, bits));
     }
     let file = sftp.open_file(path, flags, FileAttributes::default()).await?;
@@ -111,9 +117,7 @@ pub async fn open(
             }
         },
     };
-    if let Some(new) = learn {
-        new.0.lock().unwrap().insert(dir.to_string(), bits);
-    }
+    *guard = Some(bits);
     Ok((file, bits))
 }
 

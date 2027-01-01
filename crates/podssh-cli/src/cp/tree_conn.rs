@@ -67,6 +67,13 @@ impl Conn<'_> {
         }
     }
 
+    pub(super) fn into_dir(&self, proposed: bool) -> bool {
+        match self {
+            Conn::Again { journal, .. } => journal.into_dir(proposed),
+            Conn::Once { .. } => proposed,
+        }
+    }
+
     /// Each file of the tree is done: the next run begins anew.
     pub(super) fn end(&mut self) {
         if let Conn::Again { journal, .. } = self {

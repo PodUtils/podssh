@@ -15,7 +15,8 @@ use super::transfer::{self, Done, Side};
 use super::{digest, gauge, resume, tree_copy};
 
 /// The looks in flight.
-const AT_ONCE: usize = 128;
+// Reserve two channels for SFTP. OpenSSH permits ten sessions by default.
+const AT_ONCE: usize = 8;
 
 /// How a file that stays is checked, as `done` says it.
 const BY: &str = "an earlier run";
@@ -89,6 +90,19 @@ async fn one(link: &Link, sftp: &Sftp, (source, dest): &(Operand, Operand), run:
         Operand::Remote(far) => resume::far_over(sftp, &far.path).await.ok()?,
     };
     let entry = run.journal.done(&target, &before.key())?;
+    // SFTP times have only second resolution. A rewrite of the same size
+    // can match both stamps, so neither stamp proves that the bytes stayed.
+    let local = |path: std::path::PathBuf| async move {
+        tokio::task::spawn_blocking(move || digest::of_file(&path)).await.ok()?.ok()
+    };
+    let source_sum = match source {
+        Operand::Local(path) => local(path.into()).await?,
+        Operand::Remote(far) => transfer::far_digest(link.handle(), sftp, &far.path, entry.size, Side::Source)
+            .await.ok()?.0,
+    };
+    if source_sum != entry.sum {
+        return None;
+    }
     let same = match dest {
         Operand::Remote(_) => {
             // Between two servers the destination is on the second one.
@@ -99,23 +113,17 @@ async fn one(link: &Link, sftp: &Sftp, (source, dest): &(Operand, Operand), run:
             let now = sftp.lstat(&target).await.ok()?;
             now.is_regular()
                 && now.size == Some(entry.size)
-                && match entry.mtime {
-                    Some(time) => now.mtime.map(u128::from) == Some(time),
-                    None => {
-                        let far = transfer::far_digest(link.handle(), sftp, &target, entry.size, Side::Destination);
-                        far.await.is_ok_and(|(sum, _)| sum == entry.sum)
-                    }
-                }
+                && entry.mtime.is_none_or(|time| now.mtime.map(u128::from) == Some(time))
+                && transfer::far_digest(link.handle(), sftp, &target, entry.size, Side::Destination)
+                    .await.is_ok_and(|(sum, _)| sum == entry.sum)
         }
         Operand::Local(_) => {
             let path = std::path::Path::new(&target);
             let now = std::fs::symlink_metadata(path).ok()?;
             now.is_file()
                 && now.len() == entry.size
-                && match entry.mtime {
-                    Some(time) => modified(path) == Some(time),
-                    None => digest::of_file(path).is_ok_and(|sum| sum == entry.sum),
-                }
+                && entry.mtime.is_none_or(|time| modified(path) == Some(time))
+                && local(path.into()).await? == entry.sum
         }
     };
     same.then(|| {

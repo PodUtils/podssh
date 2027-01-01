@@ -213,7 +213,7 @@ async fn up(
     let is_dir = !tree.onto && sftp.stat(&dst.path).await.is_ok_and(|a| a.is_dir());
     // A destination that is missing is the tree's new root, with a trailing
     // `/` too, as a copy down makes it (T-1129).
-    let into = !tree.onto && (many || dst.path.is_empty() || is_dir);
+    let into = !tree.onto && conn.into_dir(many || dst.path.is_empty() || is_dir);
     let root = if into { remote_join(&dst.path, &leaf) } else { bare(&dst.path) };
     // A root that is there and is no directory takes no tree: said once,
     // and nothing else is tried (T-935).

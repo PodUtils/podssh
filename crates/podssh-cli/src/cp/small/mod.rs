@@ -67,6 +67,7 @@ const STORING: usize = 16;
 pub(super) enum Not {
     /// Not the plain case, and why: the road of one file copies it.
     Plain(String),
+    Directory,
     /// The connection broke, or its session is spent: the next one goes on.
     Again(Failed),
 }
@@ -183,6 +184,11 @@ impl Ended {
     fn took(&mut self, run: &Run<'_>, rest: &mut Vec<Slot>, mut slot: Slot, got: Result<super::session::Answer, Not>) {
         match got {
             Ok(answer) => self.answers.push((slot.at, answer)),
+            Err(Not::Directory) => {
+                let path = super::session::shown(&run.files[slot.at].1);
+                let why = Failed::new(crate::exitmap::Fault::CantCreate, format!("{path}: is a directory"));
+                self.answers.push((slot.at, Err(why)));
+            }
             Err(Not::Plain(why)) => {
                 let name = super::session::shown(&run.files[slot.at].0);
                 run.log.verbose(&format!("{name}: goes by itself: {why}"));

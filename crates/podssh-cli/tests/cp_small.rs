@@ -199,10 +199,18 @@ fn a_tree_that_was_ended_goes_on_with_the_same_command() {
     assert!((1..300).contains(&sent), "{sent} files before the cut");
     far.watch.refuse.store(false, Ordering::SeqCst);
     // One that changed here, and one that changed there, go again.
-    let of = |ran: &Ran, n: usize| -> String { ran.done[n]["source"].as_str().unwrap().to_string() };
+    let of = |ran: &Ran, n: usize| -> String {
+        ran.done.iter().filter(|f| f["bytes"].as_u64().unwrap() > 0).nth(n).unwrap()["source"].as_str().unwrap().to_string()
+    };
     let (here, there) = (of(&first, 0), of(&first, 1));
-    std::fs::write(far.at(&here), b"another file here").unwrap();
-    std::fs::write(far.at(&there.replacen("src", "there", 1)), b"another file there").unwrap();
+    // Leave both the size and the timestamp unchanged.
+    for path in [far.at(&here), far.at(&there.replacen("src", "there", 1))] {
+        let mut bytes = std::fs::read(&path).unwrap();
+        let modified = path.metadata().unwrap().modified().unwrap();
+        bytes[0] ^= 1;
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::File::open(path).unwrap().set_modified(modified).unwrap();
+    }
     let second = far.cp(&args);
     assert_eq!(second.code, 0, "{}", second.stderr);
     assert_eq!(second.sent(), 309 - sent + 2, "only what was not there goes: {}", second.stderr);
@@ -218,14 +226,23 @@ fn a_wait_for_the_way_ends_with_75_after_its_time() {
     let Some(far) = far("patience") else { return };
     std::fs::write(far.at("big"), vec![3u8; 30 << 20]).unwrap();
     let Far { home, _runtime, port, connections, watch } = far;
-    let gone = Far { home, _runtime: tokio::runtime::Builder::new_current_thread().build().unwrap(), port, connections, watch };
+    let gone = Far {
+        home,
+        _runtime: tokio::runtime::Builder::new_current_thread().build().unwrap(),
+        port,
+        connections,
+        watch,
+    };
     let started = std::time::Instant::now();
     // The server goes once the first bytes are there.
     let ended = std::thread::scope(|scope| {
         let ran = scope.spawn(|| gone.cp(&["--retry-for", "3s", "-l", "80000", "big", "u@127.0.0.1:there"]));
-        let part = || std::fs::read_dir(&gone.home).unwrap().flatten().any(|entry| {
-            entry.file_name().to_string_lossy().ends_with(".part") && entry.metadata().is_ok_and(|m| m.len() > 5 << 20)
-        });
+        let part = || {
+            std::fs::read_dir(&gone.home).unwrap().flatten().any(|entry| {
+                entry.file_name().to_string_lossy().ends_with(".part")
+                    && entry.metadata().is_ok_and(|m| m.len() > 5 << 20)
+            })
+        };
         while !part() && started.elapsed().as_secs() < 60 {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
@@ -233,5 +250,5 @@ fn a_wait_for_the_way_ends_with_75_after_its_time() {
         ran.join().unwrap()
     });
     assert_eq!(ended.code, 75, "{}", ended.stderr);
-    assert!(ended.stderr.contains("no new byte in 3s") && ended.stderr.contains("try 1, for 0:0"), "{}", ended.stderr);
+    assert!(ended.stderr.contains("no new byte in 3 s") && ended.stderr.contains("try 1, for 0:0"), "{}", ended.stderr);
 }

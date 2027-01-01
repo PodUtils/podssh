@@ -62,6 +62,10 @@ pub(in crate::cp) async fn store(
     let (file, new_mode) = opened.map_err(far)?;
     let there = match there {
         Ok(attrs) if attrs.is_regular() => Some(attrs),
+        Ok(attrs) if attrs.is_dir() => {
+            undo(sftp, &file, &goes.temp).await;
+            return Err(Not::Directory);
+        }
         Err(e) if e.is_missing() => None,
         odd => {
             undo(sftp, &file, &goes.temp).await;

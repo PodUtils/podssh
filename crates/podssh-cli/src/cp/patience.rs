@@ -66,7 +66,10 @@ impl Patience {
         let waited = self.since.get_or_insert_with(Instant::now).elapsed();
         let left = limit.checked_sub(waited).filter(|left| !left.is_zero())?;
         let secs = left.as_secs();
-        Some(Try { pause: pause.min(left), said: format!("try {}, for {}:{:02} more", self.tries, secs / 60, secs % 60) })
+        Some(Try {
+            pause: pause.min(left),
+            said: format!("try {}, for {}:{:02} more", self.tries, secs / 60, secs % 60),
+        })
     }
 
     /// The failure of a copy whose way did not come back: with a time as the

@@ -206,6 +206,7 @@ pub(super) async fn files(
             *link = Some(current);
             continue;
         };
+        journal.broken();
         current.close().await;
         // Near the relay's limits a new session goes on at once (T-137);
         // one that moved no byte still counts as an attempt.
