@@ -59,6 +59,9 @@ const HOME: &[&str] = &[
      counts, and mux looks at it in the last moment before each command. So a sleep or a late timer lets nothing out. What \
      runs goes on, then the connection ends and nothing dials again. The machine stays in the home with the state \
      expired. change --valid-until TIME gives it more time, and none takes the end away. A TIME of the past is an end too.",
+    "A MACHINE THAT NOBODY USES: with --idle-limit TIME of add and change its connection ends after TIME without use, and so \
+     does its dial program. Its state is then idle. The next command connects again and waits for that. Commands, \
+     streams, clients that speak SSH and standing tunnels are use; status and check are none.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \

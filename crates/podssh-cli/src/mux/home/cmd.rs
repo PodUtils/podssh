@@ -27,6 +27,19 @@ fn time(flag: &str, text: &str) -> Done<u64> {
     }
 }
 
+/// The same, where `none` says it too.
+fn time_or_none(flag: &str, text: &str) -> Done<u64> {
+    if text == "none" {
+        Ok(0)
+    } else {
+        let seconds = time(flag, text)?;
+        if std::time::Instant::now().checked_add(std::time::Duration::from_secs(seconds)).is_none() {
+            return Err(Fail::usage(format!("{flag} {text}: the time is too long")));
+        }
+        Ok(seconds)
+    }
+}
+
 /// The settings that a mux of one host has too.
 pub struct More {
     pub ahead: Option<u32>,
@@ -41,6 +54,9 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
     }
     if let Some(text) = &flags.dial_limit {
         settings.dial_limit_s = time("--dial-limit", text)?;
+    }
+    if let Some(text) = &flags.idle_limit {
+        settings.idle_limit_s = time_or_none("--idle-limit", text)?;
     }
     if let Some(text) = flags.valid_until.as_deref() {
         settings.valid_until = mux::given::valid_until(text).map_err(Fail::usage)?;
@@ -185,7 +201,7 @@ pub async fn change(
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
     let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();
-    let nothing = nothing && more.lock_file.is_none() && flags.valid_until.is_none();
+    let nothing = nothing && more.lock_file.is_none() && flags.valid_until.is_none() && flags.idle_limit.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
     }
@@ -373,6 +389,17 @@ fn line(m: &MachineStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Valid durations still need a representable deadline.
+    #[test]
+    fn an_idle_limit_must_fit_the_clock() {
+        for flag in ["--idle-limit", "--until-idle"] {
+            assert_eq!(time_or_none(flag, &u64::MAX.to_string()).unwrap_err().exit, 64);
+            for (text, want) in [("0", 0), ("none", 0), ("5m", 300)] {
+                assert_eq!(time_or_none(flag, text).unwrap(), want);
+            }
+        }
+    }
 
     /// A user can choose ten minutes even though that is also the default.
     #[test]

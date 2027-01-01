@@ -12627,6 +12627,12 @@ podssh mux
   the state expired. change --valid-until TIME gives it more time, and none
   takes the end away. A TIME of the past is an end too.
 
+  A MACHINE THAT NOBODY USES: with --idle-limit TIME of add and change its
+  connection ends after TIME without use, and so does its dial program. Its
+  state is then idle. The next command connects again and waits for that.
+  Commands, streams, clients that speak SSH and standing tunnels are use;
+  status and check are none.
+
   For a named, registered machine, stop or remove returns 0 only with an empty
   report from the covered processes. Exit 79 names unresolved requests and
   counts unnamed groups. The mux checks the lock after PTY and environment
@@ -12855,6 +12861,9 @@ podssh mux
     --host-key KEY
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
+    --idle-limit TIME
+        add and change: end a connection that nobody used for TIME, and its
+        dial program; the next command connects again; 0 or none: it stays.
     --valid-until TIME
         add and change: from TIME on nothing new goes to the machine (77), and
         its connection ends with what runs; seconds since 1970, or as

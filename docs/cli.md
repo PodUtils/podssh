@@ -8817,7 +8817,7 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   flag it goes to the next process. While the guard runs, it starts a killed process again, and a command that comes
   then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. No `exec`
   starts a mux of one host, with or without the flag.
-- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME]
+- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--idle-limit TIME]
   [--valid-until TIME] [--ahead N] [--lock-file FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old
   connection at once, and a command that waits uses the new one. `mux remove NAME` ends its connection and
@@ -8849,6 +8849,11 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   nor a timer that is late lets a command out. What runs may end; then the connection closes and nothing dials. The
   entry stays, `expired` in the status, until `change` gives it more time or `remove`. A TIME of the past is taken.
   The clock alone counts: one that is set back before TIME makes the machine valid again.
+- **A machine that nobody uses** (T-1363): `--idle-limit TIME` of `add` and `change` ends its connection and its dial
+  program (some 20 MB) after TIME without a command, a stream, a client that waits or speaks SSH, a far listener or a
+  standing tunnel; never sooner, and up to a tenth of TIME (10 s at most) and 2 s later. Its state is `idle`, and nothing dials. The next
+  command connects, and waits for it as for a first login. `status`, `check` (75, `idle`), and a change of a
+  limit are no use. A machine that is away is not dialed for ever either.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.

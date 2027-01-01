@@ -88,3 +88,55 @@ fn a_time_of_the_past_is_an_end() {
         assert_eq!((code, &no["reason_code"]), (64, &"usage".into()), "{no}");
     }
 }
+
+/// Nobody uses it: the connection and its program go. The next command dials
+/// and runs once, also after repeated idle periods.
+#[test]
+fn a_machine_that_nobody_uses_rests_until_the_next_command() {
+    let Some(lab) = Lab::new(1) else { return };
+    let (pids, ran) = (by_program(&lab, "m1"), lab.dir.join("ran"));
+    lab.good(&["change", "m1", "--idle-limit", "1"]);
+    lab.start();
+    let rests = || {
+        wait("it rests", SOON, || {
+            let row = lab.machine("m1");
+            (row["state"] == "idle" && row["connections"] == 0).then_some(row)
+        })
+    };
+    assert_eq!(rests()["idle_limit_s"], 1);
+    wait("its program ends", SOON, || (!alive(last_pid(&pids))).then_some(()));
+    let (code, check) = lab.ask(&["check", "m1"]);
+    assert_eq!((code, &check["reason_code"]), (75, &"idle".into()), "{check}");
+    assert_eq!(lines(&pids), 1, "a question is no use");
+
+    let command = format!("echo ran >> '{}'", ran.display());
+    for _ in 0..3 {
+        rests();
+        assert_eq!(exec(&lab, &["m1", &command]).0, 0);
+    }
+    assert_eq!(lines(&ran), 3);
+    assert!(lines(&pids) > 2, "it never rested");
+    let stays_up = || {
+        let began = Instant::now();
+        wait("the connection stays up past the idle limit", SOON, || {
+            assert_eq!(lab.machine("m1")["state"], "up");
+            (began.elapsed() > Duration::from_secs(3)).then_some(())
+        });
+    };
+    let mut held = Held::new(&lab, "held");
+    let long = held.command(6);
+    std::thread::scope(|scope| {
+        let runs = scope.spawn(|| exec(&lab, &["m1", &long]));
+        held.has_begun(1);
+        stays_up();
+        assert_eq!(lab.machine("m1")["state"], "up", "a command runs");
+        held.let_go();
+        assert_eq!(runs.join().unwrap().0, 6);
+    });
+    rests();
+    let port = lab.forward_port().to_string();
+    lab.good(&["tunnel", "add", "m1", "-D", &port]);
+    wait("a tunnel wants it", SOON, || (lab.machine("m1")["state"] == "up").then_some(()));
+    stays_up();
+    assert_eq!(lab.machine("m1")["state"], "up");
+}

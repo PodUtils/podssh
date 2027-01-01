@@ -250,7 +250,7 @@ pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
     let has_end = registry
         .machines
         .iter()
-        .any(|m| m.settings.valid_until.is_some());
+        .any(|m| m.settings.valid_until.is_some() || m.settings.idle_limit_s > 0);
     if has_end && asks.iter().any(|a| !a.as_ref().is_ok_and(|a| a["machine_policy"] == true)) {
         let text = "the change is kept, and a process that runs did not say that it knows the end of a machine: \
                     podssh mux restart puts this podssh in its place";

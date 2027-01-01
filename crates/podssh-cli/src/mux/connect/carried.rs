@@ -160,6 +160,7 @@ mod tests {
             "drain",
             "processes",
             "host-key",
+            "idle-limit",
             "valid-until",
             "silent-limit",
             "dial-limit",

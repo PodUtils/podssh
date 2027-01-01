@@ -78,3 +78,84 @@ async fn a_clock_that_jumps_is_seen() {
     *rig.slept.lock().unwrap() = secs(1_000_000);
     assert!(rig.until("expired", |s| s.phase == Phase::Expired).await <= secs(31));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_nobody_uses_goes_and_the_next_command_has_one() {
+    let rig = idle(60);
+    let wire = rig.current().await;
+    let took = rig.until("idle", |s| s.phase == Phase::Idle).await;
+    assert!(took >= secs(60) && took <= secs(75), "{took:?}");
+    rig.until("closed", |s| s.connections == 0).await;
+    assert!(wire.ended().is_some());
+    tokio::time::sleep(secs(5000)).await;
+    assert_eq!((rig.machine.dials(), rig.state().retry_at), (1, None), "nobody asked for one");
+    // More time, and the same limit: no use.
+    rig.link.set(settings(&rig, 60, Some(1_000_000)));
+    tokio::time::sleep(secs(100)).await;
+    assert_eq!(rig.machine.dials(), 1, "a setting wakes nobody");
+    let asked = Instant::now();
+    rig.current().await;
+    assert_eq!((asked.elapsed(), rig.machine.dials()), (millis(100), 2));
+}
+
+/// Work, a client that waits or speaks SSH, a far listener and a standing
+/// tunnel are use; the limit counts from their end.
+#[tokio::test(start_paused = true)]
+async fn what_uses_it_keeps_it() {
+    let rig = idle(60);
+    let wire = rig.current().await;
+    let stays = async |what: &str| {
+        tokio::time::sleep(secs(1000)).await;
+        assert!(wire.ended().is_none() && rig.state().phase == Phase::Up, "{what}");
+    };
+    wire.begin();
+    stays("a command").await;
+    let using = rig.link.using();
+    wire.finish();
+    stays("a client that speaks SSH").await;
+    wire.listens.store(true, Ordering::SeqCst);
+    drop(using);
+    stays("a far listener").await;
+    rig.link.stands(true);
+    wire.listens.store(false, Ordering::SeqCst);
+    stays("a standing tunnel").await;
+    rig.link.stands(false);
+    tokio::time::sleep(secs(59)).await;
+    assert!(wire.ended().is_none(), "its last use ended 59 s ago");
+    rig.until("idle", |s| s.phase == Phase::Idle).await;
+    rig.link.stands(true);
+    rig.until("a tunnel wants it", State::connected).await;
+    // Short commands between the looks.
+    rig.link.stands(false);
+    for _ in 0..100 {
+        tokio::time::sleep(secs(50)).await;
+        rig.current().await;
+    }
+    assert_eq!(rig.machine.dials(), 2);
+}
+
+/// A machine that is away is not dialed for ever for nobody.
+#[tokio::test(start_paused = true)]
+async fn a_machine_that_fails_is_left_alone_when_nobody_wants_it() {
+    let lost = Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed");
+    let rig = rig(Machine::new(vec![lost]), |s| s.idle_limit = secs(60));
+    let waits = rig.within(secs(200));
+    assert!(waits.await.is_err() && rig.machine.dials() > 10, "a client that waits is use");
+    rig.until("idle", |s| s.phase == Phase::Idle).await;
+    let dials = rig.machine.dials();
+    assert_eq!(rig.state().reason_code, Some("dial_failed"), "the last trouble stays to be read");
+    tokio::time::sleep(secs(5000)).await;
+    assert_eq!(rig.machine.dials(), dials);
+}
+
+/// The limits cost a link at rest a look now and then, not one each second.
+#[tokio::test(start_paused = true)]
+async fn the_limits_wake_a_link_seldom() {
+    let rig = rig(Machine::new(vec![UP]), |s| (s.idle_limit, s.valid_until) = (secs(100_000), Some(1_000_000)));
+    let wire = rig.current().await;
+    tokio::time::sleep(secs(400)).await;
+    wire.looks.store(0, Ordering::SeqCst);
+    tokio::time::sleep(secs(1000)).await;
+    let looked = wire.looks.load(Ordering::SeqCst);
+    assert!(looked <= 140 * 8, "{looked} looks in 1000 s");
+}

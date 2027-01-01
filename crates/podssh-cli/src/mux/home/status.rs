@@ -66,6 +66,7 @@ pub struct MachineStatus {
     pub lock_reason: Option<String>,
     /// When nothing new goes to it any more.
     pub valid_until: Option<String>,
+    pub idle_limit_s: u64,
 }
 
 /// A connection that waits for its road.
@@ -112,6 +113,7 @@ impl MachineStatus {
             silent_limit_s: machine.settings.silent_limit_s,
             dial_limit_s: machine.settings.dial_limit_s,
             host_key: machine.fingerprint(),
+            idle_limit_s: machine.settings.idle_limit_s,
             valid_until: machine.settings.valid_until.map(crate::mux::given::utc),
             lock_file: machine.settings.lock_file.clone(),
             locked: lock_reason.is_some(),

@@ -25,6 +25,8 @@ type Other = Map<String, Value>;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// How long a connection that nobody uses stays; 0: as long as it can.
+    pub idle_limit_s: u64,
     /// How long a machine that does not answer keeps its connection.
     pub silent_limit_s: u64,
     /// An explicit limit also applies while a session waits for a road.
@@ -46,6 +48,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
+            idle_limit_s: 0,
             silent_limit_s: 600,
             silent_given: false,
             dial_limit_s: 240,

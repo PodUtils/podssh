@@ -142,6 +142,8 @@ impl Warm {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        // It can ask for a session at any time, or have a forward of its own.
+        let _uses = self.pool.link.using();
         self.speaks_ssh(Replayed::new(frames.into_rest(), stream), within).await
     }
 

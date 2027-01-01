@@ -158,6 +158,7 @@ fn ways(machine: &Machine) -> Ways {
 fn settings(machine: &Machine) -> Settings {
     let mut settings = Settings::new(&machine.name);
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
+    settings.idle_limit = Duration::from_secs(machine.settings.idle_limit_s);
     settings.valid_until = machine.settings.valid_until;
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
     settings.silent_given =

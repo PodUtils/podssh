@@ -61,6 +61,7 @@ pub struct HomeFlags {
     pub json: bool,
     pub all: bool,
     pub host_key: Option<String>,
+    pub idle_limit: Option<String>,
     pub valid_until: Option<String>,
     pub silent_limit: Option<String>,
     pub dial_limit: Option<String>,
@@ -79,6 +80,7 @@ impl HomeFlags {
             json: m.get_flag("json"),
             all: m.get_flag("all"),
             host_key: one("host-key"),
+            idle_limit: one("idle-limit"),
             valid_until: one("valid-until"),
             silent_limit: one("silent-limit"),
             dial_limit: one("dial-limit"),
@@ -192,6 +194,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     (other.remote_forwards, other.local_forwards, other.dynamic_forwards) = Default::default();
     for (given, flag, takes) in [
         (flags.host_key.is_some(), "--host-key", entry),
+        (flags.idle_limit.is_some(), "--idle-limit", entry),
         (flags.valid_until.is_some(), "--valid-until", entry),
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),

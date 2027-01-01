@@ -86,7 +86,22 @@ impl<D: Dialer> Actor<D> {
             self.rest.wake(now);
             return true;
         }
-        false
+        let limit = self.settings.idle_limit;
+        if limit.is_zero() {
+            self.rest.idle = false;
+        }
+        if limit.is_zero() || self.rest.idle {
+            return self.rest.idle;
+        }
+        let rest = &mut self.rest;
+        let uses =
+            rest.stands || rest.users.load(Ordering::SeqCst) > 0 || self.held.iter().any(|held| held.conn.awaited());
+        // Its use ended at the last look at the soonest: it counts from now.
+        if std::mem::replace(&mut rest.in_use, uses) || uses {
+            rest.used = now;
+        }
+        rest.idle = now.duration_since(rest.used) >= limit;
+        rest.idle
     }
 
     /// When [`Actor::rests`] can give another answer with no event; none:
