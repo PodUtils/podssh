@@ -6444,6 +6444,10 @@ without tmux needs `--no-tmux`, so users still write `setsid ... </dev/null >log
 Build it on the base of T-1305: `--json` with `schema` on each verb, a reason for a lost job (restarted or not),
 and the runner without tmux where tmux is absent.
 
+Also asked, from the gap list of ToolKit's wrappers (2026-12-31): `log --since OFFSET` for each stream, with the next offset in the
+answer, also with `--follow`; `stop` ends also the processes that left the group or the session, never one that is not the job's; one
+call says if anything still runs or writes. T-1305 holds the separate streams.
+
 ## Prove
 
 On a host with no tmux, start, list, log, wait and stop work with no flag beyond the job's own, each with a JSON
@@ -6498,6 +6502,9 @@ A program cannot learn that a connection was lost, came back, or that the machin
 
 `mux` gives events as JSON lines, or a hook: `machine.silent`, `machine.back`, `machine.restarted` (by the boot
 id), `tunnel.up`, `tunnel.down`. It builds on the link state of T-1296.
+
+Also, from the gap list of ToolKit's wrappers (2026-12-31): `podssh each --watch` probes hosts that have no mux, at an interval, and
+gives the same events (`silent`, `back`, `restarted` by the boot id, a full disk), with a hook for a program.
 
 ## Prove
 
@@ -6824,6 +6831,11 @@ command for as long as its dial may take, three times.
 Any number of `--fallback` in the order given. While a command waits, the next way starts beside the first after some seconds with no
 answer; the first login wins, and the others end. A way that was left is tried again later, as today.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): each way has its own health and a time of rest after a failure; a way can
+be a jump through another machine with no stock `ssh`; the way that won and the dead ones are kept across a restart of the mux
+(`crates/podssh-cli/src/mux/engine/link/pace.rs:98` starts at the first way with no memory); and `podssh proxy` takes the same ordered
+ways, with an `exec:` road and a proxy's CONNECT among them.
+
 ## Prove
 
 Four ways, of which the first is silent and the second refuses: a command works within 5 s and two round trips. Run with `cargo test -p podssh-cli`.
@@ -7119,6 +7131,11 @@ A 255 with no `sent` does not say if the command ran. Only `mux exec --result FI
 With `--json`, or `PODSSH_ERRORS=json`, each failure of a `mux` command is also one JSON line on stderr: `reason_code` from one
 list that `docs/cli.md` holds, the exit code, `sent` true or false, and the text.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): `docs/cli.md` holds one list of the reason words. A word that is not in
+the list becomes `internal` (`crates/podssh-cli/src/mux/home/answer.rs:115`); say which words can come. The exit codes 69, 75 and 77
+can also be a remote command's own, and `ssh`, `job` and a mux with no home give 255: the line says whose code it is. T-1427 holds the
+versions of the JSON forms.
+
 ## Prove
 
 A table-driven test: each failure of each `mux` command gives one line with the three values, and `sent` is false only where the server got nothing.
@@ -7219,6 +7236,9 @@ dot-bridge runs up to 60 machines on one small PC. 40 are the largest number mea
 ## Approach
 
 Measure 60 machines at rest and under a command each, on Windows and Linux, with the dial program beside the mux.
+
+Also, from the gap list of ToolKit's wrappers (2026-12-31): measure with one tunnel for each machine. Measured that day with 30 machines
+and tunnels: 506 MB private in 121 processes, of which podssh's own process 15.9 MB; the dial programs are the rest.
 
 ## Prove
 
@@ -7851,3 +7871,267 @@ The owner of the SSH connection holds the way to end the carriage: its `CLOSE` w
 ## Prove
 
 A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.
+
+# T-1426: A program reads the internal files of a home to learn which processes and which settings run
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program hashes `registry.json` and reads `guard.json` and the list of processes to learn whether the running mux is the one that it
+started. Those files are no contract.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/status.rs:22` (`MachineStatus`) has `pid` and `version`, and no digest of the machine's
+  settings and no start time of the process.
+
+## Approach
+
+`mux status --json` adds, for each machine, a digest of its entry (words, pins, fallbacks, settings) and the pid and start time of the
+guard and of the mux process. `docs/cli.md` names these fields as the contract, and says that the files of a home are none.
+
+## Prove
+
+A test: a `change` of a machine changes the digest, and a new process changes the start time. Run with `cargo test -p podssh-cli`.
+
+# T-1428: A mux has no end of its right: after a lease ended it still takes commands
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that lends a machine for a time needs a process of its own that removes the machine at the end. When that program dies, the
+mux goes on.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags/mux.rs` has no flag for an end time or for a check of validity.
+
+## Approach
+
+`add` and `change` take `--valid-until TIME` and `--valid-cmd COMMAND`. After the end, or when the command says no, the mux sends no new
+command (69, `sent` false) and closes the sessions ahead. This goes beside T-1349 (lock) and T-1363 (end when idle).
+
+## Prove
+
+A test with a paused clock: a command before the time runs, one after it is not sent. Run with `cargo test -p podssh-cli`.
+
+# T-1429: An exec road cannot say which way it took, at which phase it failed, and whether to try again
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that gives the authentication and the URL of a way also has to own the retries and the error words, because a dial program
+tells podssh its stderr and its exit code alone.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs` gives the program its arguments and no channel for facts.
+
+## Approach
+
+The program may write one JSON line on a side channel: the route, the phase and a retryable code. The mux keeps the retry, the hedge
+(T-1353) and the words. A program that writes none works as today.
+
+## Prove
+
+A dial program in a test that says `retryable: false` is not run again, and its route is in `mux status`. Run with `cargo test -p podssh-cli`.
+
+# T-1430: A mux has no -W, so a jump through a warm machine needs a second login
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program that goes through one machine to another with `-W` starts stock `ssh` or a new `podssh ssh` login.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags.rs:143` gives `-W` to `ssh`; the table of `mux` (`crates/podssh-cli/src/flags/mux.rs`) has none.
+
+## Approach
+
+`mux connect NAME -W HOST:PORT` opens one `direct-tcpip` channel on the warm connection and joins it to stdio.
+
+## Prove
+
+`ssh -o ProxyCommand='podssh mux connect NAME -W %h:%p'` against two `sshd`: one login at the first. Run with `cargo test -p podssh-cli`.
+
+# T-1434: A mux on Windows does not notice a changed network or a wake from sleep
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+After a sleep or a new network a mux waits for the silent limit of its links before it dials again. Linux wakes them at once.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:20` returns a future that never ends on Windows.
+
+## Approach
+
+`NotifyRouteChange2` and the notice of resume from suspend call the same `changed` as on Linux.
+
+## Prove
+
+A test with a stand-in of the two notices; on a real Windows, a new network makes the next command go within seconds. Run with
+`cargo test -p podssh-cli`.
+
+# T-1435: A mux on macOS does not notice a changed default route
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+macOS has the check of the clock for a sleep, and no check of the routes.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:46` reads the routes on Linux only.
+
+## Approach
+
+A routing socket (`PF_ROUTE`) gives the change.
+
+## Prove
+
+A test with a stand-in of the socket; on a macOS runner a changed route calls `changed`. Run with `cargo test -p podssh-cli`.
+
+# T-1436: A home dials four machines at once, and this number is fixed
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Thirty machines took 34.6 s to connect. A machine with a waiting command stands behind the others.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/slots.rs:13` (`MOST = 4`).
+- Measured, 2026-12-31: 30 machines connected, each with a tunnel, after 34.6 s.
+
+## Approach
+
+A setting of the home for the number of dials at once, and a machine with a waiting command dials first. T-1365 (one dial for one
+credential) is a different limit.
+
+## Prove
+
+Thirty machines of a test: with a higher number they connect sooner, and a command for the last one is served first. Run with
+`cargo test -p podssh-cli`.
+
+# T-1437: mux add takes one machine for each call, and nothing applies a list
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program with 30 machines and 30 tunnels starts 60 processes to set them up, and must find by itself what is already there.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/cmd.rs:99` (`add`) takes one name and one host.
+
+## Approach
+
+`mux apply FILE`: a JSON list of machines and tunnels. It adds, changes and removes to make the home equal to the file, and says each
+change. A second call with the same file changes nothing.
+
+## Prove
+
+A test: apply, apply again, then a changed file; the registry equals the file each time. Run with `cargo test -p podssh-cli`.
+
+# T-1438: mux exec takes one machine, so a command for many starts one process for each
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that runs one command on 30 machines starts 30 processes of podssh and collects their ends itself.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags/mux.rs:77` gives `--all` to `start` and `stop` only.
+
+## Approach
+
+`mux exec --all` or a list of names, with one JSON row for each machine (status, `sent`, outputs under a limit), a limit of time for
+each and for all. T-1311 gives `each` the warm connection; this is the verb of the mux.
+
+## Prove
+
+Twenty machines with one dead: 19 results and one clear error within the limit. Run with `cargo test -p podssh-cli`.
+
+# T-1440: Each dial program of a mux on Windows has its own console host
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Eight machines had eight `conhost.exe`, 9.7 MB. Dial programs are most of the memory of a home.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/dial_program/life.rs:134` starts each program with `CREATE_NO_WINDOW`; the process of the home is
+  `DETACHED_PROCESS` (`crates/podssh-cli/src/mux/home/spawn.rs:92`).
+
+## Approach
+
+Measure first: one hidden console of the home that the programs share. Take it only when the memory falls, and no window shows.
+
+## Prove
+
+The private memory of 8 and 30 machines before and after, in `docs/STATUS.md`, on a real Windows.

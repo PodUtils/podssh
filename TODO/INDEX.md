@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1355 entries: 100 open, 25 partial, 27 blocked, 1203 done.**
+**1374 entries: 119 open, 25 partial, 26 blocked, 1204 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 25 | 7 | 6 | 178 | 216 |
-| P2 | 55 | 15 | 10 | 460 | 540 |
-| P3 | 20 | 3 | 11 | 557 | 591 |
-| **All** | 100 | 25 | 27 | 1203 | 1355 |
+| P1 | 28 | 7 | 6 | 178 | 219 |
+| P2 | 68 | 15 | 9 | 461 | 553 |
+| P3 | 23 | 3 | 11 | 557 | 594 |
+| **All** | 119 | 25 | 26 | 1204 | 1374 |
 
 ## Entries
 
@@ -1416,7 +1416,7 @@ repository and CI).
 | [T-1407](mesh.md) | P2 | S | M10 | docs | open | The manual and comments of the code still say that the default relay renews no pair |
 | [T-1408](multi.md) | P3 | S | M10 | feature | open | `mux status` has no `--quiet`, and `mux ssh-config` writes no way back with `--fallback` |
 | [T-1409](multi.md) | P3 | M | M10 | defect | open | A way that is only full looks silent after 2 s, and the mux logs in a second time |
-| [T-1410](cli.md) | P2 | M | M10 | feature | open | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
+| [T-1410](cli.md) | P2 | M | M10 | feature | done | podssh started under the names `ssh`, `scp` and `sftp` does not act as those programs |
 | [T-1411](repo.md) | P3 | S | none | chore | open | `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked |
 | [T-1412](mesh.md) | P0 | M | M10 | defect | done | The service of a node names each flag and each file of the node that it was installed for |
 | [T-1413](multi.md) | P1 | M | M10 | defect | done | The mux ends a session that would come back, because a new connection answers over another road |
@@ -1425,9 +1425,28 @@ repository and CI).
 | [T-1416](resume.md) | P1 | S | M10 | defect | done | A layered operator waits for a spare after its session ended |
 | [T-1417](multi.md) | P0 | S | M10 | defect | done | A control master can report a command as unsent after losing its answer |
 | [T-1418](cli.md) | P2 | M | M10 | feature | open | podssh does not act as `ssh`, `scp` or `sftp` when it is started under that name |
-| [T-1419](roads.md) | P2 | S | M10 | defect | blocked | The node of a DNS road can end with 69 after a session that was whole |
+| [T-1419](roads.md) | P2 | S | M10 | defect | open | The node of a DNS road can end with 69 after a session that was whole |
 | [T-1420](multi.md) | P1 | S | M10 | defect | open | `mux exec` can say `no_answer` and `sent` false in the moment in which the command goes out |
 | [T-1421](multi.md) | P2 | M | M10 | defect | open | A road that a mux gave up goes on dialing until its session ends |
 | [T-1422](resume.md) | P2 | S | M10 | defect | open | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
 | [T-1423](resume.md) | P2 | S | M10 | defect | open | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |
 | [T-1424](release.md) | P2 | S | M10 | chore | open | Two files of a release are not in `SHA256SUMS` |
+| [T-1425](copy.md) | P1 | L | M10 | feature | open | A copy between two far hosts goes through a local temporary file, and takes no folder |
+| [T-1426](multi.md) | P2 | S | M10 | feature | open | A program reads the internal files of a home to learn which processes and which settings run |
+| [T-1427](cli.md) | P1 | M | M10 | feature | open | No one document gives the capabilities, the JSON versions and the exit codes of this podssh |
+| [T-1428](multi.md) | P2 | M | M10 | feature | open | A mux has no end of its right: after a lease ended it still takes commands |
+| [T-1429](multi.md) | P2 | M | M10 | feature | open | An exec road cannot say which way it took, at which phase it failed, and whether to try again |
+| [T-1430](multi.md) | P2 | S | M10 | feature | open | A mux has no -W, so a jump through a warm machine needs a second login |
+| [T-1431](serve.md) | P2 | S | M10 | feature | open | serve cannot take away a key without a signal, or from a command of the operator |
+| [T-1432](serve.md) | P2 | L | M10 | feature | open | No one command makes a restricted server from a list of members, with a folder for the receiver |
+| [T-1433](repo.md) | P2 | M | M10 | feature | open | No command checks a release with the drills that a user of podssh runs |
+| [T-1434](multi.md) | P1 | M | M10 | defect | open | A mux on Windows does not notice a changed network or a wake from sleep |
+| [T-1435](multi.md) | P2 | S | M10 | defect | open | A mux on macOS does not notice a changed default route |
+| [T-1436](multi.md) | P2 | S | M10 | feature | open | A home dials four machines at once, and this number is fixed |
+| [T-1437](multi.md) | P2 | M | M10 | feature | open | mux add takes one machine for each call, and nothing applies a list |
+| [T-1438](multi.md) | P2 | M | M10 | feature | open | mux exec takes one machine, so a command for many starts one process for each |
+| [T-1439](ssh.md) | P3 | S | M10 | defect | open | A key file that is a pipe is refused when its writer has not opened it yet |
+| [T-1440](multi.md) | P3 | S | M10 | measurement | open | Each dial program of a mux on Windows has its own console host |
+| [T-1441](serve.md) | P3 | M | M10 | feature | open | serve records no session, so what was typed at a server is lost |
+| [T-1442](ssh.md) | P2 | S | M10 | feature | open | An exec road refuses ProxyCommand lines that work in OpenSSH |
+| [T-1443](release.md) | P2 | M | M10 | feature | open | update swaps the binary with no check of the installed services |

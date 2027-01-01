@@ -63,15 +63,16 @@ commits of `b6-start-repair` after `21c206177`.
 | Who | What |
 | --- | --- |
 | The owner | The question of rule 2 (`TODO/PROGRESS.md`); the owner's word that podssh is stable (T-687) |
-| PodUtils/podcrates | A wake of the waits of a node after its network came back (T-1414) |
-| dot-bridge | It builds podssh in, off by default. Write to it when work on its four wishes begins (T-1383 to T-1386) |
+| PodUtils/podcrates | A wake of the waits of a node after its network came back (T-1414). `v0.101.0` is out (T-1419): it has no adoption patch |
+| dot-bridge | It builds podssh in, off by default, and waits for the mux for programs: T-1349 and T-1383 to T-1386 |
 | A user | Pins each node with `--derp-server` and tests it over DERP alone after a restart |
 
 ## The machines, by role
 
 - **The owner's Windows PC** is a thin client: it reads, edits and uses git; it builds nothing.
-- **A real Windows Server** runs the Windows suite, when its owner gives a window.
-- **Linux machines** are lent for a piece of work and go back when it ends; none is held on 2026-12-31.
+- **A real Windows Server** runs the Windows suite, when its owner gives a window. The window of 2026-12-31 ends about
+  2027-01-02 06:00Z, with no next one; then GitHub's Windows runners.
+- **Linux machines** are lent for a piece of work and go back when it ends; several are held on 2026-12-31.
 
 ## Open COORD issues
 

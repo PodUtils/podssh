@@ -6725,3 +6725,36 @@ Measure beside stock `scp` on a path with the same delay, with the window and th
 ## Prove
 
 The times of podssh and stock `scp` for 2.5 MB and 40 MB in `docs/STATUS.md`, with podssh no slower by more than a tenth.
+
+# T-1425: A copy between two far hosts goes through a local temporary file, and takes no folder
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`cp A:x B:y` downloads the whole file and then uploads it. `-r` between two hosts is refused. A copy that was killed starts again from
+the first byte.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/cp/across.rs:78` makes a new local directory of a random name for each run, so a second run cannot go on.
+- Read: `crates/podssh-cli/src/cp/across.rs:135` refuses a folder. The head of the file gives one connection at a time (`AGENTS.md`,
+  rule 2).
+
+## Approach
+
+First the direct road, where A reaches B or both hold podssh and a relay pair: the bytes go from A to B, and only the control goes
+through this host. No key of the user stays on A or B. Else stream through this process with no local file, folders too, with pieces and
+SHA-256, and resume with the same command. Where rule 2 allows one connection alone, that fallback stays as today with one line; a new
+exception is the owner's. Ask PodUtils/podcrates before a transfer piece that `podnet` also needs is written here. T-1309 holds the
+streams and the retry time.
+
+## Prove
+
+A copy of a folder between two `sshd` is byte equal with no file of it on this host; a kill and the same command go on at the offset.
+Run with `cargo test -p podssh-cli`.
