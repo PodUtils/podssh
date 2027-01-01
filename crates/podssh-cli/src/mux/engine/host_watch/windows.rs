@@ -218,7 +218,8 @@ mod tests {
         }
         // SAFETY: the handle of the call above.
         unsafe { CancelMibChangeNotify2(handle) };
-        assert_eq!(CALLED.load(Ordering::SeqCst), 1);
+        // One for each family of addresses that this host has.
+        assert!(CALLED.load(Ordering::SeqCst) > 0);
     }
 
     /// What each callback makes of what Windows tells: a default route that
