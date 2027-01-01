@@ -25,9 +25,9 @@ mod beside;
 pub(crate) mod binding;
 pub(crate) mod given;
 pub mod home;
+pub(crate) mod login;
 mod place;
 mod took;
-
 pub mod frame;
 mod outcome;
 mod turn;

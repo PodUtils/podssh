@@ -19,7 +19,7 @@ pub mod listen;
 #[cfg(debug_assertions)]
 mod live_bytes;
 pub mod log;
-mod machines;
+pub(in crate::mux) mod machines;
 #[cfg(debug_assertions)]
 pub(crate) mod names_tests;
 pub(in crate::mux) mod pending;

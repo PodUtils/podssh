@@ -38,7 +38,7 @@ use crate::cp::{link, summary, sync, tree};
 use crate::relay_settings::Refusal;
 use crate::secret_file::public_said;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use result::Ran;
 
 /// What is never copied, at any depth: the output of a build, the packages
@@ -254,7 +254,7 @@ fn run_planned(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write, scope: 
     if let Some(port) = plan.far.port {
         ssh.port = Some(port.to_string());
     }
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match crate::mux::login::resolve(&ssh, &Env::from_process(), false) {
         Ok(resolved) => resolved,
         Err(refusal) => return refused(refusal, err, ran),
     };
@@ -371,6 +371,7 @@ async fn command(handle: &Connection, resolved: &Resolved, log: &Arc<Log>, ran: 
     match podssh_ssh::session::run(handle, &resolved.options, &host, log).await {
         Ok(code) => code,
         Err(why) => {
+            let why = if resolved.warm.is_some() { format!("command outcome unknown: {why}") } else { why };
             log.error(&why);
             let class = podssh_ssh::outcome::record().facts.failure.unwrap_or("session");
             (ran.did.failure, ran.did.error) = (Some(class), Some(why));

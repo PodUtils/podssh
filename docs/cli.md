@@ -2741,6 +2741,14 @@ The edit distance alone suggests `doctor` for `example.org` and `cp` for
 
 ## `podssh cp`
 
+With `PODSSH_MUX_HOME` set, a bare registered machine name or alias in
+`cp`, `run`, `job`, `each` or `sftp` uses the home’s connection. The client
+checks the local server against the home’s known hosts file and requests
+no credentials. A user, port or connection option on the command line
+keeps the ordinary login. A single regular file over 8 MiB in `cp` can
+use a separate login on the registered primary route with its pinned key.
+A lost command reply gives no license to repeat the command.
+
 `podssh cp SRC... DST` copies files between this host and a server over
 SFTP (`crates/podssh-ssh/src/sftp/`), or by exec when the server has no
 SFTP, through the relay or with `--direct`, with the connection flags of

@@ -14,7 +14,6 @@ use super::hop::{host_rule, request};
 use super::options::{parse_port, Settings};
 use super::tokens::{jump_token, lower_host, Tokens, USER_REFUSES};
 use crate::relay_settings::Refusal;
-
 // Its old home, for the callers that name it here.
 pub use super::hop::parse_hop;
 
@@ -24,6 +23,7 @@ pub use super::transport_kind::Transport;
 /// A command line, resolved.
 #[derive(Debug, Clone)]
 pub struct Resolved {
+    pub(crate) warm: Option<crate::mux::login::Login>,
     pub options: Options,
     pub transport: Transport,
     pub log_file: Option<PathBuf>,
@@ -70,7 +70,6 @@ pub struct Resolved {
     /// the net held, for a failure that the name did not resolve (T-1180).
     pub not_a_member: Option<String>,
 }
-
 // The environment, in its own file for the length of this one (T-379).
 pub use super::resolve_env::{account_name, effective_uid, local_user, Env, LocalUser, UserFrom, USER_VARIABLES};
 pub(super) use super::resolve_env::{ca_file, tls_trust};
@@ -452,6 +451,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         noted: settings.noted.iter().map(|g| (g.name.to_ascii_lowercase(), g.value.clone())).collect(),
     };
     let mut resolved = Resolved {
+        warm: None,
         options,
         transport,
         log_file,

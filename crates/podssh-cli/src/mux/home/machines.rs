@@ -127,7 +127,7 @@ fn planted(name: &str) {
 
 /// One way as `podssh ssh` would go it, with the machine's key as the only
 /// one that is taken, whatever known_hosts or the words say.
-fn way(words: &[String], machine: &Machine) -> Result<Resolved, String> {
+pub(in crate::mux) fn way(words: &[String], machine: &Machine) -> Result<Resolved, String> {
     let parsed = crate::tree::parse(std::iter::once("ssh".to_string()).chain(words.iter().cloned()));
     let crate::parsed::Parsed::Command { ssh: Some(mut ssh), .. } = parsed else {
         return Err("podssh ssh does not take the words of the machine".into());

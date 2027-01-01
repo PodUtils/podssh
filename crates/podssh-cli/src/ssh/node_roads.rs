@@ -344,6 +344,9 @@ async fn reach_in(
 /// races to it, a ticket's node over the iroh or the DERP road, and any
 /// other destination as `ssh` reaches it.
 pub(crate) async fn reach_any(resolved: &super::resolve::Resolved, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    if let Some(warm) = &resolved.warm {
+        return warm.reach(resolved.options.connect_timeout).await;
+    }
     reach_any_in(resolved, super::iroh::Lane::Bulk, log).await
 }
 

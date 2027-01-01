@@ -10,9 +10,9 @@ use podssh_ssh::Log;
 use super::link::{self, Link, Road};
 use super::moving::{self, After};
 use super::operand::Operand;
+use super::patience::{Patience, Try};
 use super::pipe::Shape;
 use super::plan::{Direction, Plan};
-use super::patience::{Patience, Try};
 use super::resume::{self, Before, Progress};
 use super::transfer::{self, Cause, Done, Failed};
 use super::tree_conn::Conn;
@@ -85,7 +85,8 @@ pub(super) async fn session(
                     break;
                 }
                 let moving = after == After::Remove;
-                let (dest, mut conn) = (&plan.destination, Conn::Again { link: &mut link, resolved, journal: Default::default() });
+                let (dest, mut conn) =
+                    (&plan.destination, Conn::Again { link: &mut link, resolved, journal: Default::default() });
                 tree_copy::copy(&mut conn, source, dest, many, tree, log, plan.shape, moving, &mut outcome).await;
                 if link.is_none() {
                     break;
@@ -267,11 +268,13 @@ async fn attempts_in(
 ) -> Result<(Done, Before), Failed> {
     let server = format!("{}@{}", resolved.options.user, resolved.options.destination.host);
     let side = resume::side_name(&server, resolved.options.destination.port, &shown(source), &shown(dest));
+    let mut own = None;
     let mut progress: Option<Progress> = None;
     let mut first: Option<Before> = None;
     let (mut patience, mut best) = (Patience::new(), 0u64);
     let (mut continued, mut restarted) = (false, false);
     loop {
+        let resolved = own.as_ref().unwrap_or(resolved);
         let current = match link.take() {
             Some(current) => current,
             None => match link::connect(resolved, log).await {
@@ -304,6 +307,20 @@ async fn attempts_in(
                 return Err(named(f, progress.as_ref(), naming));
             }
         };
+        // A download only learns its size after the first stat. Recheck it
+        // on the dedicated connection before using any saved offset.
+        if let Some(warm) = &resolved.warm {
+            let large = match now {
+                Before::Sftp { size: Some(len), .. } | Before::Local { len, .. } => len > super::chunks::CHUNK,
+                _ => false,
+            };
+            if large {
+                let bulk = warm.own().map_err(|why| Failed::new(Fault::Config, why))?;
+                current.close().await;
+                own = Some(bulk);
+                continue;
+            }
+        }
         match progress.as_mut() {
             // Where an earlier run left this copy, when the source is as it
             // was then; a stale side file's temporary file goes.
