@@ -69,8 +69,10 @@ pub const RESTARTING: &str = "relay restarting";
 /// How long a planned stop lets the frames that wait for a socket go out
 /// before its `1012`; past it, the Close goes before them.
 pub const STOP_GRACE: Duration = Duration::from_secs(1);
-/// The contract's wait for a `ready`: `1013 node open timeout` after it.
-pub const OPEN_WAIT: Duration = Duration::from_secs(15);
+/// The contract's wait for a `ready`: `1013 node open timeout` after it. A
+/// node on a slow road takes its time; the main relay waited 15 s until its
+/// version 2027-01-02.
+pub const OPEN_WAIT: Duration = Duration::from_secs(60);
 /// The contract's cap of one session, both ways together.
 pub const SESSION_BYTES: u64 = 64 << 20;
 /// The sessions of one node, as `hello` says them.
