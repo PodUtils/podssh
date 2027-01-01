@@ -171,6 +171,8 @@ pub(super) struct Wire {
     /// The far side listens for somebody on it.
     pub listens: AtomicBool,
     pub resumes: AtomicBool,
+    /// Its way ends by itself where it broke: how long to wait for it.
+    pub patience: Mutex<Duration>,
     /// Its road is away.
     away: Mutex<Option<Away>>,
 }
@@ -188,6 +190,7 @@ impl Wire {
             looks: AtomicUsize::new(0),
             listens: AtomicBool::new(false),
             resumes: AtomicBool::default(),
+            patience: Mutex::default(),
             away: Mutex::default(),
         }
     }
@@ -316,6 +319,10 @@ impl Conn for Wired {
 
     fn resumes(&self) -> bool {
         self.0.resumes.load(SeqCst)
+    }
+
+    fn patience(&self) -> Duration {
+        *self.0.patience.lock().unwrap()
     }
 
     fn away(&self) -> Option<Away> {

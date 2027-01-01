@@ -186,8 +186,12 @@ impl Lab {
 
     /// The sessions of the test's sshd that serve a login.
     pub fn logins(&self) -> Vec<i32> {
-        let parent = self.sshd.as_ref().unwrap().pid();
-        children(parent)
+        children(self.server())
+    }
+
+    /// The number of the test's sshd itself.
+    pub fn server(&self) -> i32 {
+        self.sshd.as_ref().unwrap().pid()
     }
 
     pub fn command(&self, words: &[&str]) -> Command {

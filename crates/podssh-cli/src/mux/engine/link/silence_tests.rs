@@ -224,6 +224,31 @@ async fn a_replacement_that_answers_proves_that_the_silent_one_is_gone() {
     assert_eq!((old.ended(), new.ended()), (None, None));
 }
 
+/// A way that ends by itself where it broke is waited for, and it takes no
+/// place: where the one beside it stands still too, a third serves.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_lives_is_waited_for_and_keeps_nobody_out() {
+    for answers_in_time in [true, false] {
+        let rig = Rig::new(Machine::new(vec![UP]));
+        let mut old = Vec::new();
+        for generation in 1..=2 {
+            let wire = rig.current().await;
+            *wire.patience.lock().unwrap() = secs(300);
+            wire.begin();
+            wire.answer(false);
+            old.push(wire);
+            rig.until("replaced", |s| s.generation == generation + 1 && s.phase == Phase::Up).await;
+            tokio::time::sleep(secs(30)).await;
+        }
+        tokio::time::sleep(secs(210)).await;
+        assert_eq!((old[0].ended(), old[1].ended(), rig.machine.dials()), (None, None, 3));
+        old.iter().for_each(|wire| wire.answer(answers_in_time));
+        tokio::time::sleep(secs(100)).await;
+        let ended = old.iter().filter(|wire| wire.ended().is_some()).count();
+        assert_eq!(ended, if answers_in_time { 0 } else { 2 });
+    }
+}
+
 /// The whole machine stands still: the replacement fails, or logs in and is
 /// silent too. The pauses grow, and two connections are the most.
 #[tokio::test(start_paused = true)]

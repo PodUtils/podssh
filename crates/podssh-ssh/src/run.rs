@@ -491,3 +491,6 @@ use config::client_config;
 #[cfg(test)]
 #[path = "run_tests.rs"]
 mod tests;
+
+// A hop alone, for a caller that opens what is behind it.
+pub use crate::hop::connect_carrier;

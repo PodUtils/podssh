@@ -104,8 +104,31 @@ async fn a_channel_opens_with_the_size_of_now() {
     granted(Load::Bulk, super::packet::LARGE).await;
 }
 
+/// A hop that is logged in to alone paces as a hop: the connections inside it
+/// have windows of their own, so from the first adjust on its channel has the
+/// road's cap. A destination's starts at 512 KiB.
+#[tokio::test]
+async fn a_carrier_grants_the_cap_at_once() {
+    let cap = 4 << 20;
+    let (got, seen) = download(Load::Shared, cap, true).await;
+    assert_eq!(got, BULK);
+    let largest = seen.largest.load(Relaxed);
+    assert!(largest > cap / 2, "a hop's window was held to {largest}");
+}
+
 /// A download on a connection that carries `load`, whose messages are of `packet`.
 async fn granted(load: Load, packet: u32) {
+    let (got, seen) = download(load, CAP, false).await;
+    assert_eq!(got, BULK, "each byte came");
+    let (largest, adjusts) = (seen.largest.load(Relaxed), seen.adjusts.load(Relaxed));
+    assert!(adjusts >= 32, "the window was adjusted as the data came: {adjusts} adjusts");
+    assert!(largest <= CAP, "the server was granted {largest} bytes at once, over the cap of {CAP}");
+    assert_eq!(seen.packet.load(Relaxed), packet, "the largest message that podssh asked for");
+}
+
+/// The bytes that came, and what the server saw; with `hop_alone`, over a
+/// login at a hop.
+async fn download(load: Load, cap: u32, hop_alone: bool) -> (usize, Arc<Seen>) {
     let test = async {
         let (client_end, server_end) = tokio::io::duplex(1 << 16);
         let mut config = server::Config::default();
@@ -121,7 +144,7 @@ async fn granted(load: Load, packet: u32) {
             }
         });
 
-        let dir = std::env::temp_dir().join(format!("podssh-pace-{load:?}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("podssh-pace-{load:?}-{hop_alone}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a temporary directory");
         let hop = Hop { user: Some("podtest".into()), host: "pace.test".into(), port: 22, tls: false };
         let mut opts = Options::new(hop.clone(), "podtest".into());
@@ -130,10 +153,14 @@ async fn granted(load: Load, packet: u32) {
         opts.user_known_hosts = vec![dir.join("known_hosts")];
         opts.agent = Agent::Off;
         opts.batch_mode = true;
-        opts.window_cap = CAP;
+        opts.window_cap = cap;
         opts.load = load;
         let log = Arc::new(Log::to_file(LogLevel::Info, &dir.join("log")).expect("a log file"));
-        let client = crate::run::connect(client_end, &hop, true, &opts, &log).await.expect("logged in");
+        let client = match hop_alone {
+            true => crate::run::connect_carrier(client_end, &opts, &log).await,
+            false => crate::run::connect(client_end, &hop, true, &opts, &log).await,
+        };
+        let client = client.expect("logged in");
 
         let mut channel = client.channel_open_session().await.expect("a session channel");
         channel.exec(true, "bulk").await.expect("exec sent");
@@ -146,12 +173,8 @@ async fn granted(load: Load, packet: u32) {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(got, BULK, "each byte came");
         assert_eq!(status, Some(0));
-        let (largest, adjusts) = (seen.largest.load(Relaxed), seen.adjusts.load(Relaxed));
-        assert!(adjusts >= 32, "the window was adjusted as the data came: {adjusts} adjusts");
-        assert!(largest <= CAP, "the server was granted {largest} bytes at once, over the cap of {CAP}");
-        assert_eq!(seen.packet.load(Relaxed), packet, "the largest message that podssh asked for");
+        (got, seen)
     };
-    tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s");
+    tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s")
 }

@@ -438,7 +438,7 @@ impl<D: Dialer> Actor<D> {
 
     /// Whether there is no place for one more.
     fn full(&self) -> bool {
-        self.held.len() >= ALL || self.held.iter().filter(|h| h.silence.is_none() || !h.conn.resumes()).count() >= MOST
+        self.held.len() >= ALL || self.held.iter().filter(|h| !h.waits_for_its_road()).count() >= MOST
     }
 
     /// What a dial is needed for now, whether or not one runs.

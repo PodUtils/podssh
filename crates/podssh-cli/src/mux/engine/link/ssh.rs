@@ -42,6 +42,10 @@ const ROAD_WORDS: Duration = Duration::from_secs(1);
 /// russh's loop that waits this long for a reader here reads nothing of its
 /// stream: that is this side's silence, not the machine's.
 const HELD: Duration = Duration::from_millis(500);
+/// A way through a dial program ends with its program. While that lives, a
+/// command on a silent connection waits this long for it beside another that
+/// answers: a line can stand still for minutes and go on.
+const PATIENCE: Duration = Duration::from_secs(300);
 /// The lines of a dial that are kept, the last ones.
 const LINES: usize = 8;
 
@@ -221,12 +225,12 @@ async fn dial(
     wait_for_node: bool,
 ) -> Result<SshConn, Failed> {
     let started = Instant::now();
-    let mut shared = None;
+    let (mut lease, mut said, mut login) = (None, said.clone(), None);
     let reached = match &resolved.transport {
-        Transport::Exec(program) if program.share => {
-            let (reached, lease) = carrier::open(program, &resolved.options, log, &lines, said, known).await?;
-            shared = Some(lease);
-            reached
+        Transport::Exec(program) if program.carrier => {
+            let opened = carrier::open(program, &resolved.options, log, &lines, &said, known).await?;
+            (lease, said, login) = (Some(opened.lease), opened.said, opened._login);
+            opened.reached
         }
         Transport::Exec(program) => dial_program::dial(program, said.clone())
             .await
@@ -244,7 +248,7 @@ async fn dial(
     };
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
-    if shared.is_some() {
+    if lease.is_some() {
         options.jump.remove(0);
         options.jump_options.remove(0);
     }
@@ -252,7 +256,7 @@ async fn dial(
     options.load = podssh_ssh::pace::Load::Shared;
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
-    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
+    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said, target };
     let link = reached.layer.as_ref().map(transport::Carriage::link);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
@@ -262,11 +266,13 @@ async fn dial(
         let unsaid = vec![podssh_ws::text::said(&e)];
         (failed::login(e, &ends, lines.take()), unsaid)
     })?;
+    drop(login);
     lines.take();
     let inside = inside_options(&options);
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {
-        _shared: shared,
+        carried: lease.is_some(),
+        lease: Mutex::new(lease),
         hops: Arc::new(hops),
         cut: Mutex::new(Some(cut)),
         wire,
@@ -306,8 +312,11 @@ struct Ends {
 
 /// One connection, each of its hops logged in.
 pub(crate) struct SshConn {
+    /// The first hop has a login of its own, over a dial program.
+    carried: bool,
+    /// Its place there, given back with the goodbye.
+    lease: Mutex<Option<Arc<carrier::Slot>>>,
     /// The destination's is the last.
-    _shared: Option<Arc<carrier::Slot>>,
     hops: Arc<Vec<Connection>>,
     /// Dropped with the connection, or with its goodbye: the transport ends
     /// then in any case.
@@ -365,7 +374,8 @@ impl SshConn {
         let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
         let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
         Ok(SshConn {
-            _shared: None,
+            carried: false,
+            lease: Mutex::new(None),
             hops: Arc::new(hops),
             cut: Mutex::new(Some(cut)),
             wire,
@@ -454,6 +464,14 @@ impl Conn for SshConn {
         self.link.as_ref().is_some_and(|link| link.resumes())
     }
 
+    fn patience(&self) -> Duration {
+        if self.carried {
+            PATIENCE
+        } else {
+            Duration::ZERO
+        }
+    }
+
     fn away(&self) -> Option<Away> {
         self.link.as_ref().and_then(|link| link.away())
     }
@@ -461,10 +479,11 @@ impl Conn for SshConn {
     fn end(&self) {
         let Some(cut) = self.cut.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
         let (hops, wire) = (self.hops.clone(), self.wire.clone());
+        let lease = self.lease.lock().unwrap_or_else(PoisonError::into_inner).take();
         let goodbye = async move {
             let _ = tokio::time::timeout(GOODBYE, podssh_ssh::run::disconnect_all(&hops)).await;
             let _ = tokio::time::timeout(GOODBYE, wire.ended()).await;
-            drop(cut);
+            drop((cut, lease));
         };
         // With no runtime there is no goodbye, and its drop cuts.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
