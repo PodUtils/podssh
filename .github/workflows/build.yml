@@ -309,7 +309,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: windows-2025
-    timeout-minutes: 60
+    # Its tests took 53 min on 2027-01-01, and the steps after them 7.
+    timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: 4
     steps:
