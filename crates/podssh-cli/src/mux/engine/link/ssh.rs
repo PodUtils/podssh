@@ -25,6 +25,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::lines::{log_for, log_of, Lines};
+pub(crate) use self::wire::BULK;
 use self::wire::{Cut, Wire};
 use super::{Away, BoxFuture, Conn, DialFailed, Dialer, Took, Toward};
 use crate::ssh::dial_program::{self, Said};
@@ -369,16 +370,16 @@ impl SshConn {
         })
     }
 
-    /// The bytes that went out in the last whole [`wire::SLOT`].
+    /// The most bytes that went out in a quarter of the last second.
     pub(crate) fn rate(&self) -> u64 {
         self.wire.rate()
     }
 
-    /// Resolves once [`SshConn::rate`] is `bytes` or more; `false` once the
+    /// Resolves once [`SshConn::rate`] is [`BULK`] or more; `false` once the
     /// connection ended.
-    pub(crate) fn upload(&self, bytes: u64) -> impl std::future::Future<Output = bool> + use<> {
+    pub(crate) fn upload(&self) -> impl std::future::Future<Output = bool> + use<> {
         let wire = self.wire.clone();
-        async move { wire.upload(bytes).await }
+        async move { wire.upload().await }
     }
 
     /// Count one command or stream, from before its channel is opened.

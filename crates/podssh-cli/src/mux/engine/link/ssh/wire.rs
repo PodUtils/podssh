@@ -12,25 +12,29 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// The bytes that go out are counted in pieces of this long.
-pub(super) const SLOT: Duration = Duration::from_millis(250);
+/// The bytes that go out are counted in pieces of this long, and the last of
+/// them are kept: a server still works on an upload after its last byte went.
+const SLOT: Duration = Duration::from_millis(250);
+const SLOTS: u64 = 5;
+/// From this much in one piece on, it is a large upload: 8 MiB/s.
+pub(crate) const BULK: u64 = 2 << 20;
 
-/// What went out in the piece of time `at`, and in the one before.
+/// What went out in the last pieces of time, the piece `at` among them.
 #[derive(Default)]
 struct Out {
     at: u64,
-    now: u64,
-    before: u64,
+    bytes: [u64; SLOTS as usize],
 }
 
 impl Out {
-    fn turn(&mut self, at: u64) {
-        match at.saturating_sub(self.at) {
-            0 => return,
-            1 => self.before = self.now,
-            _ => self.before = 0,
+    /// `more` bytes went out in the piece `at`; the most in one piece.
+    fn add(&mut self, at: u64, more: u64) -> u64 {
+        for empty in (self.at + 1..=at).rev().take(SLOTS as usize) {
+            self.bytes[(empty % SLOTS) as usize] = 0;
         }
-        (self.at, self.now) = (at, 0);
+        self.at = self.at.max(at);
+        self.bytes[(self.at % SLOTS) as usize] += more;
+        self.bytes.into_iter().max().unwrap_or(0)
     }
 }
 
@@ -44,8 +48,8 @@ pub(super) struct Wire {
     waiting: Mutex<Option<[Option<Waker>; 2]>>,
     ended: watch::Sender<bool>,
     out: Mutex<Out>,
-    /// Told the bytes of each piece of time that ended.
-    went: watch::Sender<u64>,
+    /// Whether that is a large upload.
+    bulk: watch::Sender<bool>,
 }
 
 impl Wire {
@@ -57,7 +61,7 @@ impl Wire {
             waiting: Mutex::new(Some([None, None])),
             ended: watch::channel(false).0,
             out: Mutex::default(),
-            went: watch::channel(0).0,
+            bulk: watch::channel(false).0,
         })
     }
 
@@ -69,33 +73,26 @@ impl Wire {
         self.started + Duration::from_millis(self.heard.load(Ordering::Relaxed))
     }
 
-    fn turned(&self, more: usize) -> u64 {
-        let slot = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
-        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        let turns = out.at != slot;
-        out.turn(slot);
-        out.now += more as u64;
-        let before = out.before;
-        drop(out);
-        if turns {
-            self.went.send_replace(before);
-        }
-        before
+    fn went(&self, more: usize) -> u64 {
+        let at = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
+        let most = self.out.lock().unwrap_or_else(PoisonError::into_inner).add(at, more as u64);
+        self.bulk.send_if_modified(|bulk| std::mem::replace(bulk, most >= BULK) != (most >= BULK));
+        most
     }
 
-    /// The bytes that went out in the last whole [`SLOT`].
+    /// The most bytes that went out in one [`SLOT`] of the last second.
     pub(super) fn rate(&self) -> u64 {
-        self.turned(0)
+        self.went(0)
     }
 
-    /// Resolves once so many went out in one [`SLOT`], or with `false` at the
-    /// end of the stream.
-    pub(super) async fn upload(&self, bytes: u64) -> bool {
-        let mut went = self.went.subscribe();
+    /// Resolves once [`Wire::rate`] is [`BULK`] or more, or with `false` at
+    /// the end of the stream.
+    pub(super) async fn upload(&self) -> bool {
+        let mut bulk = self.bulk.subscribe();
         tokio::select! {
             biased;
             () = self.ended() => false,
-            _ = went.wait_for(|went| *went >= bytes) => true,
+            _ = bulk.wait_for(|bulk| *bulk) => true,
         }
     }
 
@@ -182,7 +179,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
         self.wire.check(1, cx)?;
         let polled = Pin::new(&mut self.inner).poll_write(cx, data);
         if let Poll::Ready(Ok(n)) = polled {
-            self.wire.turned(n);
+            self.wire.went(n);
         }
         polled
     }
@@ -263,5 +260,31 @@ mod tests {
         drop(login);
         tokio::time::timeout(CARRIAGE_WAIT, serving).await.unwrap().unwrap();
         assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+    }
+}
+
+#[cfg(test)]
+mod rate_tests {
+    use super::*;
+
+    /// A large upload counts from its first megabytes on, and for a second
+    /// after its last; a long quiet time leaves nothing of it.
+    #[test]
+    fn the_most_of_the_last_second_counts() {
+        let mut out = Out::default();
+        for (at, more, most) in [
+            (0, 10, 10),
+            (0, 30, 40),
+            (1, 5, 40),
+            (4, 0, 40),
+            (5, 0, 5),
+            (6, 0, 0),
+            (7, 9, 9),
+            (4_000_000_000, 1, 1),
+            // A clock that two readers ask at once can seem to go back.
+            (3_999_999_999, 2, 3),
+        ] {
+            assert_eq!(out.add(at, more), most, "{at}");
+        }
     }
 }

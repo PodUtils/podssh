@@ -11,13 +11,11 @@ use std::time::Duration;
 
 use podssh_ssh::Log;
 
-use super::super::link::ssh::SshConn;
+use super::super::link::ssh::{SshConn, BULK};
 use super::super::link::Conn;
 use super::super::pool::WarmConn;
 use super::{Inner, ELSEWHERE, PER_CONNECTION};
 
-/// From this much in each [`SshConn::rate`] on, it is a large upload.
-pub(super) const BULK: u64 = 2 << 20;
 /// How often it is looked at again while it goes on.
 const LOOK: Duration = Duration::from_secs(1);
 
@@ -65,9 +63,11 @@ impl WarmConn {
 }
 
 /// Which of the outer connection, with `outer` bytes, and the inner ones have
-/// a large upload of their own.
+/// a large upload of their own. Each counts its time for itself, so a part of
+/// what an inner one sent can seem to be the outer one's.
 fn heavy(outer: u64, inners: &[u64]) -> Vec<bool> {
     let own = outer.saturating_sub(inners.iter().sum());
+    let own = if own >= outer / 4 { own } else { 0 };
     std::iter::once(own).chain(inners.iter().copied()).map(|bytes| bytes >= BULK).collect()
 }
 
@@ -75,7 +75,7 @@ fn heavy(outer: u64, inners: &[u64]) -> Vec<bool> {
 /// until `conn` ends.
 pub(in crate::mux::engine) async fn beside(conn: Weak<WarmConn>, log: Arc<Log>) {
     loop {
-        let Some(begins) = conn.upgrade().map(|conn| conn.ssh.0.upload(BULK)) else { return };
+        let Some(begins) = conn.upgrade().map(|conn| conn.ssh.0.upload()) else { return };
         if !begins.await {
             return;
         }
@@ -104,6 +104,7 @@ mod tests {
             (2 * much, &[much, 0], &[true, true, false]),
             // Counted a moment apart.
             (much - 1, &[much], &[false, true]),
+            (much + much / 10, &[much], &[false, true]),
         ];
         for (outer, inners, want) in rows {
             assert_eq!(heavy(outer, inners), want, "{outer} {inners:?}");
