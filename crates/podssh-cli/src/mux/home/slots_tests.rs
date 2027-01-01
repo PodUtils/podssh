@@ -17,6 +17,9 @@ fn all(dials: &Arc<Dials>, toward: impl Fn(usize) -> Toward, hurry: bool) -> Vec
     (0..100).map_while(|n| dials.try_take(0, &toward(n), hurry)).collect()
 }
 
+/// Where a dial goes, `--dials`, whether a command waits, and the places wanted.
+type Row<'a> = (&'a dyn Fn(usize) -> Toward, Option<u32>, bool, usize);
+
 /// The three limits: toward one server, through one helper, and in all; and
 /// what `--dials` makes of them.
 #[test]
@@ -27,7 +30,7 @@ fn one_server_gets_four_dials_and_many_servers_do_not_wait_for_each_other() {
     let helper = |_| toward(None, Some("program"));
     let relay = |_| toward(Some("a:22"), Some("relay"));
     #[rustfmt::skip]
-    let rows: [(&dyn Fn(usize) -> Toward, Option<u32>, bool, usize); 12] = [
+    let rows: [Row<'_>; 12] = [
         (&one, None, false, 4), (&one, None, true, 4), (&one, Some(20), false, 4), (&one, Some(2), true, 2),
         (&many, None, false, 32), (&many, Some(10), false, 10), (&many, Some(40), true, 40),
         (&helper, None, false, 4), (&helper, None, true, 32), (&helper, Some(30), false, 30), (&helper, Some(1), true, 1),

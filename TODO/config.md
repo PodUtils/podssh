@@ -103,7 +103,7 @@ checks of files with the client of Alpine in the build image), where the Premise
 Approach read otherwise:
 
 - "An unknown `%` token stays as text" held at `3ee70dc`. Since `5521cbf` (T-238) an unknown
-  token of a file name is refused: `crates/podssh-cli/src/ssh/tokens.rs:153` says "is not a
+  token of a file name is refused: `crates/podssh-cli/src/ssh/tokens.rs:160` says "is not a
   token". `HostName` took no token at all; OpenSSH gives it `%h`, the host as typed, and `%%`,
   refuses each other token, and lowercases the result. This entry adds them. `User` (from `-o`
   and from a file, not from `-l`) and `RemoteCommand` take tokens in OpenSSH too, and podssh

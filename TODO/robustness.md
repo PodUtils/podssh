@@ -1775,7 +1775,7 @@ Read at `2042200`:
 - podssh writes text with no level past its own process: `crates/podssh-ssh/src/line.rs:22-24` writes a
   line to stderr, and `crates/podssh-ssh/src/log.rs:35-40` holds a level and stderr or a file; the
   level stops in the process.
-- `crates/podssh-cli/src/flags.rs:310` says "podssh does not write to syslog", for `-y`.
+- `crates/podssh-cli/src/flags.rs:309` says "podssh does not write to syslog", for `-y`.
 - The unit that the install writes restarts the node (node_install/text.rs:155, moved to `pod-unit` in T-820)
   and stops on 64 and 78 (`RestartPreventExitStatus=64 78`, now rendered by `pod-unit`): a fault of the journal
   must never become one of those.
@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:284` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:288` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:230`, `copy_lines`), as it gives the hint of an error
