@@ -20,7 +20,7 @@ use podssh_ssh::Log;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::inner_way::{copy_command, server_address};
+use super::inner_way::{address_command, copy_command, server_address};
 use super::link;
 use super::pool::{Ssh, WarmConn};
 
@@ -42,6 +42,8 @@ const PAUSE: Duration = Duration::from_secs(60);
 const REFUSED: [u64; 5] = [1, 2, 4, 8, 15];
 /// How often a client looks again whose session waits for a login.
 const LOOK: Duration = Duration::from_millis(100);
+/// How long a command waits for a connection with no upload on it.
+const ELSEWHERE: Duration = Duration::from_secs(1);
 
 /// [`Far::forwards`], 0 until the first try.
 const YES: u8 = 1;
@@ -209,28 +211,38 @@ impl WarmConn {
     /// A session of the outer or of an inner connection: an open one at once,
     /// else the first that opens.
     pub(super) async fn session(&self) -> Result<Got, NotOpened> {
+        let mut patient = true;
         loop {
             let mut grown = self.inners.grown.subscribe();
             let inners = self.inners.up();
-            if self.has_room() {
-                if let Some((channel, place)) = self.sessions.spare() {
-                    return Ok((channel, place, None));
-                }
-            }
-            for inner in &inners {
-                if let Some((channel, place)) = inner.sessions.spare() {
-                    return Ok((channel, place, Some(self.inners.of(inner.clone()))));
-                }
-            }
             let outer = self.has_room().then_some((&self.sessions, None));
-            if outer.is_none() && inners.is_empty() {
+            let all = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
+            let mut ways: Vec<(&Sessions<Russh<Ssh>>, Option<&Arc<Inner>>)> = all.collect();
+            // Beside an upload only where none is, while there is room.
+            let bulk = self.bulk(&inners);
+            let light = |inner: Option<&Arc<Inner>>| {
+                !bulk[inner.map_or(0, |i| 1 + inners.iter().position(|other| Arc::ptr_eq(other, i)).unwrap_or(0))]
+            };
+            let free = |sessions: &Sessions<Russh<Ssh>>| {
+                let counts = sessions.counts();
+                counts.held + counts.waiting < counts.most.unwrap_or(PER_CONNECTION)
+            };
+            let chosen = patient && bulk.contains(&true) && ways.iter().any(|(s, i)| light(*i) && free(s));
+            if chosen {
+                ways.retain(|(sessions, inner)| light(*inner) && free(sessions));
+            }
+            for (sessions, inner) in &ways {
+                if let Some((channel, place)) = sessions.spare() {
+                    return Ok((channel, place, inner.map(|i| self.inners.of(i.clone()))));
+                }
+            }
+            if ways.is_empty() {
                 // Each end of a login tells it, and so does the first answer
                 // about the forwards.
                 let _ = tokio::time::timeout(LOOK, grown.changed()).await;
                 continue;
             }
-            let asked = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
-            let asked = asked.map(|(sessions, inner)| Box::pin(async move { (sessions.get().await, inner) }));
+            let asked = ways.into_iter().map(|(s, inner)| Box::pin(async move { (s.get().await, inner) }));
             tokio::select! {
                 biased;
                 ((got, inner), ..) = futures_util::future::select_all(asked) => match (got, inner) {
@@ -241,6 +253,8 @@ impl WarmConn {
                     (Err(_), Some(inner)) => self.inners.leave(&inner.ssh),
                 },
                 _ = grown.changed() => {}
+                // One that stands still keeps nobody from the others.
+                () = tokio::time::sleep(ELSEWHERE), if chosen => patient = false,
             }
         }
     }
@@ -264,7 +278,8 @@ impl WarmConn {
                 let _ = tokio::time::timeout(LOGIN_LIMIT, conn.address()).await;
             });
         }
-        if demand <= self.inners.ahead.max(1) {
+        let bulk = self.beside_bulk();
+        if demand <= self.inners.ahead.max(1) && bulk == 0 {
             return;
         }
         let (start, raised) = {
@@ -275,7 +290,7 @@ impl WarmConn {
             let now = Instant::now();
             let open = list.not_before.is_none_or(|at| at <= now);
             let have = list.up.len() + list.growing;
-            let start = wanted(demand, counts.most.unwrap_or(PER_CONNECTION)).saturating_sub(have);
+            let start = wanted(demand + bulk, counts.most.unwrap_or(PER_CONNECTION)).saturating_sub(have);
             // After a refusal one asks for all.
             let most = if list.refused > 0 { 1usize.saturating_sub(list.growing) } else { MOST };
             let start = if open { start.min(most) } else { 0 };
@@ -316,7 +331,7 @@ impl WarmConn {
 
     async fn ask_address(&self) -> Result<(IpAddr, u16), String> {
         let (mut channel, _place) = self.sessions.get_first().await.map_err(|e| format!("no session: {e:?}"))?;
-        channel.exec(true, "echo $SSH_CONNECTION").await.map_err(|e| podssh_ssh::run::describe(&e))?;
+        channel.exec(true, address_command(self.windows)).await.map_err(|e| podssh_ssh::run::describe(&e))?;
         let mut said = Vec::new();
         while let Some(message) = channel.wait().await {
             match message {
@@ -445,6 +460,9 @@ async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
     drop(ssh);
     watch_inner(outer, gone).await;
 }
+
+#[path = "inner_bulk.rs"]
+pub(super) mod bulk;
 
 #[path = "inner_watch.rs"]
 mod watch_over;

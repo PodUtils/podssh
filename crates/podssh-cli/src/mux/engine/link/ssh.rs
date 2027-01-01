@@ -369,6 +369,18 @@ impl SshConn {
         })
     }
 
+    /// The bytes that went out in the last whole [`wire::SLOT`].
+    pub(crate) fn rate(&self) -> u64 {
+        self.wire.rate()
+    }
+
+    /// Resolves once [`SshConn::rate`] is `bytes` or more; `false` once the
+    /// connection ended.
+    pub(crate) fn upload(&self, bytes: u64) -> impl std::future::Future<Output = bool> + use<> {
+        let wire = self.wire.clone();
+        async move { wire.upload(bytes).await }
+    }
+
     /// Count one command or stream, from before its channel is opened.
     pub(crate) fn work(&self) -> Work {
         self.work.fetch_add(1, Ordering::SeqCst);

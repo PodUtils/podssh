@@ -29,6 +29,7 @@ use tokio::time::Instant;
 
 use self::answered::Commands;
 use super::gate::Gate;
+use super::inner::bulk::{beside, is_windows};
 use super::inner::{Far, Inners};
 use super::link::ssh::{SshConn, SshDialer, Work};
 use super::link::{self, Away, Conn, DialFailed, Dialer, Link, Took, Toward};
@@ -71,6 +72,8 @@ pub(super) struct WarmConn {
     /// More sessions of the same server, over connections inside this one.
     pub(super) inners: Inners,
     pub(super) side: Side,
+    /// The server is Windows' own.
+    pub(super) windows: bool,
 }
 
 impl WarmConn {
@@ -152,7 +155,8 @@ impl Dialer for Warmer {
             tokio::spawn(opener);
             let inners = Inners::new(self.far.clone(), self.ahead);
             let side = Side::new(ssh.clone(), ssh.0.scope().listeners());
-            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), commands: Commands::default(), inners, side })
+            let (worked, commands, windows) = (AtomicBool::new(false), Commands::default(), is_windows(&ssh.0));
+            Ok(WarmConn { ssh, sessions, worked, commands, inners, side, windows })
         })
     }
 
@@ -290,6 +294,9 @@ impl Pool {
         if !known.iter().any(|k| k.as_ptr() == Arc::as_ptr(&conn)) {
             known.retain(|k| k.strong_count() > 0);
             known.push(Arc::downgrade(&conn));
+            if conn.windows {
+                tokio::spawn(beside(Arc::downgrade(&conn), self.log.clone()));
+            }
         }
         drop(known);
         Ok(conn)

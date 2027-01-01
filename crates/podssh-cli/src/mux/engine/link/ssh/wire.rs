@@ -12,6 +12,28 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+/// The bytes that go out are counted in pieces of this long.
+pub(super) const SLOT: Duration = Duration::from_millis(250);
+
+/// What went out in the piece of time `at`, and in the one before.
+#[derive(Default)]
+struct Out {
+    at: u64,
+    now: u64,
+    before: u64,
+}
+
+impl Out {
+    fn turn(&mut self, at: u64) {
+        match at.saturating_sub(self.at) {
+            0 => return,
+            1 => self.before = self.now,
+            _ => self.before = 0,
+        }
+        (self.at, self.now) = (at, 0);
+    }
+}
+
 pub(super) struct Wire {
     started: Instant,
     /// The last byte, in milliseconds from the start.
@@ -21,6 +43,9 @@ pub(super) struct Wire {
     /// The reader and the writer that wait, or `None` once it is cut.
     waiting: Mutex<Option<[Option<Waker>; 2]>>,
     ended: watch::Sender<bool>,
+    out: Mutex<Out>,
+    /// Told the bytes of each piece of time that ended.
+    went: watch::Sender<u64>,
 }
 
 impl Wire {
@@ -31,6 +56,8 @@ impl Wire {
             answered: AtomicBool::new(false),
             waiting: Mutex::new(Some([None, None])),
             ended: watch::channel(false).0,
+            out: Mutex::default(),
+            went: watch::channel(0).0,
         })
     }
 
@@ -40,6 +67,34 @@ impl Wire {
 
     pub(super) fn last_heard(&self) -> Instant {
         self.started + Duration::from_millis(self.heard.load(Ordering::Relaxed))
+    }
+
+    fn turned(&self, more: usize) -> u64 {
+        let slot = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
+        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let (at, before) = (out.at, { out.turn(slot); out.before });
+        out.now += more as u64;
+        drop(out);
+        if at != slot {
+            self.went.send_replace(before);
+        }
+        before
+    }
+
+    /// The bytes that went out in the last whole [`SLOT`].
+    pub(super) fn rate(&self) -> u64 {
+        self.turned(0)
+    }
+
+    /// Resolves once so many went out in one [`SLOT`], or with `false` at the
+    /// end of the stream.
+    pub(super) async fn upload(&self, bytes: u64) -> bool {
+        let mut went = self.went.subscribe();
+        tokio::select! {
+            biased;
+            () = self.ended() => false,
+            _ = went.wait_for(|went| *went >= bytes) => true,
+        }
     }
 
     /// Resolves with `limit` once no byte came for so long from the start on;
@@ -123,7 +178,11 @@ impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
 impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<std::io::Result<usize>> {
         self.wire.check(1, cx)?;
-        Pin::new(&mut self.inner).poll_write(cx, data)
+        let polled = Pin::new(&mut self.inner).poll_write(cx, data);
+        if let Poll::Ready(Ok(n)) = polled {
+            self.wire.turned(n);
+        }
+        polled
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
