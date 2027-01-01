@@ -283,13 +283,18 @@ fn offline_and_bad_flags_refuse_before_anything_connects() {
     assert_eq!(reached.load(Ordering::SeqCst), 0, "nothing connects before the flags are checked");
 }
 
-/// A target that sends one line and closes: a `proxy` run then ends.
-fn line_target() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+/// A target that gives one line, and whose stream stays open until the rank's file is in `home`: the samples are written beside the run,
+/// whose end waits for none of them, so that a run that ends at once on a slow host can keep none.
+fn target_until_kept(home: &Path) -> u16 {
+    let (listener, home) = (TcpListener::bind("127.0.0.1:0").unwrap(), home.to_path_buf());
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().map_while(Result::ok) {
             let _ = stream.write_all(b"SSH-2.0-stand-in-target\r\n");
+            let until = Instant::now() + Duration::from_secs(20);
+            while found(&home, "relay-rank.json").is_empty() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
     });
     port
@@ -313,7 +318,7 @@ fn a_race_keeps_a_sample_of_each_host_that_opened() {
         }
     };
     let ((fast, ca), (slow, _)) = (host_of(&fast), host_of(&slow));
-    let target = line_target().to_string();
+    let target = target_until_kept(&s.home).to_string();
     let args = words(&[
         "proxy",
         "--relay-failover",
