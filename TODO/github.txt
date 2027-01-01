@@ -471,7 +471,7 @@
 463 issue open
 464 pull closed
 465 issue closed
-466 issue open
+466 issue closed
 467 pull open
 468 pull open
 469 pull open

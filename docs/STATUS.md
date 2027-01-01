@@ -6,13 +6,15 @@ measured it.
 
 ## Where things stand
 
-Read on 2026-12-30; the rows below are the measurements.
+Read on 2027-01-01; the rows below are the measurements.
 
-- **Releases.** The newest is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, published 21:05Z); the newest stable is
-  `v1.0.1` (2026-11-03). Its runs: CI 52806900199 (each job green but `macos-15-intel`, which was ended before its end;
-  `macos-15` and `gate (tor)` on their second try), dry run 52752522351 at `72d8dea66`, whose code outside the tests is
-  the same, tag run 52831282456. There the job `image` was red: the images equal the files, but have no attestation, as
-  the job logged out too early (T-1393). The 17 files: sums, attestations and signature checked; `release-proofs.yml` 52840428408 and `update-live.yml` 52840435099 green; the mux suite on Windows Server 2022 passed 16 of 17 (a command beside an upload is the known limit).
+- **Releases.** The newest is `v1.1.0-beta.6` (2027-01-01, at `dea5d1fba`, tagged 20:32Z); the newest stable is
+  `v1.0.1` (2026-11-03). Its runs: CI 53187876951 (each job green at the first try), dry run 53187878085, tag run
+  53195702638. The whole test program passed natively on a Linux with Python, openssl and an sshd: 541 programs, among
+  them some 98 that skip in the gate of GitHub, which has no such tools. `release-proofs.yml` 53200949019 and
+  `update-live.yml` 53200952875 are green; each of the 15 sums is right and each file is attested.
+  The mux suite on Windows Server 2022 with the published file: 163 checks passed, and one program of it stopped as a line
+  of its own notes was lost; it passed three times after that.
   `v1.1.0`, the release of M10, waits for the move of the shared crates to PodUtils/podcrates (T-684, T-446).
 - **What works.** The SSH client with the options of OpenSSH, screen frames (`--frames`, T-303),
   warm connections (`mux --home`, T-1293 to T-1304),
@@ -24,12 +26,12 @@ Read on 2026-12-30; the rows below are the measurements.
   HTTP/2 roads in part (T-319, T-321), the quick tunnel, and the public carriers and last fallbacks of M10 (Piping Server,
   Wisp, OpenTunnel, croc, Serveo, ssh-j, localhost.run, localtunnel, bore and others), and ZeroTier's
   road, live through ZeroTier Inc.'s roots and relay and in the release's features on Unix (T-733).
-- **The gate.** Green at `394e1cee6`. In its `ts` and `iroh` jobs 24 tests of `cp -r` did not run, as they say; the eleven
+- **The gate.** Green at `dea5d1fba`. In its `ts` and `iroh` jobs 24 tests of `cp -r` did not run, as they say; the eleven
   `link::ssh` tests skip in each Linux gate (T-1392) ([TODO/PROGRESS.md](../TODO/PROGRESS.md), State, item 1).
 - **Where the work is:** [TODO/PROGRESS.md](../TODO/PROGRESS.md) (the queue and the order) and
   [HANDOFF.md](HANDOFF.md) (the next step of each partial entry).
 
-The newest release is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`), a beta;
+The newest release is `v1.1.0-beta.6` (2027-01-01, at `dea5d1fba`), a beta;
 the newest that is not a beta is `v1.0.1` (2026-11-03, at `6ece1f9`). A row
 of work done after `v1.0.0` (at `35a0d19`) names in its first cell the first
 release that holds it, or says `unreleased`: no release holds it, and a
@@ -93,7 +95,8 @@ WARP's `warp://` refuse with exit code 70 in a build without their features.
   M10, is published (2026-11-03, at `5d95e5f`; `update-live.yml` run
   41604126246, `release-proofs.yml` run 41605128705; T-446), then
   `v1.1.0-beta.2` (2026-11-04, at `dbd0fac`) and `v1.1.0-beta.3` (2026-11-05,
-  at `6d30328`) and `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`), `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`). Until podssh is stable the expensive checks wait (Q88).
+  at `6d30328`) and `v1.1.0-beta.4` (2026-12-29, at `394e1cee6`), `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`),
+  `v1.1.0-beta.6` (2027-01-01, at `dea5d1fba`). Until podssh is stable the expensive checks wait (Q88).
 
 The open work, the defects included, is in [TODO/INDEX.md](../TODO/INDEX.md),
 and its order in [TODO/PROGRESS.md](../TODO/PROGRESS.md). The milestones are
@@ -1936,14 +1939,14 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 | `v1.1.0-beta.4`: a command beside a copy waits behind no queue (T-1294, T-1312, 2026-12-26, the same run, 100 Mbit/s): `true` in 322 ms beside a download and 305 ms beside an upload, 48 MB down in 6.1 s and up in 7.6 s; `cargo test -p podssh-ssh` for a reader that stops | **Pass** |
 | `v1.1.0-beta.4`: `russh` 0.67.1 and `ssh-key` 0.7.1 with podssh's patches made again (T-1318, 2026-12-26, Linux x86_64, `cargo test -p podssh-ssh`: 61 programs, 782 tests in the library's) | **Pass** |
 | `v1.1.0-beta.4`: batch A of the twelfth pass: a proxy's page said as a page, a failed run's last line, eleven smaller lines, the plant of a moved line (T-1286, T-1287, T-1291, T-1331, 2026-12-26, `cargo test --workspace`, `python scripts/check-relay-spec.py --plant-moved-line`) | **Pass** |
-| `unreleased` — A mux keeps a resumable session while another connection answers (T-1413, 2026-12-30, Linux x86_64, static musl with iroh and warp). `cargo test -p podssh-cli --lib mux` passed 142 tests. The roads rig (`run.py --case mux-ssh` and `--case mux-scp`) cut the pair, DERP and transit, then restored DERP. | **Pass** in each full run with 600 lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs of each also passed with 60 lines and 5,000,000 bytes each. |
-| `unreleased` (T-1383, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). The engine closes admission before waiting. Both remove and stop NAME accept --drain, stop NAME accepts --wait, and check accepts --json. On Linux the loopback tests covered a lost connection, two hand-overs, stock SSH and the two process layouts. On the 400 ms each-way line, 20 rounds of 20 requests per verb with a 10 s drain left no late start. The one-second drain on a held line named every late start. |
-| `unreleased` (T-1385, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). A held line admitted only the first request. With 400 ms delay each way the median of nine isolated commands was 817 ms. Spare channels close when admission stops, including channels delivered during shutdown. |
-| `unreleased` (T-1348, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end --test mux_faults`). On Linux a moved home kept its guard and machine process. Deletion ended the guard and let a 45 s command exit with 7 before the mux and login went away. A single-host mux also finished its 35 s command and exited within 40 s. The Windows deletion check was read only. |
-| `unreleased` (T-1384, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). Five waiting clients on a held line each received 69, sent false and not_running after remove, stop NAME and remove with a drain. The server file stayed empty after traffic resumed. The manual and docs/cli.md describe this order. |
-| `unreleased` (T-1349, T-1350, T-1383, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_end join::`) | Four loopback cases passed. Each failed on its planted defect. Five paused warm execs had medians of 832 ms on beta.4 and 843 ms on the join at 400 ms delay each way. The joined median with an explicit deadline was 839 ms. |
-| `unreleased` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_lock`) | The eighth repetition exposed a race between opening a stock SSH session and starting its command. With both starts observed on the server, the complete lock suite passed ten consecutive ordinary runs. |
-| `unreleased` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_tunnels tunnels_are_back_after_their_connection_is_killed`) | Beta.4, the start branch, and the start branch configured with an absent lock file each passed ten ordinary and ten loaded runs. One joined run timed out before all three forwards were ready. Reserving ports for every concurrent lane removed a fixture allocation race. The revised fixture passed ten consecutive ordinary runs. |
+| `v1.1.0-beta.6` — A mux keeps a resumable session while another connection answers (T-1413, 2026-12-30, Linux x86_64, static musl with iroh and warp). `cargo test -p podssh-cli --lib mux` passed 142 tests. The roads rig (`run.py --case mux-ssh` and `--case mux-scp`) cut the pair, DERP and transit, then restored DERP. | **Pass** in each full run with 600 lines, one start, exit 7 and 1,000,000,000 bytes equal by SHA-256. Three short runs of each also passed with 60 lines and 5,000,000 bytes each. |
+| `v1.1.0-beta.6` (T-1383, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). The engine closes admission before waiting. Both remove and stop NAME accept --drain, stop NAME accepts --wait, and check accepts --json. On Linux the loopback tests covered a lost connection, two hand-overs, stock SSH and the two process layouts. On the 400 ms each-way line, 20 rounds of 20 requests per verb with a 10 s drain left no late start. The one-second drain on a held line named every late start. |
+| `v1.1.0-beta.6` (T-1385, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). A held line admitted only the first request. With 400 ms delay each way the median of nine isolated commands was 817 ms. Spare channels close when admission stops, including channels delivered during shutdown. |
+| `v1.1.0-beta.6` (T-1348, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end --test mux_faults`). On Linux a moved home kept its guard and machine process. Deletion ended the guard and let a 45 s command exit with 7 before the mux and login went away. A single-host mux also finished its 35 s command and exited within 40 s. The Windows deletion check was read only. |
+| `v1.1.0-beta.6` (T-1384, 2026-12-30, Linux x86_64, `PODSSH_TEST_SSHD=need PODSSH_TEST_ROUNDS=20 cargo test -p podssh-cli --test mux_end`). Five waiting clients on a held line each received 69, sent false and not_running after remove, stop NAME and remove with a drain. The server file stayed empty after traffic resumed. The manual and docs/cli.md describe this order. |
+| `v1.1.0-beta.6` (T-1349, T-1350, T-1383, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_end join::`) | Four loopback cases passed. Each failed on its planted defect. Five paused warm execs had medians of 832 ms on beta.4 and 843 ms on the join at 400 ms delay each way. The joined median with an explicit deadline was 839 ms. |
+| `v1.1.0-beta.6` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_lock`) | The eighth repetition exposed a race between opening a stock SSH session and starting its command. With both starts observed on the server, the complete lock suite passed ten consecutive ordinary runs. |
+| `v1.1.0-beta.6` (T-1349, 2026-12-30, Linux, `cargo test -p podssh-cli --test mux_tunnels tunnels_are_back_after_their_connection_is_killed`) | Beta.4, the start branch, and the start branch configured with an absent lock file each passed ten ordinary and ten loaded runs. One joined run timed out before all three forwards were ready. Reserving ports for every concurrent lane removed a fixture allocation race. The revised fixture passed ten consecutive ordinary runs. |
 
 | `v1.1.0-beta.5`: a removed member loses its open session (T-1319, 2026-12-30, two network namespaces on Linux, the relay role with DERP and iroh, a stock `sshd`) | **Pass**: ended 0.15 to 1.7 s after the node had the list on the pair's road, DERP and iroh, and resumed nothing; the other member's session had gaps of 0.3 s at most. A list that was gone, damaged or not readable for 7 s ended nobody. Not run on Windows and macOS |
 | `v1.1.0-beta.5`: the published `v1.1.0-beta.4` updated in place with sessions open (T-1319, T-1412, 2026-12-30, Linux) | **Pass** in three cases with sessions, and on systemd with the files of the service there and missing |

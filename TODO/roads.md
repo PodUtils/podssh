@@ -1183,13 +1183,13 @@ the part of podssh:
    server of their own, on port 443.
 2. The forward path: `/connect/<host>/<port>`, the token header, `/v1/mint`,
    an empty frame each 25 s, the limits (180 s idle, 12 h, 64 MiB, frames of
-   262144 bytes), the close codes of `docs/relay.md:804-825`, and `/health`
+   262144 bytes), the close codes of `docs/relay.md:805-826`, and `/health`
    with the service name that `doctor` checks
    (`PodUtils/podssh:crates/podssh-relay/src/health.rs:13-15`).
 3. The reverse path: `/v1/pair`, `/v1/node/<name>`, `/v1/connect/<name>`,
    `/v1/stop/<name>`, the text control frames, the 32-character ids, `409` for
    a second node, and the reverse close table.
-4. The targets: public addresses only, the ranges of `docs/relay.md:698`,
+4. The targets: public addresses only, the ranges of `docs/relay.md:699`,
    checked after the name resolves. TLS with a certificate that the relay's
    owner gives. Rate limits and quotas for each address and each token.
 5. The part of podssh: no change in the client, because the contract is the
@@ -1238,7 +1238,7 @@ What the role serves: the contract `2026-10-03-r2`, so that each client of podss
 with `?dial=lazy`, `?precheck` and `?family`; `/relays.json` with the five limits of
 `crates/podssh-probe/facts/relay-limits.toml`; `/trace`; and `/llms-full.txt`, podssh's own copy
 of the contract. A target is dialed only after its name resolved to a public address (the ranges
-of `docs/relay.md:698`), and port 25 is refused; the limits are the contract's (an empty frame
+of `docs/relay.md:699`), and port 25 is refused; the limits are the contract's (an empty frame
 each 25 s, 180 s idle, 12 h, 64 MiB, frames of 262144 bytes), and so are the forward close
 codes; each queue has a bound (`1013` at 2 MiB, T-336), which a write that waits gives.
 
@@ -2606,7 +2606,7 @@ The part of podssh, when the start condition holds:
 2. The client uses it only when the relay says that it offers it (a field of
    `/relays.json` or `/health`, read at run time). Never assume it.
 3. Keep the resume token in memory only. Send it back in a header, never in a
-   URL or in output (`docs/relay.md:682-684`).
+   URL or in output (`docs/relay.md:683-685`).
 4. A resume must reach the same Durable Object, so only hosts of one
    deployment can resume a session (the rule of the pool:
    `PodUtils/podssh:crates/podssh-relay/src/pool.rs:140-149`).
@@ -2807,7 +2807,7 @@ the far end closes the target at a cut; the test fails. Live, on a GitHub runner
 `scripts/fake-proxy.py`.
 
 2026-11-04 (the drafting agent). Read at `6a62cdc`: the Premise holds at each line that it cites
-(`docs/design.md` lines 659-662, 702-706 and 1410-1413 at that commit; `docs/relay.md:671-673`;
+(`docs/design.md` lines 659-662, 702-706 and 1410-1413 at that commit; `docs/relay.md:672-674`;
 `PodUtils/podssh:crates/podssh-relay/src/pool.rs:140-149`), and so does the Correction above: the far end of the
 layer is `PodUtils/podssh:crates/podssh-relay/src/session/far.rs`, and the role's `/connect/` ends the target with
 its WebSocket (`crates/podssh-relay/src/serve/forward.rs`). Three parts of the Approach above
@@ -5024,7 +5024,7 @@ Endpoint puts a credential in its URL.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
   (`crates/podssh-cli/src/ssh/cloudflare.rs:262`); an RSA key signs through aws-lc-rs in the
   binary (`deny.toml`, the reason of RUSTSEC-2023-0071); `podssh cp` opens a new session before
-  the relay's caps (`docs/relay.md:713-738`), as an hour of EICE would need.
+  the relay's caps (`docs/relay.md:714-739`), as an hour of EICE would need.
 - Inferred: a proxy that re-terminates TLS passes either road where it passes a WebSocket.
 
 ## Approach
@@ -6556,7 +6556,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 - Read: through the agent proxy of a cloud container, a CONNECT to `ssh.github.com:443` got `200`,
   and then a reset: `TODO/ws.md:1196` says "gets 200, then a reset". A proxy that waits for TLS
   carries no SSH on port 443; T-372 wraps SSH in TLS for it. Through the relay, GitHub's SSH on
-  port 443 answers (`docs/STATUS.md:287`).
+  port 443 answers (`docs/STATUS.md:290`).
 - Read: `doctor` asks the proxy for the relay and for `github.com` only
   (`crates/podssh-cli/src/doctor/net.rs:205-274`).
 - Read in GitHub #61 (a tester's measurement of 2026-10-31, from a host with direct egress; not
@@ -11225,7 +11225,7 @@ HTTP/2 in 7.4 s and a client in a strict 80/443 namespace got a shell through `c
   (`crates/podssh-relay/src/failover.rs`), and the first registration is kept.
 - Read: the WARP leg is the pattern: the edge's TCP stream comes from another dial, and the client of T-300 runs on it
   as it is (`crates/podssh-relay/src/quick/edge_warp.rs:3`).
-- Read: the relay's direct road refuses Cloudflare's address ranges, and its VPC road does not (`docs/relay.md:750`;
+- Read: the relay's direct road refuses Cloudflare's address ranges, and its VPC road does not (`docs/relay.md:751`;
   T-374's Premise); the relay's caps are 64 MiB for a session, 12 h and 180 s idle. So the leg depends on the
   deployment, and a long-lived node must open a new leg before each cap.
 - Read in the comment of GitHub #393, from podnet at `fb69f01`: `--transport auto` is QUIC, HTTP/2 and QUIC
