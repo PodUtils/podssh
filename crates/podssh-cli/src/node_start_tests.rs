@@ -390,6 +390,33 @@ async fn a_short_503_keeps_the_pair_s_own_pace_and_a_long_one_does_not() {
     start.pace_pair(inner, std::future::pending()).await;
 }
 
+/// A road that waits its five minutes is tried within the pair's pace once no
+/// road stands, and from the start where none does: after an upgrade in place
+/// in an outage, nobody else brings the node back. A server's own wait holds.
+#[tokio::test(start_paused = true)]
+async fn a_road_that_waits_is_tried_soon_once_no_other_stands() {
+    for (stands, minimum, least, most) in
+        [(true, 0, 22, 50), (false, 0, 22, 45), (true, 30, 30, 50), (false, 30, 30, 45), (false, 150, 150, 300)]
+    {
+        let (start, _) = start(&[PAIR, DERP]);
+        let mut pause = Pause::default();
+        while pause.0 < SECOND * 300 {
+            pause.next(Duration::ZERO);
+        }
+        let began = Instant::now();
+        let gone = async {
+            if stands {
+                start.change(PAIR, true, "online");
+                tokio::time::sleep(SECOND * 5).await;
+                start.change(PAIR, false, "its relay went");
+            }
+        };
+        tokio::join!(start.wait(&mut pause, SECOND * minimum), gone);
+        let waited = began.elapsed();
+        assert!((SECOND * least..=SECOND * most).contains(&waited), "{stands} {minimum}: {waited:?}");
+    }
+}
+
 /// A road that moves with no loss between says its new place, once.
 #[test]
 fn a_move_of_a_road_that_stands_is_said() {

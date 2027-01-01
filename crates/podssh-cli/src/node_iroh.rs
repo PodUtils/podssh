@@ -437,7 +437,7 @@ where
                 },
             }
             tokio::select! {
-                () = pause.wait() => {}
+                () = start.wait(&mut pause, Duration::ZERO) => {}
                 () = until_stopped(stopped.clone()) => return,
             }
         }

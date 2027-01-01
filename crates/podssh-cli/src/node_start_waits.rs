@@ -58,20 +58,47 @@ impl Default for Pause {
 }
 
 impl Pause {
-    #[cfg(feature = "iroh")]
-    pub async fn wait(&mut self) {
-        self.wait_at_least(Duration::ZERO).await;
+    pub async fn wait_at_least(&mut self, minimum: Duration) {
+        match self.next(minimum) {
+            Some(at) => tokio::time::sleep_until(at).await,
+            None => std::future::pending().await,
+        }
     }
 
-    pub async fn wait_at_least(&mut self, minimum: Duration) {
+    /// The end of the next wait; none for one past what the clock holds.
+    fn next(&mut self, minimum: Duration) -> Option<Instant> {
         // Draw again even at the cap. A server floor is never jittered down.
         let half = (self.0 / 2).max(minimum.min(Duration::from_secs(150)));
         let millis = half.as_millis() as u64;
         let delay = Duration::from_millis(rand::random_range(millis..=2 * millis)).max(minimum);
-        match tokio::time::Instant::now().checked_add(delay) {
-            Some(at) => tokio::time::sleep_until(at).await,
-            None => std::future::pending().await,
-        }
         self.0 = (self.0 * 2).min(Duration::from_secs(300));
+        Instant::now().checked_add(delay)
+    }
+}
+
+/// The longest wait of a road while none stands, drawn from its half up: the
+/// pair's own. Nobody reaches the node then, and minutes more are an outage.
+const ALONE: Duration = Duration::from_secs(45);
+
+impl super::Start {
+    /// The wait of a road before its next try, never under `minimum`, which
+    /// its server asked for. It is cut short as the last road that stood goes,
+    /// but for a server that wants longer than [`ALONE`]: that one answers, and
+    /// the draw keeps many nodes behind one address apart.
+    pub async fn wait(&self, pause: &mut Pause, minimum: Duration) {
+        let began = Instant::now();
+        let Some(mut at) = pause.next(minimum) else { return std::future::pending().await };
+        let mut standing = self.standing.subscribe();
+        loop {
+            if !*standing.borrow_and_update() && minimum < ALONE {
+                let most = ALONE.as_millis() as u64;
+                let soon = Instant::now() + Duration::from_millis(rand::random_range(most / 2..=most));
+                at = at.min(soon.max(began + minimum));
+            }
+            tokio::select! {
+                () = tokio::time::sleep_until(at) => return,
+                _ = standing.changed() => {}
+            }
+        }
     }
 }

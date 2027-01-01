@@ -71,6 +71,8 @@ pub(crate) struct Start {
     goes_on: bool,
     pair_delay: watch::Sender<Duration>,
     primary: watch::Sender<(bool, bool)>,
+    /// Whether a road stands now, for the waits of the others.
+    standing: watch::Sender<bool>,
     end: watch::Sender<Option<(i32, String)>>,
     say: Say,
 }
@@ -88,7 +90,15 @@ impl Start {
         let primary = watch::channel((!each.contains_key(PAIR), !each.contains_key(node_health::DERP))).0;
         let roads = Arc::new(Mutex::new(Roads { each, ready: false }));
         let goes_on = crate::node_upgrade::goes_on();
-        Self { roads, goes_on, primary, pair_delay: watch::channel(Duration::ZERO).0, end: watch::channel(None).0, say }
+        let (pair_delay, end, standing) =
+            (watch::channel(Duration::ZERO).0, watch::channel(None).0, watch::channel(false).0);
+        Self { roads, goes_on, primary, pair_delay, standing, end, say }
+    }
+
+    /// A road came or went: a fallback, whose end nothing tells, counts for none.
+    fn moved(&self, roads: &Roads) {
+        let stands = roads.each.iter().any(|(name, road)| road.up && !FALLBACKS.contains(name));
+        self.standing.send_if_modified(|now| std::mem::replace(now, stands) != stands);
     }
 
     fn tried(&self, name: &str) {
@@ -158,6 +168,7 @@ impl Start {
         }
         self.tried(name);
         *road = Road { up: true, line: line.to_string(), failed: road.failed, ..Road::default() };
+        self.moved(&roads);
         if !roads.ready {
             roads.ready = true;
             // A retry can succeed in the same join! poll as the last
@@ -178,7 +189,9 @@ impl Start {
         let Some(road) = roads.each.get_mut(name).filter(|road| !road.ended) else { return };
         road.why = Some(line.to_string());
         let stood = std::mem::take(&mut road.up);
-        if std::mem::replace(&mut road.told, true) && !stood {
+        let told = std::mem::replace(&mut road.told, true);
+        self.moved(&roads);
+        if told && !stood {
             return;
         }
         (self.say)(match stood {
@@ -250,7 +263,7 @@ impl Start {
             // A reload finds the road here too, and its new pair serves at once.
             let mut cycle = crate::serve_cycle::pair_road(&config.pair);
             tokio::select! {
-                () = pause.wait_at_least(Duration::from_secs(30)) => {}
+                () = self.wait(&mut pause, Duration::from_secs(30)) => {}
                 () = crate::serve_cycle::cycled(&mut cycle) => {
                     if let Some(next) = crate::serve_cycle::next_pair() {
                         crate::serve_cycle_runs::take(&mut config.pair, next);
@@ -315,6 +328,7 @@ impl Start {
             *road =
                 Road { why: Some(why.clone()), told: true, failed: Some(fault.code()), ended: true, ..Road::default() };
         }
+        self.moved(&roads);
         if !self.settle(&roads) {
             (self.say)(format!("the pair's road ended: {why}; the other roads go on"));
         }
@@ -332,7 +346,7 @@ impl Start {
                 Ok(connected) => return connected,
                 Err((e, minimum)) => {
                     self.failed(road, e.code, &e.message);
-                    pause.wait_at_least(minimum).await;
+                    self.wait(&mut pause, minimum).await;
                 }
             }
         }
@@ -399,6 +413,7 @@ impl Start {
                 ..Road::default()
             };
         }
+        self.moved(&roads);
         (self.say)(format!("the tunnel's road ended: {why}"));
         if roads.each.len() > 1 {
             self.settle(&roads);

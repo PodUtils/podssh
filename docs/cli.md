@@ -5556,9 +5556,10 @@ commands. The rules behind them:
   each road, whenever it comes up: it is read at each login.
 - **A road that is down is tried again** by itself, first after 1 to 2 s,
   then twice as long each time, to 150 to 300 s, with a new draw for each
-  road and round. A failed login at a DERP server waits 150 s at least. The
+  road and round. While no road stands, it waits 45 s at most. A failed login at a DERP server waits 150 s at least. The
   pair's road keeps its own pace, 45 s at most, but for a relay that refuses
-  it for load (429 or 503): that one is left alone for 60 to 120 s. One
+  it for load (429, or 503 for a minute): that one is left alone for 60 to
+  120 s, or until a reload gives the road another pair. One
   keeper holds the sessions of all, so a session goes on over a road that
   came up later. A road gives one line at its first failure or its loss
   (`derp lost: ...`) and its own line `online ...` when it stands. Its tries

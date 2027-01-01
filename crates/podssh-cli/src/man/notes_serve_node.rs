@@ -10,8 +10,8 @@ pub(super) const START: &str = "When podssh node or podssh serve NAME has severa
      for each that is down. Online means registered. The door is the same on each road, and is read at each login. \
      The roads share one keeper, so a session can resume on a road that joined later. A road that is down is \
      tried again by itself: after 2 s, then twice as long each time, to 5 minutes, each wait drawn from its half \
-     up. A failed DERP login waits at least 150 s. The pair keeps its own pace, 45 s at most. Only a relay that \
-     refuses it for load (429 or 503) is left alone for 60 to 120 s. The last fallbacks, transit and croc, \
+     up. While no road stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The pair keeps its own pace, 45 s at most. Only a relay that \
+     refuses it for load (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks, transit and croc, \
      start once the pair and DERP had their first attempt. They have 30 s for a session, which makes the node \
      ready. A final refusal of the edge ends the tunnel. With that road alone serve exits 0, and a new start reads \
      its credentials again. A Retry-After of the API or of the edge is kept whole. A loss and a return each \

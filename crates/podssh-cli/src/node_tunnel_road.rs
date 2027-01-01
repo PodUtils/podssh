@@ -135,7 +135,7 @@ pub(crate) async fn run(
         let mut cycle = kept_tunnel::of_the_run()
             .map_or_else(crate::serve_cycle::never, |tunnel| crate::serve_cycle::tunnel_road(&tunnel));
         tokio::select! {
-            () = pause.wait_at_least(minimum) => {}
+            () = start.wait(&mut pause, minimum) => {}
             () = crate::serve_cycle::cycled(&mut cycle) => {
                 if let Some(next) = crate::serve_cycle::next_tunnel() {
                     kept_tunnel::keep(&next);
