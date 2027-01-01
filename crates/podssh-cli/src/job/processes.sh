@@ -103,10 +103,9 @@ intmux() {
     quotable && command -v tmux >/dev/null 2>&1 || return 1
     name=$(sess "$1")
     printf 'running\n' >"$1/state" || return 1
-    # The option belongs to this session even when its name is reused.
+    # The environment belongs to this session even when its name is reused.
     token=$(cat "$1/mark" 2>/dev/null)
-    tmux new-session -d -s "$name" "exec sh '$q/v2.jobs.sh' - job '$1'" \
-        ';' set-option -t "=$name" @podssh_job "$token" </dev/null
+    tmux new-session -d -e "PODSSH_SESSION_MARK=$token" -s "$name" "exec sh '$q/v2.jobs.sh' - job '$1'" </dev/null
 }
 
 stop_tmux() {
@@ -118,7 +117,7 @@ stop_tmux() {
         say "failed cannot verify the tmux session of this job"
         exit 0
     fi
-    result=$(tmux if-shell -F -t "=$name" "#{==:#{@podssh_job},$token}" \
+    result=$(tmux if-shell -F -t "=$name:" "#{==:#{PODSSH_SESSION_MARK},$token}" \
         "kill-session -t =$name" "display-message -p mismatch") || {
         say "failed could not stop the tmux session"
         exit 0
