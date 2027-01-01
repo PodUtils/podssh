@@ -58,6 +58,15 @@ async fn a_program_that_does_not_start_is_named_with_no_argument() {
     assert!(failed.line().starts_with("helper: ") && !failed.line().contains("secret"), "{}", failed.line());
 }
 
+/// The program of the first hop of `-J` has a word of its own.
+#[tokio::test]
+async fn a_failed_program_is_named_by_the_word_that_gave_it() {
+    for (carrier, word) in [(false, "ProxyCommand"), (true, "--jump-proxy")] {
+        let failed = dial_quiet(&Program { carrier, ..sh("exit 3") }).await.err().unwrap();
+        assert!(failed.reason().contains(&format!("the program of {word} ended")), "{}", failed.reason());
+    }
+}
+
 /// A scratch directory whose files hold the pids that the programs wrote.
 struct Pids(PathBuf);
 

@@ -135,6 +135,8 @@ pub(crate) async fn dial_with(
     stuck: Option<Duration>,
 ) -> Result<Dialed, Failed> {
     let name = name_of(&program.words[0]);
+    // By the word that the user gave it with.
+    let of = if program.carrier { "--jump-proxy" } else { "ProxyCommand" };
     let failed = |how, what: String, said: &Said| Failed { how, what: format!("{name}: {what}"), said: said.last() };
     let began = Instant::now();
     let mut leads = false;
@@ -156,12 +158,12 @@ pub(crate) async fn dial_with(
         Ok(_) => return Err(failed(How::NotStarted, "it did not start".into(), &said)),
         Err(not) => {
             let why = not.why.strip_prefix(&format!("exec:{}: ", program.words[0])).unwrap_or(&not.why).to_string();
-            return Err(failed(How::NotStarted, format!("the program of ProxyCommand did not start: {why}"), &said));
+            return Err(failed(How::NotStarted, format!("the program of {of} did not start: {why}"), &said));
         }
     };
     let mut life = Life::of(child, leads).map_err(|e| {
         let why = podssh_ws::text::said(&e);
-        failed(How::NotStarted, format!("the program of ProxyCommand did not start: {why}"), &said)
+        failed(How::NotStarted, format!("the program of {of} did not start: {why}"), &said)
     })?;
     let hearing = life.stderr().map(|errors| tokio::spawn(said.clone().hear(errors)));
     let mut io = tokio::io::join(read, write);
@@ -191,15 +193,15 @@ pub(crate) async fn dial_with(
                 let how = status
                     .code()
                     .map_or_else(|| format!("was ended by {status}"), |code| format!("ended with exit code {code}"));
-                (How::Ended(status.code()), format!("the program of ProxyCommand {how} before an SSH server answered"))
+                (How::Ended(status.code()), format!("the program of {of} {how} before an SSH server answered"))
             }
             None => {
-                (How::Ended(None), "the program of ProxyCommand closed its output before an SSH server answered".into())
+                (How::Ended(None), format!("the program of {of} closed its output before an SSH server answered"))
             }
         },
         Err(_) => {
             let limit = program.limit.as_secs();
-            (How::Silent, format!("no SSH server answered through the program of ProxyCommand within {limit} s"))
+            (How::Silent, format!("no SSH server answered through the program of {of} within {limit} s"))
         }
     };
     // What it left behind goes too, and with it each holder of its stderr.
