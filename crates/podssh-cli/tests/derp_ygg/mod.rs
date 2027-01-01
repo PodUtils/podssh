@@ -12,8 +12,8 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
+use crate::derp_croc::{store_pair, wait_for_each};
+use crate::{lines_of, run_within, Lab, Node, GREETING};
 
 /// yggdrasil-go's node, ended when this drops.
 struct Peer {

@@ -13,8 +13,8 @@
 use std::process::Stdio;
 use std::time::Duration;
 
-use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
+use crate::derp_croc::{store_pair, wait_for_each};
+use crate::{lines_of, run_within, Lab, Node, GREETING};
 
 #[test]
 fn a_derp_node_with_a_pair_serves_a_client_through_zerotier_s_road() {

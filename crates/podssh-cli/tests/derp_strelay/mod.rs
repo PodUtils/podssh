@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
 
-use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
+use crate::derp_croc::{store_pair, wait_for_each};
+use crate::{lines_of, run_within, Lab, Node, GREETING};
 
 /// The relay, ended when this drops.
 struct Strelay {

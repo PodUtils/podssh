@@ -12,6 +12,19 @@ use std::time::Duration;
 use crate::croc_stand_in::{Bridge, Relay};
 use crate::{lines_of, run, wait_for, Lab, Node, GREETING};
 
+/// The lines up to the last of `needles` to come: the roads of a node start
+/// together, so their lines come in any order.
+#[allow(dead_code)]
+pub fn wait_for_each(lines: &std::sync::mpsc::Receiver<String>, needles: &[&str]) -> Vec<String> {
+    let mut seen = Vec::new();
+    for needle in needles {
+        if !seen.iter().any(|line: &String| line.contains(needle)) {
+            seen.extend(crate::wait_for(lines, needle));
+        }
+    }
+    seen
+}
+
 /// A pair under `lab` in the cache of `home`, whose relay is a port of the
 /// loopback where nothing listens: its road fails at once at both ends.
 pub(crate) fn store_pair(home: &std::path::Path) {

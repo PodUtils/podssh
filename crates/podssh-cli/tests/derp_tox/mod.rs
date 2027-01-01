@@ -13,8 +13,8 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
+use crate::derp_croc::{store_pair, wait_for_each};
+use crate::{lines_of, run_within, Lab, Node, GREETING};
 
 /// c-toxcore's relay, ended when this drops: its port and its key in hex.
 struct Relay {
