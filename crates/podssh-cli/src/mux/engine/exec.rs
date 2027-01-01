@@ -127,22 +127,32 @@ where
             Err(why) => return no(wr, why).await,
         };
         let taken = channel.window_on_read();
-        let mut sent = Ok(());
-        if let Some(pty) = &ask.pty {
-            let modes: Vec<(Mode, u32)> =
-                pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
-            let [cols, rows, width, height] = pty.size;
-            sent = channel.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
-        }
-        if sent.is_ok() {
-            let msg = ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() };
-            if let Err(why) = podssh_ssh::warm::upstream::submit(&channel, &mut *place, msg).await {
-                let (reader, writer) = channel.split();
-                pool::leave(writer, reader, place, Runs::Nothing);
-                return no(wr, why).await;
+        let submit = async {
+            if let Some(pty) = &ask.pty {
+                let modes: Vec<(Mode, u32)> =
+                    pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
+                let [cols, rows, width, height] = pty.size;
+                if channel.request_pty(true, &pty.term, cols, rows, width, height, &modes).await.is_err() {
+                    return Ok(false);
+                }
             }
-            let (reader, writer) = channel.split();
+            let msg = ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() };
+            podssh_ssh::warm::upstream::submit(&channel, &mut *place, msg).await.map(|()| true)
+        };
+        let sent = tokio::select! {
+            biased;
+            () = pool::until(deadline) => Ok(Err(super::places::expired())),
+            result = inbox.beside(submit) => result,
+        };
+        let (reader, writer) = channel.split();
+        if matches!(sent, Ok(Ok(true))) {
             break (reader, writer, taken, place);
+        }
+        pool::leave(writer, reader, place, Runs::Nothing);
+        match sent {
+            Err(Gone) => return,
+            Ok(Err(why)) => return no(wr, why).await,
+            Ok(Ok(_)) => continue,
         }
     };
     // Its client may go from here on.

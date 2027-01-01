@@ -262,7 +262,7 @@ fn named(host: &Host, name: Option<&str>) -> Done<Arc<crate::mux::engine::warm::
 
 /// Run the machines of `home`, or `only` one; the exit code.
 pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
-    let log = Log::of(&home, only.unwrap_or("mux"));
+    let log = Log::of(&home, only.unwrap_or("mux")).background();
     // What a login keeps stays in the home, as its sockets do.
     crate::pins::keep_logins_in(home.file("cache"));
     // The settings that each run takes before it connects: pinned addresses,
@@ -276,13 +276,7 @@ pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     crate::fault::goes_on(move |line| said.say(line));
     #[cfg(debug_assertions)]
     super::live_bytes::start();
-    match start(home, only, take_over, &log).await {
-        Ok(code) => code,
-        Err(fail) => {
-            log.say(&fail.text);
-            fail.exit
-        }
-    }
+    log.done(start(home, only, take_over, &log).await).await
 }
 
 /// [`begin`], and why it failed for good, where the status finds it.

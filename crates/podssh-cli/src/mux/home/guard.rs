@@ -81,14 +81,8 @@ type Asked = (Value, oneshot::Sender<Value>);
 
 /// Run the guard of `home`; the exit code.
 pub async fn run(home: Home) -> i32 {
-    let log = Log::of(&home, "guard");
-    match start(home, &log).await {
-        Ok(code) => code,
-        Err(fail) => {
-            log.say(&fail.text);
-            fail.exit
-        }
-    }
+    let log = Log::of(&home, "guard").background();
+    log.done(start(home, &log).await).await
 }
 
 async fn start(home: Home, log: &Log) -> Done<i32> {
@@ -110,6 +104,9 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
         // children are still its own to reap.
         guard.reap_until_none().await;
         return Err(Fail::busy("a guard of this home runs already"));
+    }
+    if guard.home.stopped().try_exists().map_err(|e| Fail::config(place::said(&e)))? {
+        return Err(Fail::not_running("this home was stopped before the guard started"));
     }
     // The record says that this guard serves: that of the one before goes.
     place::remove(&guard.home.record(Who::Guard));

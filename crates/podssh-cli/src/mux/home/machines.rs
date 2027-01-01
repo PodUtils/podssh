@@ -305,7 +305,9 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let sent = Arc::new(Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name))));
+        let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
+        sent.pending_dir = Some(self.home.off(&machine.name).with_extension("pending"));
+        let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
         Served { machine, tunnels, warm, sent, draining: 0, watch, restarts: 0 }
@@ -348,9 +350,16 @@ impl Machines {
                 log.say(&format!("{name}: a fault of the program ended its task; it starts again"));
                 tokio::time::sleep(pause(faults)).await;
                 let Some(machine) = own.all().get(&name).map(|served| served.machine.clone()) else { return };
-                let Ok(ways) = ways(&machine) else { return };
+                let snapshot = machine.clone();
+                let Ok(Ok(ways)) = tokio::task::spawn_blocking(move || ways(&snapshot)).await else { return };
                 let mut all = own.all();
                 let Some(served) = all.get_mut(&name) else { return };
+                if !served.warm.as_ref().is_ok_and(|current| Arc::ptr_eq(current, &warm)) {
+                    return;
+                }
+                if served.machine != machine || served.draining > 0 || served.sent.is_shut() {
+                    continue;
+                }
                 warm = own.warm(&machine, ways, served.sent.clone());
                 served.warm = Ok(warm.clone());
                 served.restarts += 1;

@@ -22,6 +22,7 @@ pub mod log;
 mod machines;
 #[cfg(debug_assertions)]
 pub(crate) mod names_tests;
+pub(in crate::mux) mod pending;
 pub mod place;
 mod process;
 pub mod registry;

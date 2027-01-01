@@ -34,49 +34,61 @@ pub(in crate::mux) fn locked(path: &Path) -> Option<String> {
 
 const READ_LIMIT: Duration = Duration::from_millis(250);
 
+static READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+
 fn bounded(read: impl FnOnce() -> Option<String> + Send + 'static, limit: Duration) -> Option<String> {
+    let until = std::time::Instant::now() + limit;
+    let slot = loop {
+        if let Ok(slot) = READERS.try_acquire() {
+            break slot;
+        }
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Some("all lock file readers are busy".into());
+        }
+        std::thread::sleep(left.min(Duration::from_millis(2)));
+    };
     let (send, recv) = std::sync::mpsc::sync_channel(1);
     if let Err(why) = reader(move || {
+        let _slot = slot;
         let _ = send.send(read());
     }) {
         return Some(why.into());
     }
-    recv.recv_timeout(limit).unwrap_or_else(|_| Some("lock file read timed out".into()))
+    recv.recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
+        .unwrap_or_else(|_| Some("lock file read timed out".into()))
 }
 
 async fn observe<T: Send + 'static>(
     read: impl FnOnce() -> T + Send + 'static,
     limit: Duration,
 ) -> Result<T, &'static str> {
-    let (send, recv) = tokio::sync::oneshot::channel();
-    reader(move || {
-        let _ = send.send(read());
-    })?;
-    tokio::time::timeout(limit, recv)
-        .await
-        .map_err(|_| "lock file read timed out")?
-        .map_err(|_| "lock file reader ended")
+    observe_with(&READERS, read, limit).await
+}
+
+async fn observe_with<T: Send + 'static>(
+    slots: &'static tokio::sync::Semaphore,
+    read: impl FnOnce() -> T + Send + 'static,
+    limit: Duration,
+) -> Result<T, &'static str> {
+    // A burst of callers can share a small set of readers. Time spent
+    // waiting for a slot counts against the same deadline as the read.
+    let work = async {
+        let slot = slots.acquire().await.map_err(|_| "lock file readers stopped")?;
+        let (send, recv) = tokio::sync::oneshot::channel();
+        reader(move || {
+            let _slot = slot;
+            let _ = send.send(read());
+        })?;
+        recv.await.map_err(|_| "lock file reader ended")
+    };
+    tokio::time::timeout(limit, work).await.map_err(|_| "lock file read timed out")?
 }
 
 fn reader(work: impl FnOnce() + Send + 'static) -> Result<(), &'static str> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static ACTIVE: AtomicUsize = AtomicUsize::new(0);
-    struct Reader;
-    impl Drop for Reader {
-        fn drop(&mut self) {
-            ACTIVE.fetch_sub(1, Ordering::AcqRel);
-        }
-    }
-    ACTIVE
-        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 32).then_some(n + 1))
-        .map_err(|_| "all lock file readers are busy")?;
-    let reader = Reader;
     std::thread::Builder::new()
         .name("mux-lock".into())
-        .spawn(move || {
-            let _reader = reader;
-            work();
-        })
+        .spawn(work)
         .map(drop)
         .map_err(|_| "cannot start a lock file reader")
 }
@@ -235,6 +247,17 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_busy_reader_is_waited_for_within_the_budget() {
+        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let first = SLOT.acquire().await.unwrap();
+        let next = observe_with(&SLOT, || 7, Duration::from_secs(1));
+        tokio::pin!(next);
+        assert!(futures_util::poll!(&mut next).is_pending());
+        drop(first);
+        assert_eq!(next.await, Ok(7));
+    }
 
     #[tokio::test]
     async fn a_stalled_reader_has_a_deadline() {

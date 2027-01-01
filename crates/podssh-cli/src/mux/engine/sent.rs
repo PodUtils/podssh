@@ -45,6 +45,11 @@ pub(in crate::mux) struct Row {
 }
 
 impl Row {
+    pub(in crate::mux) fn unknown(id: &str, age: Duration) -> Self {
+        let now = Instant::now();
+        Self { id: id.into(), since: now.checked_sub(age).unwrap_or(now), started: false, running: false }
+    }
+
     pub(in crate::mux) fn value(&self) -> Value {
         let age = u64::try_from(self.since.elapsed().as_millis()).unwrap_or(u64::MAX);
         let state = if self.running { "running" } else { "unknown" };
@@ -117,6 +122,7 @@ struct State {
 pub(in crate::mux) struct Sent {
     pub(super) retiring: watch::Sender<bool>,
     pub(super) retired: Option<super::gate::Retired>,
+    pub(in crate::mux) pending_dir: Option<std::path::PathBuf>,
     state: Mutex<State>,
     changed: watch::Sender<()>,
 }
@@ -129,7 +135,7 @@ impl Default for Sent {
 
 impl Sent {
     pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<super::gate::Retired>) -> Self {
-        Self { retiring, retired, state: Mutex::default(), changed: watch::channel(()).0 }
+        Self { retiring, retired, pending_dir: None, state: Mutex::default(), changed: watch::channel(()).0 }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

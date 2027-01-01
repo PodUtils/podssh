@@ -120,7 +120,12 @@ impl Journal {
         let mut left = self.before;
         if let Some(report) = ended.left.as_mut() {
             report.add(left);
+            let files = super::pending::collect(&self.path.with_extension("pending"), report)
+                .map_err(|e| Fail::config(place::said(&e)))?;
             save(&self.path, report)?;
+            for file in files {
+                place::remove(&file);
+            }
         } else {
             left.unnamed = left.unnamed.saturating_add(1);
             save(&self.path, &left)?;
