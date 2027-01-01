@@ -25,9 +25,9 @@
 mod cleanup;
 #[path = "job_harness/heartbeat.rs"]
 mod heartbeat;
+mod job_harness;
 #[path = "job_harness/ownership.rs"]
 mod ownership;
-mod job_harness;
 mod ssh_harness;
 
 use std::os::unix::fs::PermissionsExt;

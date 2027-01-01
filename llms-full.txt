@@ -3677,14 +3677,14 @@ podssh job
   gives schema, event and next at completion. Resume with the next value from
   the last complete record. An offset past the file is an error.
 
-  job start takes a single command string for sh or a program with literal
-  arguments. Use --argv for a single program or --shell to join words for sh.
-  --cwd selects the directory and --env accepts a name and value joined by an
-  equals sign and can be repeated. Request receipts keep these values, so avoid
-  secrets. job start writes both streams directly to one file. With --split
-  each goes to its own file. job log then labels stdout followed by stderr.
-  Choose --stdout or --stderr for raw bytes or to use --since or --follow on a
-  split job.
+  job start passes one string to sh. Multiple words are literal by default,
+  including pipes and wildcards. Use --argv for a single program or --shell to
+  join words for sh. --cwd selects the directory and --env accepts a name and
+  value joined by an equals sign and can be repeated. Request receipts keep
+  these values, so avoid secrets. job start writes both streams directly to one
+  file. With --split each goes to its own file. job log then labels stdout
+  followed by stderr. Choose --stdout or --stderr for raw bytes or to use
+  --since or --follow on a split job.
 
   podssh job start HOST -- COMMAND starts the command on the host in a tmux
   session of its own, podssh-job-ID, and prints the ID on stdout: 8 hex digits.
@@ -3698,12 +3698,12 @@ podssh job
   or derp: ticket.
 
   Nothing of podssh runs on the host but a POSIX sh script, which each call
-  sends and keeps as ~/.podssh/jobs/v2.jobs.sh. Each job is a directory beside it,
-  of mode 0700, with its command, its state, its output and its exit status.
-  tmux is probed, never assumed: with no tmux on PATH, start and submit exit
-  255, name it, and start nothing. The refusal names the command that would
-  install it, from the first package manager on the host's PATH. It looks for
-  apk, apt-get, dnf, yum, zypper, pacman, brew or pkg. The command has sudo
+  sends and keeps as ~/.podssh/jobs/v2.jobs.sh. Each job is a directory beside
+  it, of mode 0700, with its command, its state, its output and its exit
+  status. tmux is probed, never assumed: with no tmux on PATH, start and submit
+  exit 255, name it, and start nothing. The refusal names the command that
+  would install it, from the first package manager on the host's PATH. It looks
+  for apk, apt-get, dnf, yum, zypper, pacman, brew or pkg. The command has sudo
   first for a login that is not root and has it, such as sudo apt-get install
   -y tmux; podssh runs no such command. ssh --persist says the same.
 
@@ -3842,7 +3842,8 @@ podssh job
     --argv
         start: take even a single word as a literal program name.
     --shell
-        start: join all words for sh as with a single command string.
+        start: restore shell expansion for multiple words; by default multiple
+        words are literal.
     --env NAME=VALUE
         start: set a variable for the command, repeatable.
     --cwd DIR
