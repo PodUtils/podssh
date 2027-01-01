@@ -46,7 +46,7 @@ use serde_json::Value;
 use answer::{Done, Fail, Said};
 use place::Home;
 
-use super::MuxArgs;
+use super::{client_exec::batch, MuxArgs};
 
 /// The version that this process says; a test build may say another.
 pub fn version() -> String {
@@ -64,6 +64,7 @@ pub struct HomeFlags {
     pub all: bool,
     pub host_key: Option<String>,
     pub until_idle: Option<String>,
+    pub each: Option<String>,
     pub prune: bool,
     pub replace: bool,
     pub while_pid: Option<String>,
@@ -87,6 +88,7 @@ impl HomeFlags {
             all: m.get_flag("all"),
             host_key: one("host-key"),
             until_idle: one("until-idle"),
+            each: one("each"),
             prune: m.get_flag("prune"),
             replace: m.get_flag("replace"),
             while_pid: one("while-pid"),
@@ -117,7 +119,7 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     if sub == "forward" && args.second.as_deref().is_some_and(knows) {
         sub = "tunnel";
     }
-    let own = OWN.contains(&sub);
+    let own = OWN.contains(&sub) || sub == "exec" && (flags.each.is_some() || flags.all);
     // `start` and `stop` of a host that is no machine of the home are those
     // of its engine alone; so are `exec`, `forward`, `check` and `list`.
     if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
@@ -205,6 +207,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     for (given, flag, takes) in [
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.until_idle.is_some(), "--until-idle", &["start"][..]),
+        (flags.each.is_some(), "--each", &["exec"][..]),
         (flags.prune, "--prune", &["apply"][..]),
         (flags.replace, "--replace", &["add"][..]),
         (flags.while_pid.is_some(), "--while-pid", &["start"][..]),
@@ -217,10 +220,10 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (args.result.is_some(), "--result", &["exec"]),
         (!flags.fallbacks.is_empty(), "--fallback", entry),
         (!flags.aliases.is_empty(), "--alias", entry),
-        (flags.all, "--all", &["start", "stop", "restart"]),
+        (flags.all, "--all", &["start", "stop", "restart", "exec"]),
         (flags.processes.is_some(), "--processes", &["start"]),
         (forwards.iter().any(|f| !f.is_empty()), "-R, -L and -D", &["tunnel"]),
-        (args.wait.is_some() || args.bad_wait.is_some(), "--wait", &["start", "stop"]),
+        (args.wait.is_some() || args.bad_wait.is_some(), "--wait", &["start", "stop", "exec"]),
         (flags.drain.is_some(), "--drain", &["remove", "stop"]),
         (args.id.is_some(), "--id", &["exec"]),
         (args.control_persist.is_some(), "--control-persist", &[]),
@@ -233,7 +236,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
             return Err(Fail::usage(format!("{flag} is for {for_}, not for {sub}")));
         }
     }
-    if super::connection_flags(&other) || ssh.tty > 0 || ssh.stdin_null {
+    if super::connection_flags(&other) || ssh.tty > 0 || ssh.stdin_null && sub != "exec" {
         return Err(Fail::usage(
             "a flag of the connection goes behind --: podssh mux add NAME --host-key KEY -- -p 22 USER@HOST",
         ));
@@ -253,10 +256,21 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         None => Ok(()),
         Some(word) => Err(Fail::usage(format!("{sub} takes nothing after the name, and got {word:?}"))),
     };
-    if !matches!(sub, "add" | "change" | "tunnel") {
+    if !matches!(sub, "add" | "change" | "tunnel" | "exec") {
         alone()?;
     }
     match sub {
+        "exec" => {
+            if args.id.is_some() || args.result.is_some() || flags.all == flags.each.is_some() {
+                return Err(Fail::usage(
+                    "exec on many machines takes --each or --all, and neither --result nor --id: each line has its own",
+                ));
+            }
+            let first = name.ok_or_else(|| Fail::usage("give the command: podssh mux exec --each NAMES COMMAND"))?;
+            let command = std::iter::once(first.to_string()).chain(words).collect::<Vec<_>>().join(" ");
+            let seconds = wait(args)?.unwrap_or(batch::WAIT);
+            batch::run(home.started_by_others(args.no_start), flags.each.as_deref(), &command, seconds, said.out)
+        }
         "apply" => apply::run(&home, need()?, flags.prune, said).await,
         "add" => cmd::add(&home, flags, &more, need()?, words, said).await,
         "change" => cmd::change(&home, flags, &more, need()?, words, said).await,

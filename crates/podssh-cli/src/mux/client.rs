@@ -145,9 +145,18 @@ impl Failed {
 
 /// The exit code of a run whose command was not sent.
 pub(super) fn code_of(args: &MuxArgs, why: &Why, code: i32) -> i32 {
-    match (why.code.as_str(), args.home()) {
-        ("not_running", Some(_)) => EX_UNAVAILABLE,
-        ("config_bad", Some(_)) => EX_CONFIG,
+    if args.home().is_some() {
+        code_in_home(why, code)
+    } else {
+        code
+    }
+}
+
+/// The same for a command that is surely of a home.
+pub(super) fn code_in_home(why: &Why, code: i32) -> i32 {
+    match why.code.as_str() {
+        "not_running" => EX_UNAVAILABLE,
+        "config_bad" => EX_CONFIG,
         _ => code,
     }
 }

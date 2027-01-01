@@ -8882,6 +8882,13 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   A field that is not in this table is refused. A setting that a machine leaves out has its default, also where the home had another. A machine that is
   the same is not touched; one that differs changes as by `add --replace`; a tunnel at the same place with another
   target takes that place. Repeating an unchanged document synchronizes running processes without resetting the home idle timer. `--prune` removes each machine and tunnel that the document does not name, and cuts what runs there.
+- **One command on many machines** (T-1438, `crates/podssh-cli/src/mux/client_exec/batch.rs`): `mux exec --each NAME,NAME
+  COMMAND`, or `--all` for each machine of the home, from one process, all at once. No stdin is read. Each machine goes
+  the way of `mux exec`, with one line for each as it ends; a machine that cannot holds up no other. `--wait SECONDS` is the whole time
+  of each (60 with none): a command that was not sent by then gives 75, and one that still runs is ended
+  as by the end of its client, 255 with `kind` `unknown`. Nothing is sent twice. 0 where each `exit_code` is 0, else 1; 64 before
+  anything is sent where a name is no name or is given twice; 74 where stdout cannot be written. It stands at `exec` and
+  not at `podssh each`, as that takes hosts and resolves them with `ssh_config`, and here a name is a machine.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.
@@ -8977,6 +8984,18 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
     `"idle_limit",SECONDS`, then `"valid_until",SECONDS`, the latter since 1970.
   - `mux apply`: `applied` (something of the home runs, and took it), `machines`, each with `name`, `action` (`added`, `changed`,
     `unchanged`, `removed`) and `settings_hash` (`null` once removed), and `tunnels`, each with `machine`, `kind`, `spec` and `action`.
+  - `mux exec --each` and `--all`, with or without `--json`: a line for each machine, with the fields of `--result` (`schema`, `id`,
+    `ok`, `sent`, `exit_code`, `signal`, `lost`, `error`, `reason_code`, `kind`) and `name`, `code` (what `mux exec` of that machine alone
+    would give), `stdout`, `stderr` (the first 64 KiB, bytes that are not UTF-8 replaced), `stdout_truncated`, `stderr_truncated` and
+    `milliseconds`. The codes of a command that did not run are those of `mux exec`:
+
+    | `code` | `reason_code` | `sent` | `kind` |
+    | --- | --- | --- | --- |
+    | 69 | `not_running`: the home or the machine is stopped or was replaced | false | `refused` |
+    | 75 | `dial_failed`, `dial_timeout`, `connection_lost`, `machine_silent`, `sessions_full`, `no_answer`, `busy_elsewhere` | false | `retry` |
+    | 77 | `expired`, `locked`, `login_refused`, `host_key_changed` | false | `refused` |
+    | 78 | `no_such_machine`, `config_bad` | false | `refused` |
+    | 255 | `no_answer`, `connection_lost`: the command may have run | true | `unknown` |
   - `mux check`: the machine's row of `mux status` without `settings_hash` and `start_time`, with `ok` true where a command goes out now, and `place`. A
     control master (no home, on Unix) has `name`, `state`, `connected`, `pid` and `place`.
   - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,

@@ -3,6 +3,7 @@
 //! from this one, so that a reader of stdout that stops never keeps this
 //! program from sending stdin.
 
+pub(super) mod batch;
 mod exchange;
 #[cfg(all(test, unix))]
 mod tests;
