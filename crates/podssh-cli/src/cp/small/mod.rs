@@ -55,8 +55,8 @@ const STORING: usize = 16;
 /// Why a small file has no answer here.
 #[derive(Debug)]
 pub(super) enum Not {
-    /// Not the plain case: the road of one file copies it, or says why not.
-    Plain,
+    /// Not the plain case, and why: the road of one file copies it.
+    Plain(String),
     /// The connection broke, or its session is spent: the next one goes on.
     Again(Failed),
 }
@@ -65,8 +65,12 @@ impl Not {
     pub(super) fn of(e: SftpError, side: Side) -> Not {
         match e {
             SftpError::Closed(_) | SftpError::Timeout { .. } => Not::Again(transfer::from_sftp(e, side)),
-            _ => Not::Plain,
+            e => Not::Plain(podssh_ws::text::said(&e)),
         }
+    }
+
+    pub(super) fn plain(why: impl std::fmt::Display) -> Not {
+        Not::Plain(why.to_string())
     }
 }
 
@@ -118,10 +122,12 @@ pub(super) async fn round(
 impl Ended {
     /// The end of one small file: its answer, its turn on the other road, or
     /// the next connection.
-    fn took(&mut self, rest: &mut Vec<Slot>, mut slot: Slot, got: Result<super::session::Answer, Not>) {
+    fn took(&mut self, run: &Run<'_>, rest: &mut Vec<Slot>, mut slot: Slot, got: Result<super::session::Answer, Not>) {
         match got {
             Ok(answer) => self.answers.push((slot.at, answer)),
-            Err(Not::Plain) => {
+            Err(Not::Plain(why)) => {
+                let name = super::session::shown(&run.files[slot.at].0);
+                run.log.verbose(&format!("{name}: goes by itself: {why}"));
                 slot.odd = true;
                 rest.push(slot);
             }
@@ -168,7 +174,7 @@ async fn upward(
         }
         let Some((slot, len, took, got)) = flying.next().await else { break };
         way.came(len, took, got.is_ok());
-        ended.took(rest, slot, got);
+        ended.took(run, rest, slot, got);
     }
     // What nobody took waits for the next connection.
     ended.again.extend(queue);
@@ -184,13 +190,13 @@ async fn one_up(
     shape: Shape,
     journal: &Journal,
 ) -> Result<super::session::Answer, Not> {
-    let before = resume::local(from).map_err(|_| Not::Plain)?;
-    let seen = std::fs::metadata(from).map_err(|_| Not::Plain)?;
-    let data = std::fs::read(from).map_err(|_| Not::Plain)?;
+    let before = resume::local(from).map_err(|f| Not::Plain(f.message))?;
+    let seen = std::fs::metadata(from).map_err(Not::plain)?;
+    let data = std::fs::read(from).map_err(Not::plain)?;
     let target = match (run.many, std::path::Path::new(from).file_name().and_then(|n| n.to_str())) {
         (false, _) => to.to_string(),
         (true, Some(name)) => super::tree_copy::remote_join(to, name),
-        (true, None) => return Err(Not::Plain),
+        (true, None) => return Err(Not::plain("its name is no text")),
     };
     // The bytes go up once and come back once at most.
     if let Some(spent) = link.meter.spent(2 * data.len() as u64) {
@@ -286,7 +292,7 @@ async fn downward(
                         held += got.data.len() as u64;
                         if got.how.is_some() { ready.push_back((slot, got)) } else { unsummed.push((slot, got)) }
                     }
-                    Err(not) => ended.took(rest, slot, Err(not)),
+                    Err(not) => ended.took(run, rest, slot, Err(not)),
                 }
             }
             Some(batch) = summing.next(), if !summing.is_empty() => {
@@ -295,14 +301,14 @@ async fn downward(
                         None => ready.push_back((slot, got)),
                         Some(not) => {
                             held -= got.data.len() as u64;
-                            ended.took(rest, slot, Err(not));
+                            ended.took(run, rest, slot, Err(not));
                         }
                     }
                 }
             }
             Some((slot, size, stored)) = storing.next(), if !storing.is_empty() => {
                 held -= size;
-                ended.took(rest, slot, stored);
+                ended.took(run, rest, slot, stored);
             }
             else => break,
         }
@@ -321,9 +327,9 @@ async fn one_there(
     shape: Shape,
     journal: &Journal,
 ) -> Result<super::session::Answer, Not> {
-    let sftp = super::tree_copy::sftp_on(link).ok_or(Not::Plain)?;
+    let sftp = super::tree_copy::sftp_on(link).ok_or_else(|| Not::plain("no SFTP there"))?;
     if got.data.len() as u64 > largest(sftp) {
-        return Err(Not::Plain);
+        return Err(Not::plain("more than one write"));
     }
     if let Some(spent) = link.meter.spent(2 * got.data.len() as u64) {
         return Err(Not::Again(spent));
@@ -363,10 +369,10 @@ async fn one_here(
 ) -> Result<super::session::Answer, Not> {
     let (_, name) = transfer::split_remote(from.trim_end_matches('/'));
     let target = match run.many {
-        true => transfer::local_target(to, name, true).map_err(|_| Not::Plain)?,
+        true => transfer::local_target(to, name, true).map_err(|f| Not::Plain(f.message))?,
         false => PathBuf::from(to),
     };
-    let leaf = target.file_name().and_then(|n| n.to_str()).ok_or(Not::Plain)?;
+    let leaf = target.file_name().and_then(|n| n.to_str()).ok_or_else(|| Not::plain("its name is no text"))?;
     let temp = target.with_file_name(journal.temp(leaf));
     let (sum, how, size) = (got.sum, got.how.clone().unwrap_or_default(), got.data.len() as u64);
     let mut bar = Gauge::new(from, size, 0);

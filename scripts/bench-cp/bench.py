@@ -23,6 +23,7 @@ from pathlib import Path
 NEAR, FAR = "pcpa", "pcpb"
 NEAR_IP, FAR_IP = "10.231.7.1", "10.231.7.2"
 PORT = 2299
+SECOND = 2300  # The same sshd once more, as the second server of a copy between two.
 
 
 def sudo(*words, check=True):
@@ -67,7 +68,7 @@ def sshd(work):
     os.chmod(work / "authorized", 0o600)
     conf = work / "sshd_config"
     conf.write_text(
-        f"ListenAddress {FAR_IP}:{PORT}\nHostKey {work}/host\nAuthorizedKeysFile {work}/authorized\nPidFile none\n"
+        f"ListenAddress {FAR_IP}:{PORT}\nListenAddress {FAR_IP}:{SECOND}\nHostKey {work}/host\nAuthorizedKeysFile {work}/authorized\nPidFile none\n"
         "StrictModes no\nUsePAM no\nPasswordAuthentication no\nSubsystem sftp internal-sftp\nMaxStartups 100\n"
     )
     log = open(work / "sshd.log", "ab")
@@ -76,7 +77,7 @@ def sshd(work):
         ["sudo", "-n", "ip", "netns", "exec", FAR, "sudo", "-u", user, shutil.which("sshd") or "/usr/sbin/sshd", "-D", "-e", "-f",
          str(conf)], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     key = (work / "host.pub").read_text().split()
-    (work / "known").write_text(f"[{FAR_IP}]:{PORT} {key[0]} {key[1]}\n")
+    (work / "known").write_text("".join(f"[{FAR_IP}]:{port} {key[0]} {key[1]}\n" for port in (PORT, SECOND)))
     return user
 
 
@@ -131,11 +132,16 @@ def digest(path):
     return sorted(sums)
 
 
-def command(tool, programs, work, src, dst, upward, user):
+def command(tool, programs, work, src, dst, way, user):
+    upward = way == "up"
     opts = ["-i", f"{work}/user", "-o", f"UserKnownHostsFile={work}/known", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
     far = f"{user}@{FAR_IP}:"
     a, b = (f"{src}/.", f"{far}{dst}") if upward else (f"{far}{src}/.", str(dst))
+    if way == "across":
+        a, b = (f"scp://{user}@{FAR_IP}:{port}/{path}" for port, path in ((PORT, f"{src}/."), (SECOND, dst)))
     if tool == "scp":
+        if way == "across":
+            return ["scp", "-3", "-q", "-r", "-F", "none", *opts, a, b]
         return ["scp", "-q", "-r", "-P", str(PORT), "-F", "none", *opts, a, b]
     if tool == "rsync":
         ssh = " ".join(["ssh", "-F", "none", "-p", str(PORT), *opts])
@@ -149,7 +155,7 @@ def case(args, programs, work, user, tool, name, rtt, loss, size):
     src = made(work / f"small-{args.files}", many(args.files, args.folders)) if kind == "small" else made(work / f"big-{size}", big(size << 20))
     dst = work / "dst" / f"{os.getpid()}-{time.monotonic_ns()}"
     dst.mkdir(parents=True)
-    words = command(tool, programs, work, src, dst, way == "up", user)
+    words = command(tool, programs, work, src, dst, way, user)
     env = ["env", f"HOME={work}/home", f"XDG_CACHE_HOME={work}/cache", "PATH=" + os.environ["PATH"]]
     (work / "home").mkdir(exist_ok=True)
     full = ["sudo", "-n", "ip", "netns", "exec", NEAR, "sudo", "-u", user, *env, "timeout", "-s", "KILL", str(args.limit), *words]

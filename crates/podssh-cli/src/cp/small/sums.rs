@@ -57,7 +57,7 @@ impl<'a> Far<'a> {
                     for ((slot, mut got), (path, _)) in now.into_iter().zip(&words) {
                         let same = sums.get(path) == Some(&got.sum);
                         got.how = same.then(|| tool.clone());
-                        out.push((slot, got, (!same).then_some(Not::Plain)));
+                        out.push((slot, got, (!same).then(|| Not::plain("the digests differ"))));
                     }
                 }
                 None => out.extend(futures_util::future::join_all(now.into_iter().map(|one| self.again(one))).await),
@@ -106,7 +106,7 @@ impl<'a> Far<'a> {
                 got.how = Some(digest::READ_AGAIN.to_string());
                 (slot, got, None)
             }
-            Ok(_) => (slot, got, Some(Not::Plain)),
+            Ok(_) => (slot, got, Some(Not::plain("the digests differ"))),
             Err(not) => (slot, got, Some(not)),
         }
     }

@@ -26,15 +26,17 @@ pub(in crate::cp) async fn store(
     log: &Log,
 ) -> Result<Option<u128>, Not> {
     if target.is_dir() || special::local(&target).is_some() {
-        return Err(Not::Plain);
+        return Err(Not::plain("what has its name is no regular file"));
     }
     let at = temp.clone();
     let wrote = tokio::task::spawn_blocking(move || write(&at, &got, left_before)).await;
     let placed = match wrote {
         Ok(Ok(true)) => meta::set_local(&temp, &stamp, keep, log)
-            .map_err(|_| Not::Plain)
-            .and_then(|()| std::fs::rename(&temp, &target).map_err(|_| Not::Plain)),
-        _ => Err(Not::Plain),
+            .map_err(|f| Not::Plain(f.message))
+            .and_then(|()| std::fs::rename(&temp, &target).map_err(Not::plain)),
+        Ok(Ok(false)) => Err(Not::plain("the disk gave back other bytes")),
+        Ok(Err(e)) => Err(Not::plain(e)),
+        Err(e) => Err(Not::plain(e)),
     };
     if let Err(not) = placed {
         let _ = std::fs::remove_file(&temp);

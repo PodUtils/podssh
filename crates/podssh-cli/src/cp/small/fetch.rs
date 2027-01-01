@@ -31,7 +31,7 @@ pub(in crate::cp) async fn fetch(sftp: &Sftp, path: &str, largest: u64, meter: &
         Ok(attrs) if plain(&attrs) => attrs,
         odd => {
             let _ = sftp.close(&file).await;
-            return Err(odd.map_or_else(far, |_| Not::Plain));
+            return Err(odd.map_or_else(far, |_| Not::plain("not a small regular file")));
         }
     };
     let size = attrs.size.unwrap_or(0);
@@ -54,12 +54,12 @@ pub(in crate::cp) async fn fetch(sftp: &Sftp, path: &str, largest: u64, meter: &
     let (asked, after) = (asked.map_err(far)?, after.map_err(far)?);
     closed.map_err(far)?;
     if data.len() as u64 != size || (after.size, after.mtime) != (attrs.size, attrs.mtime) {
-        return Err(Not::Plain);
+        return Err(Not::plain("it changed while it was read"));
     }
     let sum: Sum = Sha256::digest(&data).into();
     let how = match (own, asked.and_then(|r| r.sums.first().copied())) {
         (true, Some(there)) if there == sum => Some(digest::BY_REQUEST.to_string()),
-        (true, _) => return Err(Not::Plain),
+        (true, _) => return Err(Not::plain("the digests differ")),
         (false, _) => None,
     };
     Ok(Fetched { path: path.to_string(), data, sum, attrs, how })

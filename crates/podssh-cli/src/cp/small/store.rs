@@ -65,7 +65,7 @@ pub(in crate::cp) async fn store(
         Err(e) if e.is_missing() => None,
         odd => {
             undo(sftp, &file, &goes.temp).await;
-            return Err(odd.map_or_else(far, |_| Not::Plain));
+            return Err(odd.map_or_else(far, |_| Not::plain("what has its name is no regular file")));
         }
     };
     let mut stamp = goes.stamp;
@@ -81,11 +81,11 @@ pub(in crate::cp) async fn store(
         // again, and says so if it stays.
         Ok(_) => {
             let _ = sftp.remove(&goes.temp).await;
-            return Err(Not::Plain);
+            return Err(Not::plain("the digests differ, or the source changed"));
         }
         Err(e) => {
             let not = far(e);
-            if matches!(not, Not::Plain) {
+            if matches!(not, Not::Plain(_)) {
                 match back {
                     true => drop(sftp.remove(&goes.temp).await),
                     false => undo(sftp, &file, &goes.temp).await,
@@ -98,7 +98,7 @@ pub(in crate::cp) async fn store(
         Ok(not_atomic) => not_atomic,
         Err(e) => {
             let not = far(e);
-            if matches!(not, Not::Plain) {
+            if matches!(not, Not::Plain(_)) {
                 let _ = sftp.remove(&goes.temp).await;
             }
             return Err(not);
