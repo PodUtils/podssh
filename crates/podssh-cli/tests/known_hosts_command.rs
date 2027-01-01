@@ -38,6 +38,14 @@ fn calls(k: &Kit) -> Vec<String> {
     text.lines().map(String::from).collect()
 }
 
+/// Somebody who says yes to each question, and notes that one came.
+fn asker(k: &Kit) -> std::path::PathBuf {
+    let path = k.dir.join("ask.sh");
+    std::fs::write(&path, format!("#!/bin/sh\necho asked >>{}/calls\necho yes\n", k.dir.display())).unwrap();
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    path
+}
+
 /// `echo in` by stock ssh or by podssh, with `more` options, which hold first.
 fn login(k: &Kit, stock: bool, more: &[&str]) -> Output {
     let mut cmd = Command::new(if stock { "ssh" } else { env!("CARGO_BIN_EXE_podssh") });
@@ -55,10 +63,15 @@ fn login(k: &Kit, stock: bool, more: &[&str]) -> Output {
     cmd.env("HOME", &k.dir)
         .env("XDG_CONFIG_HOME", k.dir.join("settings"))
         .env("PODSSH_CACHE_DIR", k.dir.join("cache"))
+        .env("SSH_ASKPASS", asker(k))
+        .env("SSH_ASKPASS_REQUIRE", "force")
         .env_remove("SSH_AUTH_SOCK");
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     ran(cmd, b"")
 }
+
+/// Somebody is there, and podssh asks.
+const ASK: &[&str] = &["-o", "BatchMode=no", "-o", "StrictHostKeyChecking=ask"];
 
 /// One case for both programs.
 struct Case {
@@ -151,6 +164,29 @@ fn the_program_decides_as_it_does_for_stock_ssh() {
         Case::new("a revoked key", &format!("{good}{revoked}"), "", false, "revoked"),
         Case::new("a revoked key, which the file has", &revoked, &good, false, "revoked"),
         Case::new("a key that the file revokes", &good, &revoked, false, "revoked"),
+        // The bare host of the file is asked last, whatever the program said.
+        Case::new("a revoked key, and the bare host in the file", &revoked, &bare, false, "revoked"),
+        Case::new("another key, and the bare host in the file", &format!("{name} {other}\n"), &bare, false, "changed"),
+        Case::new("a key that the file revokes for the bare host", &good, &format!("@revoked {bare}"), true, ""),
+        // Lines that say less than they seem to.
+        Case::new("a mark that nobody knows", &format!("@trusted {name} {key}\n"), "", false, "host key is known"),
+        Case::new("a CA's mark before the key itself", &format!("@cert-authority {name} {key}\n"), "", false, ""),
+        Case::new(
+            "a blob of another type",
+            &format!("{name} {}\n", key.replace("ssh-ed25519", "ssh-rsa")),
+            "",
+            false,
+            "",
+        ),
+        Case::new("half a key", &format!("{name} {}\n", &key[..key.len() - 9]), "", false, ""),
+        Case::new("words after the key", &format!("{name} {key} a b\n"), "", true, ""),
+        Case::new("blanks before the line", &format!(" \t{name} {key}\n"), "", true, ""),
+        Case::new("a revoked key after blanks", &format!("{good} \t@revoked *\t{key}\n"), "", false, "revoked"),
+        // Stock ssh knows no mark before a tab, and takes the key.
+        Case {
+            stock: true,
+            ..Case::new("a mark before a tab", &format!("{good}@revoked\t* {key}\n"), "", false, "revoked")
+        },
         Case::new("nothing at all", "", "", false, "host key is known"),
         Case::new("the key, and a failure", &good, &good, false, "keys.sh ended with exit code 3: no answer")
             .after("echo no answer >&2; exit 3"),
@@ -163,6 +199,14 @@ fn the_program_decides_as_it_does_for_stock_ssh() {
             .more(&["-o", "StrictHostKeyChecking=accept-new"]),
         Case::new("another key to record", &format!("{name} {other}\n"), "", false, "has changed")
             .more(&["-o", "StrictHostKeyChecking=accept-new"]),
+        // Where a person is asked: both ask for a key that nobody knows, and for
+        // no other one.
+        Case::new("a new key to ask for", "", "", true, "").more(ASK),
+        Case::new("a key to ask for that the program has", &good, "", true, "").more(ASK),
+        Case::new("a key for the bare host alone to ask for", &bare, "", true, "").more(ASK),
+        Case::new("a revoked key to ask for", &revoked, "", false, "revoked").more(ASK),
+        Case::new("another key to ask for", &format!("{name} {other}\n"), "", false, "has changed").more(ASK),
+        Case::new("a failure, with somebody to ask", "", "", false, "exit code 1").more(ASK).after("exit 1"),
         Case::new("a name of its own", &format!("vault {key}\n"), "", true, "").more(&["-o", "HostKeyAlias=vault"]),
         Case::new("the address, where a name is given", &good, "", false, "key is known")
             .more(&["-o", "HostKeyAlias=vault"]),

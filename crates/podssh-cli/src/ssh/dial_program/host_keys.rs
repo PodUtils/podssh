@@ -117,7 +117,14 @@ fn split(value: &str) -> Result<Vec<String>, String> {
 fn filled(words: &[String], tokens: &Tokens, asked: &Asked) -> Result<Vec<String>, String> {
     let [kind, fingerprint, key] = &asked.key;
     let own = [('H', &*asked.name), ('I', asked.invocation), ('t', kind), ('f', fingerprint), ('K', key)];
-    let rest = words[1..].iter().map(|word| tokens.known_hosts_command(word, &own));
+    let rest = words[1..].iter().map(|word| {
+        let filled = tokens.known_hosts_command(word, &own)?;
+        // A `HostKeyAlias` or a `User` of a file is no option of the program.
+        if filled.starts_with('-') && word.starts_with('%') {
+            return Err(format!("{filled:?} in the place of {word} would be an option of the program"));
+        }
+        Ok(filled)
+    });
     std::iter::once(Ok(words[0].clone())).chain(rest).collect()
 }
 
@@ -221,6 +228,12 @@ mod tests {
         let words = ["/p%H", "%H", "%I-%t", "%f %K", "%h:%p", "%r", "%%"].map(String::from);
         let got = filled(&words, &tokens(), &asked).unwrap();
         assert_eq!(got, ["/p%H", "a b;c", "HOSTNAME-ssh-ed25519", "SHA256:x AAAA", "h.example:7", "ann", "%"]);
+        // Nor an option.
+        let asked = Asked { name: "--config=/r/x".into(), ..asked };
+        assert!(filled(&words, &tokens(), &asked).unwrap_err().contains("option of the program"));
+        assert_eq!(filled(&words[..1], &tokens(), &asked).unwrap(), ["/p%H"]);
+        let own = ["/p", "-%H"].map(String::from);
+        assert_eq!(filled(&own, &tokens(), &asked).unwrap(), ["/p", "---config=/r/x"]);
     }
 
     #[cfg(unix)]
