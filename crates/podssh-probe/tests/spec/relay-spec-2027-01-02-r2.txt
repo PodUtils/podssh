@@ -128,12 +128,21 @@ The control host exposes `/v1/node/<name>` for a node's persistent outbound WebS
 its sessions. Credentials are HMAC-SHA256 tokens scoped to each name and
 role; send them in `X-Relay-Token` or `?token=`. Agent-created pairs need no
 admission (control host only): the agent calls `POST https://tcp.ssh.relay.ajam.dev/v1/pair`
-with an empty body or `'{}'`
+with an empty body or JSON object
 (`curl -sS -X POST "https://tcp.ssh.relay.ajam.dev/v1/pair" -H "content-type: application/json" -d '{}'`),
-which returns `{name, node_token, connect_token, stop_token, expires}`
-(`expires` ms since epoch, within 72h). It connects `WSS` `/v1/node/<name>`
+which returns `{name, node_token, connect_token, stop_token, expires}` plus
+optional `location_hint` (only when applied) and `edge_colo` (when known;
+`expires` ms since epoch, within 72h). The JSON body may include an optional
+`location_hint` from Cloudflare's nine placement hints (`wnam`, `enam`, `sam`,
+`weur`, `eeur`, `apac`, `oc`, `afr`, `me`); unknown values and unknown fields
+are ignored silently (never `400`). On net pairs (`POST /v1/net/<owner>/pair`),
+an omitted or unknown `location_hint` is auto-derived from the asking node's
+edge location (`request.cf`) so the pair is placed near the node rather than
+the global registry. `location_hint` is a best-effort placement wish — nobody
+can read the real Durable Object location — and a pair keeps its place for its
+life (renewal does not move it). It connects `WSS` `/v1/node/<name>`
 with `node_token`, and gives the operator `connect_token` for
-`/v1/connect/<name>`. Other statuses: 405 wrong method, 400 bad body,
+`/v1/connect/<name>`. Other statuses: 405 wrong method, 400 invalid or non-object JSON,
 409 name collision (retry with a fresh pair), 413 oversized body, 429 brake. Accept a connect token only
 from your own agent over your trusted channel (TOFU). The node receives JSON control messages
 `hello`, `open {id}`, and `close {id}`. It replies `ready {id}` after its own local
@@ -152,26 +161,37 @@ and is dropped without closing the node (logged once per id); a `data` or `ready
 naming a never-seen, wrong-generation, or expired id is a node-side fault, logged and closed
 on the node `1003 unknown session id`; a `close` or `reject` for an unknown id is the
 expected teardown race and is only logged.
-One name holds one node socket: a second node connection is refused HTTP 409 before
-accept, so the live node and its sessions are undisturbed. Hitting `/v1/node/<name>`
-or `/v1/connect/<name>` without a WebSocket upgrade answers 426.
+One name holds one node socket: a second node connection without `?replace=1` is refused HTTP 409
+with `X-Relay-Node-Age` (whole seconds) before accept, so the live node and its sessions are undisturbed.
+Passing `?replace=1` with the node token closes the incumbent node socket `1001 node replaced` and
+closes its active operator sessions `1011 node disconnected` (so clients resume on the replacement node
+rather than aborting on an unknown `1001`); more than one replacement in 5 s is refused HTTP 429 with
+`Retry-After` while leaving the incumbent untouched.
+Self-service pairs may be renewed before expiry via `POST https://tcp.ssh.relay.ajam.dev/v1/renew/<name>` with
+`X-Relay-Token` set to the pair's `node_token` or `stop_token`: it returns `200 {"name","expires"}`
+extended to 72 h from now (never earlier), keeps all three tokens unchanged, and sends nothing to live
+sockets. `connect_token`, non-pair static names, and ended or expired pairs all answer `403` (an ended
+pair is never revived). Hitting `/v1/node/<name>` or `/v1/connect/<name>` without a WebSocket upgrade
+answers 426.
 Closing sockets no longer count toward presence or session capacity. Replacement nodes
 receive new sessions; late callbacks and old operator frames cannot affect those sessions.
 Nothing in this protocol assumes SSH, a specific client implementation, or a fixed local
 port. See `docs/08-reverse.md` in the source.
 
-## Reverse close codes (version 2026-12-25-r1)
+## Reverse close codes (version 2027-01-02-r2)
 
 Every close above, in one table. "Observed by" is the leg whose socket is
 closed — with one exception: when the relay itself closed the node socket for
-cause, the operator observes that cause too (the close is forwarded to its
-sessions instead of the `1011` default), so a `side: node` row can reach the
-operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
+cause (other than `1001 node replaced`, where operators always receive `1011
+node disconnected`), the operator observes that cause too (the close is forwarded
+to its sessions instead of the `1011` default), so a `side: node` row can reach
+the operator leg. Generated from `worker/src/reverse.js` at version 2027-01-02-r2.
 
 | Code | Reason | Observed by | Meaning and action |
 | --- | --- | --- | --- |
 | 1001 | operator stopped reverse relay | either | `POST /v1/stop/<name>` ran. Expected during revocation; do not retry the same name. |
 | 1001 | pair expired | either | The 72h pair TTL elapsed. Create a new pair with `POST /v1/pair`. |
+| 1001 | node replaced | node | Another node connected to `/v1/node/<name>?replace=1`. Active operators of the replaced node receive `1011 node disconnected` instead (not this row) so they resume cleanly. |
 | 1003 | unknown session id | node | Node frame named a never-seen, wrong-generation, or expired id (frames for a session closed within the last 30 s on the same node generation are dropped). Re-open the session; never invent addressing. |
 | 1003 | invalid control JSON | node | Node control was not JSON. Send `{"type":...,"id":...}` text frames only. |
 | 1003 | invalid session id | node | Control `id` is not 32 lowercase hex. Fix the id codec. |
@@ -181,6 +201,7 @@ operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
 | 1003 | binary frames required | operator | Operator sent a text frame. The operator leg is binary-only (it receives a text `ready`, it never sends one). |
 | 1008 | unknown role | either | Socket carried no role attachment. Unreachable through the normal connect paths; reconnect if seen. |
 | 1008 | wait for ready | operator | Operator data arrived before the node readied the session. Wait for the text `ready` frame. |
+| 1008 | not a member of the net | either | The key was removed from the net's signed index (or the net was deleted or dropped). Pairs and open legs of removed keys close with this code before `put` answers `200`. |
 | 1009 | control frame byte cap | node | Node JSON control exceeded 4 KiB. Keep controls small. |
 | 1009 | bad multiplex frame | node | Node binary frame under 32 bytes or over 65568 (32-byte id plus 65536 payload). Always prefix the full id. |
 | 1009 | session byte cap | operator | One session exceeded `max_reverse_session_bytes` in both directions (configured per host in `/relays.json`; `9007199254740991` means uncapped). Open a new session. |
@@ -190,7 +211,7 @@ operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
 | 1011 | node offline | operator | Operator data arrived with no node connected. Wait for the node and retry. |
 | 1011 | node disconnected | operator | The node socket ended without a reason the relay could forward (clean leave, network drop). When the relay itself closed the node for cause, the operator gets that cause instead. Reconnect the session. |
 | 1011 | socket error | either | Transport-level socket error. Reconnect. |
-| 1013 | node open timeout | operator | No `ready` within 15 s of `open`. The node must answer promptly or the session is reaped. |
+| 1013 | node open timeout | operator | No `ready` within 60 s of `open`. The node must answer promptly or the session is reaped. |
 | 1013 | reverse message rate cap | either | The optional per-name message fuse tripped. Back off. Production leaves it off (`REVERSE_MAX_MESSAGES_PER_MINUTE=0`). |
 | 1000 or 1011 | node-supplied | operator | Per-session refusal, not a fixed pair: node `close` relays as `1000`, node `reject` as `1011`, both carrying the node's own reason — or the literal type string when the node sent none — limited to 100 chars and 123 UTF-8 bytes without splitting a code point (`worker/src/reverse.js:364`). The `reject` text frame preserves the full reason. Parse the reason, not the code. |
 | 1000 | session ended | either | Answer to a client-initiated socket Close. The relay never leaves a closing socket hanging: the initiator gets a clean handshake instead of timing out to `1006`. |
@@ -203,6 +224,7 @@ operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
 | `?path=vpc` / `?path=direct` | force the egress road for this session |
 | `?dial=lazy` | dial on the first client byte instead of before the upgrade |
 | `?precheck=<ms>` | wait up to ms for the target's first bytes before completing the upgrade (clamped to the server cap, 400 ms; `0` skips — use for servers that wait for the client to speak first; a value that is not a number counts as absent) |
+| `?taken=frame` | opt into upload write-credit frames: `101` adds `X-Relay-Taken: 3145728`, first WS frame is text `{"type":"hello","taken":"frame","window":3145728}` (before a lazy dial too), followed by `{"type":"taken","bytes":T}` as `writer.write()` finishes. Unrequested clients never receive text frames or `X-Relay-Taken`. (`?end=frame` is intentionally not offered on Cloudflare Workers: measured 2026-12-25 on live edge, `writer.close()` closes the target read side too on both direct and VPC roads.) |
 | `?token=<t>` / `/t/<t>/connect/...` / `X-Relay-Token` | token, when the operator set one |
 
 ## Protocol (for other clients)
@@ -211,10 +233,11 @@ operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
    runtime's (a client that offers `permessage-deflate` gets it, one that offers nothing is
    uncompressed — the passthrough is byte-transparent either way).
 2. After `101`, **binary** frames carry raw TCP bytes verbatim in both directions.
-3. The TCP connection is dialed before the upgrade by default (timeout 10000 ms), so a
+3. The TCP connection is dialed before the upgrade by default (timeout 30000 ms), so a
    dead target comes back as a plain HTTP `502`; `?dial=lazy` dials on the first client byte instead.
 4. A WebSocket Close frame stops client→target delivery. With `allowHalfOpen`, the Worker keeps
-   the target socket briefly to coordinate closure; WebSocket Close is not a general TCP half-close.
+   reading the target and sending you its answer until the target closes or is silent for 24 h. The
+   target does not see the end of your input: WebSocket Close is not a general TCP half-close.
 5. A zero-length keepalive frame every 25 s (clients ignore empty
    payloads) keeps edge and proxy WebSocket idle cuts from killing a quiet session.
 6. Failures after `101` close the WebSocket with a reason; the `X-Relay-Session` header on the
@@ -233,12 +256,17 @@ operator leg. Generated from `worker/src/reverse.js` at version 2026-12-25-r1.
 - Guarded here: names that resolve into private space (vetted before dialing; the vetted literal is
   then dialed), internal-only suffixes, numeric hosts must be a strict dotted quad, blocked ranges
   (RFC1918, CGNAT, link-local, unique-local, multicast, 6to4, NAT64, benchmarking, documentation),
-  oversized frames, idle sessions (180000 ms of payload inactivity; transport keepalives
-  do not reset this), session caps (720 min /
-  8589934592 MiB). The address-based 120/minute admission brake
+  oversized frames, idle sessions (86400000 ms of payload inactivity; transport keepalives
+  do not reset this), session caps (10080 min /
+  no cap). The address-based 120/minute admission brake
   applies only to unauthenticated forward WebSocket attempts and public mint
   and pair-creation attempts (separate `mint:` and `pair:` keys). Authenticated sessions,
-  authenticated reverse requests, and diagnostics do not share that bucket.
+  authenticated reverse requests, and diagnostics do not share that bucket. The `/v1/net/...`
+  group endpoints carry a separate 600/minute per-address per-colo edge rate limit.
+- Split-HTTP (`/s/<sid>`) sessions end after 10 minutes without any request, 24 h without
+  payload, and 12 h in all: each holds a Durable Object that is billed for as long as it lives. So at most
+  512 live on this relay, and 128 from one address (IPv6 by /64); the next one gets `429`, which says which. A used
+  `<sid>` answers 410; open the next session with a new one.
 - A **token is required**: `?token=<t>`, the path form `/t/<t>/connect/...` (works with clients that can only change the URL), or header `X-Relay-Token`. Any public target is allowed with a valid token.
 - Cost: check current Cloudflare Workers, Durable Objects, and Workers VPC pricing before changing
   scale assumptions. The reverse relay admits explicit names only and hibernates idle sockets.
@@ -262,15 +290,16 @@ deployment is the fallback:
   reason in `middlewares`, in `/health` and here. `connect` is the first entry's URL.
 - **Probe.** The Worker that answers gets `https://<host>/health` from its colo twice, back to
   back (2500 ms timeout each, a new probe after 30 s), and keeps the faster as the probe's
-  time: the second usually reuses the first's connection. Either failing makes it `down`. Healthy: a 200 JSON object whose `ok` is
+  time: the second usually reuses the first's connection. Either failing makes the probe a miss. Healthy: a 200 JSON object whose `ok` is
   not false, not `paused`, and whose `roads.forward` is not false. `/health` never waits for
   a probe (clients time it); a middleware it has not seen yet reads `unknown`.
 - **State.** An estimate of the round trip from this colo: the minimum of the last 5 healthy
   probe times within 10 minutes, kept in the colo's cache (a new connection's handshakes only
   add, so the minimum is about one round trip). `probe_ms` is that minimum, `probe_median_ms`
   the median for information, `samples` how many. Hysteresis: `preferred` once it is under
-  150 ms, back to `slow` only over 200 ms. A failed probe is `down` at once and clears
-  the samples; the next healthy probe decides alone. So a middleware an ocean away stays `slow`
+  150 ms, back to `slow` only over 200 ms. After one missed probe the
+  state stays (`misses`, `miss_reason`) and the next probe is due after 5 s; 2 misses in a
+  row, or one after 5 minutes without a probe, are `down` and clear the samples; the next healthy probe decides alone. So a middleware an ocean away stays `slow`
   and this deployment's nearby edge goes first, and one cold connection does not move a rank.
 - **Token.** One `MINT_SECRET` signs tokens here and on every middleware: a token minted by
   either works on both until it expires. Rotating `MINT_SECRET` ends every minted token, on
@@ -284,9 +313,9 @@ deployment is the fallback:
 
 Configured here, as seen from this colo when the page was generated:
 
-- `mw-lax-1.ssh.relay.ajam.dev` — mw-lax-1 (us-west, LAX): **slow** (probe 267 ms); `wss://mw-lax-1.ssh.relay.ajam.dev/connect/{host}/{port}`, `https://mw-lax-1.ssh.relay.ajam.dev/health`
+- `mw-lax-1.ssh.relay.ajam.dev` — mw-lax-1 (us-west, LAX): **slow** (probe 262 ms); `wss://mw-lax-1.ssh.relay.ajam.dev/connect/{host}/{port}`, `https://mw-lax-1.ssh.relay.ajam.dev/health`
 
-## Forward close codes (version 2026-12-25-r1)
+## Forward close codes (version 2027-01-02-r2)
 
 Every Close the forward road sends after `101`. A reason in angle brackets carries the
 runtime's or the target's text in that place. Before `101`, refusals are plain HTTP: `400`
@@ -296,7 +325,8 @@ reachable (also an IPv6 target, below), `503` paused or unconfigured.
 | Code | Reason | Meaning and action |
 | --- | --- | --- |
 | 1000 | target closed | The target closed its TCP connection after sending data. The normal end. |
-| 1000 | client half-closed, target idle for 15s | You sent Close; the relay kept reading the target until it was silent for 15 s. |
+| 1000 | client half-closed, target idle for 24h | You sent Close; the relay kept reading the target until it was silent for 24 h. |
+| 1000 | client gone, target idle for 15s | Your connection broke without a Close, or you sent Close without ever sending a byte. |
 | 1000 | client closed before the target was dialed | Close arrived before a lazy dial (`?dial=lazy`) happened. Nothing was sent. |
 | 1001 | idle timeout | No payload in either direction for the idle limit (keepalives do not count). Reconnect. |
 | 1001 | session time cap | The session reached its time cap. Reconnect. |
@@ -311,14 +341,22 @@ reachable (also an IPv6 target, below), `503` paused or unconfigured.
 | 1011 | client send failed: <error> | Sending to the client failed. |
 | 1011 | client error | The client WebSocket reported an error. |
 | 1011 | <read error> | Reading the target failed; the reason is the runtime's text (for example `Network connection lost.`). Reconnect. |
-| 1013 | client receive stalled | Over 4 MiB was queued for the client and it read nothing for 60 s. Read faster or reconnect. |
+| 1013 | client receive stalled | The client read nothing for 60 s with over 4 MiB queued for it, or with less while this relay was short of memory. Read faster or reconnect. |
 | 1013 | client receive backlog | Over 8 MiB queued for the client (reading the target pauses at 4 MiB, so this is a guard). Read faster. |
+| 1013 | target write stalled | The target took none of your bytes for 60 s while this relay was short of memory. Reconnect. |
 | 1013 | target write backlog | Over 4 MiB of client frames waiting for the target. Slow down; the target is not reading. |
 
 Flow control: the relay reads the target only while the client keeps up. Above 4 MiB queued
 for the client it stops reading the target (the target's TCP window then closes) and resumes
 below 1 MiB, so a slow client slows the target instead of growing the relay's queue. Writes
-to the target go in pieces of at most 32 KiB.
+to the target go in pieces of at most 32 KiB. With `?taken=frame`, the relay advertises a
+3 MiB (`3145728` bytes) upload window in `X-Relay-Taken` and in the initial `hello` text
+frame, and emits `{"type":"taken","bytes":T}` after each `N/8` (384 KiB) more bytes written and
+when the client→target write queue empties with at least 64 KiB uncounted — never more than one
+per 64 KiB, so less than 64 KiB can remain uncounted (the 4 MiB `1013 target write backlog`
+ceiling remains enforced). `T` counts cumulative payload bytes taken by the relay's connection
+to the target (`writer.write()` completion into the Workers runtime / OS socket send buffer,
+bounding the relay's write queue — not remote TCP ACK or target application read).
 
 ## IPv6 targets
 
