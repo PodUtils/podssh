@@ -5,7 +5,7 @@ pub const EACH: &[&str] = &[
     "--hosts-file FILE takes one host list per line, or - for stdin. --all uses literal Host names (-F CONFIG). --home DIR --all runs on warm mux machines. Omit HOSTS for these options.",
     "--watch SECONDS polls for changes until interrupted or --timeout. --disk-limit PERCENT checks the root filesystem. --hook PROGRAM runs locally with event and host arguments. --jsonl gives one object per change.",
     "--host-timeout SECONDS includes login. --timeout SECONDS covers all hosts. --jsonl flushes one host record at a time. A sent command with kind unknown may still run. Never retry it automatically.",
-    "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need sh, mktemp -d, rm, head -c and /dev/fd there.",
+    "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.",
     "podssh each HOSTS -- COMMAND runs one command on each host of a comma list, [user@]host[:port],..., through the \
      relay or with --direct. It takes the connection flags of podssh ssh: -p and -l for each host that names none, \
      -i, -o, -F and -J; the Host blocks of ssh_config apply to each host as podssh ssh applies them. A host can be a \

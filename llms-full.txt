@@ -2802,8 +2802,7 @@ podssh each
 
   --script FILE takes arguments after the host. It sends up to 16 MiB to sh or
   the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to
-  16 MiB of input. Together they need sh, mktemp -d, rm, head -c and /dev/fd
-  there.
+  16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.
 
   podssh each HOSTS -- COMMAND runs one command on each host of a comma list,
   [user@]host[:port],..., through the relay or with --direct. It takes the
@@ -3462,8 +3461,7 @@ podssh run
 
   --script FILE takes arguments after the host. It sends up to 16 MiB to sh or
   the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to
-  16 MiB of input. Together they need sh, mktemp -d, rm, head -c and /dev/fd
-  there.
+  16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.
 
   podssh run HOST -- COMMAND copies the project here (the working directory, or
   --from DIR) to the host. It then runs the command in its far directory, on
