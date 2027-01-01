@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1386 entries: 105 open, 26 partial, 26 blocked, 1229 done.**
+**1381 entries: 103 open, 25 partial, 26 blocked, 1227 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 19 | 8 | 6 | 187 | 220 |
-| P2 | 62 | 15 | 9 | 477 | 563 |
-| P3 | 24 | 3 | 11 | 557 | 595 |
-| **All** | 105 | 26 | 26 | 1229 | 1386 |
+| P1 | 18 | 7 | 6 | 188 | 219 |
+| P2 | 62 | 15 | 9 | 474 | 560 |
+| P3 | 23 | 3 | 11 | 557 | 594 |
+| **All** | 103 | 25 | 26 | 1227 | 1381 |
 
 ## Entries
 
@@ -1399,7 +1399,7 @@ repository and CI).
 | [T-1390](ssh.md) | P3 | S | M10 | defect | open | A kept password that the server refuses only by a disconnect stays kept |
 | [T-1391](multi.md) | P2 | S | M10 | defect | open | A server that closes without a word is dialed 21 times in five minutes |
 | [T-1392](repo.md) | P1 | S | M10 | defect | done | The eleven `link::ssh` tests skip with no word in each Linux gate |
-| [T-1393](release.md) | P1 | S | none | defect | partial | The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation |
+| [T-1393](release.md) | P1 | S | none | defect | done | The `image` job of `release.yml` fails on its check of the pushed image, so the image has no attestation |
 | [T-1394](release.md) | P2 | S | none | chore | open | The release files are built with two versions of Rust |
 | [T-1395](multi.md) | P3 | S | M10 | feature | open | `mux status` does not name the commit of the running mux |
 | [T-1396](mesh.md) | P3 | S | M10 | feature | open | `ping node://` takes no `--pair-file` |
@@ -1430,7 +1430,7 @@ repository and CI).
 | [T-1421](multi.md) | P2 | M | M10 | defect | done | A road that a mux gave up goes on dialing until its session ends |
 | [T-1422](resume.md) | P2 | S | M10 | defect | done | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
 | [T-1423](resume.md) | P2 | S | M10 | defect | done | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |
-| [T-1424](release.md) | P2 | S | M10 | chore | open | Two files of a release are not in `SHA256SUMS` |
+| [T-1424](release.md) | P2 | S | M10 | chore | done | Two files of a release are not in `SHA256SUMS` |
 | [T-1425](copy.md) | P1 | L | M10 | feature | open | A copy between two far hosts goes through a local temporary file, and takes no folder |
 | [T-1426](multi.md) | P2 | S | M10 | feature | open | A program reads the internal files of a home to learn which processes and which settings run |
 | [T-1427](cli.md) | P1 | M | M10 | feature | open | No one document gives the capabilities, the JSON versions and the exit codes of this podssh |

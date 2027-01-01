@@ -38,10 +38,10 @@ core: the handshake, a host key that does not change, and key authentication.
 1. Add crates/podssh-ssh/src/server/ (see Decision), files under 500 lines,
    with one entry point that takes a stream. Invariant: it never listens.
    Each request handler answers: russh's defaults send no reply, and a client
-   waits (podssh: 30 s, `crates/podssh-ssh/src/reply.rs:15`).
+   waits (podssh: 30 s, `crates/podssh-ssh/src/reply.rs:16`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
-   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:777`).
+   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:778`).
 3. Host key: `--host-key FILE`, else a file in the first usable directory of
    the cache chain, made with `keygen::generate` and `keygen::write_pair`.
    Invariant: never overwritten; the loser of a `create_new` race reads the
@@ -317,7 +317,7 @@ the entry joins the work order by its priority.
   written by a task of their own, which drains the rest after a broken pipe; past that queue the
   connection waits. The window of each channel apart is T-118's.
 - `exit-signal` is not a method of russh's `ChannelWriteHalf`; the connection's `Handle` sends it
-  (`vendor/russh/src/server/session.rs:453-474`) through the same queue as the channel's writers,
+  (`vendor/russh/src/server/session.rs:452-473`) through the same queue as the channel's writers,
   so the order of Approach item 6 holds. `Sig` has no `PartialEq`, and its own `name` and
   `from_name` are private (`vendor/russh/src/lib_inner.rs:351-387`): `crates/podssh-ssh/src/signals.rs:26-64`
   becomes one table read both ways (`number` and `from_number`); a number with no name is sent as
@@ -487,7 +487,7 @@ the entry joins the work order by its priority.
 - russh is 0.65.0 from `vendor/russh` (T-107's Correction). A `ChannelOpenHandle` that is dropped
   still refuses with `AdministrativelyProhibited` (`vendor/russh/src/lib_inner.rs:614-623`), and
   `ChannelOpenFailure::Other { code, reason }` sends its own code and words
-  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1154-1186`):
+  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1153-1185`):
   so a refusal of code 2 with the dial's words is `Other { code: 2, .. }`, as `ConnectFailed` carries
   the fixed words "Connect failed". russh's client maps code 2 back to `ConnectFailed` and gives the
   words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-636`),
@@ -1128,10 +1128,10 @@ out with matching digests.
   T-079), and the operator connects through the relay (T-084).
 - Read: `vi`, `less` and `top` need a real pty (`docs/terminal.md:257-261`).
   The measured sandboxes have no `/dev/ptmx` (`docs/target-environment.md:26`,
-  `docs/STATUS.md:545`). With no pty device, no podssh code can give the child
+  `docs/STATUS.md:548`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:124`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:817`; measured: `docs/STATUS.md:553`). 200 MiB each way
+  (`docs/relay.md:817`; measured: `docs/STATUS.md:556`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -2027,7 +2027,7 @@ Correction):
 
 - Data past a peer's window still waits in each channel's `pending_data`
   (`vendor/russh/src/lib_inner.rs:517`), and the server's loop takes no message from a `Handle` while
-  any channel holds some (`vendor/russh/src/server/session.rs:717` and `vendor/russh/src/server/session.rs:841`).
+  any channel holds some (`vendor/russh/src/server/session.rs:716` and `vendor/russh/src/server/session.rs:840`).
   But serve's output never puts data there: each output goes through a channel's writer, which waits
   for that channel's window (`vendor/russh/src/channels/io/tx.rs:82`, `poll_writable`), and T-108
   already wrote it so: `pump` (`crates/podssh-ssh/src/server/child.rs:297`) reads 32 KiB, and reads
@@ -3048,7 +3048,7 @@ no reason (`docs/target-environment.md:88-89`).
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
-- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:545`):
+- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:548`):
   the mode bits pass there, the exec fails, and `access(X_OK)` fails. doctor
   runs a real copy, as "only a real attempt tells them apart"
   (`crates/podssh-cli/src/doctor/host.rs:246-248`).
@@ -3104,7 +3104,7 @@ a data file `dash` (mode 0644), a data file with mode 0755 (the spawn or its
 run fails), a link to a missing file and a good shell: each failure is
 named, and the good shell wins. A planted `exists()` test fails the
 directory case (`t222-exists-test`). A copy of `/bin/sh` in `/dev/shm`
-(noexec: `docs/STATUS.md:492`) is refused as `--shell`, in serve_shell.rs
+(noexec: `docs/STATUS.md:495`) is refused as `--shell`, in serve_shell.rs
 and through the binary in crates/podssh-cli/tests/serve_openssh.rs, each
 "did not run" where `/dev/shm` is not noexec. The binary refuses a missing
 named shell with 78, and OpenSSH's client meets the same line. The static
@@ -3122,10 +3122,10 @@ the entry joins the work order by its priority.
   `/bin/sh` after it. That choice is the client's, and stays apart; the server's search is
   crates/podssh-ssh/src/server/shell.rs. `serve` is a verb since T-107, with its flags in
   `crates/podssh-cli/src/flags/serve.rs` (Approach item 6's `flags.rs` is that file).
-- `docs/STATUS.md:544` is now the head of a table of two sandboxes and says nothing of noexec. The
-  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:492`, `docs/STATUS.md:519`),
+- `docs/STATUS.md:547` is now the head of a table of two sandboxes and says nothing of noexec. The
+  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:495`, `docs/STATUS.md:522`),
   and a home that runs no program is podvm's `/state/home` (`docs/target-environment.md:37-44`).
-  The Prove's `docs/STATUS.md:490` is `docs/STATUS.md:492`.
+  The Prove's `docs/STATUS.md:493` is `docs/STATUS.md:495`.
 - doctor's "only a real attempt tells them apart" moved to `crates/podssh-cli/src/doctor/host.rs:232`.
 - Approach item 2's spawn that fails: glibc's `execvp`, which Rust's `Command` calls with a
   `pre_exec`, hands a file that the kernel refuses with ENOEXEC to `/bin/sh` as a script, so the
@@ -3194,10 +3194,10 @@ criterion of M5 (T-113) needs them.
 
 - Read: `podssh doctor` asks for a pty with `posix_openpt`
   (`crates/podssh-cli/src/doctor/unix.rs:95-153`). Both real sandboxes have no
-  `/dev/ptmx` (`docs/STATUS.md:545`), and the target has no `/dev/pts`
+  `/dev/ptmx` (`docs/STATUS.md:548`), and the target has no `/dev/pts`
   (`docs/target-environment.md:26`).
 - Read: the box and the sandboxes run with `NoNewPrivs=1` and a seccomp
-  filter (`docs/STATUS.md:508`). With `NoNewPrivs=1`, a process can add a
+  filter (`docs/STATUS.md:511`). With `NoNewPrivs=1`, a process can add a
   filter of its own; a filter is inherited by each child.
 - Read, not measured here: for a program, a tty is the success of the tty
   `ioctl` calls on its descriptors. musl's `isatty` calls `TIOCGWINSZ`;
@@ -3281,8 +3281,8 @@ instance can be one more path of that list, and serve grants a `pty-req` on what
 
 2026-11-13 (T-248's draft; the measurements are [docs/research/serve-tty.md](../docs/research/serve-tty.md)).
 
-- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:544`, the
-  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:507`, and the refusals of `unshare`, `mount` and
+- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:547`, the
+  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:510`, and the refusals of `unshare`, `mount` and
   `chroot` `docs/target-environment.md:19`.
 - The third Premise holds, measured: a static glibc 2.39 `isatty` asks `TCGETS` and a static musl one
   `TIOCGWINSZ`.
@@ -3529,10 +3529,10 @@ Read at `2042200`:
   and the key exchange and the login run in the session that
   `vendor/russh/src/server/mod.rs:1237` spawns.
 - In the session, the inactivity timer starts again at each event
-  (`vendor/russh/src/server/session.rs:887-891`): a cut for silence, not a deadline.
+  (`vendor/russh/src/server/session.rs:886-890`): a cut for silence, not a deadline.
 - T-124's step 4 asks for a cap with no time: its Approach, step 4, says "a cap on connections at
   once and on connections that have not authenticated".
-- What a deadline needs is there: `vendor/russh/src/server/session.rs:488` (`Handle::disconnect`) and
+- What a deadline needs is there: `vendor/russh/src/server/session.rs:487` (`Handle::disconnect`) and
   `vendor/russh/src/lib_inner.rs:315` says "TooManyConnections = 12,".
 
 ## Approach
@@ -3586,8 +3586,8 @@ follows and the test of the listener that this Prove extends. T-124 waits for T-
 ## Correction
 
 2026-11-24 (a drafting agent), read at `e9db680f`: each line of the Premise holds there
-(`vendor/russh/src/server/mod.rs:1393` and `:1237`, `vendor/russh/src/server/session.rs:885-891`,
-`vendor/russh/src/server/session.rs:488`, `vendor/russh/src/lib_inner.rs:315`), and the server of
+(`vendor/russh/src/server/mod.rs:1393` and `:1237`, `vendor/russh/src/server/session.rs:884-890`,
+`vendor/russh/src/server/session.rs:487`, `vendor/russh/src/lib_inner.rs:315`), and the server of
 T-107 is `crates/podssh-ssh/src/server/`. Drafted with T-124 in one worktree, as its Start condition
 asks for T-124's listener and test: this entry's commit comes after T-124's. Two refinements of the
 Approach:
@@ -4600,7 +4600,7 @@ Why (b) first. It is the only path that a stock `ssh user-a@gateway` can use wit
 client, which is the Prove of this entry. It works against a stock sshd, as `TrustedUserCAKeys` is
 OpenSSH's own feature (not read here). The parts exist: the certificate is `pod-relay`'s `Mint` with
 principals, a window and critical options (PodUtils/podcrates v0.82.0, `src/grant/cert.rs:149-210`), and
-russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:678-686`),
+russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:675-683`),
 the key a fresh one for each login. The gateway proves the first hop itself: the user's signature is
 verified before any callback that can dial (`encrypted.rs:1225-1239`), and the route table lists the
 keys that may take a route.
@@ -7558,7 +7558,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:989-1007`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:4038-4049`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:4031-4042`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own

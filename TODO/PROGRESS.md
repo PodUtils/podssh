@@ -7,15 +7,14 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-31; the next session may resume on another host.
+Read on 2027-01-01; the next session may resume on another host.
 
 1. **The gate.** A push to `main` queues its gate behind the one before and off `main` a newer push cancels, so a
-   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `caad10262` CI run 52855708984 passed each job,
-   `macos` among them (its second try: the first got no machine).
-2. **Releases.** The newest beta is `v1.1.0-beta.5` (2026-12-30, at `9b8588f03`, tag run 52831282456: the door of a node
-   follows the lists of its owner, T-1319, T-1372 and T-1412, and a mux and a session lose fewer roads, T-1376, T-1378,
-   T-1413 to T-1417; PodUtils/podcrates `v0.100.0`). Its `image` job was red, so the image has no
-   attestation (T-1393). The newest stable is `v1.0.1` (2026-11-03, at `6ece1f9`). A beta goes out whenever it is needed
+   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`). At `dea5d1fba` CI run 53187876951 passed each job
+   at its first try.
+2. **Releases.** The newest beta is `v1.1.0-beta.6` (2027-01-01, at `dea5d1fba`, tag run 53195702638: a home of many
+   machines in one process, for programs, with a lock, a drain and a jump over a program, and hung machines that hold no
+   other up; PodUtils/podcrates `v0.102.0`). The newest stable is `v1.0.1` (2026-11-03, at `6ece1f9`). A beta goes out whenever it is needed
    and waits for no migration (the owner, 2026-12-25), after its gate and a black-box pass (T-809). podssh stays a beta
    until the owner calls it stable, and nothing goes to crates.io (T-687).
 3. **The milestone** is M10 (Q63, `docs/mesh.md`). Its items 0 to 3 are done but for T-106 (the operator's tailnet); of
@@ -93,8 +92,8 @@ Read on 2026-12-31; the next session may resume on another host.
 
 ## Next
 
-In order (2026-12-30): (1) a red job of the gate, and what testers find in `v1.1.0-beta.5`; (2) the "Work order" below:
-`v1.1.0-beta.6`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
+In order (2027-01-01): (1) a red job of the gate, and what testers find in `v1.1.0-beta.6`; (2) the "Work order" below:
+`v1.1.0-beta.7`, then `podssh net`; (3) what is left of the twelfth pass: T-1285, T-1288,
 T-1289, T-1290; (4) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement
 of memory and copies with 40 machines.
 
@@ -109,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1386 entries: 105 open, 26 partial, 26 blocked, 1229 done.
+`TODO/INDEX.md` holds 1381 entries: 103 open, 25 partial, 26 blocked, 1227 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -120,9 +119,9 @@ one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is r
 operator interrupts it.
 
 After fixing a red gate or a test that fails at random, take the Windows network change and wake (T-1434), then the dial cap (T-1436).
-Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below. Check the busy restart (T-1450) before the release.
+Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below, and the busy restart (T-1450).
 
-1. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
+1. The gate runs each test that needs a relay or an sshd (T-1453).
 2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
 3. All roads on by default, and "fewer than three stand" shown (T-1379).
@@ -162,7 +161,7 @@ Behind it:
 
 **The rest of the warm SSH** (GitHub #461 to #463, and dot-bridge's needs), beside that order by priority: T-1300 (partial: a file of
 ssh_config names a program), T-1305, T-1306, T-1354 (the burst and the first login), T-1355 to T-1357, T-1307, T-1308, T-1310,
-T-1299 (after its security review), T-1332 to T-1339, T-1342, T-1369, T-1370, and the other entries of 2026-12-29 (T-1388 to T-1391, T-1393 to T-1409 and T-1411) by
+T-1299 (after its security review), T-1332 to T-1339, T-1342, T-1369, T-1370, and the other entries of 2026-12-29 (T-1388 to T-1391, T-1394 to T-1409 and T-1411) by
 their priority.
 
 **The rules of the order**, first to last:

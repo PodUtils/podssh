@@ -1,15 +1,17 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-31, for a session with no memory of the last
+The facts that change from day to day, read on 2027-01-01, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## Where things stand
 
-- **`v1.1.0-beta.5` is out** (2026-12-30, `9b8588f03`, tag run 52831282456). Its notes say what was checked
-  (`docs/releases/v1.1.0-beta.5.md`). The image has no attestation (T-1393). No repaired `v1.0.x` comes.
-- **Next:** what beta.5 left, then `v1.1.0-beta.6` (`TODO/PROGRESS.md`, "Work order").
+- **`v1.1.0-beta.6` is out** (2027-01-01, `dea5d1fba`, tag run 53195702638). Its notes say what was checked
+  (`docs/releases/v1.1.0-beta.6.md`). No repaired `v1.0.x` comes.
+- **Next:** what beta.6 left, then `v1.1.0-beta.7` (`TODO/PROGRESS.md`, "Work order").
+- **Before a push to `main`:** the library tests and the changed programs of tests on a real Windows too; the gate of
+  GitHub runs its Windows job for an hour and is the last place to learn of a red one.
 - **Runners:** GitHub can be short of Apple silicon (`macos-15`): a job that is "not acquired" is run again with
   `gh run rerun ID --failed`, which works only once the whole run has ended.
 - **The gate:** a push to `main` queues its gate behind the one before; off `main` a newer push cancels. To gate a

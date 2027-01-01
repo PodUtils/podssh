@@ -1633,7 +1633,7 @@ refusal of a release signed before the move (`v1.1.0-beta.3` or older), and fail
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1668,6 +1668,9 @@ that workflow and not `release.yml`, which the release page would have to say.
 2026-12-31: that workflow is `.github/workflows/image-attest.yml`, by hand on `main` with the tag as input. It also asks that each published
 file has its provenance from `release.yml` at the tag, and that each image holds what `packaging/ghcr/Dockerfile` makes and no more
 (`scripts/check-image-shape.sh`). The two checks of an image ran on a Linux host against a local registry. The workflow has not run.
+2027-01-01: the workflow ran for `v1.1.0-beta.5` (run 53082007528) and attested its image. The `image` job of the tag run 53195702638 of
+`v1.1.0-beta.6` is green, and `gh attestation verify oci://ghcr.io/podutils/podssh:v1.1.0-beta.6 --owner PodUtils` names `release.yml` at the
+tag as the signer.
 
 # T-1394: The release files are built with two versions of Rust
 
@@ -1702,7 +1705,7 @@ Each file of a dry run names the same compiler. Read with `rustc` marks of each 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -1729,6 +1732,12 @@ is missing and not on the list of two.
 dry run. `.github/workflows/release-proofs.yml` asks for the lines from `v1.1.0-beta.6` on. The `podssh update` of `v1.1.0-beta.5` and the
 installer look up single lines, so more lines do not stop them (read in pod-release `v0.100.0` and in the installer's core, not run).
 `pod-release` refuses a line that the index does not name, so the index names the files too. Tried on a Linux host with small files.
+
+## Done
+
+2027-01-01: `v1.1.0-beta.6` has 17 files and 15 lines in `SHA256SUMS`, each right; without one are the sums and their signature. The dry run
+53187878085, the tag run 53195702638 and `release-proofs.yml` 53200949019 passed. `podssh update` of `v1.1.0-beta.5` takes the release on
+Linux, macOS and Windows (`update-live.yml` 53200952875).
 
 # T-1443: update swaps the binary with no check of the installed services
 

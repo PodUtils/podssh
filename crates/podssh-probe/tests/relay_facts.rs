@@ -120,7 +120,7 @@ fn plant_renamed_operator_path_fails() {
 
 #[test]
 fn plant_changed_node_open_timeout_fails() {
-    let planted = mutate(SPEC_COPY, "within 15 s of `open`", "within 45 s of `open`");
+    let planted = mutate(SPEC_COPY, "within 60 s of `open`", "within 45 s of `open`");
     assert_fact_fired(&planted, "node-open-timeout");
 }
 
@@ -308,8 +308,8 @@ fn a_heading_whose_version_changed_still_names_its_section() {
         .replace("## Reverse close codes (version 2027-01-02-r2)", "## Reverse close codes (version 2027-02-01-r1)");
     assert_ne!(renamed, SPEC_COPY, "the plant must change the heading");
     let moved = moved_of(&insert_before(&renamed, 161, "A line that the relay inserted.\n"));
-    assert!(moved.iter().any(|m| m.fact_id == "bad-multiplex-frame-is-1009" && m.to == 186), "{moved:?}");
-    assert!(moved.iter().any(|m| m.fact_id == "node-open-timeout" && m.to == 194), "{moved:?}");
+    assert!(moved.iter().any(|m| m.fact_id == "bad-multiplex-frame-is-1009" && m.to == 207), "{moved:?}");
+    assert!(moved.iter().any(|m| m.fact_id == "node-open-timeout" && m.to == 215), "{moved:?}");
 }
 
 fn assert_fact_fired(planted: &str, fact_id: &str) {
