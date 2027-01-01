@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn an_upload_belongs_to_one_connection() {
         let (much, little) = (40 * BULK, BULK / 2);
-        let rows: [(u64, &[u64], &[bool]); 6] = [
+        let rows: [(u64, &[u64], &[bool]); 7] = [
             (little, &[], &[false]),
             (much, &[], &[true]),
             (much, &[little, 0], &[true, false, false]),

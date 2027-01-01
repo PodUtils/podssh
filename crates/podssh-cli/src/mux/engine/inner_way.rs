@@ -65,7 +65,14 @@ mod tests {
         ] {
             assert_eq!(server_address(windows), Some((ip("10.0.0.1"), 22)), "{windows:?}");
         }
-        for none in ["", "$SSH_CONNECTION %SSH_CONNECTION%", "\n", "This account is closed", "10.0.0.9 5022 10.0.0.1", "a b c d"] {
+        for none in [
+            "",
+            "$SSH_CONNECTION %SSH_CONNECTION%",
+            "\n",
+            "This account is closed",
+            "10.0.0.9 5022 10.0.0.1",
+            "a b c d",
+        ] {
             assert_eq!(server_address(none), None, "{none:?}");
         }
     }

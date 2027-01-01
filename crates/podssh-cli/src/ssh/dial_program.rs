@@ -195,9 +195,7 @@ pub(crate) async fn dial_with(
                     .map_or_else(|| format!("was ended by {status}"), |code| format!("ended with exit code {code}"));
                 (How::Ended(status.code()), format!("the program of {of} {how} before an SSH server answered"))
             }
-            None => {
-                (How::Ended(None), format!("the program of {of} closed its output before an SSH server answered"))
-            }
+            None => (How::Ended(None), format!("the program of {of} closed its output before an SSH server answered")),
         },
         Err(_) => {
             let limit = program.limit.as_secs();
