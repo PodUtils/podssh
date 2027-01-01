@@ -10124,7 +10124,7 @@ rounds: 10.2 and 10.5 s, and 16.1 and 16.3 s with the code of beta.6, whose log 
 # T-1453: GitHub's gate passes some 80 programs of the relay's tests without running them
 
 **Source:** the release run of beta.6, 2027-01-01, no issue
-**Category:** test
+**Category:** defect
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
@@ -10147,7 +10147,7 @@ A step `relay` of the gate, with the tools, that runs each program of the tests 
 
 ## Prove
 
-The step in CI, with the number of its tests; without openssl it fails.
+`sh scripts/gate.sh relay` in the build image, here and in CI, with the number of its tests; without openssl it fails.
 
 # T-1454: On Windows a relay that is down for a moment loses the resumable layer for a day
 
