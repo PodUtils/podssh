@@ -10296,10 +10296,10 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
   the words of the way records the consent and does not keep the flag.
   Where the words changed, each command ends with 78 and names the first word
   that differs; `--allow-proxy-command` allows the new words in place of the
-  old. Another host of the same `Host *` block needs its own. A run in the
-  background (`-f`, `--detach`, `mux start`), also one that `--restart` starts
-  again, has the record alone: the flag allows nothing there, as nobody would
-  see it. The record keeps the newest 500.
+  old. Another host of the same `Host *` block needs its own. With `-f`, `--detach` and
+  `mux start` the flag shows and records the words before the run goes to the background. From
+  there on, also where `--restart` starts it again, the record alone counts: words that changed
+  since are shown to nobody, and are refused. The record keeps the newest 500.
 - **With no record** podssh asks at a terminal (`[y/N]`). With no terminal, or
   with `BatchMode yes`, it ends with 78 and names the program.
 - **No shell.** OpenSSH gives the words of `ProxyCommand` to your shell; podssh splits them
@@ -10326,7 +10326,7 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
 - The host key is checked as on each other road, by `known_hosts` and
   `StrictHostKeyChecking`. The strict pin of `exec:` on the command line is not
   asked for. The end of the program, its limit and its stderr are as in the
-  section above.
+  section above. A `KnownHostsCommand` has 30 s, whatever `ConnectTimeout` says.
 - `-v` says "connected in 2.0 s, of which the proxy took 1.1 s".
 - `-G` shows the command only where it would start. `podssh mcp` gives its
   clients no way to allow one.
