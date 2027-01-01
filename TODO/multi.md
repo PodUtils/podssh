@@ -8274,3 +8274,59 @@ Share one registry read among all commands waiting for the same takeover decisio
 ## Prove
 
 Run `cargo test -p podssh-cli --test mux_takeover` under load.
+
+# T-1456: A `mux exec` whose command was sent waits for ever where the mux itself stands still
+
+**Source:** a test of `v1.1.0-beta.6` from the outside, 2027-01-01, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A mux whose process is stopped, or whose host has no processor for it, answers nobody. A command that was not sent ends with its limit
+(`--wait`), and one that was sent waits with no line and no end. A program that calls `mux exec` cannot tell that from a long command.
+
+## Premise
+
+- Measured, 2027-01-01, Linux, the mux stopped with `SIGSTOP` after the command was sent: `mux exec` says nothing and does not end.
+- Read: `docs/releases/v1.1.0-beta.6.md`, "Known limits".
+
+## Approach
+
+The client asks the mux on a connection of its own, as `mux check` does, each 30 s while the command runs. With no answer it says so on
+stderr and in the JSON of `--result`, and goes on waiting, as the command can run on. With `--mux-silent SECONDS` it ends then: `sent`
+true, `lost` true, `kind` `unknown`, never a second try. A sleep of the host counts for nothing.
+
+## Prove
+
+`cargo test -p podssh-cli --test mux_faults`: a stopped mux, with the option and without it; one that stands still for 8 s is no loss.
+
+# T-1457: `podssh operator --ca-file` with a file that is not there gives 69
+
+**Source:** a test of `v1.1.0-beta.6` from the outside, 2027-01-01, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A CA file that cannot be read is the user's slip, and the exit codes give 66 for a file that is named and not there. `operator` finds it
+only in the TLS handshake and says 69, unavailable, so a program tries again.
+
+## Premise
+
+- Measured, 2027-01-01: `podssh operator --ca-file /no/such NAME` ends with 69.
+- Read: `crates/podssh-cli/src/operator.rs:162` takes the name of the file and reads nothing.
+
+## Approach
+
+Each command that takes `--ca-file` or `PODSSH_CA_FILE` reads the file before it dials, in one place, and refuses it with 66 and its name.
+
+## Prove
+
+`cargo test -p podssh-cli --test exit`: a table of the commands that take the flag, each with a file that is not there.
