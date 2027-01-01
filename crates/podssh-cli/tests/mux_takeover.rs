@@ -214,10 +214,12 @@ fn the_guard_becomes_the_new_program() {
         let program = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap();
         assert_eq!(program, copy, "{pid}");
     }
-    assert_eq!(zombies(guard), 0);
+    // The guard takes the end of a child soon after it, and not in the same moment.
+    let taken = || wait("the guard took the ends of its children", SOON, || (zombies(guard) == 0).then_some(()));
+    taken();
     lab.kill(lab.pid(Who::All));
     lab.all_up();
-    assert_eq!(zombies(guard), 0);
+    taken();
 }
 
 /// A process with another version of these messages is stopped, the new one
