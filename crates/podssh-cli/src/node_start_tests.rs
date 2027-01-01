@@ -363,6 +363,33 @@ async fn only_a_relay_that_refuses_for_load_holds_up_the_pair() {
     }
 }
 
+/// A relay that starts again answers `503` for some seconds: the pair is back
+/// at its runner's pace. One that says so for a minute is left alone.
+#[tokio::test(start_paused = true)]
+async fn a_short_503_keeps_the_pair_s_own_pace_and_a_long_one_does_not() {
+    let (start, _) = start(&[PAIR, DERP]);
+    let say = start.pair_lines("test", false);
+    let full = BUSY.replace("429", "503");
+    let inner = async {
+        for outage in 0..2 {
+            let began = Instant::now();
+            loop {
+                let (at, lasted) = (Instant::now(), began.elapsed());
+                say(format!("{full}; connecting again in 10.0 s"));
+                tokio::time::sleep(SECOND * 10).await;
+                let waited = at.elapsed();
+                if lasted >= LOAD {
+                    assert!((LOAD..=LOAD * 2).contains(&waited), "{waited:?} in the outage {outage}");
+                    break;
+                }
+                assert_eq!(waited, SECOND * 10, "{lasted:?} in the outage {outage}");
+            }
+            say("online: the relay takes this pair's sessions".into());
+        }
+    };
+    start.pace_pair(inner, std::future::pending()).await;
+}
+
 /// A road that moves with no loss between says its new place, once.
 #[test]
 fn a_move_of_a_road_that_stands_is_said() {

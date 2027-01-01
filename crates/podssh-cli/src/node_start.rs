@@ -19,7 +19,9 @@ use tokio::sync::watch;
 // The waits between two attempts of a road.
 #[path = "node_start_waits.rs"]
 mod waits;
-pub(crate) use waits::{refused_for_load, Pause, LOAD, STOOD};
+#[cfg(any(test, feature = "iroh"))]
+pub(crate) use waits::refused_for_load;
+pub(crate) use waits::{Overload, Pause, LOAD, STOOD};
 
 use crate::exitmap::Fault;
 use crate::node_health::{self, State, PAIR, TUNNEL};
@@ -188,7 +190,7 @@ impl Start {
     /// The sink of the pair's road's lines. A second `online` with no loss
     /// between is a reload's cycle onto another pair, and is said.
     pub fn pair_lines(&self, label: &str, node: bool) -> Say {
-        let start = self.clone();
+        let (start, overload) = (self.clone(), Overload::default());
         let lines: Say = Arc::new(move |line: String| {
             // A reload's own word of the road, no try's: always said.
             if line.starts_with("the pair's road: ") {
@@ -204,7 +206,7 @@ impl Start {
             if unreached || line.starts_with("the relay still holds ") {
                 start.tried(PAIR);
             }
-            if unreached && refused_for_load(&line) {
+            if overload.rests(&line) {
                 start.pair_delay.send_replace(LOAD);
             }
             if online && start.roads().each.get(PAIR).is_some_and(|road| road.up) {
@@ -277,8 +279,11 @@ impl Start {
                     // Never longer than twice that, however long it lasts: the
                     // pair is many a node's one road back.
                     let mut pause = Pause::default();
+                    // A reload's new pair may be at another relay: `run` takes it at once.
+                    let mut cycle = crate::serve_cycle::pair_cycles();
                     tokio::select! {
                         () = pause.wait_at_least(minimum) => {}
+                        () = crate::serve_cycle::cycled(&mut cycle) => {}
                         () = &mut stop => return run.await,
                     }
                 }

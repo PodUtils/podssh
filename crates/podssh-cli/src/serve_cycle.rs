@@ -135,6 +135,11 @@ pub(crate) fn pair_road(pair: &Pair) -> watch::Receiver<u64> {
     roads.pair.subscribe()
 }
 
+/// The cycles of the pair's road from now on, beside the road's own receiver.
+pub(crate) fn pair_cycles() -> watch::Receiver<u64> {
+    ROADS.get().map_or_else(never, |roads| roads.pair.subscribe())
+}
+
 /// The pair that the renewal and the rotation hold (`node_expiry::watch`).
 pub(crate) fn hold(held: &Held) {
     if let Some(roads) = ROADS.get() {

@@ -199,7 +199,7 @@ impl Lab {
 }
 
 /// A pair of `relay` that the relay does not know, stored under `lab`.
-fn store_an_unknown_pair(s: &Session, relay: &str) {
+fn store_an_unknown_pair(s: &Session, relay: &str) -> String {
     let (host, port) = relay.rsplit_once(':').expect("HOST:PORT");
     let relay = podssh_relay::relay::Relay { host: host.into(), port: port.parse().unwrap() };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
@@ -214,6 +214,7 @@ fn store_an_unknown_pair(s: &Session, relay: &str) {
     });
     let pair = podssh_relay::pair::parse(&relay, body.to_string().as_bytes(), now).expect("a test pair");
     podssh_relay::pair::store_in_first(&[s.home.join("cache").join("podssh")], "lab", &pair).expect("it is stored");
+    pair.name
 }
 
 fn failed_once(road: &serde_json::Value) -> bool {

@@ -1,7 +1,10 @@
 //! The waits between two attempts of a road that does not stand (T-1377): the
 //! doubling one of each road, and the floor of a server that refuses for load.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
+
+use tokio::time::Instant;
 
 /// How long a road leaves a server alone that refused it for load, at least.
 pub(crate) const LOAD: Duration = Duration::from_secs(60);
@@ -12,10 +15,36 @@ pub(crate) const STOOD: Duration = Duration::from_secs(300);
 
 /// Whether the words of a failed connect hold a server's status of overload,
 /// as pod-ws writes a refused upgrade. A proxy's own refusal is none.
+#[cfg(any(test, feature = "iroh"))]
 pub(crate) fn refused_for_load(words: &str) -> bool {
+    matches!(status_of(words), "429" | "503")
+}
+
+/// The status of a refused upgrade in `words`; empty where none was.
+fn status_of(words: &str) -> &str {
     let status = words.split_once("refused the session: HTTP ").map_or("", |(_, rest)| rest);
-    let digits = status.split(|c: char| !c.is_ascii_digit()).next().unwrap_or_default();
-    matches!(digits, "429" | "503")
+    status.split(|c: char| !c.is_ascii_digit()).next().unwrap_or_default()
+}
+
+/// A pair's relay that refuses for load, as the lines of its road tell it. A
+/// `429` counts this address's dials, so more of them only make it longer. A
+/// `503` is as often a relay that starts again and is back in seconds: the
+/// road keeps its own pace until it has lasted for [`LOAD`].
+#[derive(Default)]
+pub(crate) struct Overload(Mutex<Option<Instant>>);
+
+impl Overload {
+    /// Whether the relay is left alone after `line`.
+    pub fn rests(&self, line: &str) -> bool {
+        let mut since = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match status_of(line) {
+            "503" => since.get_or_insert_with(Instant::now).elapsed() >= LOAD,
+            status => {
+                *since = None;
+                status == "429"
+            }
+        }
+    }
 }
 
 /// The wait between two attempts of a road that does not stand: 2 s, as a

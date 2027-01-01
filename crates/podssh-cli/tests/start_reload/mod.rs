@@ -6,7 +6,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use crate::throughput_harness::lines_of;
-use crate::{failed_once, wait, words, Lab};
+use crate::{failed_once, store_an_unknown_pair, update_support, wait, words, Lab};
 
 #[test]
 fn a_reload_gives_a_held_pair_s_road_its_new_pair_at_once() {
@@ -41,4 +41,39 @@ fn a_reload_gives_a_held_pair_s_road_its_new_pair_at_once() {
     let seen = wait(&lines, "online: the relay takes this pair's sessions");
     assert!(at.elapsed() < Duration::from_secs(15), "{:?}", at.elapsed());
     assert!(seen.iter().any(|line| line.contains("the pair's road cycled")), "{seen:#?}");
+}
+
+/// A relay that refuses for load is left alone for a minute or two; a reload
+/// that gives the road a pair of another relay does not wait for that.
+#[test]
+fn a_reload_ends_the_rest_from_a_relay_that_is_overloaded() {
+    let Some(mut lab) = Lab::new("busy-reload", true) else { return };
+    lab.open_the_gate();
+    let dirs = [lab.s.home.join("cache").join("podssh")];
+    let good = podssh_relay::pair::load_from(&dirs, "lab").unwrap().expect("the good pair");
+    let busy_home = lab.s.home.join("busy");
+    podssh_relay::cache::private_dir(&busy_home).unwrap();
+    let busy = lab.s.runtime.block_on(update_support::Server::start(&busy_home));
+    let roots = [std::fs::read_to_string(&lab.ca).unwrap(), std::fs::read_to_string(&busy.ca_file).unwrap()];
+    std::fs::write(&lab.ca, roots.join("\n")).unwrap();
+    let name = store_an_unknown_pair(&lab.s, &busy.addr.to_string());
+    let path = format!("/v1/node/{name}");
+    busy.route(&path, update_support::Answer::Status(429));
+
+    let keys = lab.s.home.join("authorized_keys");
+    std::fs::copy(lab.s.home.join("host_key.pub"), &keys).unwrap();
+    let mut serve = lab.command(&words(&["serve", "lab", "--derp", "--derp-server", &lab.server]));
+    serve.arg("--authorized-keys").arg(&keys).arg("--key").arg(&lab.key).arg("--allow").arg(&lab.allow);
+    let mut serve = serve.spawn().unwrap();
+    let lines = lines_of(&mut serve);
+    lab.s.keep(serve);
+    wait(&lines, "online at the DERP server");
+    lab.status("pair", |road| road["last_failure"].as_str().is_some_and(|why| why.contains("HTTP 429")));
+
+    podssh_relay::pair::store_in_first(&dirs, "lab", &good).unwrap();
+    let at = Instant::now();
+    let reload = lab.command(&words(&["serve", "reload", "lab"])).stdout(Stdio::null()).output().unwrap();
+    assert!(reload.status.success(), "{}", String::from_utf8_lossy(&reload.stderr));
+    wait(&lines, "online: the relay takes this pair's sessions");
+    assert!(at.elapsed() < Duration::from_secs(15), "{:?}", at.elapsed());
 }
