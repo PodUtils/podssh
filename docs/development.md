@@ -1092,9 +1092,11 @@ To publish a release:
    publishes. When `main` already holds newer commits than the one to tag,
    push a branch at that commit and give it to `--ref` (`v1.0.0-beta.2`
    went so, from `beta/v1.0.0-beta.2`).
-3. On the tag, the workflow adds `SHA256SUMS`, attests the provenance of
+3. On the tag, the workflow attests the provenance of
    each binary (`actions/attest`, one attestation of SLSA for all of them,
-   T-210), signs `SHA256SUMS` with Sigstore's keyless signing (`cosign
+   T-210), writes `SHA256SUMS`, which names each file of the release but
+   itself and its signature (T-1424,
+   `scripts/check-sums-names.sh`), signs it with Sigstore's keyless signing (`cosign
    sign-blob`, T-211), checks the signature with the identity of the
    workflow at the tag, and checks that a changed copy and a branch's
    identity fail. It publishes the binaries, `SHA256SUMS`,
@@ -1144,7 +1146,7 @@ gh workflow run release-proofs.yml --ref main -f tag=vX.Y.Z
 ```
 
 The run downloads the published files, checks `SHA256SUMS` against each
-binary, the provenance of each binary (`gh attestation verify`, through the
+file (up to `v1.1.0-beta.5`, against each binary and the release index), the provenance of each binary (`gh attestation verify`, through the
 API and with `provenance.sigstore.json`: the release workflow at the tag,
 and the tag's commit) and the signature of `SHA256SUMS` (cosign 3.1.4 and
 2.6.5: the release workflow at the tag), requires that a changed copy fails

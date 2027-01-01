@@ -13,7 +13,7 @@ src.files|tag|T-250|here|300|each file of the release downloads: the 8 binaries 
 src.kind|tag|T-250|here|60|the public API: the release is no draft, and a prerelease only when the tag has a suffix
 src.commit|tag|T-210|here|60|the tag's commit from the public API, the same as git's when git has the tag
 src.checkout|both|T-251|here|10|local: the tree is clean at the artifact's commit; tag: Cargo.toml has the tag's version
-sums.names|tag|T-211|here|10|SHA256SUMS names each of the 8 binaries once, and nothing else
+sums.names|tag|T-211|here|10|SHA256SUMS names each of the 8 binaries once, and no unknown file
 sums.signature|tag|T-211|here|120|cosign verify-blob: SHA256SUMS signed by release.yml at the tag (a missing cosign fails)
 sums.check|both|T-211|here|120|each binary against SHA256SUMS (local: against --sums; with none, the digest is recorded and the published sums wait for T-250)
 provenance|tag|T-210|here|900|gh attestation verify of each binary with the bundle: release.yml at the tag and its commit (a missing gh fails)

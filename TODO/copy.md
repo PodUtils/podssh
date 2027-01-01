@@ -26,7 +26,7 @@ ever (tty7's issue 1126, read in GitHub #20; GitHub #15 was this class).
 
 - Read, at `61eceeb`: no line of `Cargo.lock` contains `sftp`; `podssh-ssh`
   has `russh` 0.64.1 only (`crates/podssh-ssh/Cargo.toml` line 18,
-  `Cargo.lock` lines 3020-3022).
+  `russh` 0.64.1 in `Cargo.lock`).
 - Read, at `61eceeb`: the subsystem request exists
   (`crates/podssh-ssh/src/session.rs` lines 68-71); `wait_reply` counts 30 s
   of silence as a refusal (`crates/podssh-ssh/src/session.rs` lines

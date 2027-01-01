@@ -4452,7 +4452,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 ## Approach
 
-`podssh_ssh::key_text` (`crates/podssh-ssh/src/key_text.rs:14`): 1 MiB at most, read with `take`, and a larger file
+`podssh_ssh::key_text` (`crates/podssh-ssh/src/key_text.rs:15`): 1 MiB at most, read with `take`, and a larger file
 refused ("it is larger than 1 MiB, which no key, certificate or signature is"); text that is not UTF-8 refused as no
 key file. Each reader of a key, a certificate or a signature takes it (`read`, `read_text`, `text_of`,
 `bytes_of`), and so do `key_file::load` and `keygen::read_key_file`. The file of allowed signers and the data that
@@ -4865,7 +4865,7 @@ host`, with two colons.
 
 ## Approach
 
-1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:146`): one table of a library's marks and
+1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:173`): one table of a library's marks and
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).
