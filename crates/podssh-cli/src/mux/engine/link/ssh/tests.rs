@@ -37,11 +37,12 @@ fn keygen(file: &Path) {
 
 impl Box1 {
     /// The server, with the lines `more` in its configuration; `None` with no
-    /// sshd here.
+    /// sshd here, which fails in the gate's step `mux` (`PODSSH_TEST_SSHD`).
     fn start(more: &str) -> Option<Box1> {
         let sshd = ["/usr/sbin/sshd", "/usr/local/sbin/sshd"].map(PathBuf::from).into_iter().find(|p| p.is_file());
         let Some(sshd) = sshd else {
-            eprintln!("skipped: no sshd here");
+            assert!(std::env::var_os("PODSSH_TEST_SSHD").is_none(), "no sshd here");
+            eprintln!("did not run: no sshd here");
             return None;
         };
         let dir = std::env::temp_dir().join(format!("podssh-link-{:016x}", rand::random::<u64>()));

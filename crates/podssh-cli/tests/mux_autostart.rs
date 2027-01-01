@@ -42,6 +42,9 @@ fn ssh(k: &Kit, command: &str) -> Command {
     let mut cmd = Command::new("ssh");
     cmd.arg("-F").arg(k.dir.join("ssh_config")).args(["box", command]).env("HOME", &k.dir).current_dir("/");
     cmd.env_remove("PODSSH_MUX_HOME").env_remove("SSH_AUTH_SOCK").env_remove("PODSSH_LISTEN");
+    // Else the mux hides its words where the kernel lets it (T-1157), and
+    // `processes` cannot see it.
+    cmd.env("PODSSH_TITLE", "off");
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     cmd
 }
