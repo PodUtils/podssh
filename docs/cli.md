@@ -8431,7 +8431,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   protocol needs (`podssh ssh` refuses `-M`, `-S` and `-O` there), so the
   daemon is `start` itself, sent into the background as `-f` sends a run
   (T-380, T-383), on a named pipe; `exec` carries the command's bytes over
-  the pipe in frames (`crates/podssh-cli/src/mux/frame.rs`), with no pty.
+  the pipe in frames (`crates/podssh-cli/src/mux/frame.rs`), also those of a
+  terminal.
   That daemon is the engine (`crates/podssh-cli/src/mux/engine/`), which has
   no system in it: on Unix it runs for a mux of a home (below), on a Unix
   socket, with the same frames.
@@ -8444,7 +8445,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   path. Each end reads the user of the other from the system. A socket that
   nobody serves is replaced, and starts at once take turns by
   `DIR/run/KEY.lock`. With a home, 69 (not 255) says that no mux of HOST
-  answers, `ssh -S` does not work with the mux, and `exec -t` is refused.
+  answers, and `ssh -S` does not work with the mux.
   `DIR/log` holds the logs of its muxes (`mux-PID.log`; a `start` removes the
   old ones after 7 days) and `DIR/cache` its `accepted-keys.txt` and
   `kex-first.txt`; `PODSSH_CACHE_DIR=none` keeps neither.
@@ -8641,14 +8642,34 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   `ControlPersist`); `yes`, the default, keeps it until `stop`, and on Unix
   with no home until the end of its connection; `no` is the same (a mux has
   no session of its own).
-- `podssh mux exec [-n] [-t] HOST COMMAND`: COMMAND through the mux, with
+- `podssh mux exec [-n] [-t] HOST [COMMAND]`: COMMAND through the mux, with
   this process's stdin, stdout and stderr; the exit code is the command's,
   or 255 when no mux of HOST answers or the mux ended before the status.
   A connection lost in the command says so in one line, as `podssh ssh`
   says it: the client's hello asks the extension `lost@podssh`, and the
   master then sends a FAILURE with that line after SESSION_OPENED
   (T-1114); OpenSSH's client asks none, so it reads none.
-  `-t` asks for a pty, on Unix only (64 on Windows).
+  **A terminal (T-1352)**, for each mux and on each system
+  (`crates/podssh-cli/src/mux/client_exec/term.rs`): with no COMMAND the
+  login shell opens, and an empty COMMAND is refused (64), as it is most often
+  a variable with nothing in it. Who gets a pty is as in OpenSSH: the shell
+  and `-t` where stdin is a terminal, `-tt` always, `-T` never; a `-t` with no
+  terminal says `Pseudo-terminal will not be allocated because stdin is not a
+  terminal.` and runs with none. The pty has the size, the modes and the `TERM`
+  of the terminal here, and each change of the size follows. The terminal goes
+  raw once the mux sent the request, and the keys are read from then on. `~.`
+  ends the session and `~?` lists the escapes; `-e CHAR` and `-e none` as in
+  `podssh ssh`. `~R`, `~#`, `~Z` and `~C` need the connection, which the mux
+  has, so they go to the host as they were typed. The terminal is as it was
+  after each end: the shell's, `~.`, SIGTERM, SIGHUP, SIGINT and SIGQUIT
+  (one that was ignored at the start, as by `nohup`, stays so), a lost
+  connection, and the end of the mux. `kill -9` leaves it raw, as with
+  OpenSSH. An end that is not the shell's gives 255, `reason_code`
+  `interrupted` or `connection_lost`. `--wait` bounds the start of a session
+  and not the session. `--record FILE` (a mux of a home, and Windows) keeps
+  what was shown, as in `podssh ssh`; 73 where FILE exists. `podssh ssh`'s
+  local echo, ZMODEM and frames are not there. The variables of `SetEnv` and
+  `SendEnv` are not sent, as for each command of a mux.
   A client that is killed ends its command, also one that writes nothing,
   which an sshd leaves running when only its channel closes
   (`crates/podssh-ssh/src/warm/hang_up.rs`): the command's process group gets

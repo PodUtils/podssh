@@ -16,12 +16,21 @@ use tokio::sync::{mpsc, Notify};
 use super::super::client::{no_protocol, reach, said_no, Failed, Found, Patience, Stream};
 use super::super::frame::{self, Ended, Frames, Kind, Why};
 use super::super::outcome;
+use super::term::{self, Keys, Signals, Stop};
 use super::{End, Event};
 use podssh_ssh::EXIT_FAILURE;
 
 /// How much input goes ahead of the command. The engine finds the answer
 /// behind it, and a second try sends it again.
 const AHEAD: usize = 128 * 1024;
+
+/// What the direction from the engine tells the other one.
+enum Turn {
+    /// The session runs.
+    Began(Option<Signals>),
+    /// It has no pty.
+    NoPty,
+}
 
 /// What is known of the command.
 #[derive(Default)]
@@ -50,6 +59,7 @@ pub(super) async fn attempt(
     host: &str,
     input: &mut Option<mpsc::Receiver<Vec<u8>>>,
     kept: &mut Option<Vec<u8>>,
+    keys: &mut Keys,
     tell: &mpsc::Sender<Event>,
 ) -> Result<End, Box<End>> {
     let mut say = |line: String| drop(tell.try_send(Event::Said(line)));
@@ -57,9 +67,10 @@ pub(super) async fn attempt(
         Ok(stream) => stream,
         Err(failed) => return Ok(End::failed(failed, false)),
     };
-    exchange(stream, at, patience, host, input, kept, tell).await
+    exchange(stream, at, patience, host, input, kept, keys, tell).await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn exchange(
     stream: Stream,
     at: &Found,
@@ -67,6 +78,7 @@ pub(super) async fn exchange(
     host: &str,
     input: &mut Option<mpsc::Receiver<Vec<u8>>>,
     kept: &mut Option<Vec<u8>>,
+    keys: &mut Keys,
     tell: &mpsc::Sender<Event>,
 ) -> Result<End, Box<End>> {
     let (mut rd, mut wr) = tokio::io::split(stream);
@@ -77,21 +89,17 @@ pub(super) async fn exchange(
     let unwritten = RefCell::new(None);
     let known = Known::default();
     let goes = Notify::new();
+    let (turn, turned) = (Cell::new(None), Notify::new());
+    let (session, local) = (keys.session, keys.local);
     let up = async {
         known.submitted.set(true);
         let mut ahead = first.len();
         if let Err(e) = wr.write_all(&first).await {
             *unwritten.borrow_mut() = Some(e);
-            return std::future::pending::<()>().await;
+            return std::future::pending::<Stop>().await;
         }
         let mut gone = false;
         loop {
-            let more = async {
-                match input.as_mut() {
-                    Some(pieces) => pieces.recv().await,
-                    None => std::future::pending().await,
-                }
-            };
             let frame = tokio::select! {
                 biased;
                 () = goes.notified(), if !gone => {
@@ -104,24 +112,46 @@ pub(super) async fn exchange(
                     known.answered.set(true);
                     frame::encode(Kind::Go, &[])
                 }
-                data = more, if gone || ahead < AHEAD => {
-                    let frame = match &data {
-                        Some(data) => frame::encode(Kind::Stdin, data),
-                        None => frame::encode(Kind::StdinEof, &[]),
-                    };
-                    if data.is_none() {
-                        *input = None;
+                () = turned.notified() => {
+                    match turn.take() {
+                        Some(Turn::Began(signals)) => keys.began(signals),
+                        Some(Turn::NoPty) => keys.no_pty(),
+                        None => {}
                     }
-                    // Kept before it goes: a write that fails loses nothing.
-                    if let Some(all) = kept.borrow_mut().as_mut() {
-                        all.extend(&frame);
-                        ahead += frame.len();
-                    }
-                    frame
+                    continue;
                 }
+                changed = keys.changed() => match changed {
+                    Ok(size) => {
+                        // A full queue costs a recording this one size.
+                        let _ = tell.try_send(Event::Resized(size));
+                        frame::encode(Kind::Winch, &term::winch(size))
+                    }
+                    Err(stop) => return stop,
+                },
+                data = term::next(input), if gone || ahead < AHEAD => match data {
+                    Some(data) => {
+                        let typed = keys.typed(data);
+                        if let Some(help) = typed.help {
+                            let _ = tell.try_send(Event::Help(help));
+                        }
+                        if typed.stop {
+                            return Stop::Escape;
+                        }
+                        frame::encode(Kind::Stdin, &typed.data)
+                    }
+                    None => {
+                        *input = None;
+                        frame::encode(Kind::StdinEof, &[])
+                    }
+                },
             };
+            // Kept before it goes: a write that fails loses nothing.
+            if let Some(all) = kept.borrow_mut().as_mut() {
+                all.extend(&frame);
+                ahead += frame.len();
+            }
             if wr.write_all(&frame).await.is_err() {
-                return std::future::pending::<()>().await;
+                return std::future::pending().await;
             }
         }
     };
@@ -140,7 +170,7 @@ pub(super) async fn exchange(
             tokio::select! {
                 biased;
                 got = frames.next(&mut rd) => Ok(got),
-                () = &mut up => continue,
+                stop = &mut up => return Ok(stopped(stop)),
                 () = tokio::time::sleep_until(patience.next()), if !replied || patience.bounded() => Err(()),
             }
         };
@@ -180,7 +210,13 @@ pub(super) async fn exchange(
                     }
                     replied = true;
                     **kept.borrow_mut() = None;
-                    continue;
+                    // A session lasts as long as its user wants.
+                    if session {
+                        patience.unbounded();
+                    }
+                    turn.set(Some(Turn::Began(local.then(Signals::new))));
+                    turned.notify_one();
+                    Event::Began
                 }
                 // Only an explicit refusal establishes that nothing went.
                 Err((code, why))
@@ -190,6 +226,11 @@ pub(super) async fn exchange(
                 }
                 Err(_) => return Ok(uncertain(host, at)),
             },
+            Ok(Ok(Some((Kind::NoPty, _)))) if replied => {
+                turn.set(Some(Turn::NoPty));
+                turned.notify_one();
+                Event::NoPty
+            }
             Ok(Ok(Some((Kind::Exit, data)))) if replied => match Ended::parse(&data) {
                 Some(ended) => {
                     let said = ended.why.as_ref().filter(|why| why.code != frame::NO_STATUS);
@@ -220,10 +261,17 @@ pub(super) async fn exchange(
         let telling = tell.send(event);
         tokio::pin!(telling);
         tokio::select! {
-            () = &mut up => {}
+            stop = &mut up => return Ok(stopped(stop)),
             result = &mut telling => if result.is_err() { return Ok(uncertain(host, at)); }
         }
     }
+}
+
+fn stopped(stop: Stop) -> End {
+    if stop == Stop::Signal {
+        term::end_soon();
+    }
+    End::stopped(stop)
 }
 
 /// The end of a stream before the command could go.

@@ -57,7 +57,10 @@ the manual read; a test holds the manual's note to it.
   below). The line of `~C` is read from the session's own keys, with echo,
   Backspace and Ctrl-U; Enter ends it, Ctrl-C and Ctrl-D give it up, and
   the keys after its Enter go to the session. No key of the line reaches
-  the server.
+  the server. On Windows podssh reads a raw console itself
+  (`crates/podssh-ssh/src/terminal/windows.rs`, `Stdin`): Rust's own reader
+  takes a Ctrl-Z for the end of the input, after which the session got no
+  key more (T-1352).
 - **A client with no pty:** podssh reads no byte; stdin is the command's
   data, escapes are off, and Ctrl-C is the local terminal's signal to
   podssh, which sends `signal INT` to the command first ("Ctrl-C with no
@@ -66,6 +69,10 @@ the manual read; a test holds the manual's note to it.
   escapes, with the escape character that the client sent. It offers no
   `~C`, as OpenSSH's master offers none to a client: `~C` goes to the
   server as typed.
+- **A session through a mux of a home, and each mux on Windows** (T-1352,
+  [cli.md](cli.md), `mux exec`): the client reads its own escapes, `~.`, `~?`
+  and `~~`; `~R`, `~#`, `~Z` and `~C` go to the server as typed, as another
+  process has the connection.
 - **The broadcast, `podssh each --interactive`** (T-185): the local
   terminal keeps its normal mode, and podssh reads whole lines; a line
   that starts with `:` is for podssh. The terminal turns two keys into

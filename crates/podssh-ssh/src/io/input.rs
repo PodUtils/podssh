@@ -104,6 +104,20 @@ fn spawn_stdin() -> mpsc::Receiver<Vec<u8>> {
     // the pending read.
     let _ = crate::terminal::stdin_is_terminal();
     let (tx, rx) = mpsc::channel(8);
+    // A raw console has a reader of its own, on a thread: its read does not
+    // end before a key comes.
+    #[cfg(windows)]
+    if crate::terminal::raw_active() {
+        std::thread::spawn(move || {
+            let (mut stdin, mut buf) = (crate::terminal::Stdin::new(), vec![0u8; 32 * 1024]);
+            while let Ok(n) = std::io::Read::read(&mut stdin, &mut buf) {
+                if n == 0 || tx.blocking_send(buf[..n].to_vec()).is_err() {
+                    return;
+                }
+            }
+        });
+        return rx;
+    }
     tokio::spawn(async move {
         let mut stdin = tokio::io::stdin();
         let mut buf = vec![0u8; 32 * 1024];

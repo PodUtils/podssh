@@ -11,14 +11,14 @@ const REPLACEMENT: &[u8] = "\u{fffd}".as_bytes();
 
 /// The bytes of one stream on their way to a console.
 #[derive(Debug, Default)]
-pub(crate) struct ConsoleText {
+pub struct ConsoleText {
     /// The start of a sequence that the last message ended in.
     held: Vec<u8>,
 }
 
 impl ConsoleText {
     /// `data` as UTF-8 that the console takes.
-    pub(crate) fn convert(&mut self, data: &[u8]) -> Vec<u8> {
+    pub fn convert(&mut self, data: &[u8]) -> Vec<u8> {
         let mut input = std::mem::take(&mut self.held);
         input.extend_from_slice(data);
         let mut out = Vec::with_capacity(input.len());
@@ -50,7 +50,7 @@ impl ConsoleText {
     }
 
     /// The end of the stream: a sequence that never ended shows as U+FFFD.
-    pub(crate) fn finish(&mut self) -> Vec<u8> {
+    pub fn finish(&mut self) -> Vec<u8> {
         if self.held.is_empty() {
             return Vec::new();
         }
@@ -61,20 +61,20 @@ impl ConsoleText {
 
 /// The text of stdout and of stderr, each when it is a Windows console.
 #[derive(Debug, Default)]
-pub(crate) struct Consoles {
+pub struct Consoles {
     streams: [Option<ConsoleText>; 2],
 }
 
 impl Consoles {
     /// The streams of this process that are Windows consoles.
-    pub(crate) fn of_this_process() -> Consoles {
+    pub fn of_this_process() -> Consoles {
         let of = |stderr| super::is_console(stderr).then(ConsoleText::default);
         Consoles { streams: [of(false), of(true)] }
     }
 
     /// `data` for stdout, or for stderr: converted for a console, unchanged
     /// for anything else.
-    pub(crate) fn text(&mut self, stderr: bool, data: Vec<u8>) -> Vec<u8> {
+    pub fn text(&mut self, stderr: bool, data: Vec<u8>) -> Vec<u8> {
         match self.streams[usize::from(stderr)].as_mut() {
             Some(console) => console.convert(&data),
             None => data,
@@ -82,7 +82,7 @@ impl Consoles {
     }
 
     /// What a stream still holds at the end of the session.
-    pub(crate) fn finish(&mut self, stderr: bool) -> Vec<u8> {
+    pub fn finish(&mut self, stderr: bool) -> Vec<u8> {
         self.streams[usize::from(stderr)].as_mut().map(ConsoleText::finish).unwrap_or_default()
     }
 }

@@ -213,7 +213,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
             return Err(Fail::usage(format!("{flag} is for {for_}, not for {sub}")));
         }
     }
-    if super::connection_flags(&other) || ssh.tty > 0 || ssh.stdin_null {
+    if super::connection_flags(&other) || super::given::session_flag(ssh).is_some() {
         return Err(Fail::usage(
             "a flag of the connection goes behind --: podssh mux add NAME --host-key KEY -- -p 22 USER@HOST",
         ));

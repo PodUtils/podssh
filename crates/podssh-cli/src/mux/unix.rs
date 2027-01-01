@@ -110,10 +110,10 @@ pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::
     ssh
 }
 
-/// `exec`: COMMAND through the master, with this process's stdin, stdout
+/// `exec`: COMMAND, or the login shell, through the master, with this process's stdin, stdout
 /// and stderr (`-n`: no stdin); its exit status, or 255. With `--result`,
 /// how it ended goes to the file.
-pub(super) fn exec(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
+pub(super) fn exec(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
     let code = through(args, command, err);
     if let Some(file) = &args.result {
         let (ended, sent) = ended(code, args.host());
@@ -143,7 +143,7 @@ fn ended(code: i32, host: &str) -> (Ended, bool) {
     }
 }
 
-fn through(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
+fn through(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
@@ -154,14 +154,22 @@ fn through(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
             Err(code) => return code,
         };
         said_flags(args, &path, host, err);
-        let tty = args.ssh.tty > 0;
+        let (tty, say) = super::client_exec::wanted(&args.ssh, command.is_none());
+        if say {
+            let _ = writeln!(err, "{}", super::client_exec::NO_TERMINAL);
+        }
+        let escape = args
+            .ssh
+            .escape_char
+            .as_deref()
+            .map_or(Some(b'~'), |text| podssh_ssh::escape::parse_escape_char(text).flatten());
         let request = SessionRequest {
             tty,
             agent: false,
             subsystem: false,
-            escape: tty.then_some(b'~'),
+            escape: escape.filter(|_| tty),
             term: podssh_ssh::terminal::term_name(),
-            command: command.as_bytes().to_vec(),
+            command: command.unwrap_or_default().as_bytes().to_vec(),
             env: Vec::new(),
             host: host.to_string(),
         };

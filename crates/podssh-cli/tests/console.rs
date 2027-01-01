@@ -93,9 +93,13 @@ const WRAP: &str = "PODSSH_TEST_CONSOLE_WRAP";
 /// process: it reads the console's input mode, runs podssh, and reads the
 /// mode again. Not cmd: cmd sets the mode itself after each program.
 fn wrapped(home: &Path, port: u16, args: &[&str]) -> Console {
+    wrapped_words(home, &ssh_words(home, port, args))
+}
+
+fn wrapped_words(home: &Path, words: &[String]) -> Console {
     let me = std::env::current_exe().unwrap().display().to_string();
     let words = [me, "console_wrapper".into(), "--exact".into(), "--ignored".into(), "--nocapture".into()];
-    let podssh = ssh_words(home, port, args).join("\u{1f}");
+    let podssh = words.join("\u{1f}");
     Console::start(&line(&words), &changes(home.to_str().unwrap(), Some(&podssh)), 24, 80)
 }
 
@@ -219,4 +223,93 @@ fn ctrl_break_leaves_the_console_mode_as_it_was() {
     console.send(b"\x1b[3;70;0;1;8;1_\x1b[3;70;0;0;8;1_");
     let (before, _, after) = modes(&console).expect("the wrapper's report");
     assert_eq!(after, before, "the console's input mode");
+}
+
+/// A mux of a home at `home`, which ends with the test.
+struct Mux<'a>(&'a Path);
+
+impl Mux<'_> {
+    fn start(home: &Path, port: u16) -> Mux<'_> {
+        let mut words = vec!["mux".to_string(), "start".into()];
+        words.extend(ssh_words(home, port, &["pty-u@127.0.0.1"]).into_iter().skip(1));
+        let mux = Mux(home);
+        assert_eq!(mux.run(&words), Some(0), "mux start");
+        mux
+    }
+
+    fn run(&self, words: &[String]) -> Option<i32> {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        cmd.args(words).stdin(std::process::Stdio::null()).env("PODSSH_MUX_HOME", self.0.join("mux"));
+        for (name, value) in changes(self.0.to_str().unwrap(), None) {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            };
+        }
+        cmd.status().unwrap().code()
+    }
+
+    /// `mux exec` with `args` in the wrapper's console.
+    fn exec(&self, args: &[&str]) -> Console {
+        let home = self.0.join("mux").display().to_string();
+        let words = ["mux", "exec", "--home", &home].iter().chain(args).map(|word| word.to_string());
+        wrapped_words(self.0, &words.collect::<Vec<_>>())
+    }
+}
+
+impl Drop for Mux<'_> {
+    fn drop(&mut self) {
+        self.run(&["mux", "stop", "pty-u@127.0.0.1"].map(String::from));
+    }
+}
+
+/// Ctrl-Z and Ctrl-C are keys of the host, by podssh's own connection and
+/// through a mux. Rust's reader of a console takes a Ctrl-Z for the end of the
+/// input, and the session then got no key more.
+#[test]
+fn each_control_key_reaches_the_host() {
+    let home = scratch("keys");
+    let (_runtime, port) = server(&home);
+    let mux = Mux::start(&home, port);
+    for way in ["ssh", "mux"] {
+        let mut console = match way {
+            "ssh" => wrapped(&home, port, &["-t", "pty-u@127.0.0.1", "watch"]),
+            _ => mux.exec(&["-t", "pty-u@127.0.0.1", "watch"]),
+        };
+        assert!(console.expect("SIZE 80x24", LIMIT), "{way}: {:?}", console.text());
+        for (key, hex) in [(b"\x1a", "1a"), (b"\x03", "03"), (b"\x04", "04")] {
+            console.send(key);
+            assert!(console.expect(&format!("KEYS {hex}"), LIMIT), "{way} {hex}: {:?}", console.text());
+        }
+        console.send("\u{1f600}".as_bytes());
+        assert!(console.expect("KEYS f09f9880", LIMIT), "{way}: {:?}", console.text());
+        console.send(b"q");
+        let (before, code, after) = modes(&console).expect("the wrapper's report");
+        assert_eq!((code.as_str(), after), ("0", before), "{way}");
+    }
+}
+
+/// A terminal through a mux (T-1352): its size and a change of it, and the
+/// console's mode after `~.`, Ctrl-Break and the end of the mux itself.
+#[test]
+fn a_terminal_through_a_mux_leaves_the_console_as_it_was() {
+    let home = scratch("mux");
+    let (_runtime, port) = server(&home);
+    for end in ["escape", "break", "mux"] {
+        let mux = Mux::start(&home, port);
+        let mut console = mux.exec(&["-t", "pty-u@127.0.0.1", "watch"]);
+        assert!(console.expect("SIZE 80x24", LIMIT), "{end}: {:?}", console.text());
+        console.resize(30, 100);
+        assert!(console.expect("SIZE 100x30", LIMIT), "{end}: {:?}", console.text());
+        match end {
+            "escape" => console.send(b"\r~."),
+            "break" => console.send(b"\x1b[3;70;0;1;8;1_\x1b[3;70;0;0;8;1_"),
+            _ => assert!(mux.run(&["mux", "stop", "pty-u@127.0.0.1"].map(String::from)).is_some()),
+        }
+        let (before, code, after) = modes(&console).expect("the wrapper's report");
+        assert_eq!(after, before, "{end}: the console's input mode");
+        if end != "break" {
+            assert_eq!(code, "255", "{end}: {:?}", console.text());
+        }
+    }
 }

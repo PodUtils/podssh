@@ -24,12 +24,12 @@ mod windows;
 use windows as platform;
 pub mod interrupt;
 pub(crate) mod termination;
-pub(crate) mod text;
-pub(crate) mod watch;
+pub mod text;
+pub mod watch;
 
 #[cfg(windows)]
 pub use platform::child_console_flags;
-pub use platform::{pty_modes, read_line, RawMode};
+pub use platform::{pty_modes, read_line, restore_now, RawMode, Stdin};
 #[cfg(unix)]
 pub use platform::{pty_modes_of, size_of_fd};
 

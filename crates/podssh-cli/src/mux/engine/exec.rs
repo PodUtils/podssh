@@ -182,7 +182,10 @@ where
                     return Ok(false);
                 }
             }
-            let msg = ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() };
+            let msg = match ask.shell {
+                true => ChannelMsg::RequestShell { want_reply: true },
+                false => ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() },
+            };
             podssh_ssh::warm::upstream::submit(&channel, &mut *place, msg).await.map(|()| true)
         };
         let sent = tokio::select! {
@@ -377,6 +380,7 @@ impl Down<'_> {
                     self.pty = false;
                     let line = b"PTY allocation request failed on channel 0\n";
                     self.give(wr, Kind::Stderr, line).await?;
+                    self.give(wr, Kind::NoPty, &[]).await?;
                     continue;
                 }
                 Some(ChannelMsg::Failure) => {

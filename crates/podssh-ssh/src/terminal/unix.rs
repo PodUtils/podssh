@@ -43,11 +43,37 @@ pub fn size_of_fd(fd: libc::c_int) -> Option<Size> {
 static SAVED: Mutex<Option<libc::termios>> = Mutex::new(None);
 
 fn restore_saved() {
+    restore(libc::TCSADRAIN);
+}
+
+fn restore(when: libc::c_int) {
     let saved = SAVED.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(t) = saved {
         // SAFETY: `t` is a termios read by tcgetattr on the same descriptor.
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSADRAIN, &t) };
+        unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, &t) };
         super::set_raw_active(false);
+    }
+}
+
+/// Put the terminal back at once, for a process that ends while its output
+/// stands still: the way of [`RawMode`]'s end waits until that is shown.
+pub fn restore_now() {
+    restore(libc::TCSANOW);
+}
+
+/// The keys of the terminal, and each other stdin, as bytes.
+#[derive(Debug, Default)]
+pub struct Stdin(());
+
+impl Stdin {
+    pub fn new() -> Stdin {
+        Stdin(())
+    }
+}
+
+impl Read for Stdin {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::io::stdin().read(buf)
     }
 }
 

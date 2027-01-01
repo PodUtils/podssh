@@ -1,12 +1,12 @@
 //! Windows consoles, through the console API.
 
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::sync::Mutex;
 
 use russh::Pty;
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{SetLastError, ERROR_OPERATION_ABORTED, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Console::{
     GetConsoleMode, GetConsoleScreenBufferInfo, GetNumberOfConsoleInputEvents, GetStdHandle, PeekConsoleInputW,
     ReadConsoleInputW, ReadConsoleW, SetConsoleCtrlHandler, SetConsoleMode, CONSOLE_SCREEN_BUFFER_INFO,
@@ -79,6 +79,71 @@ fn restore_saved() {
             unsafe { SetConsoleMode(h as HANDLE, m) };
         }
         super::set_raw_active(false);
+    }
+}
+
+/// Put the console back at once, for a process that ends while its output
+/// stands still.
+pub fn restore_now() {
+    restore_saved();
+}
+
+/// The units of one read of a raw console.
+const UNITS: usize = 4096;
+
+/// The keys of the console, and each other stdin, as bytes. Rust's own reader
+/// of a console takes a Ctrl-Z at the end of a read for the end of the input:
+/// on a raw console that key is the host's, and the session then read no key
+/// more.
+#[derive(Debug, Default)]
+pub struct Stdin {
+    /// The bytes of the last read that the caller had no room for.
+    rest: std::collections::VecDeque<u8>,
+    /// The first half of a character that the last read ended in.
+    half: Option<u16>,
+}
+
+impl Stdin {
+    pub fn new() -> Stdin {
+        Stdin::default()
+    }
+
+    /// UTF-16 of the console as UTF-8; a half with no other half is U+FFFD.
+    fn take(&mut self, units: &[u16]) {
+        let mut all: Vec<u16> = self.half.take().into_iter().chain(units.iter().copied()).collect();
+        if all.last().is_some_and(|unit| (0xD800..0xDC00).contains(unit)) {
+            self.half = all.pop();
+        }
+        for c in char::decode_utf16(all) {
+            let c = c.unwrap_or(char::REPLACEMENT_CHARACTER);
+            self.rest.extend(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+    }
+}
+
+impl Read for Stdin {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let console = std_handle(STD_INPUT_HANDLE).filter(|h| super::raw_active() && console_mode(*h).is_some());
+        if self.rest.is_empty() && console.is_none() {
+            return std::io::stdin().read(buf);
+        }
+        while let (true, Some(h)) = (self.rest.is_empty(), console) {
+            let (mut units, mut got) = ([0u16; UNITS], 0u32);
+            // A read that Ctrl-Break ended says so in the last error alone.
+            // SAFETY: no precondition.
+            unsafe { SetLastError(0) };
+            // SAFETY: `units` holds that many, and `got` is a valid out pointer.
+            let ok = unsafe { ReadConsoleW(h, units.as_mut_ptr().cast(), UNITS as u32, &mut got, std::ptr::null()) };
+            let error = std::io::Error::last_os_error();
+            match (ok, got) {
+                // Ctrl-Break: the handler of the console has its say.
+                (_, 0) if error.raw_os_error() == Some(ERROR_OPERATION_ABORTED as i32) => {}
+                (0, _) => return Err(error),
+                (_, 0) => return Ok(0),
+                _ => self.take(&units[..got as usize]),
+            }
+        }
+        self.rest.read(buf)
     }
 }
 
@@ -284,5 +349,23 @@ pub fn child_console_flags() -> u32 {
         CREATE_NO_WINDOW
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ctrl-Z is a key like each other one, and a character in two halves
+    /// stays whole over two reads.
+    #[test]
+    fn the_keys_of_a_raw_console_are_bytes() {
+        let mut stdin = Stdin::new();
+        stdin.take(&[0x1a]);
+        stdin.take(&[u16::from(b'a'), 0xD83D]);
+        stdin.take(&[0xDE00, 0xDC00, 0x03]);
+        let mut got = [0; 64];
+        let n = stdin.read(&mut got).unwrap();
+        assert_eq!(&got[..n], "\x1aa\u{1f600}\u{fffd}\x03".as_bytes());
     }
 }

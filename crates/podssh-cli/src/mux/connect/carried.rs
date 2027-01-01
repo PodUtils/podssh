@@ -155,6 +155,9 @@ mod tests {
             "no-start",
             "force-tty",
             "stdin-null",
+            "disable-tty",
+            "escape-char",
+            "record",
         ];
         let machines = ["drain", "processes", "host-key", "silent-limit", "dial-limit", "fallback", "alias"];
         let forwards = ["forward-local", "dynamic-forward", "forward-remote"];

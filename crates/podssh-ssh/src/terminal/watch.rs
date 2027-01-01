@@ -5,7 +5,7 @@ use super::Size;
 
 /// Window-size changes: SIGWINCH on Unix, polling on Windows (a console has
 /// no signal for it).
-pub(crate) struct Resize {
+pub struct Resize {
     active: bool,
     last: Option<Size>,
     #[cfg(unix)]
@@ -15,7 +15,7 @@ pub(crate) struct Resize {
 }
 
 impl Resize {
-    pub(crate) fn new(active: bool) -> Self {
+    pub fn new(active: bool) -> Self {
         Resize {
             active,
             last: super::size(),
@@ -30,7 +30,7 @@ impl Resize {
         }
     }
 
-    pub(crate) async fn next(&mut self) -> Option<Size> {
+    pub async fn next(&mut self) -> Option<Size> {
         if !self.active {
             return std::future::pending().await;
         }

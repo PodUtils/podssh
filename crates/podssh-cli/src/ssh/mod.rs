@@ -80,7 +80,7 @@ pub mod options;
 pub mod persist;
 // A kept run's wait ends at once when the default route changes (T-1184).
 pub mod picker;
-mod recording;
+pub(crate) mod recording;
 pub mod resolve;
 mod resolve_env;
 pub mod result;

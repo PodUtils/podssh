@@ -62,6 +62,11 @@ impl Patience {
         patience
     }
 
+    /// What was asked runs, and nothing but its own end is waited for.
+    pub(in crate::mux) fn unbounded(&mut self) {
+        self.end = None;
+    }
+
     pub(in crate::mux) fn bounded(&self) -> bool {
         self.end.is_some()
     }

@@ -67,6 +67,8 @@ pub enum Kind {
     Asks = 12,
     /// The client's answer to [`Kind::Sent`]: from here on it may run.
     Go = 13,
+    /// The server gave no pty: the command runs with none.
+    NoPty = 14,
 }
 
 impl Kind {
@@ -85,6 +87,7 @@ impl Kind {
             11 => Kind::Sent,
             12 => Kind::Asks,
             13 => Kind::Go,
+            14 => Kind::NoPty,
             _ => return None,
         })
     }
@@ -196,6 +199,8 @@ pub struct Pty {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Exec {
     pub command: String,
+    /// The login shell, and no command.
+    pub shell: bool,
     /// The client knows the kinds past [`Kind::Exit`].
     pub told: bool,
     /// The client answers [`Kind::Sent`] with [`Kind::Go`].
@@ -252,6 +257,10 @@ pub fn request_value(op: &Op) -> Value {
         Op::Up { within } => json!({"schema": SCHEMA, "op": "up", "within": within}),
         Op::Exec(exec) => {
             let mut value = json!({"schema": SCHEMA, "op": "exec", "command": exec.command});
+            // An older daemon refuses the empty command, and runs nothing.
+            if exec.shell {
+                value["shell"] = true.into();
+            }
             if exec.told {
                 value["told"] = true.into();
             }
@@ -307,14 +316,14 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
         "status" => Ok(Op::Status),
         "stop" => Ok(Op::Stop),
         "up" => Ok(Op::Up { within: within(&value) }),
-        "exec" => match text("command") {
-            Some(command) if !command.is_empty() => {
+        "exec" => match (text("command"), value.get("shell").and_then(Value::as_bool).unwrap_or(false)) {
+            (Some(command), shell) if command.is_empty() == shell => {
                 let says = |name: &str| value.get(name).and_then(Value::as_bool).unwrap_or(false);
                 let told = says("told");
                 let answers = told && says("answers");
                 let pty = value.get("pty").map(parse_pty).transpose()?;
                 let id = text("id").filter(|id| good_id(id));
-                Ok(Op::Exec(Exec { command, told, answers, pty, within: within(&value), id }))
+                Ok(Op::Exec(Exec { command, shell, told, answers, pty, within: within(&value), id }))
             }
             _ => Err("exec with no command".into()),
         },
@@ -439,7 +448,6 @@ impl Ended {
 }
 
 /// The payload of [`Kind::Winch`].
-#[allow(dead_code)]
 pub fn winch(size: [u32; 4]) -> Vec<u8> {
     size.iter().flat_map(|n| n.to_be_bytes()).collect()
 }

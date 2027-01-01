@@ -6835,9 +6835,28 @@ With `--home` a command gets no terminal (64), so an interactive session logs in
 The client's terminal goes raw as in `podssh ssh`: its size and its changes, Ctrl-C to the far side, and the terminal as it was after each
 end, also after a cut. Windows' console and Linux.
 
+## Decision
+
+- With no COMMAND the login shell opens. An empty COMMAND stays refused (64): it is most often a variable with nothing in it. OpenSSH opens a shell.
+- Who gets a pty is decided as OpenSSH's client decides it. With no home on Unix `-t` gave a pty also where stdin is no terminal; now `-tt` does.
+- `~R`, `~#`, `~Z` and `~C` go to the host as typed, as the mux has the connection. Lost: to refuse them with a line, which OpenSSH does.
+- `--wait` ends with the start of a session. For a command with no terminal it still bounds the whole run.
+
 ## Prove
 
 `scripts/interop-pty.py` and `scripts/interop-conpty.py` with `mux exec -t`: a full-screen program, a change of the size, Ctrl-C, a cut of the way.
+
+## Correction
+
+2026-12-31: the checks are `cargo test`s and not the two scripts: `mux_terminal` on Linux, with OpenSSH's `ssh` through the same table, and
+`console` on Windows.
+
+## Done
+
+2026-12-31. `cargo test -p podssh-cli --test mux_terminal` passed on Linux: 7 tests, for a mux of a home, a control master and stock `ssh`.
+Raw mode returned after `~.`, four signals, a killed `sshd` and a killed mux. Each promise failed with its repair taken out.
+Rust's reader of a Windows console takes Ctrl-Z for the end of the input, so `podssh ssh` lost each key after it. podssh reads a raw console itself now.
+Open: `cargo test -p podssh-cli --test console` on a real Windows. It is type-checked only.
 
 # T-1353: A machine with several ways tries the next one only after three failures
 

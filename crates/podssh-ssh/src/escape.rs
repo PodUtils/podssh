@@ -51,11 +51,28 @@ pub struct Escapes {
     command_line: bool,
     /// The bytes after `~C` in its read: the start of the command line.
     rest: Vec<u8>,
+    /// Another process has the connection (`podssh mux exec`).
+    carried: bool,
 }
 
 impl Escapes {
     pub fn new(escape: u8) -> Self {
-        Escapes { escape, at_line_start: true, pending: false, detach: false, command_line: false, rest: Vec::new() }
+        Escapes {
+            escape,
+            at_line_start: true,
+            pending: false,
+            detach: false,
+            command_line: false,
+            rest: Vec::new(),
+            carried: false,
+        }
+    }
+
+    /// Of a session whose connection another process has: `~.` and `~?` alone
+    /// can be done here, and each other pair of keys goes to the server.
+    pub fn carried(mut self) -> Self {
+        self.carried = true;
+        self
     }
 
     /// With `~C` as an escape, when `offered` (T-291). Without it, `~C` goes
@@ -83,7 +100,8 @@ impl Escapes {
         match command {
             Command::Detach => self.detach,
             Command::CommandLine => self.command_line,
-            _ => true,
+            Command::Disconnect | Command::Help => true,
+            Command::Rekey | Command::List | Command::Zmodem => !self.carried,
         }
     }
 

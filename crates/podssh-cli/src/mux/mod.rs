@@ -206,6 +206,8 @@ impl MuxArgs {
 pub(crate) enum Ask {
     Start,
     Exec(String),
+    /// `exec` with no command: the login shell.
+    Shell,
     Forward {
         add: bool,
         spec: Spec,
@@ -284,7 +286,8 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
     if !args.engine() {
         return match ask {
             Ask::Start => unix::start(args, tty, out, err),
-            Ask::Exec(command) => unix::exec(args, &command, err),
+            Ask::Exec(command) => unix::exec(args, Some(&command), err),
+            Ask::Shell => unix::exec(args, None, err),
             Ask::Forward { add, spec } => unix::forward(args, add, &spec, out, err),
             // `check` refused them: the socket of a control master takes
             // `ssh -S`, and it keeps no list of its forwards.
@@ -296,7 +299,8 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
     }
     match ask {
         Ask::Start => client::start(args, tty, out, err),
-        Ask::Exec(command) => client_exec::exec(args, &command, out, err),
+        Ask::Exec(command) => client_exec::exec(args, Some(&command), out, err),
+        Ask::Shell => client_exec::exec(args, None, out, err),
         Ask::Forward { add, spec } => client::forward(args, add, &spec, err),
         Ask::Connect => connect::run(args, err),
         Ask::SshConfig(name) => connect::ssh_config(args, name.as_deref(), out, err),
@@ -336,6 +340,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let ssh = &args.ssh;
     let forwards =
         ![&ssh.local_forwards, &ssh.dynamic_forwards, &ssh.remote_forwards].iter().all(|specs| specs.is_empty());
+    let session = given::session_flag(ssh);
     // The words of a start stand in the block of `ssh-config` too.
     let starts = if args.start { &["start", "ssh-config", "connect"][..] } else { &["start", "ssh-config"][..] };
     for (given, flag, takes) in [
@@ -349,8 +354,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.lock_file.is_some(), "--lock-file", starts),
         (args.id.is_some(), "--id", &["exec"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
-        (ssh.tty > 0, "-t", &["exec"][..]),
-        (ssh.stdin_null, "-n", &["exec"][..]),
+        (session.is_some(), session.unwrap_or_default(), &["exec"][..]),
         (connection_flags(ssh), "a connection flag", starts),
     ] {
         if given && !takes.contains(&sub.as_str()) {
@@ -360,11 +364,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     if args.start && args.no_start {
         return Err("--start and --no-start: give one of them".into());
     }
-    if cfg!(windows) && ssh.tty > 0 {
-        return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"
-            .to_string()
-            .into());
-    }
+    given::session(ssh, args.engine())?;
     if !args.engine() && args.no_reconnect {
         return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
     }
@@ -380,11 +380,6 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     if !args.engine() && matches!(sub.as_str(), "connect" | "ssh-config") {
         return Err(format!("{sub} is for a mux of a home on this system: give --home DIR").into());
-    }
-    if cfg!(unix) && args.engine() && args.ssh.tty > 0 {
-        return Err(
-            "-t: a mux of a home carries the bytes of a command, with no pty; podssh ssh -t HOST runs one".into()
-        );
     }
     if let Some(text) = &args.bad_ahead {
         let most = podssh_ssh::warm::sessions::AHEAD_MOST;
@@ -440,10 +435,14 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             (host, Ask::Forward { add, spec })
         }
         "exec" => {
-            let host = word.ok_or_else(|| usage("HOST COMMAND"))?;
-            let first = second.ok_or("give the command: podssh mux exec [OPTIONS] HOST COMMAND")?;
-            let command = std::iter::once(first).chain(rest).collect::<Vec<_>>().join(" ");
-            (host, Ask::Exec(command))
+            let host = word.ok_or_else(|| usage("HOST [COMMAND]"))?;
+            let words: Vec<_> = second.into_iter().chain(rest).collect();
+            match words.join(" ") {
+                command if !command.is_empty() => (host, Ask::Exec(command)),
+                _ if words.is_empty() => (host, Ask::Shell),
+                // Most often a variable with nothing in it, and no wish for a shell.
+                _ => return Err("the command is empty; leave it out for the login shell".into()),
+            }
         }
         "ssh-config" => {
             let host = word.ok_or_else(|| usage("HOST [NAME]"))?;

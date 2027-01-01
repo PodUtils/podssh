@@ -81,9 +81,18 @@ pub const MUX: &[&str] = &[
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
      74, with one line, as in podssh ssh. A reader that went away, as head does, is no failure: the command's status \
-     stays. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
+     stays. With a mux of a home and on Windows, --wait SECONDS \
      or -o ConnectTimeout=SECONDS bounds the wait for the result and blocked output. Expiry before submission gives 75. After submission an uncertain result gives 255, kind unknown. \
      With no such option it waits as long as it takes.",
+    "A TERMINAL: podssh mux exec HOST, with no command, opens the login shell of HOST through the mux. It has a pty \
+     where stdin is a terminal. -t asks for a pty for a command too. With no terminal here -t gets none and says so, and \
+     -tt gets one all the same. -T asks for none. An empty command, as from a variable with nothing in it, is refused \
+     (64). While the session runs the terminal is raw: Ctrl-C and each other key go to HOST, and so does each change of \
+     the window's size. At the start of a line ~. ends the session, ~? lists the escapes and ~~ sends one ~. -e CHAR \
+     takes another character, and -e none takes none. The terminal is put back at each end: the end of the shell, ~., \
+     a lost connection, the end of the mux, and SIGTERM, SIGHUP, SIGINT or SIGQUIT. Only SIGKILL leaves it raw, as with \
+     ssh. An end that is not the shell's gives 255. --wait bounds the start of such a session, and not the session. \
+     --record FILE keeps what it shows, for podssh play; it needs a mux of a home, or Windows.",
     "A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends too, as does that of an ssh that goes \
      through the mux. It gets HUP, and TERM a second later if it still runs. When the reader of the output of podssh \
      mux exec goes, as head does, the command has 2 s to end first.",
@@ -146,8 +155,8 @@ pub const MUX: &[&str] = &[
      there, on a named pipe of this user: \\\\.\\pipe\\podssh-mux-USER-KEY~DIGEST. The digest keeps different spellings \
      separate even when Windows ignores case. Its access list lets this user \
      alone open it, and no client of another host is taken; the mux closes a client of another user, and a \
-     client gives no command to a pipe of another user (77). exec carries the bytes of the command over the pipe, \
-     with no pty.",
+     client gives no command to a pipe of another user (77). exec carries the bytes of the command and of a \
+     terminal over the pipe.",
     "A HOME: with --home DIR, or PODSSH_MUX_HOME, each subcommand speaks of the muxes of the installation at DIR, \
      and of no others. start makes DIR when it is missing. The name of the socket or the pipe comes from DIR and \
      the host, so two homes never meet. On Unix the mux is then no control master: it runs as on Windows, carries \
@@ -155,7 +164,7 @@ pub const MUX: &[&str] = &[
      path is too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. DIR/log has the logs of its muxes, \
      mux-PID.log; a start removes those of a mux that ended which are older than 7 days. DIR/cache has accepted-keys.txt and \
      kex-first.txt of its logins (see FILES). OpenSSH's ssh -S does not work \
-     with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
+     with it. With no mux of HOST there, the exit code is 69 in place of 255.",
     "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of a \
      home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the first \
      value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at HOST. So \

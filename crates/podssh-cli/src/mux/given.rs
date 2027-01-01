@@ -43,9 +43,38 @@ pub(super) fn connection_flags(ssh: &SshArgs) -> bool {
     given.local_forwards.clear();
     given.dynamic_forwards.clear();
     given.remote_forwards.clear();
-    given.tty = 0;
-    given.stdin_null = false;
+    without_session(&mut given);
     given != SshArgs::default()
+}
+
+/// Take out the flags of a session, which are `exec`'s.
+fn without_session(given: &mut SshArgs) {
+    (given.tty, given.no_tty, given.stdin_null) = (0, false, false);
+    (given.escape_char, given.record) = (None, None);
+}
+
+/// The first flag of a session that was given.
+pub(super) fn session_flag(ssh: &SshArgs) -> Option<&'static str> {
+    let given = [
+        (ssh.tty > 0, "-t"),
+        (ssh.no_tty, "-T"),
+        (ssh.stdin_null, "-n"),
+        (ssh.escape_char.is_some(), "-e"),
+        (ssh.record.is_some(), "--record"),
+    ];
+    given.into_iter().find_map(|(given, flag)| given.then_some(flag))
+}
+
+/// The values of a session's flags, before anything runs.
+pub(super) fn session(ssh: &SshArgs, engine: bool) -> Result<(), String> {
+    if let Some(text) = &ssh.escape_char {
+        podssh_ssh::escape::parse_escape_char(text)
+            .ok_or_else(|| format!("-e {text}: expected none, a character or ^X"))?;
+    }
+    if ssh.record.is_some() && !engine {
+        return Err("--record is for a mux of a home on this system: give --home DIR".into());
+    }
+    Ok(())
 }
 
 /// Validate an optional command ID before contacting the mux.
@@ -66,6 +95,11 @@ pub(crate) fn report_time(wait: std::time::Duration) -> std::time::Duration {
 
 pub(crate) fn output_limit(args: &super::MuxArgs) -> Option<std::time::Duration> {
     if !args.engine() || args.subcommand.as_deref() != Some("exec") {
+        return None;
+    }
+    // A session lasts as long as its user wants, and so does its output.
+    #[cfg(any(unix, windows))]
+    if args.second.is_none() || super::client_exec::has_terminal(&args.ssh) {
         return None;
     }
     connect_timeout(&mut args.ssh.clone())

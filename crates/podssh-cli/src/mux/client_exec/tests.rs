@@ -2,6 +2,7 @@
 
 use super::exchange::exchange;
 use super::frame::Frames;
+use super::term::CHUNK;
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -30,7 +31,7 @@ async fn a_command_that_ends_before_its_input_is_not_sent_again() {
     let mut kept = Some([frame::encode(Kind::Request, b"{}"), vec![0; 3 << 20]].concat());
     let (tell, _events) = mpsc::channel(16);
     let mut patience = Patience::new("box1", None);
-    let end = attempt(&Found::At(path), &mut patience, "box1", &mut None, &mut kept, &tell).await;
+    let end = attempt(&Found::At(path), &mut patience, "box1", &mut None, &mut kept, &mut Keys::none(), &tell).await;
     let end = end.map_err(|end| end.line).expect("it was sent, and is over");
     assert_eq!((end.ended.code, end.sent, kept.is_none()), (7, true, true), "{:?}", end.line);
     assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -53,7 +54,7 @@ async fn output_before_the_reply_never_allows_replay() {
     let (tell, _events) = mpsc::channel(4);
     let at = Found::At(path.to_str().unwrap().into());
     let mut patience = Patience::new("box", Some(Duration::from_secs(2)));
-    let result = attempt(&at, &mut patience, "box", &mut None, &mut kept, &tell).await;
+    let result = attempt(&at, &mut patience, "box", &mut None, &mut kept, &mut Keys::none(), &tell).await;
     peer.await.unwrap();
     std::fs::remove_dir_all(dir).unwrap();
     let end = result.map_err(|retry| retry.line).expect("an uncertain result is final");
@@ -69,7 +70,8 @@ async fn an_expired_budget_sends_no_request() {
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
     let mut patience = Patience::for_exec("box", Some(Duration::from_secs(1)), None);
     tokio::time::advance(Duration::from_secs(1)).await;
-    let result = exchange(Box::new(socket), &at, &mut patience, "box", &mut None, &mut kept, &tell).await;
+    let result =
+        exchange(Box::new(socket), &at, &mut patience, "box", &mut None, &mut kept, &mut Keys::none(), &tell).await;
     let end = result.map_err(|retry| retry.line).expect("final timeout");
     let received = Frames::default().next(&mut peer).await.unwrap();
     assert_eq!((received, end.sent, end.ended.code), (None, false, 75));
@@ -93,7 +95,8 @@ async fn silence_after_submission_is_unknown() {
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
     let mut patience = Patience::new("box", Some(Duration::ZERO));
     let mut input = None;
-    let ask = attempt(&at, &mut patience, "box", &mut input, &mut kept, &tell);
+    let mut keys = Keys::none();
+    let ask = attempt(&at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
     let (result, eof) = tokio::join!(ask, peer);
     std::fs::remove_dir_all(dir).unwrap();
     assert_eq!(eof, 0);
@@ -169,7 +172,8 @@ async fn nothing_ran_until_the_answer_was_written() {
         let mut kept = Some(frame::encode(Kind::Request, b"{}"));
         let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)), None);
         let at = Found::At("mux".into());
-        let got = exchange(Box::new(near), &at, &mut patience, "box", &mut None, &mut kept, &tell).await;
+        let got =
+            exchange(Box::new(near), &at, &mut patience, "box", &mut None, &mut kept, &mut Keys::none(), &tell).await;
         // Only what surely did not run is tried again.
         let again = got.is_err();
         let end = got.unwrap_or_else(|end| *end);
@@ -199,7 +203,8 @@ async fn an_answer_is_not_given_past_the_time() {
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
     let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)), None);
     let (at, mut input) = (Found::At("mux".into()), None);
-    let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &tell);
+    let mut keys = Keys::none();
+    let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
     let (got, heard) = tokio::join!(client, engine);
     let end = got.map_err(|end| end.line).expect("its time is over");
     assert_eq!((end.sent, end.ended.code, heard), (false, 75, None));
@@ -243,7 +248,8 @@ async fn the_answer_comes_soon_behind_the_input_and_loses_none_of_it() {
     let (tell, _events) = mpsc::channel(16);
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
     let (at, mut input, mut patience) = (Found::At("mux".into()), Some(pieces), Patience::new("box", None));
-    let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &tell);
+    let mut keys = Keys::none();
+    let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
     let (got, (before, all)) = tokio::join!(client, engine);
     let end = got.map_err(|end| end.line).expect("it ran");
     assert_eq!((end.sent, end.ended.code, all == want), (true, 3, true));

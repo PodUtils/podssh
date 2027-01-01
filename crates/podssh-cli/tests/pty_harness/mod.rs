@@ -21,6 +21,23 @@ pub struct Pty {
     child: Mutex<Child>,
     /// The path of the program's end, to read its settings after it.
     path: String,
+    /// Each setting before the program started.
+    first: Settings,
+}
+
+/// The flags and the characters of a terminal.
+pub type Settings = ([u64; 4], Vec<u8>);
+
+fn settings_of(path: &str) -> Settings {
+    let end = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY).open(path);
+    let end = end.expect("the pty's other end");
+    let mut now = std::mem::MaybeUninit::<libc::termios>::uninit();
+    // SAFETY: the open end of the pty, and a buffer that tcgetattr fills when
+    // it returns 0, which the assert checks before the read.
+    assert_eq!(unsafe { libc::tcgetattr(end.as_raw_fd(), now.as_mut_ptr()) }, 0, "tcgetattr");
+    // SAFETY: tcgetattr returned 0.
+    let now = unsafe { now.assume_init() };
+    ([now.c_iflag, now.c_oflag, now.c_cflag, now.c_lflag].map(u64::from), now.c_cc.to_vec())
 }
 
 impl Pty {
@@ -54,6 +71,7 @@ impl Pty {
             .stdin(Stdio::from(slave.try_clone().expect("the pty's other end")))
             .stdout(Stdio::from(slave.try_clone().expect("the pty's other end")))
             .stderr(Stdio::from(slave));
+        let first = settings_of(&path);
         let child = command.spawn().expect("the program starts");
         // The program holds the other end now: once it ends, a read of the
         // pty fails, and the reader stops.
@@ -72,7 +90,7 @@ impl Pty {
                 into.lock().unwrap().extend_from_slice(&chunk[..n]);
             }
         });
-        Pty { input, seen, child: Mutex::new(child), path }
+        Pty { input, seen, child: Mutex::new(child), path, first }
     }
 
     /// The terminal's QUIT character now, as its program left it (T-322).
@@ -88,6 +106,31 @@ impl Pty {
         assert_eq!(unsafe { libc::tcgetattr(end.as_raw_fd(), now.as_mut_ptr()) }, 0, "tcgetattr");
         // SAFETY: tcgetattr returned 0.
         unsafe { now.assume_init() }.c_cc[libc::VQUIT]
+    }
+
+    pub fn pid(&self) -> i32 {
+        i32::try_from(self.child.lock().unwrap().id()).unwrap()
+    }
+
+    /// The window has another size, and the program hears of it: it is no
+    /// leader of a session here, so the system tells it nothing.
+    pub fn resize(&self, rows: u16, cols: u16) {
+        let size = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+        // SAFETY: the pty of this value, a size that lives through the call,
+        // and a signal to the child of this value.
+        unsafe {
+            assert_eq!(libc::ioctl(self.input.as_raw_fd(), libc::TIOCSWINSZ, &size as *const libc::winsize), 0);
+            assert_eq!(libc::kill(self.pid(), libc::SIGWINCH), 0);
+        }
+    }
+
+    /// Each setting of the terminal now, to compare with [`first`](Self::first).
+    pub fn settings(&self) -> Settings {
+        settings_of(&self.path)
+    }
+
+    pub fn first(&self) -> Settings {
+        self.first.clone()
     }
 
     /// Type `bytes`, as a terminal sends its keys.

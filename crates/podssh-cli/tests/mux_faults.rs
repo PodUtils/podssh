@@ -233,8 +233,7 @@ fn a_result_file_is_never_an_old_one() {
     assert!(!file.exists());
 
     // Refused by podssh mux, by the parser, and by the reading of a flag.
-    for words in [&["-t", &k.host, "true"][..], &["--no-such", &k.host, "true"], &["--wait", "x", &k.host, "true"], &[]]
-    {
+    for words in [&[k.host.as_str(), ""][..], &["--no-such", &k.host, "true"], &["--wait", "x", &k.host, "true"], &[]] {
         std::fs::write(&file, "old").unwrap();
         let out = k.exec(&[&["--result", path][..], words].concat(), b"");
         assert_eq!(out.status.code(), Some(64), "{words:?}: {}", text(&out.stderr));
