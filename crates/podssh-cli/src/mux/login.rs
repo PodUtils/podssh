@@ -31,7 +31,9 @@ pub(crate) fn resolve(args: &SshArgs, env: &Env, bulk: bool) -> Result<Resolved,
         return Ok(plan);
     }
     let refuse = |e: super::home::answer::Fail| Refusal { code: e.exit, message: e.text };
-    if !dir.try_exists().map_err(|e| Refusal::config(e.to_string()))? { return Ok(plan); }
+    if !dir.try_exists().map_err(|e| Refusal::config(e.to_string()))? {
+        return Ok(plan);
+    }
     let home = Home::open(&dir, false).map_err(refuse)?;
     let registry = Registry::load(&home).map_err(refuse)?;
     let Some(machine) = registry.find(host) else { return Ok(plan) };

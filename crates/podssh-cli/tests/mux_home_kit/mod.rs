@@ -118,7 +118,7 @@ impl Lab {
             keygen.args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
             assert!(keygen.status().unwrap().success());
             // Tests of commands that write in HOME need a private remote home.
-            let extra = extra.replace("{test_dir}", &dir.to_string_lossy());
+            let extra = extra.replace("{test_dir}", &lab.dir.to_string_lossy());
             let more = format!("MaxStartups 200\nLogLevel ERROR\n{extra}");
             lab.sshd = Some(sshd::here(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), &more))?);
         }

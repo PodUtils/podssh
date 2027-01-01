@@ -23,13 +23,13 @@
 #[cfg(any(unix, windows))]
 mod beside;
 pub(crate) mod binding;
+pub mod frame;
 pub(crate) mod given;
 pub mod home;
 pub(crate) mod login;
+mod outcome;
 mod place;
 mod took;
-pub mod frame;
-mod outcome;
 mod turn;
 
 #[cfg(any(unix, windows))]
