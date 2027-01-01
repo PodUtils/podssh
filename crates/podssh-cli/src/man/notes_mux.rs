@@ -40,7 +40,8 @@ pub const MUX: &[&str] = &[
     "A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again by itself. It tries at once, then \
      after pauses that grow from half a second to a minute. A pause is a tenth of the time \
      that the host is away. A start or a \
-     command that comes is a try at once, where the last one is over 5 s ago. A command that was not sent yet waits, and says why each \
+     command that comes is a try at once, where the last one is over 5 s ago. \
+     When this host wakes or changes its network, each connection is asked at once. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
      takes the new ones. A command that comes after 2 s with no byte from the host is held back until the host answers a question. The silent connection ends after 10 min with no \
@@ -49,7 +50,8 @@ pub const MUX: &[&str] = &[
      commands while its road is away, whoever else answers. It ends once the node's --resume-deadline (default 10 min) is \
      over, or once the node does not know the session. An explicit silence limit can end it sooner. \
      Up to eight connections can stay while roads are away. mux status and mux.log show how many commands wait, since \
-     when and until when. A way through a program (exec:) cannot say so, and the 30 s hold there. Where \
+     when and until when. A way through a program (exec:) keeps its commands as well while the program lives, for the \
+     10 min at most. A connection that was silent twice in 10 min gets no new command. It ends once its own are over. Where \
      start gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit in place of the 10 min; an \
      interval of 0 is no limit. -R, -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \

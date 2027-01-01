@@ -282,8 +282,9 @@ async fn two_replacements_for_a_silence_are_ten_seconds_apart() {
         old.answer(true);
         tokio::time::sleep(millis(100)).await;
     }
+    // After the second one the replacement stays, and no third is needed.
     let pauses = pauses(&rig.machine, 1);
-    assert!(pauses.len() > 5 && pauses.iter().all(|p| *p >= secs(10)), "{pauses:?}");
+    assert!(pauses.len() == 1 && pauses[0] >= secs(10), "{pauses:?}");
     assert_eq!(old.ended(), None);
 }
 

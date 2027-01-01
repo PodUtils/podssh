@@ -12,10 +12,10 @@
 //!   replacement beside it takes the new work. Where the replacement answers
 //!   for [`Settings::gone_after`] and it does not, the machine lives and the
 //!   connection is gone.
-//! - A connection that comes back by itself is not gone ([`Conn::away`]): the
-//!   far side of a resumable session keeps it while its road is away. It stays
-//!   with its work, whoever else answers, until it is back or its own road
-//!   gives it up.
+//! - A connection that can come back by itself is not gone ([`Conn::resumes`]):
+//!   a session whose far side keeps it while its road is away, and a way whose
+//!   program lives. It stays with its work, whoever else answers.
+//! - One that stalls again and again gets no new work ([`held::Held::sick`]).
 //! - New work is held back, and not sent, while an answer of the connection is
 //!   late, and where no byte came for some seconds until it answered a
 //!   question: it goes on once the answer comes, else on the next connection.
@@ -32,6 +32,8 @@ mod place;
 pub(crate) mod ssh;
 mod state;
 
+#[cfg(test)]
+mod flap_tests;
 #[cfg(test)]
 mod hung_tests;
 #[cfg(test)]
@@ -153,8 +155,8 @@ pub(crate) trait Conn: Send + Sync + 'static {
     fn awaited(&self) -> bool {
         self.busy() > 0
     }
-    /// A second login says nothing about a session that can change links.
-    /// A transport without this information keeps the plain rule.
+    /// A second login says nothing about a session that can change links, nor
+    /// about a way whose program lives. Another transport keeps the plain rule.
     fn resumes(&self) -> bool {
         false
     }
