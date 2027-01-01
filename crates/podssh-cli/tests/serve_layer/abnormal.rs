@@ -1,7 +1,8 @@
 //! The end of a session through the role, as `pipe`'s `relay:` and `proxy`
 //! read it, on each road (T-1250): a target that sends `hello` and closes
 //! ends each with 0; one that sends `hello` and resets ends each with the
-//! relay's line and 69, never 0, as a cut transfer is no success. `proxy`
+//! relay's line, the word of its cause and 74, as bytes moved: never 0, as a
+//! cut transfer is no success. `proxy`
 //! takes the contract's road with `PODSSH_RELAY_LAYER=no` and the resumable
 //! layer with `yes`, where the role's far end must give the reset's cause
 //! in its `CLOSE` (pod-session, podcrates). Unix alone: a close with bytes
@@ -106,7 +107,7 @@ fn run(s: &Session, flags: &[String], road: Road, port: u16) -> (Option<i32>, St
 }
 
 /// One row: `road` to a target that `ends` so gives `hello`, then 0 for a
-/// close and 69 with the relay's line for a reset.
+/// close and 74 with the relay's line for a reset.
 fn check(s: &Session, flags: &[String], road: Road, ends: Ends) {
     let (code, out, err) = run(s, flags, road, target(ends));
     let events = std::fs::read_to_string(s.home.join("fake-relay-normal-events.log")).unwrap_or_default();
@@ -114,15 +115,16 @@ fn check(s: &Session, flags: &[String], road: Road, ends: Ends) {
     match ends {
         Ends::Closes => assert_eq!(code, Some(0), "{road:?}: the target's close is a success: {err}"),
         Ends::Resets => {
-            assert_eq!(code, Some(69), "{road:?}: a reset is no success: {err}; the role: {events}");
-            assert!(err.contains("target read failed"), "{road:?}: the relay's line: {err}");
+            assert_eq!(code, Some(74), "{road:?}: a reset is no success: {err}; the role: {events}");
+            let line = err.lines().find(|l| l.contains("target read failed"));
+            assert!(line.is_some_and(|l| l.ends_with("[cause: unavailable]")), "{road:?}: the relay's line: {err}");
             assert_eq!(err.lines().filter(|l| l.contains("target read failed")).count(), 1, "one line: {err}");
         }
     }
 }
 
 #[test]
-fn a_reset_ends_pipe_and_proxy_with_the_relay_s_line_and_69_and_a_close_with_0() {
+fn a_reset_ends_pipe_and_proxy_with_the_relay_s_line_and_74_and_a_close_with_0() {
     let s = Session::start("serve-layer-abnormal");
     let Some(cell) = role(&s, &["--allow-private"]) else { return };
     let flags = relay_flags(&cell);
@@ -145,7 +147,7 @@ fn a_reset_ends_pipe_and_proxy_with_the_relay_s_line_and_69_and_a_close_with_0()
 /// of the tag whose `CLOSE` names the cause.
 #[test]
 #[ignore = "waits for pod-session's reason in the CLOSE after a target's failed read (T-1250's COORD to podcrates)"]
-fn a_reset_in_the_layer_ends_proxy_with_the_relay_s_line_and_69() {
+fn a_reset_in_the_layer_ends_proxy_with_the_relay_s_line_and_74() {
     let s = Session::start("serve-layer-abnormal-layer");
     let Some(cell) = role(&s, &["--allow-private"]) else { return };
     check(&s, &relay_flags(&cell), Road::ProxyLayer, Ends::Resets);
