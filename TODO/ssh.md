@@ -9659,7 +9659,7 @@ podssh keeps `yes`: a program that reads `-G` meets both forms. Lost: the newest
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9851,7 +9851,7 @@ A table of lines that OpenSSH accepts, each with the same arguments at the progr
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9883,7 +9883,7 @@ Run jump_exec_requires_two_trust_choices and carry SSH through a test hop.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9915,7 +9915,7 @@ Run jump_none_is_scoped and try a server that requires a key.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9947,7 +9947,7 @@ Run exec_environment_is_read_again_and_private.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9978,7 +9978,7 @@ On Windows, set `JUMP_TEST` to the jump_exec test executable and run
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -10010,7 +10010,7 @@ Run jump_shared_and_fallback_recover with a killed program.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 

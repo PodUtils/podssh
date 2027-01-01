@@ -6820,7 +6820,7 @@ such a kernel. The test turns the title off now.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 

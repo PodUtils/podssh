@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1381 entries: 106 open, 31 partial, 26 blocked, 1218 done.**
+**1381 entries: 104 open, 26 partial, 26 blocked, 1225 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 19 | 7 | 6 | 187 | 219 |
-| P2 | 64 | 21 | 9 | 466 | 560 |
+| P1 | 18 | 8 | 6 | 187 | 219 |
+| P2 | 63 | 15 | 9 | 473 | 560 |
 | P3 | 23 | 3 | 11 | 557 | 594 |
-| **All** | 106 | 31 | 26 | 1218 | 1381 |
+| **All** | 104 | 26 | 26 | 1225 | 1381 |
 
 ## Entries
 
@@ -1357,8 +1357,8 @@ repository and CI).
 | [T-1348](multi.md) | P2 | S | M10 | defect | done | A mux whose home was deleted runs on, logged in, and `mux stop` does not reach it |
 | [T-1349](multi.md) | P1 | M | M10 | feature | done | A program cannot lock a mux: a machine whose time is over still takes commands |
 | [T-1350](multi.md) | P1 | M | M10 | feature | done | `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does |
-| [T-1351](ssh.md) | P2 | M | M10 | feature | open | `KnownHostsCommand` is refused, so podssh cannot read a file that pins its host keys that way |
-| [T-1352](multi.md) | P1 | L | M10 | feature | open | `mux exec -t` is refused in a home |
+| [T-1351](ssh.md) | P2 | M | M10 | feature | done | `KnownHostsCommand` is refused, so podssh cannot read a file that pins its host keys that way |
+| [T-1352](multi.md) | P1 | L | M10 | feature | partial | `mux exec -t` is refused in a home |
 | [T-1353](multi.md) | P1 | M | M10 | feature | open | A machine with several ways tries the next one only after three failures |
 | [T-1354](multi.md) | P2 | M | M10 | defect | open | The first burst of commands and the first login of a mux are slower than they need to be |
 | [T-1355](multi.md) | P2 | S | M10 | defect | open | A mux and its dial program keep each variable of the program that started them |
@@ -1450,10 +1450,10 @@ repository and CI).
 | [T-1441](serve.md) | P3 | M | M10 | feature | open | serve records no session, so what was typed at a server is lost |
 | [T-1442](ssh.md) | P2 | S | M10 | feature | open | An exec road refuses ProxyCommand lines that work in OpenSSH |
 | [T-1443](release.md) | P2 | M | M10 | feature | open | update swaps the binary with no check of the installed services |
-| [T-1444](ssh.md) | P2 | M | M10 | feature | partial | A dial program to the first jump |
-| [T-1445](ssh.md) | P2 | S | M10 | feature | partial | Ask for only the none login |
-| [T-1446](ssh.md) | P2 | S | M10 | feature | partial | Set the dial environment |
-| [T-1447](ssh.md) | P2 | S | M10 | feature | partial | Run a Windows jump without a console |
-| [T-1448](ssh.md) | P2 | M | M10 | feature | partial | Share a matching outer login in one mux process |
-| [T-1449](ssh.md) | P2 | S | M10 | measurement | partial | Compare a warm command and thirty starts |
+| [T-1444](ssh.md) | P2 | M | M10 | feature | done | A dial program to the first jump |
+| [T-1445](ssh.md) | P2 | S | M10 | feature | done | Ask for only the none login |
+| [T-1446](ssh.md) | P2 | S | M10 | feature | done | Set the dial environment |
+| [T-1447](ssh.md) | P2 | S | M10 | feature | done | Run a Windows jump without a console |
+| [T-1448](ssh.md) | P2 | M | M10 | feature | done | Share a matching outer login in one mux process |
+| [T-1449](ssh.md) | P2 | S | M10 | measurement | done | Compare a warm command and thirty starts |
 | [T-1450](multi.md) | P2 | S | M10 | defect | open | At a restart on a busy host each waiting command reads the registry for itself |
