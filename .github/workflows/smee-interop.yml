@@ -72,6 +72,7 @@ jobs:
       - name: a plain squid as the proxy
         run: |
           set -eu
+          sudo apt-get update -q
           sudo apt-get install -y -q squid >/dev/null
           sudo systemctl stop squid || true
           cat > "$RUNNER_TEMP/squid.conf" <<'EOF'

@@ -118,7 +118,7 @@ jobs:
       - name: build podssh (release)
         run: cargo build --locked --release -p podssh-cli --bin podssh
       - name: an sshd for the role to reach
-        run: sudo apt-get install -y -q openssh-server && sudo mkdir -p /run/sshd
+        run: sudo apt-get update -q && sudo apt-get install -y -q openssh-server && sudo mkdir -p /run/sshd
       - name: measure the role
         run: |
           rc=0
