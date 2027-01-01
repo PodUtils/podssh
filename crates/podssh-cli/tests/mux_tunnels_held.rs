@@ -232,8 +232,7 @@ fn by_helper((word, path): (&str, &str), rule: &str) {
     let Some(mut k) = forbidding(&format!("tun-{word}"), rule, &programs) else { return };
     let line = Line::new(k.port, NONE);
     k.port = line.port;
-    let ports = [free_port(), free_port(), free_port()];
-    let [one, two, three] = ports;
+    let (one, two) = (free_port(), free_port());
     started(&k, &["-R", &spec(one, echo("")), "-R", &spec(two, echo("b"))]);
     until("both are up", || up(&k, one) && up(&k, two));
     let running = text(&k.exec(&["-n", &k.host, "cat /proc/[0-9]*/cmdline"], b"").stdout);
@@ -272,7 +271,11 @@ fn by_helper((word, path): (&str, &str), rule: &str) {
         stream.read_to_end(&mut got).unwrap();
         tell.lock().unwrap().send(got == want).unwrap();
     });
-    assert_eq!(add(&k, "R", &spec(three, late))["ok"], true);
+    // Free now: one of the many connections before could hold a port that was
+    // free at the beginning.
+    let three = free_port();
+    let added = add(&k, "R", &spec(three, late));
+    assert_eq!(added["ok"], true, "{word}: {added}");
     let mut slow = far(three).unwrap();
     let writing = std::thread::spawn(move || {
         slow.write_all(&whole).unwrap();
