@@ -1,0 +1,20 @@
+# T-NEW-CP-2: Carry the protected-file and link policy through a copy inventory
+
+## Problem
+
+The ToolKit policy case-folds names, protects machine state and PID and port files, and checks inode
+aliases of protected files. It also omits links outside the copied tree. A filename glob cannot tell
+whether a second name reaches a protected inode. Ordinary cp users expect a symbolic link to be
+copied as a link, including an external or dangling link.
+
+## Approach
+
+Keep ordinary cp semantics and make the inventory policy explicit. It needs source identities,
+resolved link targets and the identities of protected files on the endpoint. SFTP v3 attributes alone omit the device and inode. Report omitted paths and reasons
+as JSON strings, and apply the same inventory to resume and deletion.
+
+## Prove
+
+Compare the inventory to the wrapper on Linux and Windows. Include a protected file with a second
+ordinary name, a link to that name, an external link, an internal link, PID and port files,
+case variants, sparse files and a nested state directory. Check the published tree after a restart.

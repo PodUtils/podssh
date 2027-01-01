@@ -4727,7 +4727,7 @@ directory is met again" and exit 66, and `real` was never copied. OpenSSH's scp 
 
 - The walk that follows links kept a set of each directory seen anywhere in the walk, so the second path to one directory read as a
   loop: here (`crates/podssh-cli/src/cp/tree.rs:293`, `walk_local_in`) by its canonical path, and on the server
-  (`crates/podssh-cli/src/cp/tree.rs:401`, `walk_far`) by its `realpath`.
+  (`crates/podssh-cli/src/cp/tree_walk.rs:100`, `walk_far`) by its `realpath`.
 
 ## Approach
 
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:446`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:374`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach
@@ -5945,7 +5945,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:176` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:175` says "-p {p}: not a port").
 
 ## Approach
 
@@ -6185,8 +6185,8 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:208`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:457`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:477`).
+  (`crates/podssh-cli/src/cp/mod.rs:385`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:405`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP
@@ -6572,7 +6572,7 @@ limit be a time that is a setting.
 A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
 2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.
 
-## Done on the copy branch
+**Branch result.**
 
 A stock OpenSSH server over the rootless forwarder took 63.25 s up and 79.89 s down for 1 GiB at 285 ms.
 The 2,000-file tree took 11.65 s up and 12.01 s down at that delay. The forwarder's loss setting delays reads
@@ -6767,31 +6767,9 @@ streams and the retry time.
 A copy of a folder between two `sshd` is byte equal with no file of it on this host; a kill and the same command go on at the offset.
 Run with `cargo test -p podssh-cli`.
 
-## Done on the copy branch
+**Branch result.**
 
 The SFTP path streams files and trees between two sessions. The stock-server test uses two daemons,
 kills the client after a checkpoint and compares the restarted tree with the source. The direct path
 belongs to podnet. The shared pieces and resume format belong to podcrates. Existing non-SFTP,
 delta, inplace and special-target file copies retain their staged path.
-
-# T-NEW-CP-1: Describe progress and totals for copy clients
-
-## Problem
-
-A client needs progress from concurrent streams and a final count even when the count exceeds 65,535 files.
-
-## Approach
-
-Extend the JSONL stream with a numeric worker identifier, file and byte counts, rate, resumed bytes
-and a stable error kind. Keep the existing events and exit codes. Put the exit table in the copy manual.
-
-## Prove
-
-Check a real transfer over 4 GiB and a tree past 65,535 files. Check that a resumed copy reports
-the saved bytes, including a short final chunk completed before the first chunk.
-
-## Done
-
-A 4 GiB plus ten-byte sparse file and a tree of 65,537 empty files each went up and down over SFTP.
-The final JSON totals, the tree digests and the sparse allocation passed. The resume-map test caught
-an overcount of the short final chunk before the repair.
