@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn a_lock_file_has_its_whole_path_or_is_none() {
-        let here = std::env::current_dir().unwrap().join("x/lock").to_str().unwrap().to_string();
+        let here = std::env::current_dir().unwrap().join("x").join("lock").to_str().unwrap().to_string();
         assert_eq!(lock_file("x/lock"), Ok(Some(here.clone())));
         assert_eq!(lock_file(&here), Ok(Some(here)));
         assert_eq!(lock_file("none"), Ok(None));

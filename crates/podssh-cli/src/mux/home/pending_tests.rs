@@ -68,7 +68,9 @@ async fn the_file_never_grows() {
     let at = dir.join("m.pending");
     let records = Records::of(at.clone());
     records.settle().await;
-    let size = || std::fs::read_dir(&at).unwrap().map(|e| e.unwrap().metadata().unwrap().len()).collect::<Vec<_>>();
+    // By its path: a directory of Windows has the size of an open file late.
+    let len = |e: std::io::Result<std::fs::DirEntry>| std::fs::metadata(e.unwrap().path()).unwrap().len();
+    let size = || std::fs::read_dir(&at).unwrap().map(len).collect::<Vec<_>>();
     let want = [(ROW * (ROWS + 1)) as u64];
     assert_eq!(size(), want);
     for n in 0..ROWS + 40 {

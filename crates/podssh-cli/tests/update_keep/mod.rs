@@ -45,6 +45,7 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// The podssh of this build at `path`: a hard link, else a copy.
+#[cfg(unix)]
 fn this_podssh_at(path: &Path) {
     let built = Path::new(env!("CARGO_BIN_EXE_podssh"));
     if std::fs::hard_link(built, path).is_err() {
@@ -117,12 +118,13 @@ fn the_trial_reads_the_version_of_this_build() {
 
 /// `--rollback` through the library: the kept binary back, once it ran
 /// here; the other one kept in its place; nothing to put back, or a kept
-/// one that does not run, changes nothing. On Windows the kept one is a
-/// link of this build, and the current one `whoami.exe`, which answers no
-/// `--version`.
+/// one that does not run, changes nothing. On Windows the kept one is this
+/// build, in a directory that this user alone can change, as an update leaves
+/// it, and the current one `whoami.exe`, which answers no `--version`.
 #[test]
 fn rollback_puts_the_kept_binary_back_and_keeps_the_other() {
-    let dir = scratch("rollback");
+    let dir = scratch("rollback").join("own");
+    podssh_relay::cache::private_dir(&dir).unwrap();
     let exe = dir.join(if cfg!(windows) { "podssh.exe" } else { "podssh" });
     let prev = keep::prev_of(&exe);
     #[cfg(unix)]
@@ -134,7 +136,8 @@ fn rollback_puts_the_kept_binary_back_and_keeps_the_other() {
     {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
         std::fs::copy(Path::new(&root).join("System32").join("whoami.exe"), &exe).unwrap();
-        this_podssh_at(&prev);
+        // A link would have the access list of the build's own file.
+        std::fs::copy(env!("CARGO_BIN_EXE_podssh"), &prev).unwrap();
     }
     let (new, old) = (std::fs::read(&exe).unwrap(), std::fs::read(&prev).unwrap());
     assert_eq!(update::fallback(&exe), Some(prev.clone()), "a supervisor's way back");

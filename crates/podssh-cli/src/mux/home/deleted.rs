@@ -45,7 +45,7 @@ impl Dir {
 
     fn is_deleted(&self) -> bool {
         use std::os::unix::fs::MetadataExt;
-        // A directory has a link as long as it has a name.
+        // A directory has a link as long as it has a name, but on macOS.
         self.0.metadata().is_ok_and(|meta| meta.is_dir() && meta.nlink() == 0) || self.is_named_deleted()
     }
 
@@ -61,7 +61,38 @@ impl Dir {
         })
     }
 
-    #[cfg(not(target_os = "linux"))]
+    /// macOS keeps links of a deleted directory, and gives the path that the
+    /// open one has now: nothing is there, or another one. Asked twice, as a
+    /// directory can move between the two questions.
+    #[cfg(target_os = "macos")]
+    fn is_named_deleted(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let gone = || {
+            let Ok(own) = self.0.metadata() else { return false };
+            let missing = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+            match self.path_now().and_then(std::fs::symlink_metadata) {
+                Ok(there) => (there.dev(), there.ino()) != (own.dev(), own.ino()),
+                Err(e) => missing(&e),
+            }
+        };
+        gone() && gone()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn path_now(&self) -> std::io::Result<std::path::PathBuf> {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::ffi::OsStringExt;
+        let mut name = vec![0u8; libc::PATH_MAX as usize];
+        // SAFETY: the file stays open, and F_GETPATH writes PATH_MAX bytes at
+        // most, the last one a NUL.
+        if unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_GETPATH, name.as_mut_ptr()) } == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+        name.truncate(name.iter().position(|byte| *byte == 0).unwrap_or(0));
+        Ok(std::ffi::OsString::from_vec(name).into())
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     fn is_named_deleted(&self) -> bool {
         false
     }

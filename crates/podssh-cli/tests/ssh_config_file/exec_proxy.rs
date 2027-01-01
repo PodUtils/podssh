@@ -51,6 +51,9 @@ fn command_line_refusals_never_start_the_helper() {
             "UserKnownHostsFile=pin",
             "-o",
             "GlobalKnownHostsFile=none",
+            // Nobody sits at a console that the run may have.
+            "-o",
+            "BatchMode=yes",
             "other",
         ])
         .env("PODSSH_TEST_HELPER_MARKER", &marker);

@@ -179,7 +179,9 @@ mod tests {
                 "port" | "ahead" => Some("7"),
                 "relay-failover" => Some("serial"),
                 "control-persist" => Some("10m"),
-                "lock-file" | "identity-file" | "config" | "ca-file" | "pair-file" | "client-key" => Some("/f"),
+                "lock-file" | "identity-file" | "config" | "ca-file" | "pair-file" | "client-key" => {
+                    Some(if cfg!(windows) { r"C:\f" } else { "/f" })
+                }
                 _ => row.arg.map(|_| "x"),
             };
             let flag = row.short.map_or_else(|| format!("--{}", row.long), |c| format!("-{c}"));
