@@ -7164,7 +7164,7 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:353-354`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node_iroh.rs:355-356`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:130-132`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
   (`crates/podssh-cli/src/ssh/transport_kind.rs:21-87`), in a file of 488 of its 500 lines.
@@ -11379,7 +11379,7 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
   `crates/podssh-cli/src/node_quick.rs:303`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
   after it (`crates/podssh-cli/src/node_quick.rs:417`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
-  `crates/podssh-relay/src/quick/keep.rs:295`, and `shared.ready` runs there once.
+  `crates/podssh-relay/src/quick/keep.rs:298`, and `shared.ready` runs there once.
 
 ## Approach
 
@@ -11457,7 +11457,7 @@ URL already waits for the first registration.
 
 - Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:243`), and its stdout URL at the first
   `ready` (`crates/podssh-cli/src/funnel.rs:279`).
-- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:219`).
+- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:222`).
 
 ## Approach
 

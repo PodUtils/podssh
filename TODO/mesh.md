@@ -6393,7 +6393,7 @@ the net that already names them.
 
 - `crates/podssh-cli/src/node_quick.rs:175`, where the node with no `--allow` was refused: its
   name is public, so only the operator keys of the file came in.
-- `crates/podssh-cli/src/node_derp.rs:113` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
+- `crates/podssh-cli/src/node_derp.rs:114` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
   the door of T-452 that the quick tunnel's node can take too.
 
 ## Approach
@@ -19243,7 +19243,7 @@ carry, which gives the reason of the end. podssh's part then asks the door again
 5. A change of the list asks the admission once for each open session, on the runtime, and each error is a no. So it answers from the
    last good list in memory: in that call it reads no file and checks no signature.
 6. Each `ends::Node` literal of the process shares one door: a node with its own default door is never asked. The iroh road with
-   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:345`), outside this door, and needs its
+   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:347`), outside this door, and needs its
    own answer.
 
 The member sees a cut session with no reason. The node's event has it: `e2e.ended`, or `e2e.refused` where the target was still

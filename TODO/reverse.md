@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8241`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8259`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:919-922`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:288-298`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:398`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8237-8241`).
+`podssh proxy` sysexits (`docs/cli.md:8255-8259`).
 
 ## Approach
 
@@ -4750,7 +4750,7 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
   (`PodUtils/podssh:crates/podssh-relay/src/identity/file.rs:97` says "Place::Ephemeral => Ok(Key { identity:
   make(entropy)?, path: None, made: true }),"), and it is the iroh road's endpoint
   (`crates/podssh-cli/src/node_iroh.rs:279` says "options.secret = Some(key.secret.clone());") and the DERP road's
-  key at its server (`crates/podssh-cli/src/node_derp.rs:200` says "let (secret, dial) =
+  key at its server (`crates/podssh-cli/src/node_derp.rs:201` says "let (secret, dial) =
   (Arc::new(Secret::of_node(identity)), dial::tls(trust.clone(), proxy.clone()));"): a new key is a new ticket. A quick tunnel's name is new at each
   request (`crates/podssh-cli/src/node_quick.rs:4` says "The name is new each run"), which the node made
   at each start before (`crates/podssh-cli/src/node_quick.rs:275` says "asked = api::request(&trust,
@@ -5802,7 +5802,7 @@ node says "no client may connect over the iroh road", though the net's members m
   no `--allow` (`Verdict::Refused` with `allow` none is `Err`); a net of `--net-url` whose copy is too old refuses each
   key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:365`).
 - Read: `node` (`crates/podssh-cli/src/channel.rs:303`) said `who_may` before the net's line in each case; the iroh
-  node did the same (`crates/podssh-cli/src/node_iroh.rs:310`).
+  node did the same (`crates/podssh-cli/src/node_iroh.rs:311`).
 
 ## Approach
 
