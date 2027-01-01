@@ -8515,7 +8515,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
     `rm`, `remove`, `check`, `status` and `stop` work.
   - A relative FILE is read from the directory where `start`, `add` or `change` runs, and kept as a whole path;
     `none` is no file. Write FILE under another name and rename it, so that its line is whole from the first
-    moment. A lock-file read gets 250 ms on its own thread. A timeout or 32 occupied readers counts as locked.
+    moment. A lock-file read gets 2 s on its own thread, 250 ms for a status. A timeout counts as locked, for this
+    machine alone. Where a retiring process cannot read the registry in that time it gives 75 and `busy_elsewhere`.
   - `check` writes `locked` in place of `running`, and gives 77 with the line on stderr. The rows of `status` have
     `lock_file`, `locked` and `lock_reason` (LINE alone); `state` stays that of the connection. A `start` with a
     lock file that finds a mux without that one gives 78 and changes nothing. `add` and `change` give 75 where the
@@ -8525,11 +8526,16 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **A mux that stands still** (`crates/podssh-cli/src/mux/client/reach.rs`):
   a socket or a pipe that is there and gives no answer is waited for, with a
   line after 6 s and then every 5 s, for 60 s or `--wait SECONDS`; then 75,
-  `reason_code` `no_answer` when no command was submitted. A bounded exec first asks the local mux to answer.
-  Once submitted the wait also covers the exit status and a blocked stdout or stderr.
-  If its deadline expires without a definitive reply, it gives 255, `sent` true and `kind` `unknown`.
-  It is never "no mux" (69), and no second one is
-  made.
+  `reason_code` `no_answer` while no command can have gone. A bounded exec first asks the local mux to answer.
+  Its wait also covers the exit status and a blocked stdout or stderr.
+  It is never "no mux" (69), and no second one is made.
+- **Whether a command went** (`crates/podssh-cli/src/mux/client_exec/exchange.rs`, `crates/podssh-cli/src/mux/engine/exec.rs`):
+  once a session is there the mux says so, and sends the command only after the client answered. Until the client
+  wrote that answer nothing ran, whatever ended the wait: a deadline gives 75 and `no_answer`, and a mux that was
+  killed `not_running` (69 in a home), both with `sent` false. Such a command may be given again. From the answer on
+  an end with no reply gives 255, `sent` true and `kind` `unknown`. A client that does not answer within 10 s gives its session back (75, `no_answer`).
+  The lock file and the stop are looked at after the answer. A mux of `v1.1.0-beta.5` or older asks for no answer: what was
+  submitted there is unknown until its reply. Its client gives no answer, and is served as before.
 - `exec --result FILE`: an old FILE is removed before anything is sent, and
   one JSON object is written at
   the end, under another name and then renamed: `schema` (1), `id` (engine `--id NAME` or random, else null), `ok`, `sent`
@@ -8538,8 +8544,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   `error`, `reason_code` and `kind` where podssh failed. `kind` is `retry`
   and `refused` only where nothing ran; after the send it is `unknown`. A
   field with no value is `null`. A usage error writes one too, also one that
-  the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
-  before it does, so `sent` is never false for a command that ran. A FILE
+  the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine sends the command only after the client's
+  answer, so `sent` is never false for a command that ran. A FILE
   that cannot be written is 73 before anything is sent. Where the disk fills up while the command runs, a command that gave 0
   gives 74, with a line. A Unix control master that cannot confirm the start
   after submission gives the client 255, `sent` true and `kind` `unknown`.
@@ -8798,8 +8804,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   asked. If a predecessor cannot confirm the drain, 79 includes an unnamed group. Where such a process serves the machine itself, `--drain` gives 75
   and changes nothing. An orphaned live predecessor counts as an unknown group when the owner cannot be reached.
   The off mark records pending uncertainty before asking the daemon. A later stop preserves it until an explicit start or add.
-  Keep the results from earlier stops and from any process that died. A fresh daemon
-  cannot identify commands lost before it started. A drain covers the current mux and reachable predecessors,
+  Keep the results from earlier stops. The IDs of the commands that are out stand in `m/m-NAME.pending/*.ids` of the
+  home (`crates/podssh-cli/src/mux/home/pending.rs`), 256 rows for each process and no flush to the disk: a drain names them after the death of their
+  process. Of more than 256 only the number is kept, in `unnamed`. Where the disk is full, `unnamed` says after such a
+  death that nobody can name them; a home that takes no change at all gives 75 and `command_record`. A drain covers the current mux and reachable predecessors,
   through the end of each SSH session. Detached children can outlive that session. Never retry an unknown command.
   Give no new start or add for that name until the end returns. On 75 the change may be on disk without
   confirmation from the daemon. Keep the lease until the outcome is known.

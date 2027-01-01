@@ -9787,6 +9787,11 @@ Add `--lib link::ssh::` with `PODSSH_TEST_SSHD=need` to `step_mux`, and make a s
 
 The log of `gate (mux)` names the eleven tests as run; with no `sshd` the step fails.
 
+## Done
+
+2027-01-01: `step_mux` runs `cargo test -p podssh-cli --lib mux` with `PODSSH_TEST_SSHD=need`, the tests of `link::ssh` among them, and a missing
+`sshd` fails each of these. 182 tests take about 40 s beside the build; the step took 16 to 18 min of its 60 before. Not run in the CI's image yet.
+
 # T-1411: `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked
 
 **Source:** a run of the lane on `8d7b5558b`, 2026-12-29, no issue
