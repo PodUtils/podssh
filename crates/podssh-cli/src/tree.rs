@@ -18,10 +18,8 @@
 //! **The tree is built for parsing, not for help.** Help is rendered by
 //! [`crate::help`] from [`crate::flags::VERBS`] so that the two cannot
 //! disagree, and `clap`'s own help output is never printed.
-
 use crate::flags::{FlagKind, FlagRow, Verb};
 use clap::{Arg, ArgAction, Command};
-
 /// **The two flags OpenSSH lets a user repeat, and neither takes a value.**
 ///
 /// `-v` increments a level; `-q` *"increase[s] the quietness"*. Every other
@@ -276,6 +274,9 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     // The refusal list is carried over rather than dropped: `MAN_FLAGS` has no
     // `Refused` row today, and a flag that refuses must refuse rather than be
     // a field nothing reads.
+    if verb.name == "compat" {
+        return crate::man::compat::parsed(&matches);
+    }
     if verb.name == "man" {
         return Parsed::Man {
             section: matches.get_one::<String>("section").cloned(),

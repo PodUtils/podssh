@@ -27,7 +27,7 @@ pub mod broadcast;
 pub mod fan;
 mod host;
 pub mod out;
-mod record;
+pub(crate) mod record;
 
 // A host's line without the host that a prefix names already (T-981),
 // for each verb that says a host before its line.

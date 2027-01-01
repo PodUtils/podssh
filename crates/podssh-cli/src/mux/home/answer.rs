@@ -99,24 +99,6 @@ impl Fail {
 
     /// What a mux said of a machine, in the words of the contract.
     pub fn said(why: &crate::mux::frame::Why, exit: i32) -> Fail {
-        const WORDS: &[&str] = &[
-            "dial_refused",
-            "dial_timeout",
-            "dial_failed",
-            "dial_queued",
-            "login_refused",
-            "host_key_changed",
-            "host_key_missing",
-            "machine_silent",
-            "connection_lost",
-            "not_running",
-            "no_such_machine",
-            "busy_elsewhere",
-            "config_bad",
-            "no_answer",
-            "usage",
-            LOCKED,
-        ];
         let kind = match why.kind.as_str() {
             "refused" => Kind::Refused,
             "usage" => Kind::Usage,
@@ -188,3 +170,31 @@ impl Said<'_> {
         let _ = writeln!(self.err, "podssh mux: {line}");
     }
 }
+
+pub const WORDS: &[&str] = &[
+    "dial_refused",
+    "dial_timeout",
+    "dial_failed",
+    "dial_queued",
+    "login_refused",
+    "host_key_changed",
+    "host_key_missing",
+    "machine_silent",
+    "connection_lost",
+    "not_running",
+    "no_such_machine",
+    "busy_elsewhere",
+    "config_bad",
+    "no_answer",
+    "usage",
+    LOCKED,
+    "command_refused",
+    "session_refused",
+    "sessions_full",
+    "no_status",
+    "internal",
+    "output_unwritten",
+    "port_held",
+    "forward_target_down",
+    "drain_incomplete",
+];

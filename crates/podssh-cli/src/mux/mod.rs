@@ -291,7 +291,7 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
             Ask::Connect | Ask::SshConfig(_) | Ask::Forwards => crate::exitmap::sysexits::EX_USAGE,
             Ask::Check => unix::check(args, out, err),
             Ask::Stop => unix::stop(args, err),
-            Ask::List => unix::list(out, err),
+            Ask::List => unix::list(args, out, err),
         };
     }
     match ask {

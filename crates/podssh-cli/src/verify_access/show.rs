@@ -10,7 +10,7 @@ use super::check::{Row, Step};
 use super::Unlisted;
 
 /// The version of the object's form.
-pub(super) const SCHEMA: u32 = 1;
+pub(crate) const SCHEMA: u32 = 1;
 
 /// 0 when each required road passed; else the code of the first required
 /// road that failed.

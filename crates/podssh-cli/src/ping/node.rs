@@ -166,7 +166,7 @@ pub(super) fn lines(measures: &Measures) -> Vec<String> {
 /// `node` in place of the relay legs and the destination's measures.
 fn json_of(measures: &Measures, code: i32) -> Value {
     json!({
-        "schema": 1,
+        "schema": crate::man::compat::V1,
         "podssh": crate::help::version(),
         "relays": [],
         "destination": null,

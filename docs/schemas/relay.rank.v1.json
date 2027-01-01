@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "relay.rank",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "made_ms",
+    "age_s",
+    "egress",
+    "target",
+    "rounds",
+    "named",
+    "source",
+    "partial",
+    "basis",
+    "hosts"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

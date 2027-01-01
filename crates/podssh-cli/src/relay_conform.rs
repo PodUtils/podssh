@@ -181,7 +181,7 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let checks: Vec<Value> = report.checks.iter().map(Check::json).collect();
         let target = plan.target.as_ref().map(|(host, port)| podssh_ws::dial::authority(host, *port));
         let doc = json!({
-            "schema": 1, "podssh": crate::help::version(), "relay": plan.relay.name(), "target": target,
+            "schema": crate::man::compat::V1, "podssh": crate::help::version(), "relay": plan.relay.name(), "target": target,
             "reverse": plan.reverse, "checks": checks, "passed": report.count(Verdict::Pass),
             "failed": report.count(Verdict::Fail), "skipped": report.count(Verdict::Skip), "exit": code,
         });

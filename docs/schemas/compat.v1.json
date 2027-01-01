@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compat",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "abilities",
+    "commands",
+    "schemas",
+    "exit_codes",
+    "reason_words"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

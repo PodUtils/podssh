@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mux.frame",
+  "type": "object",
+  "required": [
+    "schema",
+    "op"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

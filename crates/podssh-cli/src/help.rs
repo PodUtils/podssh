@@ -74,6 +74,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "tx" => "send FILE | receive [DIR]",
         "open" => "URL | FILE",
         "chat" => "[OPTIONS] PEER",
+        "compat" => "--json",
         "man" => "[OPTIONS] [SECTION]",
         "relay" => "[OPTIONS] SUBCOMMAND [NAME | HOST PORT]",
         "node" => "[OPTIONS] NAME [TARGET] [ROUTE=TARGET]...",

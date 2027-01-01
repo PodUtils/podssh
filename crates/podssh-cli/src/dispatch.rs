@@ -68,6 +68,7 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         return code;
     }
     match p {
+        Parsed::Compat => crate::man::compat::write(s.out),
         // A verb's help is named by its verb, as its other lines are (T-1124).
         Parsed::Help(section) => {
             let named = if section.is_empty() { "--help" } else { *section };

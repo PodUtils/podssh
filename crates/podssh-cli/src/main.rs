@@ -37,6 +37,9 @@ const STACK: usize = 16 << 20;
 fn main() {
     podssh_cli::fault::install();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if matches!(args.as_slice(), [verb, flag] if verb == "compat" && flag == "--json") {
+        std::process::exit(podssh_cli::man::compat::write(&mut std::io::stdout().lock()));
+    }
     // The way of stock `ssh` into a mux is a part of each of its commands.
     #[cfg(any(unix, windows))]
     if let Some(code) = podssh_cli::mux::connect::at_once(&args) {

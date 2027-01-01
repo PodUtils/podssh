@@ -10,7 +10,7 @@
 
 mod check;
 mod roads;
-mod show;
+pub(crate) mod show;
 
 use std::io::Write;
 use std::sync::Arc;

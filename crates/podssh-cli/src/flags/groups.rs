@@ -19,6 +19,6 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("Settings", &["config"]),
     ("Tools for an agent", &["mcp", "session"]),
     ("The relay", &["relay"]),
-    ("This manual", &["man"]),
+    ("This manual", &["man", "compat"]),
     ("This binary", &["update"]),
 ];

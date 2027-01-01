@@ -85,8 +85,8 @@ const HOME: &[&str] = &[
      came to, its -R too. No moment is without a process that answers. When the new process fails first, the old one goes on, \
      and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
      instead, and a line says that its commands ended.",
-    "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok. exec takes no --json, as stdout is its \
-     command's: --result FILE writes its document. When ok is false there are also error, \
+    "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok. exec and connect keep stdout for their \
+     bytes. For exec, --result FILE writes its document. When ok is false there are also error, \
      reason_code and kind: retry, refused, unknown or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
      also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, a machine that is locked, or a \
      home or a name of another user; 78 a configuration, such as a \

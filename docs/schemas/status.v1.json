@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "status",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "relays",
+    "relays_from",
+    "faults",
+    "deployments",
+    "settings",
+    "pool",
+    "token",
+    "cache",
+    "proxy",
+    "offline",
+    "attachment",
+    "stdin_tty",
+    "stdout_tty",
+    "host",
+    "session_log",
+    "relay_failures",
+    "relay_opened",
+    "relay_rank",
+    "relay_order",
+    "relay_rank_auto",
+    "open_files",
+    "pairs",
+    "net",
+    "exits",
+    "roads",
+    "keys"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

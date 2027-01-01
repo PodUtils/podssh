@@ -175,7 +175,7 @@ impl Report<'_> {
             .collect();
         let findings: Vec<serde_json::Value> = found.iter().map(diagnosis::Diagnosis::json).collect();
         let doc = serde_json::json!({
-            "schema": 1,
+            "schema": crate::man::compat::V1,
             "podssh": crate::help::version(),
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,

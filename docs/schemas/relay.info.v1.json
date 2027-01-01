@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "relay.info",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "relay",
+    "info",
+    "pool_order",
+    "relay_order",
+    "relay_list",
+    "signed_list"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

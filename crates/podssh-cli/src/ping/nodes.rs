@@ -284,7 +284,7 @@ fn json_of(outcomes: &[Outcome], code: i32) -> Value {
         value
     };
     json!({
-        "schema": 1,
+        "schema": crate::man::compat::V1,
         "podssh": crate::help::version(),
         "nodes": outcomes.iter().map(node).collect::<Vec<_>>(),
         "exit": code,

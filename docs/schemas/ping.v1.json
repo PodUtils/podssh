@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ping",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "count",
+    "size",
+    "relays",
+    "destination",
+    "exit"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

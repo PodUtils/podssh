@@ -291,22 +291,22 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
 /// `list`: a line for each socket of the cache's directories: its host as
 /// `start` named it, `running` and the pid or `no-answer` and `-`, and its
 /// path; four fields with a tab between.
-pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(super) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (found, unreadable) = place::all();
+    let mut rows = Vec::new();
     for (dir, why) in &unreadable {
         let _ = writeln!(err, "podssh mux: {dir}: {why}");
     }
-    if found.is_empty() {
+    if found.is_empty() && !args.machines.json {
         let _ = writeln!(err, "podssh mux: no mux runs");
         return 0;
     }
     for (host, path) in found {
         let mut quiet = std::io::sink();
-        let state =
-            alive(&path, &mut quiet).map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
-        let _ = writeln!(out, "{host}\t{state}\t{}", path.display());
+        let pid = alive(&path, &mut quiet).map(|(pid, _)| u64::from(pid));
+        super::client::list_row(args, &mut rows, &host, pid, &path.display().to_string(), out);
     }
-    0
+    super::client::list_end(args, rows, out)
 }
 
 /// The master's pid, within [`ASK_WAIT`]; `None` when nothing answers.

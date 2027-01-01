@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mux.home",
+  "type": "object",
+  "required": [
+    "schema",
+    "ok"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

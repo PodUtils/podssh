@@ -13,7 +13,7 @@ use std::io::Write;
 use podssh_ssh::EXIT_FAILURE;
 use serde_json::{json, Value};
 
-pub(super) use self::list::list;
+pub(super) use self::list::{list, list_end, list_row};
 use self::reach::asked;
 pub(super) use self::reach::{ask, ask_before, reach, Patience, STILL};
 pub(super) use self::start::{serves, start, LEFT};

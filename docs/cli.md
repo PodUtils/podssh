@@ -10161,3 +10161,12 @@ Start it again with `mux start --all`. Live takeover with `mux restart`
 requires a separate supervisor. For a new binary or a change to or from
 solo mode use `mux stop --all` then start again. The default remains
 `--processes one`, one engine plus a separate guard.
+
+### Reading the capabilities of this build
+
+Run `podssh compat --json` before choosing a command. It reads no settings
+and opens no connection. The object gives the package version, supported flags
+by command, stable ability words, JSON form versions, exit codes and mux
+reason words. A client can ignore new fields and check the abilities it uses.
+Versioned JSON Schema documents are in `docs/schemas/`. A remote command
+can return any exit code, including one also used by podssh.

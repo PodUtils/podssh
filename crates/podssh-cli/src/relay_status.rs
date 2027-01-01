@@ -49,7 +49,7 @@ pub(crate) fn pair(args: &RelayArgs, label: Option<&str>, out: &mut dyn Write) -
     let left_ms = expires_ms.saturating_sub(pairs::now_ms()).max(0);
     let _ = if args.json {
         let mut doc = json!({
-            "schema": 1,
+            "schema": crate::man::compat::V1,
             "podssh": crate::help::version(),
             "label": shown,
             "online": presence.online,

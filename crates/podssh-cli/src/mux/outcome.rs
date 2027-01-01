@@ -83,7 +83,7 @@ pub(super) fn object(id: Option<&str>, ended: &Ended, sent: bool) -> Value {
         Some(_) => None,
     };
     json!({
-        "schema": 1,
+        "schema": crate::man::compat::V1,
         "id": id,
         "ok": ended.why.is_none(),
         "sent": sent,

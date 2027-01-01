@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "verify-access",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "target",
+    "roads",
+    "error",
+    "exit"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

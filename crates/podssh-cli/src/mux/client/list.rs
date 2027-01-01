@@ -24,7 +24,10 @@ async fn who(at: &str) -> Option<(u64, Option<String>)> {
 /// (else its key), `running` and the pid or `no-answer` and `-`, and its
 /// place; four fields with a tab between.
 pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let none = |err: &mut dyn Write| {
+    let none = |out: &mut dyn Write, err: &mut dyn Write| {
+        if args.machines.json {
+            return list_end(args, Vec::new(), out);
+        }
         let line = match args.home().is_some_and(|dir| super::super::home::has_machines(&dir)) {
             true => "no mux of one host runs; podssh mux status shows the machines of this home",
             false => "no mux runs",
@@ -37,7 +40,7 @@ pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Wr
         Some(dir) => match super::super::home::place::Home::check_owner(&dir).map(|()| Home::find(&dir)) {
             Err(fail) => return Failed::of_home(fail).say(args, err),
             Ok(Ok(home)) => Site::Home(home),
-            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => return none(err),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => return none(out, err),
             Ok(Err(e)) => return no_place(&e, err),
         },
     };
@@ -50,9 +53,10 @@ pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Wr
         }
     };
     if found.is_empty() {
-        return none(err);
+        return none(out, err);
     }
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
+    let mut rows = Vec::new();
     for (key, at) in found {
         let answer = runtime.block_on(who(&at));
         // The engine's host, when it is one line whose place this is.
@@ -60,8 +64,31 @@ pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Wr
             let own = local::place(&site, &local::key(host)).is_ok_and(|its| its == at);
             own && !host.chars().any(char::is_control)
         });
-        let state = answer.as_ref().map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
-        let _ = writeln!(out, "{}\t{state}\t{at}", host.unwrap_or(&key));
+        list_row(args, &mut rows, host.unwrap_or(&key), answer.as_ref().map(|(pid, _)| *pid), &at.to_string(), out);
+    }
+    list_end(args, rows, out)
+}
+
+pub(in crate::mux) fn list_row(
+    args: &MuxArgs,
+    rows: &mut Vec<Value>,
+    host: &str,
+    pid: Option<u64>,
+    place: &str,
+    out: &mut dyn Write,
+) {
+    let state = if pid.is_some() { "running" } else { "no-answer" };
+    if args.machines.json {
+        rows.push(serde_json::json!({"host": host, "state": state, "pid": pid, "place": place}));
+    } else {
+        let pid = pid.map_or_else(|| "-".to_owned(), |n| n.to_string());
+        let _ = writeln!(out, "{host}\t{state}\t{pid}\t{place}");
+    }
+}
+
+pub(in crate::mux) fn list_end(args: &MuxArgs, rows: Vec<Value>, out: &mut dyn Write) -> i32 {
+    if args.machines.json {
+        return super::checked(serde_json::json!({"muxes": rows}), 0, out);
     }
     0
 }

@@ -15,3 +15,5 @@ pub const MAN_FLAGS: &[FlagRow] = &[
     row(None, "llms", Some("WHICH"), FlagKind::Supported,
         "write llms.txt (index) or llms-full.txt (full) of this binary's manual to stdout; never paged", None),
 ];
+
+pub const COMPAT_FLAGS: &[FlagRow] = &[row(None, "json", None, FlagKind::Supported, "write the compatibility document", None)];

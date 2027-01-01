@@ -108,7 +108,7 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     // of its engine alone; so are `exec`, `forward`, `check` and `list`.
     if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
         // `check` has a document of its own.
-        let json = flags.json && sub == "check";
+        let json = flags.json;
         if *flags == (HomeFlags { json, ..HomeFlags::default() }) {
             return None;
         }

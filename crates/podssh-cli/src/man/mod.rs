@@ -18,6 +18,7 @@
 //! The pager stays podssh's own ([`crate::pager`]): its probe and its
 //! variables are the facts of this manual.
 
+pub mod compat;
 pub mod data;
 pub mod examples;
 pub mod facts;
