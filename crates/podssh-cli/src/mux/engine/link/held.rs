@@ -32,6 +32,9 @@ pub(super) const LATE: Duration = Duration::from_secs(2);
 /// this is held back, not sent: the answer lets it go, or the silence that
 /// begins at [`LATE`] sends it to the next connection.
 const SLOW: Duration = Duration::from_secs(1);
+/// One that was silent twice within this time is sick: its way stalls, and
+/// will again.
+const SICK: Duration = Duration::from_secs(600);
 /// TCP's longest pause between two tries, and a little more.
 const RETRY_MOST: Duration = Duration::from_secs(130);
 /// A connection handed out is not ended as idle for this long, so that the
@@ -143,6 +146,8 @@ pub(super) struct Held<C: Conn> {
     pub stale: bool,
     pub silence: Option<Silence>,
     pub silent_since: Option<SystemTime>,
+    /// When its last two silences began, the last one first.
+    silences: [Option<Instant>; 2],
     /// It is silent as its road is away, and comes back by itself.
     pub away: Option<Away>,
     /// When it was so last: from then on its silence is the machine's.
@@ -201,6 +206,7 @@ impl<C: Conn> Held<C> {
             stale: false,
             silence: None,
             silent_since: None,
+            silences: [None; 2],
             away: None,
             was_away: None,
             waits: None,
@@ -220,6 +226,13 @@ impl<C: Conn> Held<C> {
     /// Whether new work may go on it as far as its answers tell.
     pub(super) fn answers(&self) -> bool {
         self.away.is_none() && self.silence.is_none() && self.doubt.is_none()
+    }
+
+    /// Whether it stalls again and again. New work that came back to it after
+    /// each stall would wait for the next one, and the healthy connection would
+    /// be given up each time.
+    pub(super) fn sick(&self, now: Instant) -> bool {
+        self.silences[1].is_some_and(|before| now < before + SICK)
     }
 
     pub(super) fn steady(&self, now: Instant) -> bool {
@@ -323,6 +336,7 @@ impl<C: Conn> Held<C> {
         let owed = self.owed(heard);
         if self.silence.is_none() && owed.is_some_and(|since| now >= since + LATE) {
             self.silence = owed.map(|since| Silence { since, counted: since });
+            self.silences = [Some(now), self.silences[0]];
             return true;
         }
         false

@@ -15,9 +15,8 @@ fn seen(wall: u64, timer: Instant, routes: &str, own: &[&str]) -> Seen {
 #[test]
 fn a_new_route_an_address_and_a_sleep_are_changes_and_a_lost_one_is_none() {
     let start = Instant::now();
-    let after = |wall: u64, timer: u64, routes: &str, own: &[&str]| {
-        seen(wall, start + Duration::from_secs(timer), routes, own)
-    };
+    let after =
+        |wall: u64, timer: u64, routes: &str, own: &[&str]| seen(wall, start + Duration::from_secs(timer), routes, own);
     let before = after(0, 0, "a", &["x", "y"]);
     for (now, want) in [
         (after(2, 2, "a", &["x", "y"]), false),

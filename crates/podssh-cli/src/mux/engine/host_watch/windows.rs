@@ -104,7 +104,11 @@ unsafe extern "system" fn on_power(context: *const c_void, event: u32, _: *const
     0
 }
 
-unsafe extern "system" fn on_route(context: *const c_void, row: *const MIB_IPFORWARD_ROW2, kind: MIB_NOTIFICATION_TYPE) {
+unsafe extern "system" fn on_route(
+    context: *const c_void,
+    row: *const MIB_IPFORWARD_ROW2,
+    kind: MIB_NOTIFICATION_TYPE,
+) {
     // SAFETY: Windows gives the row for the time of this call, or none.
     let default = unsafe { row.as_ref() }.is_some_and(|row| row.DestinationPrefix.PrefixLength == 0);
     if default {
@@ -113,7 +117,11 @@ unsafe extern "system" fn on_route(context: *const c_void, row: *const MIB_IPFOR
     }
 }
 
-unsafe extern "system" fn on_address(context: *const c_void, _: *const MIB_UNICASTIPADDRESS_ROW, _: MIB_NOTIFICATION_TYPE) {
+unsafe extern "system" fn on_address(
+    context: *const c_void,
+    _: *const MIB_UNICASTIPADDRESS_ROW,
+    _: MIB_NOTIFICATION_TYPE,
+) {
     // SAFETY: as in `on_power`.
     unsafe { &*context.cast::<Heard>() }.network(false);
 }
@@ -141,8 +149,9 @@ pub(super) fn network() -> Option<(String, Vec<String>)> {
     // SAFETY: the table holds so many rows behind its head, until it is freed.
     let rows = unsafe { std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize) };
     let default = rows.iter().filter(|row| row.DestinationPrefix.PrefixLength == 0);
-    let (mut lines, mut on): (Vec<String>, Vec<u32>) =
-        default.map(|row| (format!("{} {} {}", row.InterfaceIndex, shown(&row.NextHop), row.Metric), row.InterfaceIndex)).unzip();
+    let (mut lines, mut on): (Vec<String>, Vec<u32>) = default
+        .map(|row| (format!("{} {} {}", row.InterfaceIndex, shown(&row.NextHop), row.Metric), row.InterfaceIndex))
+        .unzip();
     // SAFETY: the table of the call above, freed once.
     unsafe { FreeMibTable(table.cast()) };
     lines.sort();
@@ -221,7 +230,8 @@ mod tests {
         let heard = || (HERE.woke.swap(false, Ordering::SeqCst), HERE.route.swap(false, Ordering::SeqCst));
         // SAFETY: a structure of numbers; the callbacks read the one length.
         let mut row: MIB_IPFORWARD_ROW2 = unsafe { std::mem::zeroed() };
-        for (length, kind, came) in [(0, MibAddInstance, true), (0, MibAddInstance + 1, false), (24, MibAddInstance, false)]
+        for (length, kind, came) in
+            [(0, MibAddInstance, true), (0, MibAddInstance + 1, false), (24, MibAddInstance, false)]
         {
             row.DestinationPrefix.PrefixLength = length;
             // SAFETY: the context and the row are of the kinds that Windows gives.

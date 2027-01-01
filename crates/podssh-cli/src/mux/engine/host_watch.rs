@@ -10,12 +10,12 @@
 #[cfg(target_vendor = "apple")]
 #[path = "host_watch/apple.rs"]
 mod notice;
-#[cfg(any(target_vendor = "apple", test))]
-#[path = "host_watch/route_message.rs"]
-mod route_message;
 #[cfg(windows)]
 #[path = "host_watch/windows.rs"]
 mod notice;
+#[cfg(any(target_vendor = "apple", test))]
+#[path = "host_watch/route_message.rs"]
+mod route_message;
 
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, Ordering};

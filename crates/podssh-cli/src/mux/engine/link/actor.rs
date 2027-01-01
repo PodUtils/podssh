@@ -243,7 +243,7 @@ impl<D: Dialer> Actor<D> {
     /// Every decision that a moment asks for.
     fn step(&mut self, now: Instant) {
         self.look(now);
-        self.chosen = self.choose();
+        self.chosen = self.choose(now);
         self.bury(now);
         self.let_go(now);
         if let Some(chosen) = self.serving() {
@@ -303,11 +303,13 @@ impl<D: Dialer> Actor<D> {
     }
 
     /// The connection for new work: one that answers before one that does
-    /// not, then the first way, then the one with work, so that the idle one
-    /// can go and nothing is moved; else the present one stays.
-    fn choose(&self) -> Option<u64> {
+    /// not, then the first way, then one that does not stall again and again,
+    /// then the one with work, so that the idle one can go and nothing is
+    /// moved; else the present one stays, as it does where each is sick.
+    fn choose(&self, now: Instant) -> Option<u64> {
         let rank = |h: &&Held<D::Conn>| {
-            (!h.answers(), h.way, h.conn.busy() == 0, self.chosen != Some(h.generation), h.generation)
+            let (sick, other) = (h.sick(now), self.chosen != Some(h.generation));
+            (!h.answers(), h.way, sick, sick && other, h.conn.busy() == 0, other, h.generation)
         };
         self.held.iter().filter(|h| !h.stale).min_by_key(rank).map(|h| h.generation)
     }
@@ -337,7 +339,7 @@ impl<D: Dialer> Actor<D> {
             }
         }
         if self.held.iter().all(|h| Some(h.generation) != self.chosen) {
-            self.chosen = self.choose();
+            self.chosen = self.choose(now);
         }
     }
 

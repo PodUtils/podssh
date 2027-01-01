@@ -309,15 +309,17 @@ fn a_mux_that_stands_still_is_not_taken_for_none() {
     assert!(!mark.exists(), "a command whose client gave up ran");
 }
 
-/// The way moves no byte any more and does not end, and a new one works: the
-/// command on it ends with 255 and `lost`, by the rule for a gone connection,
-/// or sooner by ServerAliveInterval and ServerAliveCountMax.
+/// The way moves no byte any more, its program lives, and a new one works. New
+/// commands go over that one. The command on the old one waits, longer than
+/// any other connection would be kept, and has its whole output once the way
+/// moves again. ServerAliveInterval and ServerAliveCountMax end it instead,
+/// with 255 and `lost`.
 #[test]
-fn a_command_on_a_dead_way_ends() {
+fn a_command_waits_for_a_way_that_stands_still_or_for_its_limit() {
     std::thread::scope(|scope| {
-        for (name, more, least, most) in [
-            ("dead", &[][..], 25, 55),
-            ("deadsoon", &["-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=2"], 5, 15),
+        for (name, more, limited) in [
+            ("still", &[][..], false),
+            ("deadsoon", &["-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=2"], true),
         ] {
             scope.spawn(move || {
                 let Some(k) = kit(name, "MaxStartups 100\n") else { return };
@@ -326,24 +328,31 @@ fn a_command_on_a_dead_way_ends() {
                 let (mark, file) = (k.dir.join("ran"), k.dir.join("r.json"));
                 let command = format!("touch {}; sleep 3; echo done", mark.display());
                 let words = ["exec", "-n", "--result", file.to_str().unwrap(), &k.host, &command];
-                let lost = k.mux(&words).spawn().unwrap();
+                let sent = k.mux(&words).stdout(std::process::Stdio::piped()).spawn().unwrap();
                 until("the command runs", || mark.exists());
                 let old = pids(&k)[0];
                 signal(old, libc::SIGSTOP);
                 let begin = Instant::now();
-                // One that goes out before the silence is seen is lost too.
                 until("a second connection", || row(&k)["connections"] == 2 && row(&k)["state"] == "up");
                 let out = k.exec(&["-n", &k.host, "echo beside"], b"");
                 assert_eq!(text(&out.stdout), "beside\n", "{name}: {}", text(&out.stderr));
-                let out = waited(lost, "the lost command");
-                let took = begin.elapsed().as_secs();
-                eprintln!("{name}: the lost command ended after {took} s");
-                assert_eq!(out.status.code(), Some(255), "{name}: {}", text(&out.stderr));
-                assert!((least..most).contains(&took), "{name}: {took} s");
-                let got = object(&file);
-                let want = (&true.into(), &true.into(), &"unknown".into(), &"connection_lost".into());
-                assert_eq!((&got["lost"], &got["sent"], &got["kind"], &got["reason_code"]), want, "{name}: {got}");
-                until("the dead program is ended", || !lives(old));
+                if !limited {
+                    // The rule for a connection that is gone takes 30 s and more.
+                    std::thread::sleep(Duration::from_secs(60));
+                    assert!(lives(old) && !file.exists(), "{}", row(&k));
+                    signal(old, libc::SIGCONT);
+                }
+                let out = waited(sent, "the command on the way that stood still");
+                let (took, got) = (begin.elapsed().as_secs(), object(&file));
+                if limited {
+                    assert_eq!(out.status.code(), Some(255), "{name}: {}", text(&out.stderr));
+                    assert!((5..15).contains(&took), "{name}: {took} s");
+                    let want = (&true.into(), &true.into(), &"unknown".into(), &"connection_lost".into());
+                    assert_eq!((&got["lost"], &got["sent"], &got["kind"], &got["reason_code"]), want, "{name}: {got}");
+                    until("the dead program is ended", || !lives(old));
+                } else {
+                    assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "done\n".into()), "{got}");
+                }
             });
         }
     });

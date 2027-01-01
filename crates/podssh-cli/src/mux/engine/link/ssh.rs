@@ -263,6 +263,7 @@ async fn dial(
         work: Arc::default(),
         inside,
         link,
+        program: matches!(resolved.transport, Transport::Exec(_)),
     })
 }
 
@@ -311,6 +312,8 @@ pub(crate) struct SshConn {
     /// What the road says of its link, where it carries a session that
     /// outlives one.
     link: Option<LinkOf>,
+    /// Its way is a program.
+    program: bool,
 }
 
 type LinkOf = Arc<transport::carriage::Link>;
@@ -367,6 +370,7 @@ impl SshConn {
             inside: options.clone(),
             // It goes over the outer one, which knows.
             link: None,
+            program: self.program,
         })
     }
 
@@ -452,8 +456,9 @@ impl Conn for SshConn {
         self.work.load(Ordering::SeqCst)
     }
 
+    /// While the program of a way lives, its line may come back.
     fn resumes(&self) -> bool {
-        self.link.as_ref().is_some_and(|link| link.resumes())
+        self.program || self.link.as_ref().is_some_and(|link| link.resumes())
     }
 
     fn patience(&self) -> Duration {

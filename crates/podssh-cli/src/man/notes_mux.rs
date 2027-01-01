@@ -50,7 +50,8 @@ pub const MUX: &[&str] = &[
      commands while its road is away, whoever else answers. It ends once the node's --resume-deadline (default 10 min) is \
      over, or once the node does not know the session. An explicit silence limit can end it sooner. \
      Up to eight connections can stay while roads are away. mux status and mux.log show how many commands wait, since \
-     when and until when. A way through a program (exec:) cannot say so, and the 30 s hold there. Where \
+     when and until when. A way through a program (exec:) keeps its commands as well while the program lives, for the \
+     10 min at most. A connection that was silent twice in 10 min gets no new command. It ends once its own are over. Where \
      start gets ServerAliveInterval, that number times ServerAliveCountMax (3) is the limit in place of the 10 min; an \
      interval of 0 is no limit. -R, -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \

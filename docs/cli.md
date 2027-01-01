@@ -8600,9 +8600,12 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   silent too, a third is made, up to eight in all. New work then waits for a place.
   `mux.log` (with no home the log of the mux) says when a connection begins to
   wait for its road and until when at most, when it has it again, and why one
-  ended with its commands. A way whose program carries the connection (`exec:`,
-  `ProxyCommand`), and `--no-resume`, cannot say that: there the rule of 30 s
-  holds. After a sleep of
+  ended with its commands. A way whose program carries the connection (`exec:`) cannot say
+  that, and nobody here knows whether its line comes back. So it stays as well while the program lives,
+  for the 10 min (`--silent-limit`) at most, and takes neither of the two places. With `--no-resume` the
+  rule of 30 s holds. After one silence new work goes back to the connection that has work. One that was
+  silent twice within 10 min is sick: new work, and with it the tunnels, stays on the other one, and the sick one
+  ends once its commands did. After a sleep of
   this host, or a change of its default route or of its address there, each connection is
   asked at once (`crates/podssh-cli/src/mux/engine/host_watch.rs`). Windows and macOS tell of the change
   themselves; Linux, and each system beside that, is looked at every 2 s. `-L` and `-D` serve on over the next connection. A mux with
