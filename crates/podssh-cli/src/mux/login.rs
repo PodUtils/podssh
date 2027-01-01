@@ -88,3 +88,12 @@ impl Login {
             .map_err(|_| NotReached { lines: vec!["mux login timed out".into()], code: 75 })?
     }
 }
+
+/// A missing exit-status after submission leaves the command's outcome unknown.
+pub(crate) fn missing_status(resolved: &Resolved) -> bool {
+    if resolved.warm.is_none() {
+        return false;
+    }
+    let facts = podssh_ssh::outcome::record().facts;
+    matches!(facts.end, Some("no-status" | "lost")) && facts.status.is_none() && facts.signal.is_none()
+}

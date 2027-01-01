@@ -150,3 +150,52 @@ fn a_large_download_leaves_the_warm_login_available() {
     assert!(copy.wait().unwrap().success());
     assert_eq!(std::fs::read(lab.dir.join("back")).unwrap(), bytes);
 }
+
+#[test]
+fn a_lost_command_is_unknown_and_runs_once() {
+    use mux_home_kit::wait;
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    let Some(lab) = Lab::with_server(1, "Subsystem sftp internal-sftp\n") else { return };
+    lab.start();
+    let src = lab.dir.join("src");
+    let project = lab.dir.join("project");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::create_dir(&project).unwrap();
+    let gate = lab.dir.join("gate");
+    assert!(Command::new("mkfifo").arg(&gate).status().unwrap().success());
+    let keep = std::fs::OpenOptions::new().read(true).write(true).open(&gate).unwrap();
+    let mux = lab.pid(podssh_cli::mux::home::place::Who::All);
+    let mut cmd = Command::new(program());
+    cmd.args([
+        "run",
+        "--from",
+        "src",
+        &format!("m1:{}", project.display()),
+        "--",
+        "exec 3< ../gate; printf x >> count; cat <&3",
+    ])
+    .current_dir(&lab.dir)
+    .env("HOME", &lab.dir)
+    .env("PODSSH_MUX_HOME", &lab.home.dir)
+    .env("PODSSH_OFFLINE", "1")
+    .env("PODSSH_TIMEOUT", "40s")
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    let count = project.join("count");
+    wait("remote command started", Duration::from_secs(30), || {
+        assert!(child.try_wait().unwrap().is_none());
+        (std::fs::read(&count).ok()?.as_slice() == b"x").then_some(())
+    });
+    lab.kill(mux);
+    drop(keep);
+    wait("client observed the lost reply", Duration::from_secs(25), || child.try_wait().unwrap());
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    let why = String::from_utf8_lossy(&out.stderr);
+    assert!(why.contains("outcome unknown"), "{why}");
+    assert_eq!(std::fs::read(count).unwrap(), b"x");
+}

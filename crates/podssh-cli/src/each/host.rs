@@ -206,6 +206,9 @@ pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
         if let Some(end) = relay.as_ref().and_then(podssh_ssh::RelayStatus::get) {
             podssh_ssh::outcome::relay_end(&end);
         }
+        if crate::mux::login::missing_status(&plan.resolved) {
+            outcome.lines.insert(0, "command outcome unknown: the channel closed without an exit status".into());
+        }
         for line in &outcome.lines {
             say_error(&log, &plan.label, line);
         }

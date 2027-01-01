@@ -369,9 +369,19 @@ async fn command(handle: &Connection, resolved: &Resolved, log: &Arc<Log>, ran: 
     let host = resolved.options.destination.host.clone();
     ran.command = true;
     match podssh_ssh::session::run(handle, &resolved.options, &host, log).await {
+        Ok(code) if crate::mux::login::missing_status(resolved) => {
+            let why = "command outcome unknown: the channel closed without an exit status";
+            log.error(why);
+            (ran.did.failure, ran.did.error) = (Some("session"), Some(why.to_owned()));
+            code
+        }
         Ok(code) => code,
         Err(why) => {
-            let why = if resolved.warm.is_some() { format!("command outcome unknown: {why}") } else { why };
+            let why = if resolved.warm.is_some() && podssh_ssh::outcome::record().facts.status.is_none() {
+                format!("command outcome unknown: {why}")
+            } else {
+                why
+            };
             log.error(&why);
             let class = podssh_ssh::outcome::record().facts.failure.unwrap_or("session");
             (ran.did.failure, ran.did.error) = (Some(class), Some(why));
