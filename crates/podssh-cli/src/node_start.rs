@@ -434,6 +434,15 @@ impl Start {
         self.failed(TUNNEL, Fault::RelayUnreachable.code(), &why);
     }
 
+    /// The refusal of a start whose roads each ended for good. They end in the
+    /// poll that finds it, before [`Start::refusal`] is asked again.
+    pub fn ended(&self) -> Result<(), Refusal> {
+        match self.end.borrow().clone() {
+            Some((code, message)) => Err(Refusal { code, message }),
+            None => Ok(()),
+        }
+    }
+
     /// Why the pair's road has no socket at the limit of its first attempt;
     /// none where that no longer counts.
     fn pair_is_late(&self) -> Option<String> {

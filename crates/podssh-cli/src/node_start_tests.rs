@@ -417,6 +417,21 @@ async fn a_road_that_waits_is_tried_soon_once_no_other_stands() {
     }
 }
 
+/// serve NAME's pair refused and its tunnel too, with no road that ever
+/// stood: 69, so that a supervisor starts it again, and not the 0 of a stop.
+#[test]
+fn a_start_whose_two_roads_ended_for_good_is_refused() {
+    for stood in [false, true] {
+        let (start, _) = start(&[PAIR, TUNNEL]);
+        if stood {
+            start.change(PAIR, true, "online");
+        }
+        start.tunnel_ended("the token is unknown");
+        start.pair_ended("lab", Exit::Forbidden(String::new()));
+        assert_eq!(start.ended().err().map(|refusal| refusal.code), (!stood).then_some(69));
+    }
+}
+
 /// A road that moves with no loss between says its new place, once.
 #[test]
 fn a_move_of_a_road_that_stands_is_said() {

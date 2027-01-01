@@ -102,6 +102,21 @@ fn net_of(s: &Session, dir: &Path, node_hex: &str) -> PathBuf {
 /// node's key is one that a net names for LABEL with the tunnel's name. None
 /// where the stand-ins cannot run here.
 fn start(s: &Session, net: bool) -> Option<Node> {
+    let (mut cmd, mut node) = prepared(s, net)?;
+    let mut run = cmd.spawn().unwrap();
+    node.lines = lines_of(&mut run);
+    s.keep(run);
+    // Both connections of the tunnel register with the token's credentials.
+    let mut indexes = [node.edge.next(LIMIT).conn_index, node.edge.next(LIMIT).conn_index];
+    indexes.sort_unstable();
+    assert_eq!(indexes, [0, 1], "the node keeps two connections");
+    let (tunnel, pair, _) = roads_until(s, LIMIT, |t, p| t == "online" && p == "online");
+    assert_eq!((tunnel.as_str(), pair.as_str()), ("online", "online"));
+    Some(node)
+}
+
+/// The command of [`start`]'s serve, not started, with no lines yet.
+fn prepared(s: &Session, net: bool) -> Option<(Command, Node)> {
     let cell = match Cell::fake_relay_mode(s, "normal", "the stand-in relay") {
         Ok(cell) => cell,
         Err((_, why)) => {
@@ -145,16 +160,9 @@ fn start(s: &Session, net: bool) -> Option<Node> {
     if let Some(doc) = &net {
         cmd.env("PODSSH_NET", doc);
     }
-    let mut node = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
-    let lines = lines_of(&mut node);
-    s.keep(node);
-    // Both connections of the tunnel register with the token's credentials.
-    let mut indexes = [edge.next(LIMIT).conn_index, edge.next(LIMIT).conn_index];
-    indexes.sort_unstable();
-    assert_eq!(indexes, [0, 1], "the node keeps two connections");
-    let (tunnel, pair, _) = roads_until(s, LIMIT, |t, p| t == "online" && p == "online");
-    assert_eq!((tunnel.as_str(), pair.as_str()), ("online", "online"));
-    Some(Node { edge, lines, relay, relay_ca, client_key, token, net })
+    cmd.stdin(Stdio::null()).stderr(Stdio::piped());
+    let lines = std::sync::mpsc::channel().1;
+    Some((cmd, Node { edge, lines, relay, relay_ca, client_key, token, net }))
 }
 
 /// The states of the roads `tunnel` and `pair` of LABEL in `podssh status`,
@@ -219,6 +227,27 @@ fn serve_name_keeps_a_tunnel_beside_the_pair_s_road_and_each_goes_on_while_the_o
     edge.next(AGAIN_LIMIT);
     let (tunnel, pair, _) = roads_until(&s, AGAIN_LIMIT, |t, _| t == "online");
     assert_eq!((tunnel.as_str(), pair.as_str()), ("online", "online"));
+}
+
+/// The pair was stopped and the tunnel's token taken back before serve NAME
+/// starts: no road ever stands, and a supervisor must start it again, so its
+/// code is the 69 of no road, not the 0 of a stop.
+#[test]
+fn serve_name_whose_pair_and_tunnel_are_both_refused_ends_with_69() {
+    let s = Session::start("serve-tunnel-refused");
+    let Some((mut cmd, node)) = prepared(&s, false) else { return };
+    let dirs = [s.home.join("cache").join("podssh")];
+    let pair = podssh_relay::pair::load_from(&dirs, LABEL).unwrap().expect("the pair");
+    let mut revoke = s.stand_in(&words(&["relay", "revoke", LABEL]), &node.relay_ca);
+    let out = revoke.env(PINS.0, PINS.1).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    podssh_relay::pair::store_in_first(&dirs, LABEL, &pair).unwrap();
+    node.edge.unknown.store(true, std::sync::atomic::Ordering::SeqCst);
+    let out = cmd.output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("the tunnel's road ended: "), "{err}");
+    assert_eq!(out.status.code(), Some(69), "{err}");
+    assert!(err.contains("no road came online: pair: ") && err.contains("; tunnel: "), "{err}");
 }
 
 #[test]

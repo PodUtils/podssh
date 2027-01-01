@@ -49,6 +49,8 @@ pub struct Edge {
     pub ca: PathBuf,
     held: Arc<Mutex<Vec<Arc<Connection>>>>,
     refusing: Arc<AtomicBool>,
+    /// Each registration is refused for good, as of a token that was taken back.
+    pub unknown: Arc<AtomicBool>,
     registered: Receiver<Result<Registered, String>>,
     /// The visits that the front joined, each cut by [`Edge::drop_all`].
     visits: Arc<Mutex<Vec<AbortHandle>>>,
@@ -65,6 +67,8 @@ impl Edge {
         let (held, refusing) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
         let (tx, registered) = mpsc::channel();
         let (keep, refuse, edge_acceptor) = (held.clone(), refusing.clone(), acceptor.clone());
+        let unknown = Arc::new(AtomicBool::new(false));
+        let taken_back = unknown.clone();
         s.runtime.spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
                 if refuse.load(Ordering::SeqCst) {
@@ -72,9 +76,14 @@ impl Edge {
                     continue;
                 }
                 let (acceptor, keep, tx) = (edge_acceptor.clone(), keep.clone(), tx.clone());
+                let taken_back = taken_back.load(Ordering::SeqCst);
                 tokio::spawn(async move {
                     let Ok(tls) = acceptor.accept(tcp).await else { return };
-                    match stand_in::register(tls, LIMIT).await {
+                    let registered = match taken_back {
+                        true => stand_in::refuse(tls, LIMIT).await,
+                        false => stand_in::register(tls, LIMIT).await,
+                    };
+                    match registered {
                         Ok(connection) => {
                             let _ = tx.send(Ok(connection.registered.clone()));
                             keep.lock().unwrap().push(Arc::new(connection));
@@ -120,7 +129,7 @@ impl Edge {
                 joined.lock().unwrap().push(task.abort_handle());
             }
         });
-        Edge { port, front: front_port, ca, held, refusing, registered, visits, heads }
+        Edge { port, front: front_port, ca, held, refusing, unknown, registered, visits, heads }
     }
 
     /// The next registration, within `limit`; each must name the token's

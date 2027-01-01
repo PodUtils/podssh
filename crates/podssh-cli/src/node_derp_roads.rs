@@ -243,7 +243,7 @@ where
     tokio::pin!(roads);
     tokio::select! {
         reason = start.refusal() => return Err(reason),
-        _ = &mut roads => {}
+        _ = &mut roads => return start.ended(),
         () = crate::node_upgrade::stop() => {
             let _ = stop.send(true);
             roads.await;
