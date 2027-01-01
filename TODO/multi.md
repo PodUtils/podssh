@@ -7146,6 +7146,16 @@ gone. A sign-out ends each process of a home with no entry of `autostart`.
 
 Tests on Linux and Windows: the time passes, or the named process is killed, and no process of the mux is left within 40 s. A command that runs goes on to its end. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux start --until-idle TIME` and `--while-pid PID` end the whole home, and `--idle-limit TIME` of a machine ends a
+connection that nobody uses, with its dial program. `docs/cli.md` says what is use. Decision: the home is then stopped as
+after `stop --all`, so `exec` gives 69 until a `start`, as T-1386 decided; a caller that is late would else start it for nobody.
+What was sent goes on beside a new `start`. On Linux `cargo test -p podssh-cli --test mux_life --test mux_until` proves it
+in each shape of the home: an owner that is a zombie, 48 commands at the moment of the end, a stop after it. A sign-out was not
+built: `--while-pid` with a process of the sign-in does that. Windows was not tested here. macOS refuses `--while-pid`, as
+podssh does not know the birth of a process there.
+
 # T-1364: Most failures of the mux give no word, code and `sent` in one line that a program reads
 
 **Source:** dot-bridge's sixteen points of 2026-12-29 (10), no issue

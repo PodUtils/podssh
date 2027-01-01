@@ -120,6 +120,13 @@ pub enum Processes {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Registry {
     pub schema: u64,
+    /// The home ends once nothing used it for so long; 0: it does not.
+    #[serde(default)]
+    pub until_idle_s: u64,
+    /// The process that the home is for, by its number and its birth: the
+    /// home ends with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub while_pid: Option<(u32, String)>,
     /// `one` process for all machines, or `each` one of its own.
     #[serde(default)]
     pub processes: Processes,
@@ -135,6 +142,8 @@ impl Default for Registry {
     fn default() -> Registry {
         Registry {
             schema: SCHEMA,
+            until_idle_s: 0,
+            while_pid: None,
             processes: Processes::One,
             machines: Vec::new(),
             tunnels: Vec::new(),

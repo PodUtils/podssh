@@ -9,6 +9,9 @@
 //! A client says first which machine it means (`machine`), then its request;
 //! one that speaks SSH goes on with that.
 
+mod ends;
+mod watch;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -48,11 +51,15 @@ pub(super) enum Ctl {
     /// Another process has the name: take no more clients, then end when
     /// nothing runs.
     Leave,
+    /// The home ends by itself: what runs goes to its end.
+    Finish,
     Stop,
 }
 
 /// The state that the tasks of the process share.
 pub(super) struct Host {
+    /// Who uses the machines, for the end of a home that nobody uses.
+    activity: super::lifetime::Activity,
     pub home: Home,
     /// The one machine of this process, or none for all.
     pub only: Option<String>,
@@ -109,6 +116,11 @@ impl Host {
         json!({"ok": true, "pid": std::process::id(), "version": super::version(), "rows": rows})
     }
 
+    /// Whether anything uses the machines that no client here waits for.
+    fn busy(&self) -> bool {
+        self.before_ends.load(Ordering::SeqCst) || self.machines.busy() > 0 || self.machines.stands()
+    }
+
     pub async fn reload(&self) -> Value {
         match Registry::load(&self.home) {
             Ok(registry) => {
@@ -148,7 +160,9 @@ async fn client(counted: Client, mut talk: Talk) {
         if byte == b'S' {
             // To a client that speaks SSH the end of the stream is all that
             // can be said.
-            if let Ok(warm) = named(&host, machine.as_deref().or(host.only.as_deref())) {
+            let user = host.activity.begin();
+            let warm = named(&host, machine.as_deref().or(host.only.as_deref()));
+            if let (Ok(warm), Some(_user)) = (warm, &user) {
                 warm.ssh_client(talk.stream, talk.frames, within).await;
             }
             return;
@@ -173,12 +187,28 @@ async fn client(counted: Client, mut talk: Talk) {
     let answer = match request["op"].as_str() {
         Some(_) if host.gone.load(Ordering::SeqCst) => wire::left(),
         // Between two processes a stop is for the one that will have the name.
-        Some("stop" | "drain") if !host.has_name() => wire::left(),
+        Some("stop" | "drain" | "finish") if !host.has_name() => wire::left(),
         Some("status") => {
             let host = host.clone();
             tokio::task::spawn_blocking(move || host.status())
                 .await
                 .unwrap_or_else(|_| wire::no("internal", "status reader ended"))
+        }
+        Some("activity") => {
+            let idle = host.activity.idle(|| host.busy());
+            json!({"ok": true, "idle_ms": u64::try_from(idle.as_millis()).unwrap_or(u64::MAX)})
+        }
+        Some("finish") => {
+            match host.activity.close(request["idle_ms"].as_u64().map(Duration::from_millis), || host.busy()) {
+                true => {
+                    // An idle engine can exit as soon as it hears Finish.
+                    // Its guard needs the answer to publish the stop mark.
+                    talk.reply(&json!({"ok": true})).await;
+                    let _ = host.ctl.send(Ctl::Finish).await;
+                    return;
+                }
+                false => wire::no("busy_elsewhere", "the machines are in use"),
+            }
         }
         Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
         Some("reload") => host.reload().await,
@@ -241,6 +271,9 @@ async fn of_machine(host: &Arc<Host>, name: &str, mut talk: Talk, request: &Valu
         }
         Ok(Op::Stop) => frame::failed(EX_USAGE, "a machine of a home is stopped by podssh mux stop NAME"),
         Ok(op) => {
+            let Some(_user) = host.activity.begin() else {
+                return talk.reply(&refusal(&Fail::not_running("the home ends; nothing was sent"))).await;
+            };
             return warm.client(talk.stream, talk.frames, Some(frame::request(&op))).await;
         }
     };
@@ -254,7 +287,7 @@ fn refusal(fail: &Fail) -> Value {
 
 fn named(host: &Host, name: Option<&str>) -> Done<Arc<crate::mux::engine::warm::Warm>> {
     let name = name.ok_or_else(|| Fail::usage("the request names no machine"))?;
-    let none = || match host.home.off(name).exists() {
+    let none = || match host.gone.load(Ordering::SeqCst) || host.home.off(name).exists() {
         true => Fail::not_running(format!("{name} was stopped; podssh mux start starts it")),
         false => Fail::no_machine(name),
     };
@@ -327,10 +360,17 @@ async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         machines.set(&registry).await;
         (lock, None, taken)
     };
+    // One that a guard started just before the home ended has nobody who would
+    // end it.
+    if home.stopped().exists() {
+        machines.end().await;
+        return Err(Fail::not_running("this home was stopped before the process had its name"));
+    }
     home.forget_failure(who);
     machines.serve_tunnels();
     let (ctl, asked) = mpsc::channel(8);
     let host = Arc::new(Host {
+        activity: super::lifetime::Activity::default(),
         home: home.clone(),
         only: only.clone(),
         log: log.clone(),
@@ -359,10 +399,10 @@ async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
 async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, address: &std::path::Path) -> i32 {
     let mut look = tokio::time::interval(LOOK);
     look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let guard = crate::fault::needed(tokio::spawn(keep_guard(host.clone())));
+    let guard = crate::fault::needed(tokio::spawn(watch::keep_guard(host.clone())));
     let machines = host.machines.clone();
-    let watch = async move { match host_watch::follow(|| machines.woke()).await {} };
-    let watch = crate::fault::needed(tokio::spawn(watch));
+    let wakes = async move { match host_watch::follow(|| machines.woke()).await {} };
+    let wakes = crate::fault::needed(tokio::spawn(wakes));
     let mut signals = crate::agent::serve::Stop::new();
     let kept = Kept::of(&host.home.dir);
     let deleted = kept.deleted();
@@ -372,7 +412,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
             () = &mut deleted => {
                 // Nobody finds this process any more: what runs goes to its
                 // end, and nothing else begins.
-                [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
+                [guard, wakes].iter().for_each(tokio::task::AbortHandle::abort);
                 drop(door);
                 host.machines.finish().await;
                 return 0;
@@ -392,8 +432,13 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
                     let _ = reply.send(republish(&mut door, address));
                 }
                 Ctl::Leave => {
-                    [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
-                    leave(&host, door).await;
+                    [guard, wakes].iter().for_each(tokio::task::AbortHandle::abort);
+                    ends::leave(&host, door).await;
+                    return 0;
+                }
+                Ctl::Finish => {
+                    [guard, wakes].iter().for_each(tokio::task::AbortHandle::abort);
+                    ends::finish(&host, door).await;
                     return 0;
                 }
                 Ctl::Stop => break,
@@ -406,7 +451,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
             _ = signals.next() => break,
         }
     }
-    [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
+    [guard, wakes].iter().for_each(tokio::task::AbortHandle::abort);
     host.log.say("stops");
     host.machines.hold_tunnels().await;
     host.machines.end().await;
@@ -425,65 +470,4 @@ fn republish(door: &mut Door, address: &std::path::Path) -> std::io::Result<()> 
     new.publish(address)?;
     *door = new;
     Ok(())
-}
-
-/// The end after a take-over: first the clients that came to the old
-/// address at the last moment, then what runs, however long it takes, or
-/// until the home is stopped.
-async fn leave(host: &Arc<Host>, mut door: Door) {
-    host.gone.store(true, Ordering::SeqCst);
-    host.left.notify_waiters();
-    door.last_clients();
-    while let Ok(Ok(stream)) = tokio::time::timeout(LAST_CLIENTS, door.accept()).await {
-        tokio::spawn(client(Client::of(host), Talk::new(stream)));
-    }
-    drop(door);
-    host.log.say(&format!("left its name; {} commands and streams go on here", host.runs()));
-    super::takeover::crash_at("old:draining");
-    // Keep the chain of take-overs intact even when only a grandparent
-    // has commands left. It can still receive a drain through this process.
-    while (host.runs() > 0 || host.before_ends.load(Ordering::SeqCst)) && !host.home.stopped().exists() {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let why = if host.runs() > 0 { "the home is stopped" } else { "nothing runs here any more" };
-    host.machines.retire();
-    super::drain::say_left(host).await;
-    host.machines.end().await;
-    host.log.say(&format!("ends, as {why}"));
-}
-
-/// Hold a stream to the guard, and start a guard where it ended.
-async fn keep_guard(host: Arc<Host>) {
-    let (home, log) = (&host.home, &host.log);
-    // A guard that this process started is its child, which it must reap.
-    let mut children: Vec<super::spawn::Kid> = Vec::new();
-    loop {
-        if let Ok(mut talk) = Talk::connect(&home.address(Who::Guard)).await {
-            if talk.send(Kind::Request, &wire::request("watch", Value::Null)).await.is_ok() {
-                let _ = talk.next(Kind::Reply).await;
-            }
-        }
-        // Where each machine has a process of its own, they do not all look
-        // at the same moment.
-        let spread = if host.only.is_some() { rand::random_range(0..3000) } else { 0 };
-        tokio::time::sleep(GUARD_CHANGES + Duration::from_millis(spread)).await;
-        children.retain_mut(|child| matches!(child.try_wait(), Ok(None)));
-        if home.held(Who::Guard) {
-            continue;
-        }
-        if home.stopped().exists() {
-            // Nobody wants a guard; this process is about to be stopped too.
-            tokio::time::sleep(LOOK).await;
-            continue;
-        }
-        let own = home.clone();
-        match tokio::task::spawn_blocking(move || super::spawn::guard_once(&own)).await {
-            Ok(Ok(Some(child))) => {
-                log.say("no guard ran; this process started one");
-                children.push(child);
-            }
-            Ok(Err(e)) => log.say(&format!("no guard runs, and none could be started: {}", place::said(&e))),
-            _ => {}
-        }
-    }
 }

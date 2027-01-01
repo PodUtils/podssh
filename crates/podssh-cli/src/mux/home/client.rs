@@ -8,6 +8,7 @@ use tokio::time::Instant;
 
 use super::answer::{Done, Fail};
 use super::guard::stop_all;
+use super::lifetime::Life;
 use super::log::Log;
 use super::place::{self, Home, Who};
 use super::registry::Registry;
@@ -36,6 +37,11 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
     crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
     let until = Instant::now() + GUARD_STARTS;
     loop {
+        // The last guard can publish the stop after reach checked it,
+        // while this client waits for the guard lock.
+        if home.stopped().exists() {
+            return Err(Fail::not_running("the home was stopped"));
+        }
         // One that has the lock is starting; its start is not over yet.
         if home.held(Who::Guard) && Instant::now() < until {
             if home.guard_serves() {
@@ -50,6 +56,9 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
         let started = started.map_err(|e| Fail::internal(format!("the guard did not start: {}", place::said(&e))))?;
         if home.guard_serves() {
             return Ok(started.is_some());
+        }
+        if home.stopped().exists() {
+            return Err(Fail::not_running("the home was stopped"));
         }
         // Another one can be starting: the loop waits for it.
         if (started.is_some() && !home.held(Who::Guard)) || Instant::now() > until {
@@ -243,7 +252,13 @@ pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
         ensure_guard(home).await?;
     }
     let reload = wire::request("reload", Value::Null);
-    let guard = wire::ask(home, Who::Guard, &reload, ASK).await.is_ok_and(|a| wire::yes(&a));
+    let answer = wire::ask(home, Who::Guard, &reload, ASK).await;
+    let guard = answer.as_ref().is_ok_and(wire::yes);
+    if Life::has_end(registry) && !answer.is_ok_and(|a| a["lifetime"] == true) {
+        let text = "the end of the home is kept, and the guard that runs did not say that it knows it: podssh mux \
+                    restart puts this podssh in its place";
+        return Err(Fail::busy(text));
+    }
     let units = registry.units(home);
     let running = units.iter().map(|unit| Who::of(unit.as_deref())).filter(|who| home.held(*who));
     let asks = futures_util::future::join_all(running.map(|who| wire::ask(home, who, &reload, ASK))).await;

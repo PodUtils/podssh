@@ -429,11 +429,6 @@ impl Machines {
         self.all().values().filter_map(|s| s.warm.as_ref().ok().cloned()).collect()
     }
 
-    /// The commands, the streams and the clients that wait, of all.
-    pub fn busy(&self) -> usize {
-        self.warms().iter().map(|warm| warm.busy()).sum()
-    }
-
     /// Take no new connection of a tunnel, and free each port.
     pub async fn hold_tunnels(&self) {
         self.has_ports.store(false, Ordering::SeqCst);

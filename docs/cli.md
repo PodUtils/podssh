@@ -8854,6 +8854,16 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   standing tunnel; never sooner, and up to a tenth of TIME (10 s at most) and 2 s later. Its state is `idle`, and nothing dials. The next
   command connects, and waits for it as for a first login. `status`, `check` (75, `idle`), and a change of a
   limit are no use. A machine that is away is not dialed for ever either.
+- **A home that ends by itself** (T-1363, `crates/podssh-cli/src/mux/home/lifetime.rs`): `mux start --until-idle TIME`
+  once nothing used the home for TIME (a standing tunnel, a `start` and a change are use), and `mux start --while-pid PID` once that process is
+  gone: its number and its birth count, and a zombie is gone. The guard looks each 2 s, and a process of the machines
+  says in one step that nothing is in use and that it takes nothing more, so a command of that moment runs once or is
+  not sent (69). What was sent goes to its end; streams to other hosts are cut, as they may have none. The names and the ports are free
+  at once: a `start` that comes meanwhile serves beside the old process. `stop --all` ends that too.
+  The home is then stopped as by `stop --all`, and `exec` gives 69 until the next `start`: T-1386 decided it so for a
+  home that somebody ended, and a caller that is late would else start it again for nobody. A `start` of a stopped home
+  takes the ends that it names and no older one; on a home that runs, one that names none changes none, and `none`
+  ends one. 64 where PID does not run, or where the system does not say when it began (macOS).
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.

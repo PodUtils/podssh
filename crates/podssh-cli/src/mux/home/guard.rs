@@ -7,6 +7,8 @@
 //! The guard's own lock makes it the only one. At rest it does nothing.
 
 mod solo;
+mod stopping;
+
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -17,6 +19,7 @@ use tokio::sync::{mpsc, oneshot};
 use super::answer::{Done, Fail};
 use super::deleted::Kept;
 use super::kids::Kids;
+use super::lifetime::Life;
 use super::listen::{self, Door};
 use super::log::Log;
 use super::place::{self, Home, Who, PATIENCE};
@@ -24,6 +27,8 @@ use super::registry::Registry;
 use super::slots::pause;
 use super::wire::{self, number, Talk};
 use crate::mux::frame::Kind;
+
+pub use stopping::stop_all;
 
 /// The next look while a process starts or is waited for ...
 const SOON: Duration = Duration::from_millis(500);
@@ -147,6 +152,7 @@ impl Guard {
         let (asks, mut asked) = mpsc::channel::<Asked>(8);
         let mut signals = crate::agent::serve::Stop::new();
         let mut child_ends = ChildEnds::new();
+        let mut life = Life::new();
         let mut next = self.look();
         let kept = Kept::of(&self.home.dir);
         let deleted = kept.deleted();
@@ -170,12 +176,25 @@ impl Guard {
                         }
                     }
                 },
+                () = tokio::time::sleep_until(life.next), if Life::has_end(&self.registry) => {
+                    if let Some((why, turn)) = life.ends(&self.home, &self.registry, || self.running()).await {
+                        // Who starts the home now waits for this lock, and asks
+                        // this guard no more.
+                        place::remove(&self.home.record(Who::Guard));
+                        drop(door);
+                        self.ends_by_itself(&why, turn).await;
+                        return 0;
+                    }
+                }
                 () = child_ends.next() => {}
                 Some(unit) = ended.recv() => if let Some(watched) = self.units.get_mut(&unit) {
                     watched.stream = false;
                 },
                 Some((request, reply)) = asked.recv() => {
                     let op = request["op"].as_str().unwrap_or_default().to_string();
+                    if op == "reload" {
+                        life.used();
+                    }
                     let answer = match op.as_str() {
                         "stop" => self.stop().await,
                         _ => self.answer(&op, &request),
@@ -218,7 +237,8 @@ impl Guard {
                 "since": self.since, "identity": self.identity}),
             "reload" => {
                 self.read_registry();
-                json!({"ok": true})
+                // A guard without this word never ends its home by itself.
+                json!({"ok": true, "lifetime": true})
             }
             "renew" if number(request, "takeover") != wire::TAKEOVER => {
                 wire::no("unknown_version", "this guard has another version of the messages")
@@ -428,34 +448,6 @@ async fn until_end(home: Home, unit: Unit, ends: mpsc::Sender<Unit>) {
     // one that ended has let go of its lock by then.
     tokio::time::sleep(Duration::from_millis(100)).await;
     let _ = ends.send(unit).await;
-}
-
-/// Ask each of `units` to stop, all at once, and wait until each process has
-/// ended, not only let go of its name; the ones that are left. `reap` is
-/// called while it waits.
-pub async fn stop_all(home: &Home, units: &[Option<String>], mut reap: impl FnMut() -> usize) -> Vec<String> {
-    let request = wire::request("stop", Value::Null);
-    let who = |unit: &'_ Unit| -> bool { home.held(Who::of(unit.as_deref())) };
-    let held = units.iter().filter(|unit| who(unit));
-    let mut left: Vec<(Unit, Value)> =
-        held.map(|unit| (unit.clone(), home.read_record(Who::of(unit.as_deref())).unwrap_or(Value::Null))).collect();
-    let asks = left.iter().map(|(unit, _)| wire::ask(home, Who::of(unit.as_deref()), &request, Duration::from_secs(2)));
-    let _ = futures_util::future::join_all(asks).await;
-    let (until, mut forced) = (Instant::now() + STOPS, false);
-    loop {
-        reap();
-        left.retain(|(unit, record)| who(unit) || super::process::lives(record));
-        if left.is_empty() || (forced && Instant::now() > until + Duration::from_secs(2)) {
-            return left.iter().map(|(unit, _)| shown(unit)).collect();
-        }
-        if !forced && Instant::now() > until {
-            forced = true;
-            for (_, record) in &left {
-                super::process::end_recorded(record);
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(30)).await;
-    }
 }
 
 /// Wakes at the end of a child, where the system says it.

@@ -160,6 +160,8 @@ mod tests {
             "drain",
             "processes",
             "host-key",
+            "while-pid",
+            "until-idle",
             "idle-limit",
             "valid-until",
             "silent-limit",

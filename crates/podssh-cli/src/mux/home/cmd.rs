@@ -5,6 +5,7 @@ use serde_json::{json, Map};
 
 use super::answer::{Done, Fail, Said};
 use super::client;
+use super::lifetime::{self, Life};
 use super::place::{self, Home};
 use super::registry::{check_key, Machine, Processes, Registry, Settings};
 use super::status::{self, MachineStatus};
@@ -251,6 +252,21 @@ async fn knows_lock(home: &Home, registry: &Registry, name: &str, more: &More, r
     }
 }
 
+/// `--while-pid`: the process by its number and its birth; `none` is none.
+fn owner(text: &str) -> Done<Option<(u32, String)>> {
+    if text == "none" {
+        return Ok(None);
+    }
+    let pid: u32 =
+        text.parse().map_err(|_| Fail::usage(format!("--while-pid {text}: the number of a process, or none")))?;
+    let birth = super::process::born(pid);
+    if birth.is_empty() {
+        let text = format!("--while-pid {pid}: no such process runs, or this system does not say when it began");
+        return Err(Fail::usage(text));
+    }
+    Ok(Some((pid, birth)))
+}
+
 /// `start --all [--processes one|each]`, or `start NAME`. It returns once the
 /// home runs, and with `wait` once each machine that it names is connected.
 pub async fn start(
@@ -260,7 +276,23 @@ pub async fn start(
     wait: Option<u64>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
+    let turn = lifetime::turn(home, std::time::Duration::from_secs(30))
+        .await?
+        .ok_or_else(|| Fail::busy("the home is changing"))?;
     let registry = Registry::change(home, |registry| {
+        // A wrong name changes nothing.
+        name.map(|name| registry.at(name)).transpose()?;
+        // The end that the home had is not that of its next start, also where
+        // it has not come to it yet.
+        if home.stopped().exists() || Life::is_over(registry) {
+            (registry.until_idle_s, registry.while_pid) = (0, None);
+        }
+        if let Some(text) = &flags.until_idle {
+            registry.until_idle_s = time_or_none("--until-idle", text)?;
+        }
+        if let Some(text) = &flags.while_pid {
+            registry.while_pid = owner(text)?;
+        }
         let requested = match flags.processes.as_deref() {
             None => registry.processes,
             Some("solo") => Processes::Solo,
@@ -283,9 +315,12 @@ pub async fn start(
     }
     place::remove(&home.stopped());
     let new = client::ensure_guard(home).await?;
+    if !new && !client::tell(home, &registry).await? {
+        return Err(Fail::busy("the guard did not answer the start"));
+    }
+    drop(turn);
     let name = name.and_then(|name| registry.find(name)).map(|machine| machine.name.clone());
     if !new {
-        client::tell(home, &registry).await?;
         // One that refused is asked again: somebody may have signed in.
         client::want(home, &registry, name.as_deref()).await;
     }

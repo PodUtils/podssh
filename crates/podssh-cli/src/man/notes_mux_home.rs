@@ -62,6 +62,11 @@ const HOME: &[&str] = &[
     "A MACHINE THAT NOBODY USES: with --idle-limit TIME of add and change its connection ends after TIME without use, and so \
      does its dial program. Its state is then idle. The next command connects again and waits for that. Commands, \
      streams, clients that speak SSH and standing tunnels are use; status and check are none.",
+    "A HOME THAT ENDS BY ITSELF: start --until-idle TIME ends it, the guard too, once nothing used it for TIME. start \
+     --while-pid PID ends it with that process, by its number and its start. Commands that were sent go on to their end, \
+     and streams to other hosts end. No process is left after the last command. The home is then stopped, as after stop --all: exec gives 69 until the next \
+     start, and so no late caller starts it for nobody. That start can come at once, beside commands that still run. A \
+     start of a stopped home takes only the ends that it names.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \

@@ -15,6 +15,7 @@ mod drain;
 mod guard;
 mod host;
 mod kids;
+mod lifetime;
 pub mod listen;
 #[cfg(debug_assertions)]
 mod live_bytes;
@@ -61,6 +62,8 @@ pub struct HomeFlags {
     pub json: bool,
     pub all: bool,
     pub host_key: Option<String>,
+    pub until_idle: Option<String>,
+    pub while_pid: Option<String>,
     pub idle_limit: Option<String>,
     pub valid_until: Option<String>,
     pub silent_limit: Option<String>,
@@ -80,6 +83,8 @@ impl HomeFlags {
             json: m.get_flag("json"),
             all: m.get_flag("all"),
             host_key: one("host-key"),
+            until_idle: one("until-idle"),
+            while_pid: one("while-pid"),
             idle_limit: one("idle-limit"),
             valid_until: one("valid-until"),
             silent_limit: one("silent-limit"),
@@ -194,6 +199,8 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     (other.remote_forwards, other.local_forwards, other.dynamic_forwards) = Default::default();
     for (given, flag, takes) in [
         (flags.host_key.is_some(), "--host-key", entry),
+        (flags.until_idle.is_some(), "--until-idle", &["start"][..]),
+        (flags.while_pid.is_some(), "--while-pid", &["start"][..]),
         (flags.idle_limit.is_some(), "--idle-limit", entry),
         (flags.valid_until.is_some(), "--valid-until", entry),
         (flags.silent_limit.is_some(), "--silent-limit", entry),
@@ -248,7 +255,9 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         "remove" => cmd_end::remove(&home, need()?, drain(flags)?, said).await,
         "status" => cmd::status(&home, name, said).await,
         "start" | "stop" => {
-            if flags.all == name.is_some() {
+            let lifetime =
+                sub == "start" && name.is_none() && (flags.while_pid.is_some() || flags.until_idle.is_some());
+            if (flags.all || lifetime) == name.is_some() {
                 return Err(Fail::usage(format!("{sub} takes --all, or the name of one machine")));
             }
             match sub {

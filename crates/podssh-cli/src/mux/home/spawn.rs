@@ -115,7 +115,7 @@ pub fn guard_once(home: &Home) -> io::Result<Option<Kid>> {
     }
     let turn = home.file("guard-start.lock");
     let turn = FileLock::try_lock(&turn, Mode::Exclusive).map_err(|e| io::Error::other(e.to_string()))?;
-    if turn.is_none() || home.held(Who::Guard) {
+    if turn.is_none() || home.held(Who::Guard) || home.stopped().exists() {
         return Ok(None);
     }
     home.forget_failure(Who::Guard);

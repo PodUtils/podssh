@@ -156,6 +156,10 @@ pub struct HomeStatus {
     pub version: Option<String>,
     pub pid: Option<u32>,
     pub since: Option<String>,
+    /// After how long without use the home ends; 0: it does not.
+    pub until_idle_s: u64,
+    /// The process that the home ends with.
+    pub while_pid: Option<u32>,
     pub home: String,
     pub machines: Vec<MachineStatus>,
 }
@@ -244,6 +248,8 @@ pub async fn collect(home: &Home, registry: &Registry) -> HomeStatus {
         version: text("version"),
         pid: guard.as_ref().and_then(|g| u32::try_from(wire::number(g, "pid")).ok()).filter(|p| *p > 0),
         since: text("since"),
+        until_idle_s: registry.until_idle_s,
+        while_pid: registry.while_pid.as_ref().map(|(pid, _)| *pid),
         home: home.dir.display().to_string(),
         machines,
     }
