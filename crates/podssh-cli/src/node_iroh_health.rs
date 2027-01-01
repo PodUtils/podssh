@@ -12,7 +12,7 @@ use pod_iroh::version::{self, Offline};
 use pod_iroh::{ticket, Options};
 
 use crate::exitmap::Fault;
-use crate::node_health::start::{refused_for_load, Start, LOAD};
+use crate::node_health::start::{over_its_limit, Start, LOAD};
 use crate::node_health::{self, Look, IROH};
 use crate::node_record::{Say, Tell};
 use crate::relay_settings::Refusal;
@@ -35,11 +35,12 @@ fn definite(relay: &RelayUrl, answer: &version::Answer) -> Option<String> {
     }
 }
 
-/// Whether `/ping` failed because the relay is overloaded.
+/// Whether `/ping` failed because the relay counts this address's requests. A
+/// `503` is as often a relay that starts again: an endpoint dials it at once.
 fn busy_ping(relay: &RelayUrl, why: &str) -> bool {
     let host = relay.host_str().unwrap_or_default();
     why.strip_prefix(&format!("{host}: /ping answered HTTP "))
-        .is_some_and(|s| matches!(s.split_whitespace().next(), Some("429" | "503")))
+        .is_some_and(|s| s.split_whitespace().next() == Some("429"))
 }
 
 /// How long the first round goes on to a next relay after one whose endpoint
@@ -69,8 +70,8 @@ impl Finder<'_> {
     /// One round. First the relays that answer `/ping` and take the upgrade,
     /// in the order of the list; then those whose upgrade did not tell, by
     /// the time of their ping; then the ones with no ping, in one endpoint,
-    /// whose own probes find what a ping did not; last those that said that
-    /// they are overloaded, a minute after they said it.
+    /// whose own probes find what a ping did not; last those that had enough
+    /// requests of this address, a minute after they said it.
     pub(crate) async fn round(&mut self) -> Result<Home, Refusal> {
         let first = !std::mem::replace(&mut self.later, true);
         let began = tokio::time::Instant::now();
@@ -121,7 +122,7 @@ impl Finder<'_> {
                         }
                     }
                 }
-                version::Answer::Unknown(why) if refused_for_load(why) => {
+                version::Answer::Unknown(why) if over_its_limit(why) => {
                     passed(why);
                     missed.push(why.clone());
                     busy.push((tokio::time::Instant::now(), relay));
@@ -161,7 +162,9 @@ impl Finder<'_> {
             }
             if first {
                 let (host, secs) = (relay.host_str().unwrap_or_default(), LOAD.as_secs());
-                (self.say)(format!("the iroh relay {host} is overloaded; it is tried again {secs} s after it said so"));
+                (self.say)(format!(
+                    "the iroh relay {host} had too many requests; it is tried again {secs} s after it said so"
+                ));
             }
             tokio::time::sleep_until(at + LOAD).await;
             tried += 1;
@@ -253,6 +256,16 @@ pub(crate) async fn follow(endpoint: &Endpoint, mut relay: RelayUrl, udp: bool, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A relay behind a front that restarts says 503 for some seconds: its
+    /// endpoint is dialed now, and no minute passes with the node away.
+    #[test]
+    fn only_a_relay_that_counts_requests_is_left_alone_for_a_minute() {
+        let relay = "https://example.test".parse().unwrap();
+        for (status, busy) in [("429 Too Many Requests", true), ("503 Service Unavailable", false), ("404", false)] {
+            assert_eq!(busy_ping(&relay, &format!("example.test: /ping answered HTTP {status}")), busy, "{status}");
+        }
+    }
 
     #[test]
     fn only_a_definite_upgrade_refusal_rules_out_a_ping_winner() {

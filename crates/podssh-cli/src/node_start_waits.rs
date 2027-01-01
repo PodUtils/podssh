@@ -13,14 +13,15 @@ pub(crate) const LOAD: Duration = Duration::from_secs(60);
 /// One that comes and goes at once keeps its longer waits.
 pub(crate) const STOOD: Duration = Duration::from_secs(300);
 
-/// Whether the words of a failed connect hold a server's status of overload,
-/// as pod-ws writes a refused upgrade. A proxy's own refusal is none.
+/// Whether the words of a failed connect say that the server counts this
+/// address's dials and has had enough, as pod-ws writes a refused upgrade.
 #[cfg(any(test, feature = "iroh"))]
-pub(crate) fn refused_for_load(words: &str) -> bool {
-    matches!(status_of(words), "429" | "503")
+pub(crate) fn over_its_limit(words: &str) -> bool {
+    status_of(words) == "429"
 }
 
-/// The status of a refused upgrade in `words`; empty where none was.
+/// The status of a refused upgrade in `words`; empty where none was, and for
+/// a proxy's own refusal.
 fn status_of(words: &str) -> &str {
     let status = words.split_once("refused the session: HTTP ").map_or("", |(_, rest)| rest);
     status.split(|c: char| !c.is_ascii_digit()).next().unwrap_or_default()

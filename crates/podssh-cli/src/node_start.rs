@@ -21,7 +21,7 @@ use tokio::sync::watch;
 #[path = "node_start_waits.rs"]
 mod waits;
 #[cfg(any(test, feature = "iroh"))]
-pub(crate) use waits::refused_for_load;
+pub(crate) use waits::over_its_limit;
 pub(crate) use waits::{Overload, Pause, LOAD, STOOD};
 
 // The lines `starting` and `serving`.

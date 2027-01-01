@@ -318,21 +318,21 @@ async fn twenty_nodes_retry_within_the_server_budgets() {
 }
 
 /// The words that pod-ws writes for a refused upgrade, and those of a failure
-/// that a server's load did not cause.
+/// that this address's dials did not cause.
 #[test]
-fn only_a_server_s_own_status_of_overload_is_one() {
+fn only_a_server_s_own_429_is_its_limit() {
     let refused = |rest: &str| format!("the relay refused the session: HTTP {rest}");
     for (words, busy) in [
         (BUSY.to_string(), true),
-        (refused("503"), true),
-        (refused("503: reverse: full"), true),
+        (refused("503"), false),
+        (refused("503: HTTP 429"), false),
         (refused("502"), false),
         (refused("401: HTTP 429"), false),
         (refused("4290"), false),
         ("the proxy answered CONNECT with HTTP 503".to_string(), false),
         ("connection refused".to_string(), false),
     ] {
-        assert_eq!(refused_for_load(&words), busy, "{words}");
+        assert_eq!(over_its_limit(&words), busy, "{words}");
     }
 }
 
