@@ -69,7 +69,7 @@ fn the_side_file_follows_each_four_mib_and_goes_when_done() {
 #[test]
 fn the_map_of_chunks_moves_the_offset_and_survives_a_new_run() {
     let dir = scratch();
-    let load = || Progress::load_in(vec![dir.clone()], "c.resume".into(), "state".into()).0;
+    let load = || Progress::load_in(vec![dir.clone()], "c.resume".into(), "sftp 30 1".into()).0;
     let mut p = load();
     p.begin("f", &transfer::temp_name("f"));
     p.begin_chunks(8);
@@ -79,9 +79,13 @@ fn the_map_of_chunks_moves_the_offset_and_survives_a_new_run() {
     assert_eq!((p.offset, p.has_chunk(8), p.has_chunk(16), p.has_chunk(0)), (0, true, true, false));
     let again = load();
     assert_eq!((again.chunk, again.chunks.iter().copied().collect::<Vec<_>>()), (8, vec![8, 16]));
-    p.finish_chunk(0, 8, 30);
-    assert_eq!((p.offset, p.chunks.len()), (24, 0), "0, 8 and 16 are contiguous");
     p.finish_chunk(24, 8, 30);
+    let mut partial = load();
+    assert_eq!(partial.earlier, 22, "two full chunks and six bytes at the end");
+    partial.begin_sequential();
+    assert_eq!(partial.earlier, 0, "a serial copy rewrites each noncontiguous chunk");
+    p.finish_chunk(0, 8, 30);
+    assert!(p.chunks.is_empty(), "the contiguous chunks have joined the prefix");
     assert_eq!(p.offset, 30, "the last chunk ends at the size");
     // A run in one stream after it keeps the offset, and no chunk.
     let mut q = load();

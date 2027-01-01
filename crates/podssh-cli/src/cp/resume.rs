@@ -235,8 +235,9 @@ impl Progress {
             (Some(was), Some(temp), Some(target), Some(offset)) if was == state => {
                 let target = Some(target);
                 let (temp, saved) = (Some(temp), offset);
-                // Each listed chunk past the offset is whole in the file.
-                let earlier = offset.saturating_add((chunks.len() as u64).saturating_mul(chunk));
+                // The last chunk can finish first and be shorter than the others.
+                let size = state.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
+                let earlier = chunks.iter().fold(offset, |n, at| n.saturating_add(chunk.min(size.saturating_sub(*at))));
                 let progress = Progress {
                     dirs,
                     side,
@@ -281,6 +282,7 @@ impl Progress {
     /// A copy in one stream: the chunks of an earlier run in chunks go, as
     /// the stream writes on from the offset.
     pub fn begin_sequential(&mut self) {
+        self.earlier = self.earlier.min(self.offset);
         self.chunk = 0;
         self.chunks.clear();
     }
