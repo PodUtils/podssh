@@ -40,6 +40,26 @@ struct Facts {
     /// A spare that takes over tries its handshake before the resume loop.
     spare: bool,
     window: Option<Instant>,
+    // A relay leg can keep its socket after the pipe to the layer closes.
+    legs: Vec<tokio::task::AbortHandle>,
+    closing: bool,
+    finished: bool,
+}
+
+impl Facts {
+    fn release_legs(&mut self) {
+        if self.closing && self.finished {
+            self.legs.drain(..).for_each(|leg| leg.abort());
+        }
+    }
+}
+
+/// Remember even a losing leg whose JoinHandle the race already let go.
+pub(crate) fn leg<T>(task: &tokio::task::JoinHandle<T>) {
+    here(|facts| {
+        facts.legs.retain(|leg| !leg.is_finished());
+        facts.legs.push(task.abort_handle());
+    });
 }
 
 impl Link {
@@ -110,19 +130,34 @@ pub(crate) fn noted(note: &Note) {
 /// ended: its `CLOSE` went out, and its last line was said.
 pub struct Carriage {
     done: oneshot::Receiver<()>,
+    stop: Option<oneshot::Sender<()>>,
     link: Arc<Link>,
 }
 
 /// The other end of a [`Carriage`], for the task that carries the session.
 pub struct Carrying {
     ended: oneshot::Sender<()>,
+    stop: oneshot::Receiver<()>,
     link: Arc<Link>,
 }
 
 impl Carrying {
     /// Run `work`, the whole of the task.
     pub async fn run<F: Future>(self, work: F) {
-        HERE.scope(self.link, work).await;
+        let running = async {
+            tokio::pin!(work);
+            let closing = tokio::select! {
+                _ = &mut work => false,
+                Ok(()) = self.stop => true,
+            };
+            if closing {
+                let _ = tokio::time::timeout(super::CARRIAGE_WAIT, work).await;
+            }
+        };
+        HERE.scope(self.link.clone(), running).await;
+        let mut facts = self.link.facts();
+        facts.finished = true;
+        facts.release_legs();
         let _ = self.ended.send(());
     }
 }
@@ -132,7 +167,8 @@ impl Carriage {
     pub fn new() -> (Carriage, Carrying) {
         let (ended, done) = oneshot::channel();
         let link = Arc::new(Link::default());
-        (Carriage { done, link: link.clone() }, Carrying { ended, link })
+        let (stop, stopping) = oneshot::channel();
+        (Carriage { done, stop: Some(stop), link: link.clone() }, Carrying { ended, stop: stopping, link })
     }
 
     /// `work` on a task of its own.
@@ -143,6 +179,33 @@ impl Carriage {
         let (carriage, carrying) = Carriage::new();
         tokio::spawn(carrying.run(work));
         carriage
+    }
+
+    /// Keep the road owned while its caller waits for the first stream.
+    pub(crate) async fn opening<T>(&mut self, ready: impl Future<Output = T>) -> T {
+        struct Opening<'a>(Option<&'a mut Carriage>);
+        impl Drop for Opening<'_> {
+            fn drop(&mut self) {
+                if let Some(road) = self.0.take() {
+                    road.close();
+                }
+            }
+        }
+
+        let mut opening = Opening(Some(self));
+        let answer = ready.await;
+        opening.0 = None;
+        answer
+    }
+
+    /// The stream was cut. Give the layer time to send CLOSE on its own runtime.
+    pub(crate) fn close(&mut self) {
+        let mut facts = self.link.facts();
+        facts.closing = true;
+        facts.release_legs();
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
     }
 
     pub(super) fn runs(&mut self) -> bool {
@@ -158,7 +221,7 @@ impl Carriage {
 #[cfg(test)]
 impl From<oneshot::Receiver<()>> for Carriage {
     fn from(done: oneshot::Receiver<()>) -> Carriage {
-        Carriage { done, link: Arc::default() }
+        Carriage { done, stop: None, link: Arc::default() }
     }
 }
 
@@ -173,6 +236,36 @@ impl Future for Carriage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cancelled_open_leaves_no_carriage_or_relay_leg() {
+        use tokio::io::AsyncReadExt;
+        let (sock, mut peer) = tokio::io::duplex(16);
+        let (started, ready) = oneshot::channel();
+        let mut road = Carriage::spawn(async move {
+            let child = tokio::spawn(async move {
+                let _sock = sock;
+                std::future::pending::<()>().await;
+            });
+            leg(&child);
+            let _ = started.send(());
+            std::future::pending::<()>().await;
+        });
+        let (polled, waiting) = oneshot::channel();
+        let wait = tokio::spawn(async move {
+            road.opening(async {
+                let _ = polled.send(());
+                std::future::pending::<()>().await;
+            })
+            .await;
+        });
+        ready.await.unwrap();
+        waiting.await.unwrap();
+        wait.abort();
+        let _ = wait.await;
+        let eof = tokio::time::timeout(super::super::CARRIAGE_WAIT + Duration::from_secs(1), peer.read_u8()).await;
+        assert_eq!(eof.expect("the child socket closed").unwrap_err().kind(), std::io::ErrorKind::UnexpectedEof);
+    }
 
     /// A spare has its own handshake timeout. A failure starts the usual
     /// window, with the original time of loss still visible to the user.

@@ -37,7 +37,7 @@ fn counted(long: &str) -> bool {
 fn appended(long: &str) -> bool {
     #[rustfmt::skip]
     const EACH: &[&str] = &[
-        "option", "identity-file", "allow-host", "allow-dir", "sftp-option", "exclude", "deployment", "publish",
+        "option", "identity-file", "dial-env", "allow-host", "allow-dir", "sftp-option", "exclude", "deployment", "publish",
         "cover-name", "authorized-key", "authorized-keys", "accept-env", "allow-command", "access-host", "road",
     ];
     EACH.contains(&long)

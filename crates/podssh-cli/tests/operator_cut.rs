@@ -98,3 +98,71 @@ fn a_target_that_resets_ends_the_operator_with_69_and_says_the_cut() {
     assert_eq!(status.code(), Some(69), "{} bytes came; {err}", out.len());
     assert!(err.contains("the last bytes can be missing"), "{err}");
 }
+
+/// The carrier leg closes normally after its peer drops an established layer
+/// without sending the layer's CLOSE. Only the layer can report this loss.
+#[tokio::test]
+async fn a_lost_layer_without_a_channel_or_resume_ends_with_69() {
+    use podssh_relay::reverse::{self, Handler, Opening, SessionId};
+    use podssh_relay::serve::reverse::carrier;
+    use podssh_relay::session::{far, OsEntropy, Role, Sessions, Settings};
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::DuplexStream;
+
+    struct Cut;
+    impl Handler for Cut {
+        type Stream = DuplexStream;
+
+        fn open(&self, _: SessionId) -> Opening<DuplexStream> {
+            Box::pin(async {
+                let (leg, link) = tokio::io::duplex(4096);
+                tokio::spawn(async move {
+                    let sessions = Mutex::new(Sessions::new());
+                    let accepted =
+                        far::accept(link, Role::NODE, Settings::default(), &sessions, &mut OsEntropy).await.unwrap();
+                    drop(accepted);
+                });
+                Ok(leg)
+            })
+        }
+    }
+
+    let home = Scratch(scratch("operator-cut-bare"));
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    ours.set_nonblocking(true).unwrap();
+    let node = tokio::net::UnixStream::from_std(ours).unwrap();
+    let fd = theirs.as_raw_fd();
+    let carrier = format!("fd:{fd}");
+    let mut cmd =
+        live_harness::command(&home.0, &["operator", "--no-e2e", "--no-resume", "--carrier", &carrier, "box"]);
+    // SAFETY: fcntl changes only this socket in the child, before exec.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = tokio::process::Command::from(cmd)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    drop(theirs);
+    let _input = child.stdin.take();
+    let server = async move {
+        let socket = carrier::node_socket(node);
+        carrier::greet(&socket).await.unwrap();
+        reverse::serve(socket, Arc::new(Cut), reverse::settings(), &mut std::future::pending()).await
+    };
+    let node = tokio::spawn(server);
+    let output = tokio::time::timeout(LIMIT, child.wait_with_output()).await.unwrap().unwrap();
+    node.abort();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(err.matches("with --no-resume the session ends").count(), 1, "{err}");
+    assert_eq!(output.status.code(), Some(69), "{err}");
+}

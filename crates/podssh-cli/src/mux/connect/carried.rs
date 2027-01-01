@@ -61,6 +61,11 @@ pub(super) fn words(args: &MuxArgs) -> Result<Vec<String>, Refusal> {
         ("-p", port),
         ("-l", login),
         ("-J", jump),
+        ("--jump-proxy", &ssh.jump_proxy),
+        ("--jump-host-key", &ssh.jump_host_key),
+        ("--jump-login", &ssh.jump_login),
+        ("--login-method", &ssh.login_method),
+        ("--dial-env-file", &ssh.dial_env_file),
         ("--relay-host", &ssh.relay_host),
         ("--relay-failover", &ssh.relay_failover),
         ("--relay-addr", &ssh.relay_addr),
@@ -81,6 +86,9 @@ pub(super) fn words(args: &MuxArgs) -> Result<Vec<String>, Refusal> {
             add(flag, Some(&path(value)))?;
         }
     }
+    for entry in &ssh.dial_env {
+        add("--dial-env", Some(entry))?;
+    }
     for file in identity_files {
         add("-i", Some(&path(file)))?;
     }
@@ -91,6 +99,7 @@ pub(super) fn words(args: &MuxArgs) -> Result<Vec<String>, Refusal> {
         add("-o", Some(&crate::detach::cwd::option_from_anywhere(option, &here)))?;
     }
     for (flag, given) in [
+        ("--share-carrier", ssh.share_carrier),
         ("--direct", ssh.direct),
         ("--no-e2e", ssh.no_e2e),
         ("--no-resume", ssh.no_resume),

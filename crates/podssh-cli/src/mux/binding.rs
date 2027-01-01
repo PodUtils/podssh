@@ -45,6 +45,25 @@ impl Binding {
             &opts.global_known_hosts,
         );
         hash.update(serde_json::to_vec(&policy).map_err(|_| Refusal::config("cannot encode the mux trust settings"))?);
+        if opts.methods.is_empty() {
+            hash.update(b"destination none");
+        }
+        if opts.jump_options.first().is_some_and(|hop| hop.methods.is_empty()) {
+            hash.update(b"first hop none");
+        }
+        if let Transport::Exec(program) = &resolved.transport {
+            if !program.env.is_empty() || program.env_file.is_some() {
+                hash.update(
+                    serde_json::to_vec(&(&program.env, &program.env_file))
+                        .map_err(|_| Refusal::config("cannot encode the dial environment"))?,
+                );
+            }
+            for hop in &opts.jump_options {
+                let dest = &hop.destination;
+                let route = (&dest.host, dest.port, &hop.user, dest.tls, &hop.host_key_fingerprints);
+                hash.update(serde_json::to_vec(&route).map_err(|_| Refusal::config("cannot encode the jump"))?);
+            }
+        }
         if strict {
             hash.update(podssh_ssh::hostkey::Pin::snapshot(opts).map_err(Refusal::config)?);
         }

@@ -2039,6 +2039,27 @@ podssh ssh
         user to log in as; also user@host.
     -i, --identity-file FILE
         identity file, repeatable; also -oIdentityFile=.
+    --jump-login none
+        use only the SSH none method on the first jump, without keys or an
+        agent.
+    --login-method none
+        use only the SSH none method at the destination, without keys or an
+        agent.
+    --jump-proxy exec:COMMAND
+        start a program directly for the first hop of -J, with --jump-login
+        none and --jump-host-key.
+    --jump-host-key SHA256:HASH|any
+        require this first-hop fingerprint for --jump-proxy, or explicitly
+        accept any carrier key.
+    --dial-env NAME[=VALUE]
+        repeat to set public values or require an inherited name for exec:
+        (inherits the parent environment except PODSSH_MUX_MACHINE).
+    --dial-env-file FILE
+        read private NAME=VALUE lines from this absolute path on every exec:
+        dial, suppress program stderr, store only the path.
+    --share-carrier
+        mux home: share one matching exec: jump across at most 32 channels,
+        without PODSSH_MUX_MACHINE.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...];
         ssh+tls://[user@]host[:port] is SSH inside TLS.
@@ -12283,9 +12304,10 @@ podssh mux
   When stdout cannot take the output, a command that gave 0 gives 74, with one
   line, as in podssh ssh. A reader that went away, as head does, is no failure:
   the command's status stays. -t asks for a pty, on Unix only. With a mux of a
-  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how
-  long the command may wait to be sent. Past it exec gives 75, and nothing ran.
-  With no such option it waits as long as it takes.
+  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS bounds the
+  wait for the result and blocked output. Expiry before submission gives 75.
+  After submission an uncertain result gives 255, kind unknown. With no such
+  option it waits as long as it takes.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
@@ -12349,17 +12371,18 @@ podssh mux
   no mux runs, and start makes no second one.
 
   A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows,
-  and add and change of a machine. While FILE exists, each new command, forward
-  and stream is refused, and nothing is sent. exec gives 77 with the first line
-  of FILE, and its reason_code is locked. At most 200 characters of it are
-  given. A FILE that is empty or cannot be read locks too, and the reason says
-  so. Stock ssh through the mux shows the line on its stderr and gives 255. A
-  command that waits is refused within a second of FILE. What runs goes on, and
-  the connection stays. Once FILE is gone the next command runs, with no
-  restart. The path is made whole when start, add or change runs; none is no
-  file. check says locked and gives 77, and status has lock_file, locked and
-  lock_reason. A start that finds a mux without FILE gives 78. Write FILE under
-  another name first, then rename it.
+  and add and change of a machine. A session start, direct channel open or
+  remote listener request that observes FILE at its final check is refused
+  before writer handoff. exec gives 77 with the first line of FILE, and its
+  reason_code is locked. At most 200 characters of it are given. A FILE that is
+  empty or cannot be read within 250 ms locks too, and the reason says so.
+  Stock ssh through the mux shows the line on its stderr and gives 255. A later
+  rename cannot recall an accepted request. Existing streams and SFTP sessions
+  can carry more work. What runs goes on, and the connection stays. Once FILE
+  is gone the next command runs, with no restart. The path is made whole when
+  start, add or change runs; none is no file. check says locked and gives 77,
+  and status has lock_file, locked and lock_reason. A start that finds a mux
+  without FILE gives 78. Write FILE under another name first, then rename it.
 
   THE HOST: each subcommand names the host as start named it: the mux of
   example.org and the mux of user@example.org are two. A host of at most 64
@@ -12416,12 +12439,14 @@ podssh mux
   That start asks nothing. A password, a passphrase or a new host key needs a
   podssh mux start by hand. It ends after --wait SECONDS, or after 60 s with
   none. Then ssh shows the reason in one line and gives 255. A mux that podssh
-  mux stop HOST ended stays so until podssh mux start HOST. Without --start in
-  the block, ssh says that no mux runs. ssh-config --no-start writes such a
-  block. With --lock-file FILE in the block no mux starts while FILE is there.
-  Paths are written whole. A URL with a password is refused (64), as is -o
-  SetEnv. A start passes over each Host block of ssh_config that leads to a
-  mux. So your own block of the same host can stand below.
+  mux stop HOST ended stays so until podssh mux start HOST. An automatic start
+  cannot clear the mark. A single-host stop that cannot write it gives 73.
+  Without --start in the block, ssh says that no mux runs. ssh-config
+  --no-start writes such a block. With --lock-file FILE in the block no mux
+  starts while FILE is there. Paths are written whole. A URL with a password is
+  refused (64), as is -o SetEnv. A start passes over each Host block of
+  ssh_config that leads to a mux. So your own block of the same host can stand
+  below.
 
   The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
   and stdout to the mux, which is an SSH server there. No key is asked, as the
@@ -12466,16 +12491,32 @@ podssh mux
   exec gives 255 and kind unknown. The command itself can exit with 69, 75 or
   77. Check the result before deciding whether anything ran.
 
+  FIRST JUMP: after -- of add or change, or inside each --fallback, use -J
+  USER@HOP --jump-proxy exec:PROGRAM --jump-login none --jump-host-key
+  SHA256:HASH. Double quotes group the program and its arguments inside a
+  fallback. Use any instead of the hash only if the program identifies the
+  carrier. The machine's own pin still applies. With --share-carrier up to 32
+  matching ways use separate channels on one connection. They lose it together
+  and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.
+
+  DIAL ENVIRONMENT: the program inherits its parent's environment except for
+  PODSSH_MUX_MACHINE. A home saves --dial-env name=value literally. Use it only
+  for public values. For --dial-env NAME set NAME before starting the guard
+  again. For secrets use --dial-env-file FILE with a private absolute path.
+  Each dial reads FILE again, one literal name=value per line, UTF-8 up to 64
+  KiB. The home stores only its path. A file or a required inherited variable
+  suppresses the program's stderr.
+
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
   of the SSH server came through it. ConnectTimeout bounds that wait, else 240
-  s. Its stderr is shown, and its last line is the reason of a failure. Its
-  exit code 75 says to try again; 77 (not allowed) and 78 (a wrong setting) say
-  that something must change first. It ends with its connection and with the
-  mux, also with one that is killed (on Linux and Windows; elsewhere it reads
-  the end of its stdin). The program of a mux has no terminal, and on Windows
-  no window: one that needs a person ends with 77 or 78 and says so in its last
-  line.
+  s. Unless suppressed its stderr is shown, and its last line is the reason of
+  a failure. Its exit code 75 says to try again; 77 (not allowed) and 78 (a
+  wrong setting) say that something must change first. It ends with its
+  connection and with the mux, also with one that is killed (on Linux and
+  Windows; elsewhere it reads the end of its stdin). The program of a mux has
+  no terminal, and on Windows no window: one that needs a person ends with 77
+  or 78 and says so in its last line.
 
   A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward
   add asks the mux for a listener. PODSSH_LISTEN set to no refuses both before
@@ -12544,18 +12585,29 @@ podssh mux
   of systemd. Where there is neither, it changes nothing and says which line to
   put where (78).
 
+  For a named, registered machine, stop or remove returns 0 only with an empty
+  report from the covered processes. Exit 79 names unresolved requests and
+  counts unnamed groups. The mux checks the lock after PTY and environment
+  setup and reservation of the writer slot. A later lock cannot recall the
+  request.
+
+  A retiring process checks the current registered lock path before admitting
+  work on an existing SSH connection. A live predecessor with no reachable
+  owner counts as an unknown group. A stopped machine keeps an interrupted
+  drain in its off mark until an explicit start or add.
+
   THE END OF A MACHINE: once podssh mux remove NAME or podssh mux stop NAME
-  returns 0 or 79, no queued command is sent any more. Each queued exec gives
-  69 with sent false and reason_code not_running. This holds for a process that
-  restart just replaces too. It holds also for podssh mux stop HOST of a mux in
-  a home or on Windows. A command that was sent before can still run, and on a
-  slow line it can still start. The document names each one whose end nobody
-  saw. remaining has its id, its age_ms, its state and started. state is
-  running where the machine answers and took the command, else unknown. started
-  false: the machine never said that it took the command, so it can start
-  later. unnamed is the number of further ones that nobody can name. A lost
-  process counts as one, and so does each loss beyond the last 1000 of a
-  machine. Give each exec a unique --id NAME.
+  returns 0, no queued command is sent any more. Each queued exec gives 69 with
+  sent false and reason_code not_running. This holds for a process that restart
+  just replaces too. It holds also for podssh mux stop HOST of a mux in a home
+  or on Windows. A command that was sent before can still run, and on a slow
+  line it can still start. The document names each one whose end nobody saw.
+  remaining has its id, its age_ms, its state and started. state is running
+  where the machine answers and took the command, else unknown. started false:
+  the machine never said that it took the command, so it can start later.
+  unnamed is the number of further ones that nobody can name. A lost process
+  counts as one, and so does each loss beyond the last 1000 of a machine. Give
+  each exec a unique --id NAME.
 
   remove NAME --drain SECONDS, and stop NAME --drain SECONDS, wait for the
   commands that were sent, and take nothing new. They return once each has
@@ -12583,16 +12635,17 @@ podssh mux
   and says why. A process whose version of the take-over is not known is
   stopped instead, and a line says that its commands ended.
 
-  FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when
-  ok is false also error, reason_code and kind: retry, refused, unknown or
-  usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, also from
-  status and tunnel list, whose document is whole then; 75 try again; 77 a host
-  that refuses, a machine that is locked, or a home or a name of another user;
-  78 a configuration, such as a missing host key; 79 a drain that left
-  commands. DIR/mux.log has the events of each process, 2 MiB at most with one
-  older file. It has the reasons of failures, which can name a host, and no
-  option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command
-  on a machine by its name.
+  FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok. exec
+  takes no --json, as stdout is its command's: --result FILE writes its
+  document. When ok is false there are also error, reason_code and kind: retry,
+  refused, unknown or usage. The exit codes of a home: 0 done; 64 usage; 69
+  nothing runs, also from status and tunnel list, whose document is whole then;
+  75 try again; 77 a host that refuses, a machine that is locked, or a home or
+  a name of another user; 78 a configuration, such as a missing host key; 79 a
+  drain that left commands. DIR/mux.log has the events of each process, 2 MiB
+  at most with one older file. It has the reasons of failures, which can name a
+  host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND
+  runs a command on a machine by its name.
 
   Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm | remove | list] [HOST
       [COMMAND...] | NAME [-- WORDS...]]
@@ -12683,6 +12736,27 @@ podssh mux
     -F, --config CONFIG
         start: read this ssh_config file in place of ~/.ssh/config; none reads
         no file.
+    --jump-login none
+        use only the SSH none method on the first jump, without keys or an
+        agent.
+    --login-method none
+        use only the SSH none method at the destination, without keys or an
+        agent.
+    --jump-proxy exec:COMMAND
+        start a program directly for the first hop of -J, with --jump-login
+        none and --jump-host-key.
+    --jump-host-key SHA256:HASH|any
+        require this first-hop fingerprint for --jump-proxy, or explicitly
+        accept any carrier key.
+    --dial-env NAME[=VALUE]
+        repeat to set public values or require an inherited name for exec:
+        (inherits the parent environment except PODSSH_MUX_MACHINE).
+    --dial-env-file FILE
+        read private NAME=VALUE lines from this absolute path on every exec:
+        dial, suppress program stderr, store only the path.
+    --share-carrier
+        mux home: share one matching exec: jump across at most 32 channels,
+        without PODSSH_MUX_MACHINE.
     -J, --jump-host HOSTS
         start: log in through these hosts first: [user@]host[:port][,...].
     -v, --verbose
@@ -12729,10 +12803,10 @@ podssh mux
     --all
         start and stop with --home: each machine of the home, and the guard
         over them.
-    --processes one|each
-        start --all: one process for all machines of the home (the default,
-        with little memory), or each machine in one of its own; the home keeps
-        it.
+    --processes one|each|solo
+        start --all: one engine for all machines (default), or each in its own.
+        Solo runs without a separate supervisor or live takeover. The home
+        keeps the choice.
     --host-key KEY
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.

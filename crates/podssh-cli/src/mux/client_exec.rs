@@ -213,6 +213,18 @@ async fn attempt(
         Ok(stream) => stream,
         Err(failed) => return Ok(End::failed(failed, false)),
     };
+    exchange(stream, at, patience, host, input, kept, tell).await
+}
+
+async fn exchange(
+    stream: super::client::Stream,
+    at: &Found,
+    patience: &mut Patience,
+    host: &str,
+    input: &mut Option<mpsc::Receiver<Vec<u8>>>,
+    kept: &mut Option<Vec<u8>>,
+    tell: &mpsc::Sender<Event>,
+) -> Result<End, Box<End>> {
     let (mut rd, mut wr) = tokio::io::split(stream);
     let first = kept.clone().unwrap_or_default();
     let kept = std::cell::RefCell::new(kept);
@@ -250,7 +262,9 @@ async fn attempt(
         // Until the reply, which follows the request at once, the engine says
         // every few seconds why it waits. What it said comes before the end
         // of the patience: a program that stood still finds both at once.
-        let got = if replied && patience.bounded() && !patience.lasts() {
+        // Reaching the mux can use the whole budget. A ready writer must
+        // not submit the first byte after that wait has expired.
+        let got = if (replied || !submitted.get()) && patience.bounded() && !patience.lasts() {
             Err(())
         } else {
             tokio::select! {
@@ -422,6 +436,20 @@ mod tests {
         assert!(end.sent && end.ended.lost);
         assert_eq!(end.ended.why.unwrap().kind, outcome::UNKNOWN);
     }
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_budget_sends_no_request() {
+        let (socket, mut peer) = tokio::io::duplex(1024);
+        let at = Found::At("mux".into());
+        let (tell, _events) = mpsc::channel(4);
+        let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+        let mut patience = Patience::for_exec("box", Some(Duration::from_secs(1)), None);
+        tokio::time::advance(Duration::from_secs(1)).await;
+        let result = exchange(Box::new(socket), &at, &mut patience, "box", &mut None, &mut kept, &tell).await;
+        let end = result.map_err(|retry| retry.line).expect("final timeout");
+        let received = Frames::default().next(&mut peer).await.unwrap();
+        assert_eq!((received, end.sent, end.ended.code), (None, false, 75));
+    }
+
     /// The request reached the mux. Its send marker could be in flight when
     /// the deadline expires, so the caller cannot certify non-delivery.
     #[tokio::test]

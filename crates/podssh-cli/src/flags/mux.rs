@@ -5,6 +5,27 @@
 
 use super::{row, FlagKind, FlagRow};
 
+pub(super) const JUMP_LOGIN: FlagRow = row(None, "jump-login", Some("none"), FlagKind::Supported,
+    "use only the SSH none method on the first jump, without keys or an agent", None);
+
+pub(super) const LOGIN_METHOD: FlagRow = row(None, "login-method", Some("none"), FlagKind::Supported,
+    "use only the SSH none method at the destination, without keys or an agent", None);
+
+pub(super) const JUMP_PROXY: FlagRow = row(None, "jump-proxy", Some("exec:COMMAND"), FlagKind::Supported,
+    "start a program directly for the first hop of -J, with --jump-login none and --jump-host-key", None);
+
+pub(super) const JUMP_HOST_KEY: FlagRow = row(None, "jump-host-key", Some("SHA256:HASH|any"), FlagKind::Supported,
+    "require this first-hop fingerprint for --jump-proxy, or explicitly accept any carrier key", None);
+
+pub(super) const DIAL_ENV: FlagRow = row(None, "dial-env", Some("NAME[=VALUE]"), FlagKind::Supported,
+    "repeat to set public values or require an inherited name for exec: (inherits the parent environment except PODSSH_MUX_MACHINE)", None);
+
+pub(super) const DIAL_ENV_FILE: FlagRow = row(None, "dial-env-file", Some("FILE"), FlagKind::Supported,
+    "read private NAME=VALUE lines from this absolute path on every exec: dial, suppress program stderr, store only the path", None);
+
+pub(super) const SHARE_CARRIER: FlagRow = row(None, "share-carrier", None, FlagKind::Supported,
+    "mux home: share one matching exec: jump across at most 32 channels, without PODSSH_MUX_MACHINE", None);
+
 /// **`mux`.** One warm connection for each host, held in the background:
 /// `start` makes it, and `exec`, `forward`, `check`, `stop` and `list` use
 /// it. The rows share their ids with `ssh`'s, so `SshArgs` reads them from
@@ -52,6 +73,13 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start: an OpenSSH option, as -o Name=Value; repeatable", None),
     row(Some('F'), "config", Some("CONFIG"), FlagKind::Supported,
         "start: read this ssh_config file in place of ~/.ssh/config; none reads no file", None),
+    JUMP_LOGIN,
+    LOGIN_METHOD,
+    JUMP_PROXY,
+    JUMP_HOST_KEY,
+    DIAL_ENV,
+    DIAL_ENV_FILE,
+    SHARE_CARRIER,
     row(Some('J'), "jump-host", Some("HOSTS"), FlagKind::Supported,
         "start: log in through these hosts first: [user@]host[:port][,...]", None),
     row(Some('v'), "verbose", None, FlagKind::Supported,
@@ -86,8 +114,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "remove and stop NAME: take nothing new, and wait this long, from 0 to 86400, for the commands that were sent; 79 names those that may still run or start", None),
     row(None, "all", None, FlagKind::Supported,
         "start and stop with --home: each machine of the home, and the guard over them", None),
-    row(None, "processes", Some("one|each"), FlagKind::Supported,
-        "start --all: one process for all machines of the home (the default, with little memory), or each machine in one of its own; the home keeps it", None),
+    row(None, "processes", Some("one|each|solo"), FlagKind::Supported,
+        "start --all: one engine for all machines (default), or each in its own. Solo runs without a separate supervisor or live takeover. The home keeps the choice", None),
     row(None, "host-key", Some("KEY"), FlagKind::Supported,
         "add and change: the one host key that is taken from the machine: a public key's line, or a file that holds it", None),
     row(None, "silent-limit", Some("TIME"), FlagKind::Supported,

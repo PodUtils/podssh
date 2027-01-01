@@ -205,7 +205,7 @@ async fn through(offer: Offer, node: Channel<Msg>, me: Arc<Identity>, road: Road
     };
     // The greeting first: a node with no layer never gets OPEN, and never
     // dials sshd for this session.
-    let greeted = match client::greeted(link_end).await {
+    let greeted = match client::greeted(client::Rewound::new(Vec::new(), link_end)).await {
         Ok(greeted) if greeted.layer() => greeted,
         Ok(_) => {
             let why = "its podssh offers no resumable layer: the node's greeting does not name it".to_string();

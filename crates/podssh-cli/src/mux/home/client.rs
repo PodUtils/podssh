@@ -312,6 +312,9 @@ pub struct Took {
 /// dial places of the home keep it to four new connections at a time.
 pub async fn restart(home: &Home, registry: &Registry) -> Done<Vec<Took>> {
     let asked_ms = place::now_ms();
+    if registry.processes == super::registry::Processes::Solo {
+        return Err(Fail::usage("--processes solo has no supervisor for takeover. Use stop --all then start --all"));
+    }
     renew_guard(home).await?;
     let all = registry.units(home).into_iter().map(|unit| take_over(home, unit, asked_ms));
     Ok(futures_util::future::join_all(all).await)

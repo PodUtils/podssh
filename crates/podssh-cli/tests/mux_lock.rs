@@ -288,10 +288,10 @@ fn no_command_slips_past_the_file() {
     assert!(runs > 0 && refusals >= 75);
 }
 
-/// The channel of a stream is opened by the server after the lock came: the
-/// target sees a connection, and no byte of the client.
+/// A stream that waits for the line as the lock comes: the server is not
+/// asked for it, and its client hears the end.
 #[test]
-fn a_stream_that_opens_under_the_lock_carries_nothing() {
+fn a_stream_that_waits_as_the_lock_comes_is_never_opened() {
     let Some(k) = kit("l-late", "") else { return };
     let (near, file) = (free_port(), k.dir.join("lock"));
     let target = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -314,7 +314,7 @@ fn a_stream_that_opens_under_the_lock_carries_nothing() {
     let line = *pids(&k).last().unwrap();
     // SAFETY: signals to the program that this test's own mux started.
     let signal = |signal: i32| assert_eq!(unsafe { libc::kill(line, signal) }, 0);
-    // The request is out, and the server does not hear of it yet.
+    // The line carries nothing now.
     signal(libc::SIGSTOP);
     // One of its threads hears of the signal first, and the others run on
     // until it has a processor.
@@ -327,7 +327,64 @@ fn a_stream_that_opens_under_the_lock_carries_nothing() {
     target.set_nonblocking(false).unwrap();
     lock(&file);
     signal(libc::SIGCONT);
-    assert_eq!(heard(target.accept().unwrap().0, 5).unwrap(), b"", "bytes went under the lock");
+    // The connection is asked before the open, and the lock comes meanwhile:
+    // the server is not asked for this one, nor for one that comes later.
+    assert_eq!(heard(client, 5).unwrap_or_default(), b"");
+    assert_eq!(heard(through_it(), 5).unwrap_or_default(), b"");
+    target.set_nonblocking(true).unwrap();
+    assert!(target.accept().is_err(), "the server was asked for a stream under the lock");
+}
+
+/// The channel of a stream is opened by the server after the lock came: the
+/// target sees a connection, and no byte of the client.
+#[test]
+fn a_stream_that_opens_under_the_lock_carries_nothing() {
+    let Some(k) = kit("l-late", "") else { return };
+    let (near, file) = (free_port(), k.dir.join("lock"));
+    let target = TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = format!("127.0.0.1:{near}:127.0.0.1:{}", target.local_addr().unwrap().port());
+    let started = start(&k, &way(&k, ""), &["--lock-file", file.to_str().unwrap(), "-L", &local]);
+    assert_eq!(started.status.code(), Some(0), "{}", text(&started.stderr));
+    let through_it = || {
+        let mut client = TcpStream::connect(("127.0.0.1", near)).unwrap();
+        client.write_all(b"hello").unwrap();
+        client
+    };
+    let heard = |stream: TcpStream, most: u64| {
+        stream.set_read_timeout(Some(SOON)).unwrap();
+        let mut got = Vec::new();
+        stream.take(most).read_to_end(&mut got).map(|_| got)
+    };
+    use std::os::fd::AsRawFd;
+    target.set_nonblocking(true).unwrap();
+    let accept = || wait("target accepted", SOON, || target.accept().ok().map(|(stream, _)| stream));
+    let first = through_it();
+    assert_eq!(heard(accept(), 5).unwrap(), b"hello");
+    drop(first);
+
+    // Hold the target connect, after the probe on the SSH connection has succeeded.
+    // Linux accepts one pending connection with backlog zero.
+    // SAFETY: this test owns the listening socket.
+    assert_eq!(unsafe { libc::listen(target.as_raw_fd(), 0) }, 0);
+    let address = target.local_addr().unwrap();
+    let filler = TcpStream::connect_timeout(&address, SOON).unwrap();
+    let client = through_it();
+    let loopback = u32::from_ne_bytes(std::net::Ipv4Addr::LOCALHOST.octets());
+    let port = format!("{loopback:08X}:{:04X}", address.port());
+    wait("the SSH server is connecting to the full listener", SOON, || {
+        std::fs::read_to_string("/proc/net/tcp")
+            .unwrap()
+            .lines()
+            .any(|line| {
+                let mut columns = line.split_whitespace().skip(2);
+                columns.next() == Some(&port) && columns.next() == Some("02")
+            })
+            .then_some(())
+    });
+    lock(&file);
+    drop(accept());
+    drop(filler);
+    assert_eq!(heard(accept(), 5).unwrap(), b"", "bytes went under the lock");
     assert_eq!(heard(client, 5).unwrap_or_default(), b"");
     // One that comes under the lock is not even opened at the server.
     assert_eq!(heard(through_it(), 5).unwrap_or_default(), b"");

@@ -72,3 +72,24 @@ async fn four_dials_at_once_and_the_fifth_waits() {
     assert_eq!(queued, 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A guard spawned before stop may first get CPU after stop has returned.
+#[tokio::test]
+async fn a_late_guard_obeys_the_stop_mark() {
+    let dir = scratch("late-guard");
+    let home = Home::open(&dir, true).unwrap();
+    super::client::stop(&home, &[]).await.unwrap();
+    let published = async {
+        while !home.guard_serves() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let code = tokio::select! {
+        biased;
+        code = super::guard::run(home.clone()) => Some(code),
+        () = published => None,
+        () = tokio::time::sleep(Duration::from_secs(5)) => panic!("guard startup stalled"),
+    };
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(code, Some(69), "a late guard published its socket");
+}

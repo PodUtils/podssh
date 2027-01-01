@@ -100,3 +100,104 @@ fn removing_a_machine_waiting_for_its_line_names_the_uncertain_command() {
     assert_eq!(rt.block_on(run).unwrap(), Heard::Unknown);
     assert_eq!(ran(&lab), vec!["once"]);
 }
+
+#[test]
+fn an_expired_request_cannot_use_a_ready_session() {
+    use podssh_cli::mux::frame::Kind;
+    use podssh_cli::mux::home::{client, wire};
+
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    assert!(lab.typed(&["exec", "-n", "m1", "true"], b"").status.success());
+    let answer = runtime().block_on(async {
+        let mut talk = client::reach(&lab.home, "m1", LIMIT).await.unwrap();
+        let command = writes(&lab, "expired", "true");
+        let ask = wire::request("exec", serde_json::json!({"command": command, "within": 0}));
+        tokio::time::timeout(LIMIT, async {
+            talk.send(Kind::Request, &ask).await.unwrap();
+            talk.next(Kind::Reply).await.unwrap().unwrap()
+        })
+        .await
+        .unwrap()
+    });
+    assert_eq!(answer["code"], 75, "{answer}");
+    assert!(ran(&lab).is_empty());
+}
+
+#[test]
+fn a_drain_remembers_a_command_after_its_owner_dies() {
+    use podssh_cli::mux::home::place::Who;
+
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    let rt = runtime();
+    let done = lab.dir.join("finish");
+    let work = writes(
+        &lab,
+        "counted",
+        &format!("while [ -d {} ] && [ ! -f {} ]; do sleep 0.1; done", lab.dir.display(), done.display()),
+    );
+    let job = rt.spawn(exec(lab.home.clone(), "m1", "counted".into(), work));
+    wait("the command has started", LIMIT, || (!ran(&lab).is_empty()).then_some(()));
+    let owner = lab.pid(Who::All);
+    lab.kill(owner);
+    let result = rt.block_on(job).unwrap();
+    lab.all_up();
+    let (code, report) = lab.ask(&["stop", "m1", "--drain", "0"]);
+    std::fs::write(done, "").unwrap();
+    assert_eq!(result, Heard::Unknown);
+    assert_eq!(code, 79, "{report}");
+    assert!(super::named(&report).iter().any(|id| id == "counted"), "{report}");
+}
+
+#[test]
+fn an_unwritable_command_record_refuses_only_its_machine() {
+    let Some(lab) = Lab::new(2) else { return };
+    let records = lab.home.off("m1").with_extension("pending");
+    std::fs::write(&records, "").unwrap();
+    lab.start();
+    let file = lab.dir.join("result");
+    let run =
+        lab.typed(&["exec", "-n", "--result", file.to_str().unwrap(), "m1", &writes(&lab, "blocked", "true")], b"");
+    let result: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(run.status.code(), Some(75), "{result}");
+    assert_eq!(result["sent"], false);
+    assert_eq!(result["reason_code"], "command_record");
+    assert!(ran(&lab).is_empty());
+    assert!(lab.typed(&["exec", "-n", "m2", "true"], b"").status.success());
+}
+
+#[test]
+fn a_slow_config_during_recovery_leaves_other_machines_running() {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let Some(lab) = Lab::new(2) else { return };
+    let rt = runtime();
+    let (road, addr) = Line::of(&lab, "m2", &rt);
+    let config = lab.dir.join("config-to-read");
+    std::fs::write(&config, "").unwrap();
+    let mut words = lab.words(addr);
+    let option = words.iter().position(|word| word == "-F").unwrap();
+    words[option + 1] = config.to_str().unwrap().into();
+    lab.put(&["change", "m2"], &words);
+    lab.start();
+
+    std::fs::remove_file(&config).unwrap();
+    assert!(Command::new("mkfifo").arg(&config).status().unwrap().success());
+    std::fs::write(&lab.panic, "m2").unwrap();
+    road.cut.store(true, SeqCst);
+    let writer = wait("the recovering machine is reading its config", LIMIT, || {
+        match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&config) {
+            Ok(file) => Some(file),
+            Err(e) if e.raw_os_error() == Some(libc::ENXIO) || e.kind() == ErrorKind::Interrupted => None,
+            Err(e) => panic!("{e}"),
+        }
+    });
+    let other = lab.typed(&["exec", "-n", "--wait", "3", "m1", "true"], b"");
+    road.cut.store(false, SeqCst);
+    std::fs::remove_file(&config).unwrap();
+    std::fs::write(&config, "").unwrap();
+    drop(writer);
+    assert!(other.status.success(), "a config read stopped the other machine");
+}

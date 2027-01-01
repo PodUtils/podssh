@@ -9825,3 +9825,83 @@ the host key stay as they are. T-1300 holds the consent for a line of a file.
 ## Prove
 
 A table of lines that OpenSSH accepts, each with the same arguments at the program. Run with `cargo test -p podssh-cli`.
+
+# T-1445: Ask for only the none login
+
+**Status:** partial
+
+## Approach
+
+Empty the method and identity lists for just the selected login. This skips
+the remembered signature in auth.rs without changing automatic login.
+
+## Prove
+
+Run jump_none_is_scoped and try a server that requires a key.
+
+# T-1444: A dial program to the first jump
+
+**Status:** partial
+
+## Approach
+
+Give the first hop its own flags alongside -J. This keeps each fallback
+self-contained and preserves the refusal of file ProxyCommands.
+
+## Prove
+
+Run jump_exec_requires_two_trust_choices and carry SSH through a test hop.
+
+# T-1446: Set the dial environment
+
+**Status:** partial
+
+## Approach
+
+Keep public assignments, names and an absolute file path with the way.
+Reread secrets at spawn. Inheritance already applies at pipe/local.rs.
+
+## Prove
+
+Run exec_environment_is_read_again_and_private.
+
+# T-1447: Run a Windows jump without a console
+
+**Status:** partial
+
+## Approach
+
+Detach the new pipe-only program. Keep the suspended start and job, and
+keep CREATE_NO_WINDOW for old commands that may need console APIs.
+
+## Prove
+
+Cross-check the tests and run scripts/windows-mux/t21_jump.py on Windows.
+
+# T-1448: Share a matching outer login in one mux process
+
+**Status:** partial
+
+## Approach
+
+Opt in because failures and flow control are shared. Hold a weak list
+of carriers and a separate channel for each of up to 32 target logins.
+
+## Prove
+
+Run jump_shared_and_fallback_recover with a killed program.
+
+# T-1449: Compare a warm command and thirty starts
+
+**Status:** partial
+
+## Approach
+
+Use thirty stock targets behind a single loopback test carrier and
+netdelay at 142.5 ms each way. Compare the old forward, separate
+jump programs and a shared carrier. Rotate order on successive runs.
+
+## Prove
+
+Run scripts/bench-warm/jump.py with the binary and jump_exec test
+executable. Check the process count and median warm time below two RTTs.
