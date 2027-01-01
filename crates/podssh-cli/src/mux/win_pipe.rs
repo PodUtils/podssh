@@ -389,10 +389,14 @@ mod tests {
     /// that came and went.
     #[tokio::test]
     async fn a_burst_of_clients_waits_for_nobody() {
+        tokio::task::LocalSet::new().run_until(burst()).await;
+    }
+
+    async fn burst() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let name = format!(r"\\.\pipe\podssh-test-{:032x}", rand::random::<u128>());
         let mut listener = Listener::first(&name, "test").map_err(|(_, why)| why).unwrap();
-        let daemon = tokio::spawn(async move {
+        let daemon = tokio::task::spawn_local(async move {
             let mut served = Vec::new();
             while let Ok(mut client) = listener.accept(&mut |_| {}).await {
                 let _ = client.write_all(b"x").await;
