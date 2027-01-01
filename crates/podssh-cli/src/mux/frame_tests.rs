@@ -15,6 +15,7 @@ fn each_request_goes_and_comes_back_whole() {
         Op::Exec(Exec {
             command: "top".into(),
             told: true,
+            answers: true,
             pty: Some(Pty { term: "xterm".into(), size: [80, 24, 0, 0], modes: vec![(1, 3), (128, 38400)] }),
             within: Some(5),
             id: Some("build-7".into()),

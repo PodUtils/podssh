@@ -3,6 +3,8 @@
 //! (`src/mux/home/cmd_end.rs`, `src/mux/engine/sent.rs`).
 #![cfg(target_os = "linux")]
 
+#[path = "mux_end/answer.rs"]
+mod answer;
 #[path = "mux_end/join.rs"]
 mod join;
 #[path = "mux_end/line.rs"]
