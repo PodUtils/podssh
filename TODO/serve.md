@@ -6280,7 +6280,7 @@ and said its fingerprint ("made now"), then exited 78 "no pair is stored". A run
 - Read, at `b562ec9`: serve makes or reads its host key (line 295 of `crates/podssh-cli/src/serve.rs`) before
   `run_node` (line 331 of the same file), whose `prepare` looks for the pair (line 223 of
   `crates/podssh-cli/src/node.rs`). A node with no pair may still take a road unasked: DERP's with a door (Q50,
-  `crates/podssh-cli/src/node_derp.rs:76`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
+  `crates/podssh-cli/src/node_derp.rs:77`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
 
 ## Approach
 

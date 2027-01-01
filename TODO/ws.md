@@ -2870,7 +2870,7 @@ met.
   (`crates/podssh-cli/src/doctor/net.rs:166-190`, `:296-322`), and makes TLS only where a road
   needs it: each relay host, each resolver by its address, each DERP server
   (`crates/podssh-cli/src/doctor/derp.rs:16-54`) and, in a build with iroh, n0's relays
-  (`crates/podssh-cli/src/doctor/iroh.rs:1-6`). Each failure is a line of its own, and no
+  (`crates/podssh-cli/src/doctor/iroh.rs:1-7`). Each failure is a line of its own, and no
   handshake is made with a name that no road needs, as a reference. Through a proxy, `doctor` asks
   for `github.com` on port 443 by CONNECT, with no TLS
   (`crates/podssh-cli/src/doctor/net.rs` lines 198-243 at `38f424c`), and a reference probe is

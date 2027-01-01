@@ -230,7 +230,7 @@ async fn quick(
         Some(tunnel) => tunnel,
         None => match api::request(&trust, &proxy, &*say).await {
             Ok(tunnel) => tunnel,
-            Err(api::Failed::ForNow(why)) => return Err(Refusal { message: why, code: sysexits::EX_TEMPFAIL }),
+            Err(api::Failed::ForNow(why, _)) => return Err(Refusal { message: why, code: sysexits::EX_TEMPFAIL }),
             Err(api::Failed::Refused(why)) => {
                 return Err(Refusal { message: why, code: Fault::RelayUnreachable.code() })
             }

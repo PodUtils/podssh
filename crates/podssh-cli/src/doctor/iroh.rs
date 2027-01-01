@@ -2,8 +2,9 @@
 //! a UDP socket binds here, whether each relay of the list answers `/ping`
 //! through the proxy, and whether a datagram to the home relay comes back,
 //! as the road's own probe finds it before it takes UDP (T-359). The first
-//! relay that answers is the home relay; an endpoint with no UDP path has no
-//! other way in, so with no relay that answers, the road has none.
+//! relay that answers and takes the endpoint's upgrade is the home relay, as
+//! for a node (T-1377); an endpoint with no UDP path has no other way in, so
+//! with no such relay, the road has none.
 
 use std::time::Duration;
 
@@ -79,6 +80,14 @@ pub(super) async fn relay(report: &mut Report<'_>, trust: &Trust) {
             Ok(pong) => {
                 report.handshake(Of::Iroh, host, Met::Completed);
                 let ms = pong.elapsed.as_millis();
+                // A relay that wants a token is passed over, as the road does (T-1377): no
+                // fault of this host, so it does not fail the run.
+                if let Err(why) = crate::iroh_way::takes_upgrade(relay, trust, &way).await {
+                    let why =
+                        format!("/ping answered in {ms} ms, but the relay takes no session of this podssh: {why}");
+                    report.unknown(&label, why);
+                    continue;
+                }
                 report.ok(&label, format!("/ping answered in {ms} ms, certificate verified ({})", pong.way));
                 home.get_or_insert_with(|| relay.clone());
             }
@@ -92,9 +101,9 @@ pub(super) async fn relay(report: &mut Report<'_>, trust: &Trust) {
     }
     match home {
         Some(relay) => {
-            report.ok("iroh home relay", format!("{relay}: the first of {from} that answered"));
+            report.ok("iroh home relay", format!("{relay}: the first of {from} that answered and takes a session"));
             udp_out(report, relay, trust).await;
         }
-        None => report.fail("iroh home relay", format!("no relay of {from} answered /ping")),
+        None => report.fail("iroh home relay", format!("no relay of {from} takes a session")),
     }
 }

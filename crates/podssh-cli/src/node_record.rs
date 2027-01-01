@@ -1,6 +1,6 @@
 //! A node's record of pkarr with each of its roads (T-445). The iroh road's
 //! node keeps its home relay there (T-350), and its DERP home once its DERP
-//! road is online, again each time that home moves ([`keep`]). A node with
+//! road is online, again each time that home moves ([`Tell`]). A node with
 //! no iroh endpoint, the quick tunnel's, the DERP road's, the Pinggy road's,
 //! the tunnel of `ssh -R`'s (T-565) or the OpenTunnel road's (T-611) alone,
 //! with the onion service beside its pair (T-578), keeps its roads there too
@@ -188,23 +188,15 @@ pub(crate) fn alone(server: Option<Named>, _: &Identity, _: &Trust, _: Say, _: i
     }
 }
 
-/// Keep the record of the roads of `endpoint`'s node at `server` (T-350):
-/// its home relay as the endpoint has it, and what its [`Tell`] gives;
-/// `line` hears where it goes. With no server, nothing.
+/// The iroh road's home relay, told as each other road's place is: the road
+/// may come up long after the others (T-1377).
 #[cfg(feature = "iroh")]
-pub(crate) fn keep(
-    endpoint: &iroh::Endpoint,
-    server: Option<pkarr::Server>,
-    trust: &Trust,
-    way: &pod_ws::Way,
-    say: impl Fn(String) + Send + 'static,
-    line: impl FnOnce(String),
-) -> (Kept, Tell) {
-    let Some(server) = server else { return (Kept::default(), Tell::default()) };
-    line(format!("the record of its roads goes to {server} ({}=off sends none)", pkarr::ENV));
-    let (told, others) = watch::channel(Roads::default());
-    let kept = pkarr::keep(endpoint.clone(), server, trust.clone(), way.clone(), Some(others), say);
-    (Kept(Some(tokio::spawn(kept))), Tell { told: Some(told) })
+impl Tell {
+    pub(crate) fn relay(&self, relay: iroh::RelayUrl) {
+        if let Some(told) = &self.told {
+            told.send_modify(|roads| roads.relay = Some(relay));
+        }
+    }
 }
 
 #[cfg(test)]

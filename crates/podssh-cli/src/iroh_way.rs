@@ -80,6 +80,63 @@ pub fn way() -> pod_ws::Way {
     podssh_ws::client::way(&ProxyChoice::FromEnvironment)
 }
 
+/// Whether `relay` takes iroh's upgrade, and its words when it does not
+/// (T-1377). `/ping` does not tell: a relay that wants a token of each client
+/// answers it with 200, and then gives 401 to the endpoint of a build that
+/// has none.
+pub(crate) async fn takes_upgrade(relay: &RelayUrl, trust: &podssh_ws::Trust, way: &pod_ws::Way) -> Result<(), String> {
+    use pod_iroh::version::{ask, Answer, LIMIT};
+    match ask(relay, trust, way, LIMIT).await {
+        Answer::Takes => Ok(()),
+        Answer::Refuses(words) => Err(format!("{}: {words}", relay.host_str().unwrap_or_default())),
+        Answer::Unknown(words) => Err(words), // it names the host
+    }
+}
+
+/// Whether iroh can go through the proxy that `options` choose for `relay`:
+/// no Unix socket or command, and no name or password that iroh sends in
+/// another form than RFC 7617's.
+pub(crate) fn proxy_fits(options: &Options, relay: &RelayUrl) -> Result<(), String> {
+    use pod_proxy::{Carrier, ProxyKind};
+    let host = relay.host_str().unwrap_or_default();
+    let port = relay.port_or_known_default().unwrap_or(443);
+    let proxy = match &options.proxy {
+        pod_proxy::ProxyChoice::Direct => return Ok(()),
+        pod_proxy::ProxyChoice::Via(proxy) => proxy.clone(),
+        pod_proxy::ProxyChoice::FromEnvironment(set) => {
+            match set.proxy_at(host, port, &options.resolve.pinned(host))? {
+                Some(proxy) => proxy,
+                None => return Ok(()),
+            }
+        }
+    };
+    let cannot = |why: &str| Err(format!("the iroh road cannot take the proxy {}: {why}", proxy.label()));
+    if proxy.kind() == ProxyKind::Https {
+        return cannot(
+            "TLS to an https:// proxy checks the proxy's name, and the road's relay dial reaches its proxy by \
+             address; give an http:// or socks5h:// proxy, or take another road",
+        );
+    }
+    if *proxy.carrier() != Carrier::Tcp {
+        return cannot("iroh dials its relay through a proxy on TCP alone");
+    }
+    if proxy.kind() == ProxyKind::Http && proxy.has_credentials() && !sent_whole(&proxy.url()) {
+        return cannot(
+            "iroh sends its user name and password escaped, and in base64url, which the proxy refuses; give a \
+             password of letters and digits, or take another road",
+        );
+    }
+    Ok(())
+}
+
+/// Whether the `user:password@` of a proxy's URL is the same in iroh's form.
+fn sent_whole(url: &str) -> bool {
+    use base64::Engine as _;
+    let after = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let pair = after.rsplit_once('@').map_or("", |(pair, _)| pair);
+    !pair.contains('%') && !base64::engine::general_purpose::STANDARD.encode(pair).contains(['+', '/'])
+}
+
 /// The options of an endpoint as podssh sets up its other roads: its TLS
 /// context and its resolver, the proxy of the environment, and the
 /// variables of UDP and of QUIC; a bad arm of QUIC is refused before
@@ -95,6 +152,11 @@ pub fn options() -> Result<Options, String> {
              another road"
         ));
     }
+    node_options()
+}
+
+/// A node checks the proxy for each relay after NO_PROXY has been applied.
+pub(crate) fn node_options() -> Result<Options, String> {
     let quic = tuning().map_err(|why| format!("the QUIC settings of the iroh road: {why}"))?;
     let mut options = Options::new(podssh_ws::tls::context().clone(), podssh_ws::resolve::resolver());
     options.proxy = podssh_ws::dial::settings(&ProxyChoice::FromEnvironment, false).proxy;
@@ -123,6 +185,14 @@ mod tests {
         assert_eq!(list[0].to_string(), "https://relay.lab.example/");
         assert_eq!(list[1], table[0], "a relay of the table that the net named is first once");
         assert_eq!(list.len(), table.len() + 1, "{list:?}");
+    }
+
+    /// The rule of pod-iroh's own `sendable`, on the same pairs.
+    #[test]
+    fn a_proxy_s_password_that_iroh_would_send_wrong_is_found_before_the_start() {
+        assert!(sent_whole("http://proxy.example:3128") && sent_whole("http://user:Secret123@proxy.example:3128"));
+        assert!(!sent_whole("http://user:p%40ss@proxy.example:3128"));
+        assert!(!sent_whole("http://a:~~~@proxy.example:3128"));
     }
 
     /// The names that podssh reads are the names that pod-iroh says in its

@@ -10,7 +10,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use podssh_relay::quick::keep::{self, Gone, Keep, Say};
 use podssh_relay::quick::register::Connector;
@@ -22,14 +22,13 @@ use tokio::io::DuplexStream;
 use tokio::sync::watch;
 
 use crate::exitmap::{sysexits, Fault};
-use crate::node_health::{State, TUNNEL};
+use crate::node_health::start::{Pause, Start};
+use crate::node_health::TUNNEL;
 use crate::node_quick::kept_tunnel;
 use crate::node_warp::WarpRoad;
-use crate::relay_settings::Refusal;
 use crate::serve_cycle_runs::FALLBACK;
 
-/// The tunnel, taken before the node's first line, and how it reaches the
-/// edge.
+/// The tunnel once the API has answered, and how it reaches the edge.
 pub(crate) struct Beside {
     pub tunnel: api::Tunnel,
     /// The edge inside WARP's tunnel first (`--warp`).
@@ -47,11 +46,6 @@ pub(crate) struct Beside {
 pub(crate) type First = Arc<std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
 impl Beside {
-    /// Where the tunnel serves, as the first line says it.
-    pub(crate) fn shown(&self) -> String {
-        shown_of(&self.tunnel.hostname, &token::shown_id(&self.tunnel.id))
-    }
-
     /// The name that is the node's answer on stdout: a quick tunnel's; a
     /// named tunnel's names are its account's, which the user knows.
     pub(crate) fn url(&self) -> Option<String> {
@@ -68,33 +62,118 @@ fn shown_of(hostname: &str, id: &str) -> String {
     }
 }
 
+/// The name of a quick tunnel is not known until the API answers.
+pub(crate) fn description() -> String {
+    match kept_tunnel::of_the_run().or_else(crate::node_serve::named) {
+        Some(tunnel) => shown_of(&tunnel.hostname, &token::shown_id(&tunnel.id)),
+        None => shown_of("pending", ""),
+    }
+}
+
+/// The tunnel's road from its request to the node's stop (T-1377): neither
+/// the API nor the edge holds up another road, and a tunnel whose edge was unreachable
+/// is tried again. A final edge refusal ends this road.
+pub(crate) async fn run(
+    warp: bool,
+    trust: Trust,
+    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    say: Say,
+    mut stopped: watch::Receiver<bool>,
+    start: Start,
+    tell: crate::node_record::Tell,
+) {
+    let mut pause = Pause::default();
+    // Visitors can outlive a tunnel, so the next one must not reuse their ids.
+    let ids = Arc::new(AtomicU64::new(1));
+    let quiet: Say = Arc::new(|_| {});
+    // The API's waits are said at the first request alone.
+    let mut asking = say.clone();
+    // The name on stdout, once for each tunnel, however often it registers.
+    let named = Arc::new(std::sync::Mutex::new(String::new()));
+    loop {
+        let taken = tokio::select! {
+            taken = take(&trust, warp, &asking) => taken,
+            _ = stopped.wait_for(|stop| *stop) => return,
+        };
+        asking = quiet.clone();
+        let mut minimum = Duration::ZERO;
+        match taken {
+            Err(failed) => minimum = api_wait(&start, failed),
+            Ok(tunnel) => {
+                if let Some(url) = tunnel.url() {
+                    let (tell, host, say) = (tell.clone(), tunnel.tunnel.hostname.clone(), say.clone());
+                    let named = named.clone();
+                    let done: Box<dyn FnOnce() + Send> = Box::new(move || {
+                        let mut named = named.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                        if std::mem::replace(&mut *named, host.clone()) == host {
+                            return;
+                        }
+                        tell.quick(&host);
+                        say(format!("the tunnel's road: Cloudflare's edge registered it; it serves at {url}"));
+                        podssh_ssh::out_line!("{url}");
+                    });
+                    *tunnel.first.lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
+                }
+                let since = Instant::now();
+                let run = serve(tunnel, handler.clone(), say.clone(), stopped.clone(), &start, ids.clone());
+                tokio::pin!(run);
+                let ended = tokio::select! {
+                    result = &mut run => result,
+                    () = tokio::time::sleep(keep::FIRST_BOUND) => {
+                        start.tunnel_limit();
+                        run.await
+                    }
+                };
+                let Some(why) = ended else { return };
+                if since.elapsed() >= FALLBACK {
+                    pause = Pause::default();
+                }
+                start.failed(TUNNEL, Fault::RelayUnreachable.code(), &why);
+            }
+        }
+        // A reload finds the road between two rounds too (T-1076).
+        let mut cycle = kept_tunnel::of_the_run()
+            .map_or_else(crate::serve_cycle::never, |tunnel| crate::serve_cycle::tunnel_road(&tunnel));
+        tokio::select! {
+            () = pause.wait_at_least(minimum) => {}
+            () = crate::serve_cycle::cycled(&mut cycle) => {
+                if let Some(next) = crate::serve_cycle::next_tunnel() {
+                    kept_tunnel::keep(&next);
+                }
+                pause = Pause::default();
+            }
+            _ = stopped.wait_for(|stop| *stop) => return,
+        }
+    }
+}
+
+/// Pass the server's own delay from the API loop to the next road round.
+fn api_wait(start: &Start, failed: api::Failed) -> Duration {
+    let (code, why, wait) = match failed {
+        api::Failed::ForNow(why, wait) => (sysexits::EX_TEMPFAIL, why, wait.max(Duration::from_secs(60))),
+        api::Failed::Refused(why) => (Fault::RelayUnreachable.code(), why, Duration::ZERO),
+    };
+    start.failed(TUNNEL, code, &why);
+    wait
+}
+
 /// The tunnel of this start: the one that the binary before this one served
 /// (T-679), the named one of serve's token, or a new quick tunnel from the
-/// API. `Ok(None)` when Ctrl-C or an upgrade came while the API was asked
+/// API. The caller cancels a pending request on Ctrl-C or an upgrade
 /// (T-401); a refusal for now past the API's budget is 75, a refusal 69.
-pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Option<Beside>, Refusal> {
+pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Beside, api::Failed> {
     let handed = kept_tunnel::of_the_run();
     let from_before = handed.is_some();
     let tunnel = match handed.or_else(crate::node_serve::named) {
         Some(tunnel) => tunnel,
         None => {
             let proxy = ProxyChoice::FromEnvironment;
-            let asked = tokio::select! {
-                asked = api::request(trust, &proxy, &**say) => asked,
-                () = crate::node_upgrade::stop() => return Ok(None),
-            };
-            match asked {
-                Ok(tunnel) => tunnel,
-                Err(api::Failed::ForNow(why)) => return Err(Refusal { message: why, code: sysexits::EX_TEMPFAIL }),
-                Err(api::Failed::Refused(why)) => {
-                    return Err(Refusal { message: why, code: Fault::RelayUnreachable.code() })
-                }
-            }
+            api::request_with_floor(trust, &proxy, &**say, Duration::from_secs(60)).await?
         }
     };
     // For the binary after an upgrade, which registers it again (T-679).
     kept_tunnel::keep(&tunnel);
-    Ok(Some(Beside { tunnel, warp, from_before, first: First::default() }))
+    Ok(Beside { tunnel, warp, from_before, first: First::default() })
 }
 
 /// Keep the tunnel's connections until `stopped`, each visitor a session of
@@ -107,12 +186,12 @@ pub(crate) async fn serve(
     handler: Arc<dyn Handler<Stream = DuplexStream>>,
     say: Say,
     stopped: watch::Receiver<bool>,
-) {
+    start: &Start,
+    ids: Arc<AtomicU64>,
+) -> Option<String> {
     let Beside { mut tunnel, warp, mut from_before, first } = beside;
     // A later reload says that the road ended, and cycles nothing on it.
     let _ends = crate::serve_cycle::Ends::tunnel();
-    // The ids go on across cycles, so that no new visitor takes an old id.
-    let ids = Arc::new(AtomicU64::new(1));
     // The tunnel before the last cycle, and when the cycle came.
     let mut before: Option<(api::Tunnel, Instant)> = None;
     let kept = loop {
@@ -130,7 +209,9 @@ pub(crate) async fn serve(
                 let _ = own.send(true);
             })
         };
-        let kept = keep_one(&tunnel, warp, handler.clone(), ids.clone(), (say.clone(), first.clone()), until).await;
+        let kept =
+            keep_one(&tunnel, warp, handler.clone(), ids.clone(), (say.clone(), first.clone(), start.clone()), until)
+                .await;
         watcher.abort();
         match (kept, cycled.load(Ordering::SeqCst)) {
             (Ok(()), true) => {
@@ -154,22 +235,26 @@ pub(crate) async fn serve(
             (kept, _) => break kept,
         }
     };
-    let why = match kept {
-        Ok(()) => return,
-        // The edge no longer takes the tunnel of the binary before this one:
-        // the next start asks for a new one (T-679).
-        Err(Gone::Refused(line)) if from_before => {
-            kept_tunnel::forget();
-            format!("{line}; the tunnel of the binary before this one is gone, and the next start asks for a new one")
+    retry_edge(kept, from_before, start)
+}
+
+/// Retry a transport loss. A permanent registration error releases this
+/// road, allowing the normal last-runner exit to finish the process.
+fn retry_edge(kept: Result<(), Gone>, from_before: bool, start: &Start) -> Option<String> {
+    match kept {
+        Ok(()) => None,
+        Err(Gone::Refused(line)) => {
+            if from_before {
+                kept_tunnel::forget();
+            }
+            start.tunnel_ended(&line);
+            None
         }
-        Err(Gone::Refused(line)) => line,
-        Err(Gone::Unreached(why)) => format!(
+        Err(Gone::Unreached(why)) => Some(format!(
             "{why}; a tunnel of Cloudflare's needs port 7844 of Cloudflare's edge: UDP for QUIC, TCP directly or \
              through a proxy that allows it, or TCP inside WARP's tunnel"
-        ),
-    };
-    crate::node_health::tell(TUNNEL, State::Ended, Some(&why));
-    say(format!("the tunnel's road ended: {why}; the other roads go on"));
+        )),
+    }
 }
 
 /// The connections of one tunnel, kept until `until`.
@@ -178,7 +263,7 @@ async fn keep_one(
     warp: bool,
     handler: Arc<dyn Handler<Stream = DuplexStream>>,
     ids: Arc<AtomicU64>,
-    (say, first): (Say, First),
+    (say, first, start): (Say, First, Start),
     until: watch::Receiver<bool>,
 ) -> Result<(), Gone> {
     let visit = move |stream: DuplexStream| {
@@ -212,7 +297,7 @@ async fn keep_one(
         }
         crate::detach::ready("node")
     });
-    let told = crate::node_health::tunnel_say(say);
+    let told = crate::node_health::tunnel_say(say, Some(start));
     let keep = Keep { connector, visit, roads, say: told, ready, connections: crate::node_quick::CONNECTIONS };
     keep::keep(keep, until).await
 }
@@ -220,6 +305,24 @@ async fn keep_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tunnel_beside_a_live_road_waits_the_full_retry_after() {
+        let start = Start::new(Arc::new(|_| {}), &[(TUNNEL, true), (crate::node_health::PAIR, true)]);
+        start.change(crate::node_health::PAIR, true, "online");
+        let wait = Duration::from_secs(3600);
+        let began = tokio::time::Instant::now();
+        Pause::default().wait_at_least(api_wait(&start, api::Failed::ForNow("busy".into(), wait))).await;
+        assert_eq!(began.elapsed(), wait);
+    }
+
+    #[test]
+    fn a_registered_tunnel_retries_only_a_transport_loss() {
+        let start = Start::new(Arc::new(|_| {}), &[(TUNNEL, true)]);
+        start.change(TUNNEL, true, "registered");
+        assert!(retry_edge(Err(Gone::Unreached("disconnected".into())), false, &start).is_some());
+        assert!(retry_edge(Err(Gone::Refused("name gone".into())), false, &start).is_none());
+    }
 
     /// A quick tunnel is not named before its registration; a named tunnel,
     /// whose token names no host, by its id.

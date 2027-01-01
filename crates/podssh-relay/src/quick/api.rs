@@ -99,7 +99,7 @@ impl std::fmt::Display for Refused {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failed {
     /// The API refuses for now, past the budget: a later run can get one.
-    ForNow(String),
+    ForNow(String, Duration),
     /// A later request gets the same: the API's answer, or no way to it.
     Refused(String),
 }
@@ -107,7 +107,7 @@ pub enum Failed {
 impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Failed::ForNow(why) | Failed::Refused(why) => f.write_str(why),
+            Failed::ForNow(why, _) | Failed::Refused(why) => f.write_str(why),
         }
     }
 }
@@ -232,11 +232,11 @@ pub fn then(refused: &Refused, retry: Option<&str>, attempt: u32, left: Duration
         let until = podssh_ws::clock::http_date(now.saturating_add(i64::try_from(secs).unwrap_or(i64::MAX)));
         let why = format!("{refused}; it asks to wait {secs} s, until {until}");
         let why = format!("{why}, past the {} s that podssh asks again for: run again then", BUDGET.as_secs());
-        return Then::Stop(Failed::ForNow(why));
+        return Then::Stop(Failed::ForNow(why, wait));
     }
     if left.is_zero() {
         let why = format!("{refused}; still refused after {} s of requests: run again later", BUDGET.as_secs());
-        return Then::Stop(Failed::ForNow(why));
+        return Then::Stop(Failed::ForNow(why, Duration::ZERO));
     }
     let wait = asked.unwrap_or_else(|| crate::open::backoff(attempt).min(left));
     Then::Again(wait.max(LEAST_WAIT))
@@ -247,7 +247,20 @@ pub fn then(refused: &Refused, retry: Option<&str>, attempt: u32, left: Duration
 /// `now` reads the clock, in seconds since the Unix epoch, for a
 /// Retry-After that is a date. A request that fails before an answer is
 /// not asked again: a proxy's refusal or a TLS failure comes again.
-pub async fn ask<P, F>(mut post: P, say: &dyn Fn(String), now: impl Fn() -> i64) -> Result<Tunnel, Failed>
+pub async fn ask<P, F>(post: P, say: &dyn Fn(String), now: impl Fn() -> i64) -> Result<Tunnel, Failed>
+where
+    P: FnMut() -> F,
+    F: Future<Output = Result<podssh_ws::http::Response, String>>,
+{
+    ask_with_floor(post, say, now, Duration::ZERO).await
+}
+
+async fn ask_with_floor<P, F>(
+    mut post: P,
+    say: &dyn Fn(String),
+    now: impl Fn() -> i64,
+    floor: Duration,
+) -> Result<Tunnel, Failed>
 where
     P: FnMut() -> F,
     F: Future<Output = Result<podssh_ws::http::Response, String>>,
@@ -268,6 +281,10 @@ where
         let left = BUDGET.saturating_sub(started.elapsed());
         match then(&refused, retry.as_deref(), attempt, left, now()) {
             Then::Again(wait) => {
+                let wait = wait.max(floor);
+                if !floor.is_zero() && wait > left {
+                    return Err(Failed::ForNow(format!("{refused}; the next request is past the budget"), wait));
+                }
                 say(format!("{refused}; asking again in {} s", wait.as_secs().max(1)));
                 tokio::time::sleep(wait).await;
             }
@@ -283,12 +300,22 @@ pub async fn request(
     proxy: &podssh_ws::ProxyChoice,
     say: &dyn Fn(String),
 ) -> Result<Tunnel, Failed> {
+    request_with_floor(trust, proxy, say, Duration::ZERO).await
+}
+
+/// A long-lived node can defer its next round beyond the API budget.
+pub async fn request_with_floor(
+    trust: &podssh_ws::Trust,
+    proxy: &podssh_ws::ProxyChoice,
+    say: &dyn Fn(String),
+    floor: Duration,
+) -> Result<Tunnel, Failed> {
     let post = move || async move {
         podssh_ws::client::https_post_json(host(), api().port(), path(), b"", trust, proxy, TIMEOUT)
             .await
             .map_err(|e| format!("the request for a quick tunnel to {} failed: {}", host(), podssh_ws::text::said(&e)))
     };
-    ask(post, say, unix_now).await
+    ask_with_floor(post, say, unix_now, floor).await
 }
 
 fn unix_now() -> i64 {

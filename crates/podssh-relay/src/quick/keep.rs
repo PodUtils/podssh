@@ -129,7 +129,9 @@ fn after(ended: &Ended, wait: &mut Duration) -> Result<String, Gone> {
             Err(Gone::Refused(format!("the edge refused the tunnel's connection: {cause}{}", speaks(ended))))
         }
         Ended::Refused { cause, after, .. } => {
-            *wait = (*after).clamp(RETRY_FIRST, RETRY_MOST);
+            // The edge's own time is kept whole; one of none, or a short one,
+            // never makes the tries faster than the node's own backoff.
+            *wait = (*after).max(*wait);
             let secs = wait.as_secs();
             Ok(format!("the edge refused the connection for now ({cause}){}; trying again in {secs} s", speaks(ended)))
         }
@@ -143,7 +145,7 @@ async fn pause(wait: &mut Duration, end: &mut watch::Receiver<bool>) {
         () = tokio::time::sleep(*wait) => {}
         _ = end.wait_for(|end| *end) => {}
     }
-    *wait = (*wait * 2).min(RETRY_MOST);
+    *wait = wait.saturating_mul(2).min(RETRY_MOST);
 }
 
 /// How a connection that registered went.
