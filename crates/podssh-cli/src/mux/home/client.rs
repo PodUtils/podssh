@@ -80,6 +80,9 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
     let entry = registry.find(name).ok_or_else(|| Fail::no_machine(name))?;
+    if home.revision.is_some_and(|revision| revision != entry.revision) {
+        return Err(Fail::not_running("the machine was replaced"));
+    }
     let name = entry.name.clone();
     let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
     let mut look = Instant::now();
@@ -88,7 +91,7 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         if !off {
             match tokio::time::timeout_at(until, Talk::connect(&address)).await {
                 Ok(Ok(mut talk)) => {
-                    if talk.send(Kind::Request, &machine(&name)).await.is_ok() {
+                    if talk.send(Kind::Request, &machine(&name, entry.revision)).await.is_ok() {
                         return Ok(talk);
                     }
                 }
@@ -125,8 +128,8 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
 }
 
 /// The first message of a stream: which machine the next ones are for.
-fn machine(name: &str) -> Value {
-    wire::request("machine", json!({"name": name}))
+fn machine(name: &str, revision: u64) -> Value {
+    wire::request("machine", json!({"name": name, "revision": revision}))
 }
 
 /// The last words before a client gives its stream to a program that speaks
@@ -180,7 +183,9 @@ pub fn stream_now(
     }
     let address = home.address(registry.who(name));
     let Some(Ok(mut stream)) = address.to_str().map(crate::mux::unix_sock::connect_now) else { return Ok(None) };
-    let request = crate::mux::frame::encode(Kind::Request, machine_acked(name, within).to_string().as_bytes());
+    let mut request = machine_acked(name, within);
+    request["revision"] = json!(home.revision);
+    let request = crate::mux::frame::encode(Kind::Request, request.to_string().as_bytes());
     let _ = stream.set_read_timeout(Some(bound));
     let mut read = || -> std::io::Result<Option<(Kind, Vec<u8>)>> {
         stream.write_all(&request)?;
@@ -222,9 +227,11 @@ pub fn must_run(home: &Home) -> Done<()> {
 
 /// The machine that `name` names in the home at `dir`, where there is one.
 pub fn machine_of(dir: &std::path::Path, name: &str) -> Option<(Home, String)> {
-    let home = Home::open(dir, false).ok()?;
-    let name = Registry::load(&home).ok()?.find(name)?.name.clone();
-    Some((home, name))
+    let mut home = Home::open(dir, false).ok()?;
+    let registry = Registry::load(&home).ok()?;
+    let machine = registry.find(name)?;
+    home.revision = Some(machine.revision);
+    Some((home, machine.name.clone()))
 }
 
 /// One request that may be asked twice, such as a question: asked again
@@ -265,7 +272,7 @@ pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
     let has_end = registry
         .machines
         .iter()
-        .any(|m| m.settings.valid_until.is_some() || m.settings.idle_limit_s > 0);
+        .any(|m| m.settings.valid_until.is_some() || m.settings.idle_limit_s > 0 || m.revision != 0);
     if has_end && asks.iter().any(|a| !a.as_ref().is_ok_and(|a| a["machine_policy"] == true)) {
         let text = "the change is kept, and a process that runs did not say that it knows the end of a machine: \
                     podssh mux restart puts this podssh in its place";

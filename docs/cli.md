@@ -8864,6 +8864,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   home that somebody ended, and a caller that is late would else start it again for nobody. A `start` of a stopped home
   takes the ends that it names and no older one; on a home that runs, one that names none changes none, and `none`
   ends one. 64 where PID does not run, or where the system does not say when it began (macOS).
+- **Another machine by the same name** (T-1426): `mux add NAME` with other words is refused (78); with `--replace` the new
+  one takes the place in one step. Each client keeps the revision it selected, even across a retry. Other words, fallbacks or another key are another machine: what waited for the old one gives 69, `sent`
+  false, and what runs there is cut, as by `remove`; `remove --drain` waits first. With the same words only
+  the settings change, and nothing ends.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.
@@ -8934,16 +8938,30 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   `refused`, `unknown`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name. A field with
   no value is `null`, never missing; a time is RFC 3339, UTC; a later podssh can add fields, and removes none
   within a schema.
-  - `mux status`: `running`, `version`, `pid` and `since` of the guard, `home`, and `machines`, each with `name`,
-    `state` (`connecting`, `up`, `silent`, `down`, `refused`, `no_answer`), `connected`, `since`, `silent_since`,
+  - `mux status`: `running`, `version`, `pid`, `since` and `start_time` of the guard, `processes`, `until_idle_s` (0: the home does not
+    end so), `while_pid`, `home`, and `machines`, each with `name`,
+    `state` (`connecting`, `up`, `silent`, `down`, `refused`, `idle`, `expired`, `no_answer`), `connected`, `since`, `silent_since`,
     `round_trip_ms`, `drops`, `failed_tries`, `waiting_reason`, `reason_code`, `dial_exit_code`, `retry_at`, `way`
     (`first`, `fallback`), `way_name`, `sessions_open`, `sessions_waiting`, `connections`, `waits_for_road`
     (the connections whose road is away and which come back by themselves, each with `connection`, its number in
     `mux.log`, `since`, `until`, the latest end, and `commands`, the commands and streams on it), `silent_limit_s`,
     `dial_limit_s`, `host_key`, `version`, `pid`, `dial_ms`, `login_ms`, `restarts` (how often a fault of the
     program ended this machine's tasks since its process began), `retiring` (an older process still ends its
-    commands), `taking_over`, and `lock_file`, `locked` and `lock_reason` (its first line while it is there).
-  - `mux check`: the machine's row of `mux status`, with `ok` true where a command goes out now, and `place`. A
+    commands), `taking_over`, and `lock_file`, `locked` and `lock_reason` (its first line while it is there), `valid_until`,
+    `idle_limit_s`, `settings_hash`, and `start_time` of the process `pid`.
+  - `processes` of `mux status` (T-1426): each process of the home with `role` (`guard`, `run`, or `retiring`: an older one that
+    ends its commands after a takeover or automatic shutdown), `machine` (with `--processes each`), `pid`, `start_time` and `version`. With `--processes solo` the
+    guard and `run` are one process. `start_time` is the birth of the process in the words of the system, no time to
+    read: on Linux `BOOT_ID/TICKS`, `/proc/sys/kernel/random/boot_id` and field 22 of `/proc/PID/stat`; on Windows the
+    creation time of `GetProcessTimes` as one decimal number; elsewhere `null`. `pid` and `start_time` together name one process for
+    ever. These fields are the contract; the files of a home are none.
+  - `settings_hash` (T-1426): SHA-256, in small hex digits, of this JSON array in UTF-8 with no space and no newline: name,
+    aliases, args, fallbacks (arrays of words), host key (`KIND KEY`, no comment), silent limit in seconds, whether that was
+    given, dial limit in seconds, ahead, and the lock file or null. Strings have the short escapes of JSON (`\"`, `\\`, `\b`, `\f`, `\n`,
+    `\r`, `\t`), `\u00xx` for other controls, and nothing else is escaped. This form stays: a later podssh puts
+    the name and the value of a new setting at the end, and only where that is not its default. So far that is
+    `"idle_limit",SECONDS`, then `"valid_until",SECONDS`, the latter since 1970.
+  - `mux check`: the machine's row of `mux status` without `settings_hash` and `start_time`, with `ok` true where a command goes out now, and `place`. A
     control master (no home, on Unix) has `name`, `state`, `connected`, `pid` and `place`.
   - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,
     `local_port`, `state` (`up`, `waiting`, `refused`), `up`, `since`, `last_error`, `reason_code`, `held_by`

@@ -5,6 +5,7 @@ const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1
 
 fn machine(name: &str, aliases: &[&str]) -> Machine {
     Machine {
+        revision: 0,
         name: name.into(),
         aliases: aliases.iter().map(|a| a.to_string()).collect(),
         args: vec!["u@h".into()],
@@ -136,4 +137,20 @@ fn a_pin_is_a_whole_public_key() {
     for bad in ["", "ssh-ed25519", "ssh-ed25519 AAAA", "SHA256:abc", "none"] {
         assert_eq!(check_key(bad).unwrap_err().exit, 78, "{bad:?}");
     }
+}
+
+/// The value is that of the form in `docs/cli.md`, made by another program:
+/// no later podssh may give another one for the same machine.
+#[test]
+fn the_hash_of_a_machine_stays_over_versions() {
+    let kept = serde_json::json!({"name": "box \"é\"", "aliases": ["b/1"], "args": ["-p", "22", "u@h"], "host_key": "k v",
+        "fallbacks": [["u@h\u{1}"]], "settings": {"silent_limit_s": 9, "a_later_one": 1}});
+    let machine: Machine = serde_json::from_value(kept).unwrap();
+    let with = |idle_limit_s, valid_until| {
+        let settings = Settings { idle_limit_s, valid_until, ..machine.settings.clone() };
+        Machine { settings, ..machine.clone() }.settings_hash()
+    };
+    assert_eq!(with(300, Some(7)), "17f8dc5615856cf06a14c2de012713a4d03bbc8c2a3452a1fc22208fb451a895");
+    assert_eq!(with(0, Some(7)), "3dbf288971efba3d549d59f8066b2784a9b61b1b0f8040e6f522dbca1f58d2b2");
+    assert_eq!(machine.settings_hash(), "685896cf8d320fd9bc950e71e57c146bf2ff051a55768dd9a9b09173666f826a");
 }

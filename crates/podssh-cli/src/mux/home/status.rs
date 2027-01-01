@@ -67,6 +67,63 @@ pub struct MachineStatus {
     /// When nothing new goes to it any more.
     pub valid_until: Option<String>,
     pub idle_limit_s: u64,
+    /// [`Machine::settings_hash`].
+    pub settings_hash: String,
+    /// The birth of the process `pid`, as [`ProcessStatus`] has it.
+    pub start_time: Option<String>,
+}
+
+/// One process of the home.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProcessStatus {
+    /// `guard`, `run`, or `retiring`: it gave its name away, and ends its
+    /// commands.
+    pub role: String,
+    /// The one machine of it, where each has a process of its own.
+    pub machine: Option<String>,
+    pub pid: Option<u32>,
+    /// When it began, in the words of the system: no time to read, but with
+    /// the number it names one process for ever.
+    pub start_time: Option<String>,
+    pub version: Option<String>,
+}
+
+impl ProcessStatus {
+    fn named(role: &str, machine: Option<String>, pid: Option<u32>, version: Option<String>) -> ProcessStatus {
+        let start_time = pid.map(super::process::born).filter(|born| !born.is_empty());
+        ProcessStatus { role: role.into(), machine, pid, start_time, version }
+    }
+
+    /// This process.
+    pub fn own(role: &str, machine: Option<String>) -> ProcessStatus {
+        Self::named(role, machine, Some(std::process::id()), Some(super::version()))
+    }
+
+    /// The process that a record of the home names.
+    fn recorded(role: &str, machine: Option<String>, record: &Value) -> ProcessStatus {
+        let text = |field: &str| record[field].as_str().filter(|text| !text.is_empty()).map(String::from);
+        ProcessStatus { start_time: text("born"), ..Self::named(role, machine, pid_of(record), text("version")) }
+    }
+
+    /// What a process said as it gave its name away; an older podssh says its
+    /// number alone.
+    pub fn of_retired(answer: &Value, machine: Option<String>) -> Vec<ProcessStatus> {
+        let all: Vec<ProcessStatus> = rows(answer, "processes");
+        if all.is_empty() {
+            vec![Self::named("retiring", machine, pid_of(answer), None)]
+        } else {
+            all
+        }
+    }
+
+    pub fn lives(&self) -> bool {
+        self.pid.is_some_and(|pid| Some(super::process::born(pid)) == self.start_time)
+    }
+}
+
+fn pid_of(value: &Value) -> Option<u32> {
+    u32::try_from(wire::number(value, "pid")).ok().filter(|pid| *pid > 0)
 }
 
 /// A connection that waits for its road.
@@ -114,6 +171,7 @@ impl MachineStatus {
             dial_limit_s: machine.settings.dial_limit_s,
             host_key: machine.fingerprint(),
             idle_limit_s: machine.settings.idle_limit_s,
+            settings_hash: machine.settings_hash(),
             valid_until: machine.settings.valid_until.map(crate::mux::given::utc),
             lock_file: machine.settings.lock_file.clone(),
             locked: lock_reason.is_some(),
@@ -156,6 +214,9 @@ pub struct HomeStatus {
     pub version: Option<String>,
     pub pid: Option<u32>,
     pub since: Option<String>,
+    pub start_time: Option<String>,
+    /// Each process, the guard too.
+    pub processes: Vec<ProcessStatus>,
     /// After how long without use the home ends; 0: it does not.
     pub until_idle_s: u64,
     /// The process that the home ends with.
@@ -210,15 +271,52 @@ fn machine(home: &Home, registry: &Registry, machine: &Machine, answer: Option<&
     }
     // The record names the process; the lock says that it lives.
     let record = home.read_record(who);
-    let pid = record.as_ref().and_then(|r| u32::try_from(wire::number(r, "pid")).ok()).filter(|p| *p > 0);
+    let process = record.map(|record| ProcessStatus::recorded("run", None, &record)).unwrap_or_default();
     let why = match answer.is_null() {
         true => "its process runs and does not answer",
         false => "its process does not know it yet",
     };
     MachineStatus {
-        pid,
-        version: record.and_then(|r| r.get("version")?.as_str().map(String::from)),
+        pid: process.pid,
+        start_time: process.start_time,
+        version: process.version,
         ..MachineStatus::without(machine, "no_answer", "internal", why)
+    }
+}
+
+/// A process finishing commands has given up its name, so a new start can
+/// overwrite its normal record. Leave a separate record until it exits.
+pub(super) struct Retiring(std::path::PathBuf);
+
+impl Retiring {
+    pub(super) fn keep(home: &Home, machine: Option<String>) -> Option<Self> {
+        let dir = home.file("retiring");
+        podssh_relay::cache::own_dir(&dir).ok()?;
+        let path = dir.join(format!("{:032x}", rand::random::<u128>()));
+        let row = ProcessStatus::own("retiring", machine);
+        super::place::replace(&path, &serde_json::to_vec(&row).ok()?).ok()?;
+        Some(Self(path))
+    }
+
+    fn collect(home: &Home, processes: &mut Vec<ProcessStatus>) {
+        let Ok(entries) = std::fs::read_dir(home.file("retiring")) else { return };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                continue;
+            }
+            let Ok(Some(text)) = super::place::read(&entry.path()) else { continue };
+            let Ok(row) = serde_json::from_str::<ProcessStatus>(&text) else { continue };
+            // A killed process could not remove its record. Check the birth.
+            if row.lives() && !processes.iter().any(|p| p.pid == row.pid && p.start_time == row.start_time) {
+                processes.push(row);
+            }
+        }
+    }
+}
+
+impl Drop for Retiring {
+    fn drop(&mut self) {
+        super::place::remove(&self.0);
     }
 }
 
@@ -243,11 +341,32 @@ pub async fn collect(home: &Home, registry: &Registry) -> HomeStatus {
     };
     let machines: Vec<MachineStatus> = registry.machines.iter().map(row).collect();
     let text = |field: &str| guard.as_ref().and_then(|g| g.get(field)?.as_str().map(String::from));
+    // With no answer its record names it: the lock says that it lives.
+    let record = || home.read_record(Who::Guard);
+    let mut processes: Vec<ProcessStatus> = match &guard {
+        Some(answer) if answer["start_time"].is_string() => {
+            let start_time = text("start_time");
+            vec![ProcessStatus { start_time, ..ProcessStatus::named("guard", None, pid_of(answer), text("version")) }]
+        }
+        Some(_) => record().iter().map(|record| ProcessStatus::recorded("guard", None, record)).collect(),
+        None => Vec::new(),
+    };
+    for (unit, answer) in answers.iter().filter_map(|(unit, answer)| Some((unit, answer.as_ref()?))) {
+        let said: Vec<ProcessStatus> = rows(answer, "processes");
+        if said.is_empty() {
+            let record = home.read_record(Who::of(unit.as_deref()));
+            processes.extend(record.iter().map(|record| ProcessStatus::recorded("run", unit.clone(), record)));
+        }
+        processes.extend(said);
+    }
+    Retiring::collect(home, &mut processes);
     HomeStatus {
         running: held || answers.iter().any(|(_, answer)| answer.is_some()),
         version: text("version"),
-        pid: guard.as_ref().and_then(|g| u32::try_from(wire::number(g, "pid")).ok()).filter(|p| *p > 0),
+        pid: guard.as_ref().and_then(pid_of),
         since: text("since"),
+        start_time: processes.first().filter(|first| first.role == "guard").and_then(|guard| guard.start_time.clone()),
+        processes,
         until_idle_s: registry.until_idle_s,
         while_pid: registry.while_pid.as_ref().map(|(pid, _)| *pid),
         home: home.dir.display().to_string(),

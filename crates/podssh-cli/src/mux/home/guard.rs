@@ -234,7 +234,8 @@ impl Guard {
     fn answer(&mut self, op: &str, request: &Value) -> Value {
         match op {
             "status" => json!({"ok": true, "pid": std::process::id(), "version": super::version(),
-                "since": self.since, "identity": self.identity}),
+                "start_time": super::process::born(std::process::id()), "since": self.since,
+                "identity": self.identity}),
             "reload" => {
                 self.read_registry();
                 // A guard without this word never ends its home by itself.

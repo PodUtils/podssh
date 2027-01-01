@@ -262,7 +262,7 @@ impl Machines {
                 };
                 match (&served.warm, ways) {
                     // One that takes nothing any more was started again.
-                    (Ok(warm), Ok(ways)) if !served.sent.is_shut() => {
+                    (Ok(warm), Ok(ways)) if !served.sent.is_shut() && served.machine.revision == machine.revision => {
                         change(warm, &served.machine, &machine, ways);
                         (served.machine, served.tunnels) = (machine, tunnels);
                     }
@@ -273,6 +273,7 @@ impl Machines {
                                 self.log.say(&format!("{}: refused: {why}", machine.name));
                             }
                         }
+                        served.sent.shut();
                         ended.push(std::mem::replace(served, self.start(machine, tunnels, ways)));
                     }
                 }
@@ -308,7 +309,8 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
+        let policy = retired::policy(&self.home, &machine.name, machine.revision);
+        let mut sent = Sent::for_owner(self.retiring.clone(), Some(policy));
         sent.records = Some(Records::of(self.home.pending(&machine.name)));
         let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
@@ -390,13 +392,13 @@ impl Machines {
     }
 
     /// The machine that `name` or an alias of it names.
-    pub fn get(&self, name: &str) -> Option<Result<Arc<Warm>, String>> {
+    pub fn get(&self, name: &str) -> Option<(u64, Result<Arc<Warm>, String>)> {
         let all = self.all();
         let named = |s: &&Served| {
             let own = std::iter::once(&s.machine.name).chain(&s.machine.aliases);
             own.into_iter().any(|own| super::registry::same(own, name))
         };
-        all.get(name).or_else(|| all.values().find(named)).map(|served| served.warm.clone())
+        all.get(name).or_else(|| all.values().find(named)).map(|served| (served.machine.revision, served.warm.clone()))
     }
 
     /// Somebody wants `name`, or each machine: one that is not connected is

@@ -27,6 +27,7 @@ use super::log::Log;
 use super::machines::Machines;
 use super::place::{self, Home, Who, PATIENCE};
 use super::registry::Registry;
+use super::status::ProcessStatus;
 use super::wire::{self, Talk};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::binding;
@@ -109,11 +110,25 @@ impl Host {
 
     fn status(&self) -> Value {
         let mut rows = self.machines.rows();
+        let own = ProcessStatus::own("run", self.only.clone());
         for row in &mut rows {
+            (row.pid, row.start_time) = (own.pid, own.start_time.clone());
             row.version = Some(super::version());
             row.retiring = self.before_ends.load(Ordering::SeqCst);
         }
-        json!({"ok": true, "pid": std::process::id(), "version": super::version(), "rows": rows})
+        json!({"ok": true, "pid": own.pid, "version": super::version(), "rows": rows, "processes": self.processes()})
+    }
+
+    /// This process, and each older one of its name that still ends its
+    /// commands.
+    pub(super) fn processes(&self) -> Vec<ProcessStatus> {
+        let mut all = vec![ProcessStatus::own("run", self.only.clone())];
+        if self.before_ends.load(Ordering::SeqCst) {
+            let before = self.before.lock().unwrap_or_else(PoisonError::into_inner);
+            let older = before.iter().flat_map(|before| &before.processes).filter(|old| old.lives()).cloned();
+            all.extend(older.map(|old| ProcessStatus { role: "retiring".into(), ..old }));
+        }
+        all
     }
 
     /// Whether anything uses the machines that no client here waits for.
@@ -153,7 +168,7 @@ impl Drop for Client {
 /// named, a request of the home itself.
 async fn client(counted: Client, mut talk: Talk) {
     let host = counted.0.clone();
-    let (mut machine, mut within) = (None, None);
+    let (mut machine, mut within, mut revision) = (None, None, None);
     let request = loop {
         let first = tokio::time::timeout(FIRST, talk.frames.first(&mut talk.stream)).await;
         let Ok(Ok(Some(byte))) = first else { return };
@@ -161,7 +176,7 @@ async fn client(counted: Client, mut talk: Talk) {
             // To a client that speaks SSH the end of the stream is all that
             // can be said.
             let user = host.activity.begin();
-            let warm = named(&host, machine.as_deref().or(host.only.as_deref()));
+            let warm = named(&host, machine.as_deref().or(host.only.as_deref()), revision);
             if let (Ok(warm), Some(_user)) = (warm, &user) {
                 warm.ssh_client(talk.stream, talk.frames, within).await;
             }
@@ -171,18 +186,20 @@ async fn client(counted: Client, mut talk: Talk) {
         if request["op"] != "machine" {
             break request;
         }
+        // An SSH client may repeat the selection to ask for an acknowledgement.
+        revision = request["revision"].as_u64().or(revision);
         machine = request["name"].as_str().map(String::from);
         within = request["within"].as_u64().map(Duration::from_secs);
         // One that cannot see a refusal later asks for a word now.
         if request["ack"] == true {
-            match named(&host, machine.as_deref()) {
+            match named(&host, machine.as_deref(), revision) {
                 Ok(_) => talk.reply(&json!({"ok": true})).await,
                 Err(fail) => return talk.reply(&refusal(&fail)).await,
             }
         }
     };
     if let Some(name) = machine {
-        return of_machine(&host, &name, talk, &request).await;
+        return of_machine(&host, &name, revision, talk, &request).await;
     }
     let answer = match request["op"].as_str() {
         Some(_) if host.gone.load(Ordering::SeqCst) => wire::left(),
@@ -253,13 +270,13 @@ async fn client(counted: Client, mut talk: Talk) {
 
 /// The request of a client that named its machine, as a mux of one host
 /// takes it.
-async fn of_machine(host: &Arc<Host>, name: &str, mut talk: Talk, request: &Value) {
-    let warm = match named(host, Some(name)) {
+async fn of_machine(host: &Arc<Host>, name: &str, revision: Option<u64>, mut talk: Talk, request: &Value) {
+    let warm = match named(host, Some(name), revision) {
         Ok(warm) => warm,
         Err(fail) => return talk.reply(&refusal(&fail)).await,
     };
     // The handle in the request is the name or an alias, as the user wrote it.
-    let own = |key: &&str| matches!(host.machines.get(key), Some(Ok(its)) if Arc::ptr_eq(&its, &warm));
+    let own = |key: &&str| matches!(host.machines.get(key), Some((_, Ok(its))) if Arc::ptr_eq(&its, &warm));
     let handle = request["key"].as_str().filter(own).unwrap_or(name);
     let answer = match binding::opened(request.to_string().as_bytes(), handle, None) {
         Err((code, why)) => frame::refused(code, &why),
@@ -285,13 +302,17 @@ fn refusal(fail: &Fail) -> Value {
     serde_json::from_slice(&frame::refused(fail.exit, &why)).unwrap_or_default()
 }
 
-fn named(host: &Host, name: Option<&str>) -> Done<Arc<crate::mux::engine::warm::Warm>> {
+fn named(host: &Host, name: Option<&str>, revision: Option<u64>) -> Done<Arc<crate::mux::engine::warm::Warm>> {
     let name = name.ok_or_else(|| Fail::usage("the request names no machine"))?;
     let none = || match host.gone.load(Ordering::SeqCst) || host.home.off(name).exists() {
         true => Fail::not_running(format!("{name} was stopped; podssh mux start starts it")),
         false => Fail::no_machine(name),
     };
-    host.machines.get(name).ok_or_else(none)?.map_err(Fail::config)
+    let (current, warm) = host.machines.get(name).ok_or_else(none)?;
+    if revision.is_some_and(|expected| current != expected) {
+        return Err(Fail::not_running("the machine was replaced"));
+    }
+    warm.map_err(Fail::config)
 }
 
 /// Run the machines of `home`, or `only` one; the exit code.
@@ -387,8 +408,8 @@ async fn begin(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         before: Mutex::new(None),
         to_new: Mutex::new(None),
     });
-    if let Some((before, knows)) = before {
-        super::drain::watch_before(&host, before, knows);
+    if let Some((before, answer)) = before {
+        super::drain::watch_before(&host, before, &answer);
     }
     // A change of the registry between its reading and the address.
     host.reload().await;

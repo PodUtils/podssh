@@ -51,6 +51,7 @@ impl Guard {
         if !left.is_empty() {
             self.log.say(&format!("did not end: {}", left.join(", ")));
         }
+        let _record = super::super::status::Retiring::keep(&self.home, None);
         self.lock = None;
         self.reap_until_none().await;
     }

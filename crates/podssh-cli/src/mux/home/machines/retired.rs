@@ -10,14 +10,14 @@ use std::time::Duration;
 /// How long a change of the registry may hold up the look.
 const WAIT: Duration = Duration::from_millis(1500);
 
-pub(super) fn policy(home: &Home, name: &str) -> gate::Retired {
+pub(super) fn policy(home: &Home, name: &str, revision: u64) -> gate::Retired {
     let (home, name) = (home.clone(), name.to_owned());
     Arc::new(move || {
         let lock =
             FileLock::lock_within(&home.file("registry.lock"), Mode::Shared, WAIT).map_err(|_| gate::unread())?;
         let registry = Registry::load(&home).map_err(|_| gate::refusal("current registry cannot be read"))?;
         let ended = || Refused::new("not_running", Kind::Refused, "the machine is stopped or removed");
-        let machine = registry.machines.iter().find(|m| m.name == name).ok_or_else(ended)?;
+        let machine = registry.machines.iter().find(|m| m.name == name && m.revision == revision).ok_or_else(ended)?;
         for mark in [home.stopped(), home.off(&name)] {
             if mark.try_exists().unwrap_or(true) {
                 return Err(ended());
@@ -45,7 +45,7 @@ mod tests {
         })
         .unwrap();
         let role = tokio::sync::watch::channel(true).0;
-        let gate = gate::Gate::for_owner(role, Some(policy(&home, "box")));
+        let gate = gate::Gate::for_owner(role, Some(policy(&home, "box", 0)));
         let change = || FileLock::try_lock(&home.file("registry.lock"), Mode::Exclusive).unwrap().unwrap();
         let held = change();
         let (got, ()) = tokio::join!(gate.permission(), async {
@@ -67,7 +67,7 @@ mod tests {
         let home = Home::open(&dir, true).unwrap();
         let file = dir.join("new-lock");
         let role = tokio::sync::watch::channel(false).0;
-        let gate = gate::Gate::for_owner(role.clone(), Some(policy(&home, "box")));
+        let gate = gate::Gate::for_owner(role.clone(), Some(policy(&home, "box", 0)));
         let machine = serde_json::json!({"name":"box","args":[],"host_key":""});
         Registry::change(&home, |r| {
             r.machines.push(serde_json::from_value(machine).unwrap());
@@ -85,6 +85,18 @@ mod tests {
         .unwrap();
         std::fs::write(&file, "lease ended").unwrap();
         assert_eq!(gate.check_async().await.unwrap_err().text, gate::text("lease ended"));
+        // The end of its time, and another machine by its name.
+        type Change = fn(&mut crate::mux::home::registry::Machine);
+        let changes: [(Change, &str); 2] =
+            [(|m| m.settings.valid_until = Some(0), "expired"), (|m| m.revision = 1, "not_running")];
+        for (change, code) in changes {
+            Registry::change(&home, |r| {
+                change(&mut r.machines[0]);
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(gate.check_async().await.unwrap_err().code, code);
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

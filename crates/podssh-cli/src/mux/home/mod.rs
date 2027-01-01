@@ -63,6 +63,7 @@ pub struct HomeFlags {
     pub all: bool,
     pub host_key: Option<String>,
     pub until_idle: Option<String>,
+    pub replace: bool,
     pub while_pid: Option<String>,
     pub idle_limit: Option<String>,
     pub valid_until: Option<String>,
@@ -84,6 +85,7 @@ impl HomeFlags {
             all: m.get_flag("all"),
             host_key: one("host-key"),
             until_idle: one("until-idle"),
+            replace: m.get_flag("replace"),
             while_pid: one("while-pid"),
             idle_limit: one("idle-limit"),
             valid_until: one("valid-until"),
@@ -200,6 +202,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     for (given, flag, takes) in [
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.until_idle.is_some(), "--until-idle", &["start"][..]),
+        (flags.replace, "--replace", &["add"][..]),
         (flags.while_pid.is_some(), "--while-pid", &["start"][..]),
         (flags.idle_limit.is_some(), "--idle-limit", entry),
         (flags.valid_until.is_some(), "--valid-until", entry),

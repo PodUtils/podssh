@@ -31,6 +31,7 @@ pub async fn remove(home: &Home, name: &str, drain: Option<u64>, said: &mut Said
     let (name, registry) = Registry::change(home, |registry| {
         let at = registry.at(&name)?;
         let machine = registry.machines.remove(at);
+        registry.revisions += 1;
         registry.tunnels.retain(|t| !same(&t.machine, &machine.name));
         Ok((machine.name, registry.clone()))
     })?;

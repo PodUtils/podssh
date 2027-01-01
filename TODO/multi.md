@@ -8005,6 +8005,15 @@ guard and of the mux process. `docs/cli.md` names these fields as the contract, 
 
 A test: a `change` of a machine changes the digest, and a new process changes the start time. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux status --json` has `start_time` of the guard beside `pid`, `processes` (the guard, each process of the
+machines, and an older one that still ends its commands), and for each machine `settings_hash` and the `start_time` of
+its process. `docs/cli.md` gives the form of the hash, which stays over versions, and says what `start_time` is on each
+system. `mux add --replace` puts another machine in the place of a name, and what waited for the old one is not
+sent. `cargo test -p podssh-cli --test mux_identity` and `the_hash_of_a_machine_stays_over_versions` prove it on Linux; a
+program other than podssh made the expected hash. Windows was not tested here. macOS gives no `start_time`.
+
 # T-1428: A mux has no end of its right: after a lease ended it still takes commands
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue

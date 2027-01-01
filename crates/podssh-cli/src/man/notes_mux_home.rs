@@ -67,6 +67,15 @@ const HOME: &[&str] = &[
      and streams to other hosts end. No process is left after the last command. The home is then stopped, as after stop --all: exec gives 69 until the next \
      start, and so no late caller starts it for nobody. That start can come at once, beside commands that still run. A \
      start of a stopped home takes only the ends that it names.",
+    "WHICH HOME, WHICH MACHINE: status --json has pid, start_time and version of the guard and of each process. A pid and a \
+     start_time together name one process for ever. settings_hash of a machine changes with each of its words and settings, and docs/cli.md \
+     says how it is made. add --replace puts another machine in the place of NAME in one step. What waited for the old \
+     one gives 69, and what ran there is cut. The same words with another setting end nothing.",
+    "settings_hash is lowercase hex SHA-256 of a compact UTF-8 JSON array with no final newline. The first fields are \
+     name, aliases, args, fallbacks and host key without comment. Next come the silent limit in seconds, whether it was given, \
+     the dial limit in seconds, ahead and lock file or null. Append the string idle_limit and its seconds if nonzero, \
+     then the string valid_until and its seconds since 1970 if set. Use JSON short escapes for controls where possible \
+     and lowercase hex for the rest. Leave non-ASCII characters and slashes unescaped.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \

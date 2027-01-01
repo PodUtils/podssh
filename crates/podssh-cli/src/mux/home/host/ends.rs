@@ -46,6 +46,7 @@ pub(super) async fn leave(host: &Arc<Host>, door: Door) {
 pub(super) async fn finish(host: &Arc<Host>, door: Door) {
     host.gone.store(true, Ordering::SeqCst);
     host.left.notify_waiters();
+    let _record = super::super::status::Retiring::keep(&host.home, host.only.clone());
     // Held, it tells a later process that commands of this one still run.
     let old = FileLock::try_lock(&host.home.leaving(host.who()), Mode::Shared).ok().flatten();
     if let Some(old) = old {

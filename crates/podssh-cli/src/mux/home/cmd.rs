@@ -144,6 +144,27 @@ fn host_key(given: &str) -> Done<String> {
     }
 }
 
+/// The entry that `add` and a document of `apply` ask for.
+pub(super) fn machine(flags: &HomeFlags, more: &More, name: &str, words: Vec<String>) -> Done<Machine> {
+    if words.is_empty() {
+        return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
+    }
+    check_way(&words)?;
+    let given = flags.host_key.as_deref().ok_or_else(|| {
+        Fail::no_key("give the machine's host key with --host-key: podssh takes no key that nobody checked")
+    })?;
+    Ok(Machine {
+        revision: 0,
+        name: name.to_string(),
+        aliases: flags.aliases.clone(),
+        args: words,
+        fallbacks: fallbacks(&flags.fallbacks)?,
+        host_key: host_key(given)?,
+        settings: settings(flags, more, Settings::default())?,
+        other: Map::new(),
+    })
+}
+
 pub async fn add(
     home: &Home,
     flags: &HomeFlags,
@@ -152,29 +173,9 @@ pub async fn add(
     words: Vec<String>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
-    if words.is_empty() {
-        return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
-    }
-    check_way(&words)?;
-    let given = flags.host_key.as_deref().ok_or_else(|| {
-        Fail::no_key("give the machine's host key with --host-key: podssh takes no key that nobody checked")
-    })?;
-    let machine = Machine {
-        name: name.to_string(),
-        aliases: flags.aliases.clone(),
-        args: words,
-        fallbacks: fallbacks(&flags.fallbacks)?,
-        host_key: host_key(given)?,
-        settings: settings(flags, more, Settings::default())?,
-        other: Map::new(),
-    };
+    let machine = machine(flags, more, name, words)?;
     let registry = Registry::change(home, |registry| {
-        // The same call again is no fault.
-        if !registry.machines.contains(&machine) {
-            let own: Vec<&str> = std::iter::once(name).chain(machine.aliases.iter().map(String::as_str)).collect();
-            registry.check_free(&own, None)?;
-            registry.machines.push(machine);
-        }
+        registry.install(machine, flags.replace)?;
         Ok(registry.clone())
     })?;
     place::remove(&home.off(name));

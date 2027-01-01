@@ -34,6 +34,8 @@ pub struct Home {
     digest: String,
     /// `--no-start`: whoever has this one starts nothing in the home.
     no_start: bool,
+    /// A client keeps the machine it chose across reconnects.
+    pub(in crate::mux) revision: Option<u64>,
 }
 
 /// Who holds a name.
@@ -78,7 +80,7 @@ impl Home {
         // A path of `\\?\` is no working directory for each program.
         #[cfg(not(unix))]
         let dir = full;
-        Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())), no_start: false })
+        Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())), no_start: false, revision: None })
     }
 
     /// The same home for a client that starts nothing in it, or that may.
