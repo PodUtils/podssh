@@ -97,8 +97,9 @@ async fn one(link: &Link, sftp: &Sftp, (source, dest): &(Operand, Operand), run:
     };
     let source_sum = match source {
         Operand::Local(path) => local(path.into()).await?,
-        Operand::Remote(far) => transfer::far_digest(link.handle(), sftp, &far.path, entry.size, Side::Source)
-            .await.ok()?.0,
+        Operand::Remote(far) => {
+            transfer::far_digest(link.handle(), sftp, &far.path, entry.size, Side::Source).await.ok()?.0
+        }
     };
     if source_sum != entry.sum {
         return None;
@@ -115,7 +116,8 @@ async fn one(link: &Link, sftp: &Sftp, (source, dest): &(Operand, Operand), run:
                 && now.size == Some(entry.size)
                 && entry.mtime.is_none_or(|time| now.mtime.map(u128::from) == Some(time))
                 && transfer::far_digest(link.handle(), sftp, &target, entry.size, Side::Destination)
-                    .await.is_ok_and(|(sum, _)| sum == entry.sum)
+                    .await
+                    .is_ok_and(|(sum, _)| sum == entry.sum)
         }
         Operand::Local(_) => {
             let path = std::path::Path::new(&target);

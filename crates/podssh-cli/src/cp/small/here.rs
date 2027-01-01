@@ -25,7 +25,10 @@ pub(in crate::cp) async fn store(
     left_before: bool,
     log: &Log,
 ) -> Result<Option<u128>, Not> {
-    if target.is_dir() || special::local(&target).is_some() {
+    if target.is_dir() {
+        return Err(Not::Directory);
+    }
+    if special::local(&target).is_some() {
         return Err(Not::plain("what has its name is no regular file"));
     }
     let at = temp.clone();

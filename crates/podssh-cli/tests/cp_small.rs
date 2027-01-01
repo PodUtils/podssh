@@ -200,7 +200,10 @@ fn a_tree_that_was_ended_goes_on_with_the_same_command() {
     far.watch.refuse.store(false, Ordering::SeqCst);
     // One that changed here, and one that changed there, go again.
     let of = |ran: &Ran, n: usize| -> String {
-        ran.done.iter().filter(|f| f["bytes"].as_u64().unwrap() > 0).nth(n).unwrap()["source"].as_str().unwrap().to_string()
+        ran.done.iter().filter(|f| f["bytes"].as_u64().unwrap() > 0).nth(n).unwrap()["source"]
+            .as_str()
+            .unwrap()
+            .to_string()
     };
     let (here, there) = (of(&first, 0), of(&first, 1));
     // Leave both the size and the timestamp unchanged.

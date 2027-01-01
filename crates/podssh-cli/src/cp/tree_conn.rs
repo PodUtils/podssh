@@ -67,9 +67,9 @@ impl Conn<'_> {
         }
     }
 
-    pub(super) fn into_dir(&self, proposed: bool) -> bool {
+    pub(super) fn use_subdirectory(&self, proposed: bool) -> bool {
         match self {
-            Conn::Again { journal, .. } => journal.into_dir(proposed),
+            Conn::Again { journal, .. } => journal.use_subdirectory(proposed),
             Conn::Once { .. } => proposed,
         }
     }

@@ -41,11 +41,18 @@ pub struct More {
 }
 
 /// For a link of `resolved`; none when the run has one connection.
-pub(super) fn of(resolved: &Resolved, log: &Arc<Log>) -> Option<Arc<More>> {
+pub(super) fn of(resolved: &Resolved, log: &Arc<Log>, setup: std::time::Duration) -> Option<Arc<More>> {
     let requested = CONNECTIONS.load(Ordering::Relaxed);
     let auto = requested == 0;
     let count = match requested {
-        0 if matches!(resolved.transport, crate::ssh::resolve::Transport::Direct) && resolved.warm.is_none() => 3,
+        // Opening the channel, subsystem, version and limits takes about
+        // four round trips. Short paths did not reliably gain from more TCP.
+        0 if setup.as_millis() >= 400
+            && matches!(resolved.transport, crate::ssh::resolve::Transport::Direct)
+            && resolved.warm.is_none() =>
+        {
+            3
+        }
         _ => requested.saturating_sub(1),
     };
     (count > 0).then(|| Arc::new(More { resolved: resolved.clone(), log: log.clone(), auto, count }))

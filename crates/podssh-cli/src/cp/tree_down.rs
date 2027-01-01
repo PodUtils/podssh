@@ -47,7 +47,7 @@ pub(super) async fn down(
             return failed(outcome, log, src.path.clone(), Failed::new(Fault::Usage, format!("{}: {why}", src.path)));
         }
     }
-    let into = !contents && conn.into_dir(many || Path::new(dst).is_dir());
+    let into = !contents && conn.use_subdirectory(many || Path::new(dst).is_dir());
     let root = if into { Path::new(dst).join(&leaf) } else { PathBuf::from(dst) };
     // A root that is there and is no directory takes no tree: said once,
     // and nothing else is tried (T-935).

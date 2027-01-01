@@ -155,7 +155,7 @@ async fn folder(
     let contents = leaf == "." || leaf.is_empty();
     let there = dest.stat(&to.path).await;
     let saved = if tree.dry_run { Journal::default() } else { journal(resolved, from, to, plan) };
-    let into = saved.into_dir(to.path.is_empty() || there.is_ok_and(|attrs| attrs.is_dir()));
+    let into = saved.use_subdirectory(to.path.is_empty() || there.is_ok_and(|attrs| attrs.is_dir()));
     let root = match (into, contents) {
         (true, false) => remote_join(&to.path, &leaf),
         (true, true) => to.path.clone(),

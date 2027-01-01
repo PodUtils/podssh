@@ -115,7 +115,8 @@ pub async fn up(
     let sparse = !shape.inplace && (shape.keep.sparse || meta::is_sparse(&before));
     // A serial checkpoint may be halfway through a chunk. Preserve it
     // when the next invocation uses the parallel default.
-    let chunked = progress.offset.is_multiple_of(chunks::CHUNK) && shape.tasks > 1 && before.len() > chunks::CHUNK && !sparse;
+    let chunked =
+        progress.offset.is_multiple_of(chunks::CHUNK) && shape.tasks > 1 && before.len() > chunks::CHUNK && !sparse;
     // Holes for the blocks of zeros of a sparse file, or of each file with
     // --sparse; not with chunks, which may write a block again (T-146), nor
     // into the destination itself, whose old bytes would stay (T-147).
@@ -315,7 +316,11 @@ pub async fn down(
     }
     // A serial checkpoint may be halfway through a chunk. Preserve it
     // when the next invocation uses the parallel default.
-    let chunked = progress.offset.is_multiple_of(chunks::CHUNK) && shape.tasks > 1 && size > chunks::CHUNK && device.is_none() && !shape.keep.sparse;
+    let chunked = progress.offset.is_multiple_of(chunks::CHUNK)
+        && shape.tasks > 1
+        && size > chunks::CHUNK
+        && device.is_none()
+        && !shape.keep.sparse;
     let (temp, file, start) = match (device, shape.inplace) {
         (Some(kind), _) => {
             progress.clear();

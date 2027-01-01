@@ -28,13 +28,15 @@ pub(crate) struct Entry {
     pub sum: Sum,
 }
 
+type Entries = HashMap<String, (String, Entry)>;
+
 #[derive(Debug, Default)]
 pub(crate) struct Journal {
     tag: String,
     went_on: std::sync::atomic::AtomicBool,
     into: Option<bool>,
     /// By destination: the state of the source, and the entry.
-    before: HashMap<String, (String, Entry)>,
+    before: Entries,
     /// None where no cache directory is, and while another run has the name.
     file: Mutex<Option<File>>,
     path: Option<PathBuf>,
@@ -64,9 +66,9 @@ impl Journal {
             Some((tag, before)) => (true, tag, before),
             None => (false, tag, HashMap::new()),
         };
-        let into = text.as_deref().and_then(|s| s.lines().find_map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).ok()?["into"].as_bool()
-        }));
+        let into = text.as_deref().and_then(|s| {
+            s.lines().find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok()?["into"].as_bool())
+        });
         // Written whole once, which also drops a last line that a kill cut.
         let mut body = format!("{}\n", serde_json::json!({ "v": 1, "tag": tag, "into": into }));
         for (dest, (state, entry)) in &before {
@@ -94,7 +96,7 @@ impl Journal {
 
     /// A destination created by a partial run must not become the parent
     /// of a second copy of the same tree on restart.
-    pub(super) fn into_dir(&self, proposed: bool) -> bool {
+    pub(super) fn use_subdirectory(&self, proposed: bool) -> bool {
         if let Some(into) = self.into {
             return into;
         }
@@ -150,7 +152,7 @@ fn line(dest: &str, state: &str, entry: &Entry) -> String {
 }
 
 /// The tag and the entries of a journal; a line that is not whole is no entry.
-fn read(text: &str) -> Option<(String, HashMap<String, (String, Entry)>)> {
+fn read(text: &str) -> Option<(String, Entries)> {
     let mut lines = text.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok());
     let tag = lines.next()?.get("tag")?.as_str()?.to_string();
     if tag.len() != 16 || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {

@@ -220,6 +220,7 @@ pub async fn open(resolved: &Resolved, log: &Arc<Log>, exec: bool) -> Result<Opt
     let (handles, relay, layer, limits) = hops(resolved, log).await?;
     let handle = handles.last().expect("the destination's connection");
     let host = &resolved.options.destination.host;
+    let began = std::time::Instant::now();
     let road = match Sftp::open(handle, limits).await {
         Ok(sftp) => Road::Sftp(sftp),
         Err(SftpError::NoSftp) if !exec => {
@@ -242,7 +243,7 @@ pub async fn open(resolved: &Resolved, log: &Arc<Log>, exec: bool) -> Result<Opt
             return Err(Failed::new(Fault::RelayUnreachable, format!("{host}: {e}")));
         }
     };
-    let meter = Meter { more: super::more::of(resolved, log), ..meter(resolved, relay) };
+    let meter = Meter { more: super::more::of(resolved, log, began.elapsed()), ..meter(resolved, relay) };
     Ok(Some(Link { handles, road, meter, layer }))
 }
 

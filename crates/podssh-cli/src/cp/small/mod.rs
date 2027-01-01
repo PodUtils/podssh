@@ -290,7 +290,8 @@ async fn downward(lane: &Lane<'_>, journal: &Journal, way: &mut Width, ended: &m
     let (mut flying, mut summing, mut storing) =
         (FuturesUnordered::new(), FuturesUnordered::new(), FuturesUnordered::new());
     // The files that are here and wait for the far digest, and for the disk.
-    let (mut unsummed, mut ready): (Vec<(Slot, Fetched)>, VecDeque<(Slot, Fetched)>) = Default::default();
+    let mut unsummed: Vec<(Slot, Fetched)> = Vec::new();
+    let mut ready: VecDeque<(Slot, Fetched)> = VecDeque::new();
     let mut held = 0u64;
     loop {
         while held < HELD && way.free() {
