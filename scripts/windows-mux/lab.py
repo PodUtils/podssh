@@ -200,10 +200,10 @@ class Lab:
         except OSError:
             return []
 
-    def dials_alive(self):
-        """(pid, start) of each dial program of this lab that still runs."""
+    def dials_alive(self, pids=None):
+        """(pid, start) of each dial program of this lab, or of `pids`, that still runs."""
         found = []
-        for pid in set(self.dial_pids()):
+        for pid in set(self.dial_pids()) if pids is None else pids:
             seen = win32.look(pid)
             if seen and seen[0].lower() == sys.executable.lower() and seen[1] >= self.born:
                 found.append((pid, seen[1]))

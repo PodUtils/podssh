@@ -67,7 +67,8 @@ class Home(Lab):
                 pids = {int(line) for line in f.read().split()}
         except OSError:
             return []
-        return [one for one in self.dials_alive() if one[0] in pids]
+        # Not by the file of all: forty programs write it at once, and a line can be lost.
+        return self.dials_alive(pids)
 
     def end(self, pid):
         """TerminateProcess on a process of this home."""
