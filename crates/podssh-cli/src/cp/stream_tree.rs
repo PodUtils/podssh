@@ -45,7 +45,11 @@ pub(super) async fn through(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, 
         }
     };
     let (sftp, _) = both.sftp();
-    let looked = if plan.tree.as_ref().is_none_or(|tree| tree.follow) { sftp.stat(&from.path).await } else { sftp.lstat(&from.path).await };
+    let looked = if plan.tree.as_ref().is_none_or(|tree| tree.follow) {
+        sftp.stat(&from.path).await
+    } else {
+        sftp.lstat(&from.path).await
+    };
     let dir = looked.is_ok_and(|attrs| attrs.is_dir());
     let mut both = Some(both);
     match (&plan.tree, dir) {
@@ -106,11 +110,12 @@ async fn single(
     }
     count(1);
     let file = [(Operand::Remote(from.clone()), Operand::Remote(Remote { path: target, ..to.clone() }))];
-    let journal = Journal::default();
+    let journal = journal(resolved, from, to, plan);
     let job = Job { resolved, log, shape: plan.shape, journal: &journal };
     let answer = job.files(both, &file).await.pop().flatten();
     match answer {
         Some(Ok((mut done, before))) => {
+            journal.finish();
             if let (After::Remove, None) = (after, done.skipped) {
                 let removed = match both.as_ref() {
                     Some(now) => moving::remove_far(&now.from, &from.path, &before, &done).await,
@@ -149,7 +154,8 @@ async fn folder(
     // `DIR/.` copies what DIR holds (T-937), and so does the login directory.
     let contents = leaf == "." || leaf.is_empty();
     let there = dest.stat(&to.path).await;
-    let into = to.path.is_empty() || there.is_ok_and(|attrs| attrs.is_dir());
+    let saved = if tree.dry_run { Journal::default() } else { journal(resolved, from, to, plan) };
+    let into = saved.into_dir(to.path.is_empty() || there.is_ok_and(|attrs| attrs.is_dir()));
     let root = match (into, contents) {
         (true, false) => remote_join(&to.path, &leaf),
         (true, true) => to.path.clone(),
@@ -171,7 +177,7 @@ async fn folder(
     if tree.dry_run {
         say(now, &items, from, &root, plan, outcome).await;
     } else {
-        let clean = copy(both, &items, from, to, &root, plan, resolved, log, outcome).await;
+        let clean = copy(both, &items, from, to, &root, plan, resolved, log, outcome, saved).await;
         if let (true, After::Remove, Some(now)) = (clean, after, both.as_ref()) {
             let gone = remove_far(now.sftp().0, &from.path, &items, &outcome.left(), log).await;
             outcome.removed_in_tree(gone);
@@ -236,6 +242,7 @@ async fn copy(
     resolved: &[Resolved],
     log: &Arc<Log>,
     outcome: &mut Outcome,
+    journal: Journal,
 ) -> bool {
     let Some(now) = both.as_ref() else { return false };
     let (_, dest) = now.sftp();
@@ -285,7 +292,6 @@ async fn copy(
         }
     }
     count(files.len());
-    let journal = journal(resolved, from, to, plan);
     let job = Job { resolved, log, shape, journal: &journal };
     for ((source, _), answer) in files.iter().zip(job.files(both, &files).await) {
         match answer {

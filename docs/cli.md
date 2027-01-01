@@ -2807,7 +2807,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - Several sources go into a directory that is there: a destination that
   is a file, or is missing, is looked at once before any source goes and
   said once, with its true reason (73, T-935). A copy from server to server goes
-  through a temporary file on this host, one connection at a time.
+  through this process over simultaneous SFTP sessions. Neither the file
+  nor its chunks are staged here. SHA-256 on both servers must agree before
+  the destination takes its name. A server without SFTP, a special target,
+  `--delta` or `--inplace` retains the older temporary-file path for a file.
 - **Requests in flight** (T-140): on the SFTP road, the reads and the
   writes of a copy go with up to 64 requests in flight, each of the
   server's size (`limits@openssh.com`, else 32 KiB), and never more in
@@ -2923,10 +2926,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   of a `skip`). `mv -r` removes the source once each item of it is
   copied, and leaves a special file and the directories that hold it, and
   says so. `--delete` goes on past a special file, and never deletes its
-  name. A directory goes up or down, over SFTP, not between two servers nor
-  within one: `-r` with such a source is refused (64) after one look at it
-  in a connection of its own, before any byte goes, in the words of the copy
-  within one server (T-1128).
+  name. With SFTP on both ends, `cp -r A:src/. B:dst` streams the
+  contents into `dst`. Without the final `/.`, an existing destination
+  directory receives a subdirectory named `src`. Recursive transfers need
+  both SFTP sessions and cannot use the temporary-file path.
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
   source's permission bits always. From Windows, which has none (its read-only
   mark is not carried), a file that is replaced keeps its own, and a new file and

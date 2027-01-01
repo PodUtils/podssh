@@ -31,7 +31,8 @@ pub(crate) struct Entry {
 #[derive(Debug, Default)]
 pub(crate) struct Journal {
     tag: String,
-    went_on: bool,
+    went_on: std::sync::atomic::AtomicBool,
+    into: Option<bool>,
     /// By destination: the state of the source, and the entry.
     before: HashMap<String, (String, Entry)>,
     /// None where no cache directory is, and while another run has the name.
@@ -63,14 +64,17 @@ impl Journal {
             Some((tag, before)) => (true, tag, before),
             None => (false, tag, HashMap::new()),
         };
+        let into = text.as_deref().and_then(|s| s.lines().find_map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).ok()?["into"].as_bool()
+        }));
         // Written whole once, which also drops a last line that a kill cut.
-        let mut body = format!("{}\n", serde_json::json!({ "v": 1, "tag": tag }));
+        let mut body = format!("{}\n", serde_json::json!({ "v": 1, "tag": tag, "into": into }));
         for (dest, (state, entry)) in &before {
             body.push_str(&line(dest, state, entry));
         }
         let Ok(path) = podssh_relay::cache::store_file_in_first(&dirs, &name, body.as_bytes()) else { return alone };
         let file = std::fs::OpenOptions::new().append(true).open(&path).ok();
-        Journal { tag, went_on, before, file: Mutex::new(file), path: Some(path), lock }
+        Journal { tag, went_on: went_on.into(), into, before, file: Mutex::new(file), path: Some(path), lock }
     }
 
     /// The temporary name of `leaf` in this copy, as `transfer::temp_name`
@@ -81,7 +85,23 @@ impl Journal {
 
     /// Whether an earlier run wrote here, which can have left temporary files.
     pub(super) fn went_on(&self) -> bool {
-        self.went_on
+        self.went_on.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(super) fn broken(&self) {
+        self.went_on.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// A destination created by a partial run must not become the parent
+    /// of a second copy of the same tree on restart.
+    pub(super) fn into_dir(&self, proposed: bool) -> bool {
+        if let Some(into) = self.into {
+            return into;
+        }
+        if let Some(file) = self.file.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            let _ = writeln!(file, "{}", serde_json::json!({"into": proposed}));
+        }
+        proposed
     }
 
     /// The entry of `dest`, when an earlier run copied it from a source in the

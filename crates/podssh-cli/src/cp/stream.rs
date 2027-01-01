@@ -98,7 +98,11 @@ impl Job<'_> {
                 Some(now) => now,
                 None => match open(self.resolved, self.log).await {
                     Ok(Some(now)) => now,
-                    Ok(None) => unreachable!("both servers had SFTP"),
+                    Ok(None) => {
+                        let why = Failed::new(Fault::RelayUnreachable, "SFTP is no longer available".into());
+                        self.give_up(files, &waiting, &why, &mut answers);
+                        break;
+                    }
                     Err((_, mut f)) => {
                         if f.fault == Fault::RelayUnreachable {
                             if let Some(next) = patience.next() {
@@ -132,14 +136,16 @@ impl Job<'_> {
                 *both = Some(now);
                 continue;
             };
+            self.journal.broken();
             now.close().await;
             // A file more, or a byte more of one in chunks: the way is good.
             let moved = answers.iter().flatten().count() as u64 * CHUNK + resume::bytes_in_parts();
-            if moved > best {
+            let advanced = moved > best;
+            if advanced {
                 best = moved;
                 patience.moved();
             }
-            if why.cause == Cause::Spent {
+            if why.cause == Cause::Spent && advanced {
                 continue;
             }
             let Some(next) = patience.next() else {
@@ -193,7 +199,7 @@ impl Job<'_> {
         rest.sort_by_key(|slot| slot.at);
         let mut stop = None;
         // Those of one chunk go side by side; `one` gives a large one back.
-        for (at_once, large) in [(MIDDLE, false), (1, true)] {
+        for (at_once, large) in [(MIDDLE.min(self.shape.files), false), (1, true)] {
             let copies = std::mem::take(&mut rest).into_iter().map(|slot| async move {
                 let (from, to) = pair(&run.files[slot.at]);
                 let got = self.one(now, from, to, large).await;

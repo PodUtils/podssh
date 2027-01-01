@@ -3,7 +3,7 @@
 //! `sftp-server` behind the test's SSH server) and helpers it takes:
 //! `host:` as a source is the login directory; `--dry-run` plans a single
 //! file with or without `-r`; a directory between two servers, or within
-//! one, is refused in one true line; the login directory never moves.
+//! one, streams through the client; the login directory never moves.
 
 use std::path::Path;
 
@@ -85,14 +85,14 @@ fn an_empty_path_as_a_source_is_the_login_directory() {
 }
 
 #[test]
-fn a_directory_between_two_servers_is_refused_in_one_true_line() {
+fn a_directory_between_two_servers_streams_with_its_contents() {
     need_server!();
     let home = scratch("tree-across");
     let (_runtime, port) = server(&home);
     std::fs::create_dir_all(home.join("src/deep")).unwrap();
     std::fs::write(home.join("src/deep/f"), b"f").unwrap();
     // Two users of one server are two servers to podssh; one user both
-    // sides is one server. Each way: 64, one line, nothing written.
+    // sides is one server. Each way preserves the contents.
     for (to, verb) in [
         ("w@127.0.0.1:across", "cp"),
         ("u@127.0.0.1:within", "cp"),
@@ -105,14 +105,17 @@ fn a_directory_between_two_servers_is_refused_in_one_true_line() {
         }
         args.extend(["u@127.0.0.1:src/deep", to]);
         let (rc, _, err) = podssh_in(&home, port, &args);
-        assert_eq!(rc, 64, "{verb} {to}: {err}");
-        let line = "src/deep: a directory goes up or down, not from one server to another";
-        assert_eq!(err.matches(line).count(), 1, "{verb} {to}: {err}");
-        assert!(!err.contains("-r copies it"), "{verb} {to}: -r was given: {err}");
+        assert_eq!(rc, 0, "{verb} {to}: {err}");
         let made = to.rsplit(':').next().unwrap();
-        assert!(!home.join(made).exists(), "{verb} {to}: nothing written");
+        let root = home.join(made);
+        assert_eq!(std::fs::read(root.join("f")).unwrap(), b"f");
+        assert_eq!(home.join("src/deep/f").exists(), verb != "mv");
+        std::fs::remove_dir_all(root).unwrap();
+        if verb == "mv" {
+            std::fs::create_dir_all(home.join("src/deep")).unwrap();
+            std::fs::write(home.join("src/deep/f"), b"f").unwrap();
+        }
     }
-    assert!(home.join("src/deep/f").exists(), "the source stays");
     // One file between them still goes, with -r too.
     let (rc, _, err) = cp(&home, port, &["-r", "u@127.0.0.1:src/deep/f", "w@127.0.0.1:one"]);
     assert_eq!(rc, 0, "{err}");
