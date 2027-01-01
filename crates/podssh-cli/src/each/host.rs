@@ -248,7 +248,12 @@ pub(crate) async fn ran(
                 Ok(end) => end,
                 Err(_) => {
                     podssh_ssh::outcome::failure_is(reason);
-                    Ended::Failed(format!("--{reason} expired"))
+                    let why = if progress.get() || podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested {
+                        "; command outcome unknown"
+                    } else {
+                        "; command was not sent"
+                    };
+                    Ended::Failed(format!("--{reason} expired{why}"))
                 }
             }
         } else {

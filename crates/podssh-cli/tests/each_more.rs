@@ -129,6 +129,7 @@ fn deadlines() {
     assert_eq!(h["kind"], "unknown");
     assert_eq!(h["failure"], "host-timeout");
     assert_eq!(h["stdout"], "ready");
+    assert!(h["error"].as_str().unwrap().contains("outcome unknown"));
 }
 
 #[test]
