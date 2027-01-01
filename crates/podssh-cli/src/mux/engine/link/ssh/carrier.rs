@@ -26,6 +26,7 @@ const LATE: Duration = Duration::from_secs(3);
 
 #[derive(PartialEq, Clone)]
 struct Key {
+    /// With no limit: that of a try grows, and the carrier stays the same.
     program: Program,
     environment: [u8; 32],
     hop: podssh_ssh::Hop,
@@ -101,7 +102,7 @@ fn reserve(key: Key) -> Arc<Slot> {
 /// The places for logins at the carrier that `program` reaches, whoever asks.
 fn places(program: &Program) -> Arc<Semaphore> {
     static PLACES: Mutex<Vec<(Program, Weak<Semaphore>)>> = Mutex::new(Vec::new());
-    let program = Program { machine: None, share: false, ..program.clone() };
+    let program = Program { machine: None, share: false, limit: Duration::ZERO, ..program.clone() };
     let mut all = PLACES.lock().unwrap_or_else(PoisonError::into_inner);
     all.retain(|(_, places)| places.strong_count() > 0);
     if let Some(places) = all.iter().find(|(of, _)| *of == program).and_then(|(_, places)| places.upgrade()) {
@@ -131,7 +132,8 @@ pub(super) async fn open(
     known: bool,
 ) -> Result<Opened, Failed> {
     let login = places(program).acquire_owned().await.ok();
-    let mut program = program.clone();
+    let limit = program.limit;
+    let mut program = Program { limit: Duration::ZERO, ..program.clone() };
     if program.share {
         program.machine = None;
     }
@@ -169,7 +171,8 @@ pub(super) async fn open(
         let carrier = slot
             .login
             .get_or_try_init(|| async {
-                let dial = dial_program::dial_with(&slot.key.program, said.clone(), env.clone(), None);
+                let program = Program { limit, ..slot.key.program.clone() };
+                let dial = dial_program::dial_with(&program, said.clone(), env.clone(), None);
                 let dial = dial.await.map_err(failure)?;
                 let (wire, began) = (Wire::new(), Instant::now());
                 let cut = Cut(wire.clone(), None);
@@ -270,6 +273,8 @@ mod tests {
             .map(|n| places(&named(&format!("m{n}"), n % 2 == 0)).try_acquire_owned().expect("a place"))
             .collect();
         assert!(places(&named("late", false)).try_acquire_owned().is_err());
+        let longer = Program { limit: GOODBYE * 2, ..named("later", false) };
+        assert!(places(&longer).try_acquire_owned().is_err(), "a try with another limit has places of its own");
         assert!(places(&program("other")).try_acquire_owned().is_ok());
         drop(held);
         assert!(places(&named("late", false)).try_acquire_owned().is_ok());

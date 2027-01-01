@@ -207,7 +207,11 @@ fn jump_each_machine_on_a_carrier_stands_alone() {
         jump(carrier, &share, own)
     };
     lab.put(&["change", "m1"], &words(lab.port(), &lab.dir.join("id")));
-    lab.put(&["add", "m2", "--host-key", &lab.key(&guest)], &words(server.port, &guest.join("id")));
+    // Another limit for the first answer is no other carrier.
+    lab.put(
+        &["add", "m2", "--answer-limit", "45", "--host-key", &lab.key(&guest)],
+        &words(server.port, &guest.join("id")),
+    );
     lab.good(&["start", "--all", "--processes", "solo", "--wait", "30"]);
     assert_eq!(count.load(SeqCst), 1, "one login at the carrier");
 
