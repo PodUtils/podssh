@@ -19,8 +19,12 @@ fn guard_words(home: &Home) -> Vec<std::ffi::OsString> {
     vec!["mux".into(), "guard".into(), "--home".into(), home.dir.clone().into()]
 }
 
-fn command(home: &Home, program: &Path, words: Vec<std::ffi::OsString>) -> Command {
+fn command(home: &Home, program: &Path, words: Vec<std::ffi::OsString>) -> io::Result<Command> {
     let mut cmd = Command::new(program);
+    let registry = super::registry::Registry::load(home).map_err(|fail| io::Error::other(fail.text))?;
+    if let Some(list) = registry.env_keep {
+        super::super::env_keep::apply(&mut cmd, &list);
+    }
     crate::detach::name_it(&mut cmd);
     // The flag of a detached child: each inherited descriptor closed and the
     // signals reset before anything else (`detach/child.rs`).
@@ -28,7 +32,7 @@ fn command(home: &Home, program: &Path, words: Vec<std::ffi::OsString>) -> Comma
     cmd.env_remove(TAKE_OVER).env_remove(crate::detach::lock::SUPERVISOR_VARIABLE);
     cmd.stdin(Stdio::null()).stdout(Stdio::null());
     cmd.stderr(Log::of(home, "").file().map_or_else(|_| Stdio::null(), Stdio::from));
-    cmd
+    Ok(cmd)
 }
 
 /// The ways to start this program again; a test that calls the client from
@@ -52,7 +56,7 @@ fn start(home: &Home, words: &[std::ffi::OsString], take_over: bool) -> io::Resu
     crate::detach::keep_own_handles();
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no path of this program was found");
     for program in programs() {
-        let mut cmd = command(home, &program, words.to_vec());
+        let mut cmd = command(home, &program, words.to_vec())?;
         if take_over {
             cmd.env(TAKE_OVER, "1");
         }
@@ -165,5 +169,5 @@ fn own_path() -> PathBuf {
 #[cfg(unix)]
 pub fn become_guard(home: &Home, program: &str) -> io::Error {
     use std::os::unix::process::CommandExt;
-    command(home, Path::new(program), guard_words(home)).exec()
+    command(home, Path::new(program), guard_words(home)).map_or_else(|e| e, |mut cmd| cmd.exec())
 }

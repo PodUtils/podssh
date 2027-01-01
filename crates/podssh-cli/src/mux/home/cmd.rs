@@ -148,7 +148,9 @@ pub async fn add(
         settings: settings(flags, more, Settings::default())?,
         other: Map::new(),
     };
+    let mut turn = None;
     let registry = Registry::change(home, |registry| {
+        turn = super::super::env_keep::update(home, registry, flags.env_keep.as_deref())?;
         // The same call again is no fault.
         if !registry.machines.contains(&machine) {
             let own: Vec<&str> = std::iter::once(name).chain(machine.aliases.iter().map(String::as_str)).collect();
@@ -157,6 +159,7 @@ pub async fn add(
         }
         Ok(registry.clone())
     })?;
+    drop(turn);
     place::remove(&home.off(name));
     let applied = client::tell(home, &registry).await?;
     knows_lock(home, &registry, name, more, applied).await?;
@@ -241,7 +244,9 @@ pub async fn start(
     wait: Option<u64>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
+    let mut turn = None;
     let registry = Registry::change(home, |registry| {
+        turn = super::super::env_keep::update(home, registry, flags.env_keep.as_deref())?;
         let requested = match flags.processes.as_deref() {
             None => registry.processes,
             Some("solo") => Processes::Solo,
@@ -258,6 +263,7 @@ pub async fn start(
         registry.processes = requested;
         Ok(registry.clone())
     })?;
+    drop(turn);
     match name {
         Some(name) => place::remove(&home.off(&registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name)),
         None => registry.machines.iter().for_each(|m| place::remove(&home.off(&m.name))),

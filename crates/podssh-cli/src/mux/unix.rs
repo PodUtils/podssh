@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::frame::{self, Ended, Why};
 use super::took::runs_already;
-use super::{no_mux, place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
@@ -51,6 +51,10 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     if !child {
         if let Some(found) = place::find(&host) {
             if let Some((pid, binding)) = alive(&found, err) {
+                if args.machines.env_keep.is_some() {
+                    return crate::relay_settings::Refusal::config("stop the running mux before setting --env-keep")
+                        .report("mux", err);
+                }
                 let expected = if let Some(key) = &args.mux_key {
                     use crate::ssh::resolve::{resolve_or_refuse, Env};
                     let ssh = master_args(args, &path, &persist.shown());
@@ -97,6 +101,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
 /// flags.
 pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::ssh::args::SshArgs {
     let mut ssh = args.ssh.clone();
+    ssh.mux_env_keep.clone_from(&args.machines.env_keep);
     ssh.mux_key.clone_from(&args.mux_key);
     ssh.control_master = 1;
     // A `%` of the path is no token of ControlPath.
@@ -360,4 +365,11 @@ async fn connect(path: &Path, args: &MuxArgs, sweep: bool, err: &mut dyn Write) 
             Err(say_no_mux(host, &format!("{} gave no hello within {} s", path.display(), ASK_WAIT.as_secs()), err))
         }
     }
+}
+
+/// That line, and its code: 255, as OpenSSH's `-O` gives with no master.
+#[cfg(unix)]
+fn say_no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
+    let _ = writeln!(err, "podssh mux: {}", no_mux(host, why));
+    podssh_ssh::EXIT_FAILURE
 }

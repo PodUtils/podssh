@@ -189,6 +189,9 @@ fn here(
     };
     match running {
         Ok(Some(Running { pid, port, lock_file })) => {
+            if args.machines.env_keep.is_some() {
+                return Refusal::config("stop the running mux before setting --env-keep").report("mux", err);
+            }
             // Who gives one relies on it: no mux without it is a good answer.
             if args.lock_file.is_some() && args.lock_file != lock_file {
                 let has = lock_file.map_or("has no lock file".into(), |file| format!("has the lock file {file}"));
@@ -215,7 +218,7 @@ fn here(
     if let Some(left) = until.left() {
         crate::detach::tell_child(LEFT, left.as_millis().to_string());
     }
-    let code = crate::detach::start("mux", false, None, err);
+    let code = crate::detach::start_with_env("mux", false, None, args.machines.env_keep.as_deref(), err);
     if code == 0 {
         let _ = writeln!(out, "{at}");
     }

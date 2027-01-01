@@ -6941,6 +6941,12 @@ The environment of the starter lives as long as the mux, also a ticket that is i
 
 A test that reads the environment of the mux and of its dial program on Linux and Windows: no other variable is there. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+The option is spelled `--env-keep` as requested by the caller. A home
+stores the names only. Changing the list takes the guard startup lock.
+The guard, machine processes and single-host mux starts filter inheritance.
+
 # T-1356: A mux is not found in the list of processes by the name podssh
 
 **Source:** dot-bridge's list of 2026-12-29 (11), measured with the build `2459ab570`, no issue

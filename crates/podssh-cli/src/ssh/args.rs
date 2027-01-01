@@ -10,6 +10,7 @@ pub struct SshArgs {
     /// `[user@]host`, `host:port` or `ssh://[user@]host[:port]`.
     pub destination: Option<String>,
     /// Internal to a keyed mux master on Unix.
+    pub mux_env_keep: Option<String>,
     pub mux_key: Option<String>,
     /// The remote command, one word per argument (joined with spaces, as
     /// OpenSSH does).
@@ -314,6 +315,7 @@ impl SshArgs {
         SshArgs {
             destination: one("destination"),
             mux_key: None,
+            mux_env_keep: None,
             command: many("remote-command"),
             port: one("port"),
             login: one("login-name"),

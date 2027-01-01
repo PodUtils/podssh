@@ -113,6 +113,8 @@ pub enum Processes {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Registry {
     pub schema: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_keep: Option<String>,
     /// `one` process for all machines, or `each` one of its own.
     #[serde(default)]
     pub processes: Processes,
@@ -128,6 +130,7 @@ impl Default for Registry {
     fn default() -> Registry {
         Registry {
             schema: SCHEMA,
+            env_keep: None,
             processes: Processes::One,
             machines: Vec::new(),
             tunnels: Vec::new(),

@@ -10120,6 +10120,15 @@ key of mux add. An implicit earlier jump is refused.
 
 ### Environment of a dial program
 
+Use `mux start --env-keep NAME,NAME` or `mux add --env-keep NAME,NAME`
+to restrict what a new mux inherits. An empty list drops every inherited
+variable except SystemRoot on Windows. List PATH, HOME, proxy settings or
+other names explicitly if the mux needs them. Prefer absolute program paths.
+A registered home shares one list across its guard and machines. It saves
+only names and reads their values at startup. Stop the home before changing
+the list. A single-host mux must also be stopped before setting its list.
+Explicit dial environment entries are applied after inheritance.
+
 The child inherits the environment of the process that starts it. podssh
 sets PODSSH_MUX_MACHINE for a mux and removes it otherwise. This is not
 the short list saved by service installation. Repeat `--dial-env NAME=VALUE`

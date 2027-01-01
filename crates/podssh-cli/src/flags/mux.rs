@@ -110,6 +110,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
     // A home of machines (src/mux/home/).
     row(None, "json", None, FlagKind::Supported,
         "report mux failures as JSON on stderr; check, list and machine commands also give their document on stdout", None),
+    row(None, "env-keep", Some("NAMES"), FlagKind::Supported,
+        "start or add: keep only the named environment variables (comma separated) in a new mux and its dialers", None),
     row(None, "drain", Some("SECONDS"), FlagKind::Supported,
         "remove and stop NAME: take nothing new, and wait this long, from 0 to 86400, for the commands that were sent; 79 names those that may still run or start", None),
     row(None, "all", None, FlagKind::Supported,

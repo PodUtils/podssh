@@ -27,6 +27,7 @@ fn document() -> Value {
                 ("mux", "lock-file") => abilities.push("mux.lock_file"),
                 ("mux", "drain") => abilities.push("mux.drain"),
                 ("mux", "no-start") => abilities.push("mux.no_start"),
+                ("mux", "env-keep") => abilities.push("mux.env_keep"),
                 ("mux", "result") => abilities.push("mux.sent_certain"),
                 ("ssh", "jump-proxy") => abilities.push("jump.dial_program"),
                 _ => {}

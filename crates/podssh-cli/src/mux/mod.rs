@@ -28,6 +28,7 @@ pub mod home;
 mod place;
 mod took;
 pub use diagnostic::run;
+pub(crate) mod env_keep;
 pub mod frame;
 mod outcome;
 mod turn;
@@ -321,6 +322,9 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     if !matches!(sub.as_str(), "start" | "exec" | "forward" | "connect" | "ssh-config" | "check" | "stop" | "list") {
         return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
     }
+    if let Some(list) = &args.machines.env_keep {
+        env_keep::validate(list)?;
+    }
     if let Some(key) = &args.mux_key {
         if sub == "list" || key.is_empty() || place::key(key) != *key {
             return Err("--mux-key takes a plain host name or handle and a subcommand for one host".into());
@@ -339,6 +343,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     // The words of a start stand in the block of `ssh-config` too.
     let starts = if args.start { &["start", "ssh-config", "connect"][..] } else { &["start", "ssh-config"][..] };
     for (given, flag, takes) in [
+        (args.machines.env_keep.is_some(), "--env-keep", &["start"][..]),
         (args.start, "--start", &["connect"][..]),
         (args.control_persist.is_some(), "--control-persist", starts),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", starts),
@@ -490,11 +495,4 @@ pub(crate) const NO_RUNTIME: i32 = EX_SOFTWARE;
 /// Why nothing was asked of the mux of `host`: none answers.
 fn no_mux(host: &str, why: &str) -> String {
     format!("no mux of {host} answers ({why}); start one with podssh mux start {host}")
-}
-
-/// That line, and its code: 255, as OpenSSH's `-O` gives with no master.
-#[cfg(unix)]
-fn say_no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
-    let _ = writeln!(err, "podssh mux: {}", no_mux(host, why));
-    podssh_ssh::EXIT_FAILURE
 }

@@ -178,6 +178,16 @@ pub(crate) fn binaries() -> Vec<PathBuf> {
 /// detached run cannot outlive this one; 70 when this binary cannot start
 /// itself.
 pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write) -> i32 {
+    start_with_env(verb, restart, name, None, err)
+}
+
+pub(crate) fn start_with_env(
+    verb: &str,
+    restart: bool,
+    name: Option<&str>,
+    env_keep: Option<&str>,
+    err: &mut dyn Write,
+) -> i32 {
     if let Some(Err(why)) = name.map(lock::check_name) {
         let _ = writeln!(err, "podssh {verb}: --detach-name {why}");
         return crate::exit_codes::EXIT_USAGE;
@@ -198,6 +208,9 @@ pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write)
     let mut tried = Vec::new();
     for program in binaries() {
         let mut cmd = Command::new(&program);
+        if let Some(list) = env_keep {
+            crate::mux::env_keep::apply(&mut cmd, list);
+        }
         child::name_it(&mut cmd);
         cmd.arg(if restart { supervise::SUPERVISE_FLAG } else { CHILD_FLAG }).args(args);
         // The run's name, and nothing of a run that started this one: a

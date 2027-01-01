@@ -204,7 +204,7 @@ pub const MUX: &[&str] = &[
      inside a fallback. Use any instead of the hash only if the program identifies the carrier. The machine's own \
      pin still applies. With --share-carrier up to 32 matching ways use separate channels on one connection. \
      They lose it together and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.",
-    "DIAL ENVIRONMENT: the program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
+    "DIAL ENVIRONMENT: --env-keep NAME,NAME on start or add limits a new mux to these inherited names and SystemRoot on Windows. A home keeps names only; stop it before changing them. The program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
      --dial-env name=value literally. Use it only for public values. For --dial-env NAME set NAME before starting \
      the guard again. For secrets use --dial-env-file FILE with a private absolute path. Each dial reads FILE again, \
      one literal name=value per line, UTF-8 up to 64 KiB. The home stores only its path. A file or a required \
