@@ -111,6 +111,17 @@ fn exercise(shell: &Path) {
     assert_eq!(json("start", &start)["replay"], true);
     assert_eq!(fs::read(dir.join("count")).unwrap(), b"run\n");
 
+    for (flags, expected) in [(&["--shell"][..], "2"), (&[][..], "x | wc -c")] {
+        let mut args = vec!["--json", "--no-tmux"];
+        args.extend_from_slice(flags);
+        args.extend(["--", "echo", "x", "|", "wc", "-c"]);
+        let reply = json("start", &args);
+        let id = reply["id"].as_str().unwrap();
+        successful(call("wait", &[id, "--timeout", "20s"]));
+        let out = String::from_utf8(successful(call("log", &[id]))).unwrap();
+        assert_eq!(out.trim(), expected);
+        successful(call("stop", &[id]));
+    }
     fs::create_dir(dir.join("job dir")).unwrap();
     let literal = [
         "--json",

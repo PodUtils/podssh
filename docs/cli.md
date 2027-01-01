@@ -2560,7 +2560,7 @@ job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or 
 
 job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.
 
-job start takes a single command string for sh or a program with literal arguments. Use --argv for a single program or --shell to join words for sh. --cwd selects the directory and --env NAME=VALUE repeats. Request receipts keep these values, so avoid secrets. job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.
+job start passes one string to sh. Multiple words are literal by default, including pipes and wildcards. Use --argv for a single program or --shell to join words for sh. --cwd selects the directory and --env NAME=VALUE repeats. Request receipts keep these values, so avoid secrets. job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.
 
 `podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]` keeps jobs
 on a far host that go on after the connection ends (T-193), and a queue of

@@ -19,7 +19,7 @@ pub const JOB_FLAGS: &[FlagRow] = &[
     row(None, "argv", None, FlagKind::Supported,
         "start: take even a single word as a literal program name", None),
     row(None, "shell", None, FlagKind::Supported,
-        "start: join all words for sh as with a single command string", None),
+        "start: restore shell expansion for multiple words; by default multiple words are literal", None),
     row(None, "env", Some("NAME=VALUE"), FlagKind::Supported,
         "start: set a variable for the command, repeatable", None),
     row(None, "cwd", Some("DIR"), FlagKind::Supported,

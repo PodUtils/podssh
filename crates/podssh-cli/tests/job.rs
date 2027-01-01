@@ -134,6 +134,7 @@ fn the_help_and_the_manual_name_each_subcommand() {
     let (code, out, _) = podssh(&home, &["job", "--help"]);
     assert_eq!(code, 0);
     assert!(out.contains("podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]"), "{out}");
+    assert!(out.split_whitespace().collect::<Vec<_>>().join(" ").contains("multiple words are literal"));
     let (code, man, _) = podssh(&home, &["man", "--no-pager", "job"]);
     assert_eq!(code, 0);
     let words =
