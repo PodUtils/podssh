@@ -241,6 +241,20 @@ pub async fn next_text(socket: &RelaySession<TcpStream>) -> serde_json::Value {
     serde_json::from_slice(&payload).expect("JSON")
 }
 
+/// The next frame of `opcode` within `limit`, past each other one: a socket
+/// that is read answers the role's Pings.
+pub async fn frame_within(socket: &RelaySession<TcpStream>, opcode: u8, limit: Duration) -> Vec<u8> {
+    let found = async {
+        loop {
+            let frame = socket.read_frame().await.expect("a frame");
+            if frame.opcode == opcode {
+                return frame.payload;
+            }
+        }
+    };
+    tokio::time::timeout(limit, found).await.expect("the frame in time")
+}
+
 /// The Close that ends `socket`: its code and reason, after any other frames.
 pub async fn closed(socket: &RelaySession<TcpStream>) -> (Option<u16>, String) {
     loop {

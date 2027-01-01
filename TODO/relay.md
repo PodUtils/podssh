@@ -7645,7 +7645,7 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`, the pinned copy of the default relay's document
   (`crates/podssh-relay/src/serve/routes.rs:176`, as this entry changed it).
 - A reverse request whose token opens no pair logged `cfg.refused(.., "reverse: forbidden", None)`, the client's words
-  alone (`crates/podssh-relay/src/serve/reverse/mod.rs:143`, as this entry changed it).
+  alone (`crates/podssh-relay/src/serve/reverse/mod.rs:145`, as this entry changed it).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`
   (`crates/podssh-relay/src/serve/policy.rs:106`).
 - SIGHUP chained `cfg.usage.lines()`, whose empty case is the line of no key
@@ -8379,7 +8379,7 @@ dropped datagrams
   each of nine refusals over HTTP/2 hung for Node v26.7.0.
 - `forward_asked.rs` took any host with brackets trimmed, and refused only digits and dots that are no IPv4 address
   (`crates/podssh-relay/src/serve/forward_asked.rs:20`).
-- `pair` read the body's form alone (`crates/podssh-relay/src/serve/reverse/mod.rs:207`).
+- `pair` read the body's form alone (`crates/podssh-relay/src/serve/reverse/mod.rs:209`).
 - iroh-relay's server counts each datagram dropped (`send_packets_dropped`: a peer gone, or its client's queue
   full) in the `Metrics` that the role gives `Clients::register`, which nothing read.
 

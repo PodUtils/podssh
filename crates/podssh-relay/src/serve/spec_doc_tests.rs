@@ -54,7 +54,7 @@ fn the_document_is_this_deployments_and_keeps_the_checked_lines() {
     assert!(protocol.iter().any(|l| l.contains("**binary** frames carry raw TCP bytes verbatim")), "{protocol:?}");
     let codes = section(&doc, "Reverse close codes");
     assert!(codes[0].contains(CONTRACT), "the contract's version in the heading: {}", codes[0]);
-    assert!(codes.iter().any(|l| l.contains("No `ready` within 15 s of `open`")), "{codes:?}");
+    assert!(codes.iter().any(|l| l.contains("No `ready` within 60 s of `open`")), "{codes:?}");
     let frame = codes.iter().find(|l| l.contains("| 1009 | bad multiplex frame | node |")).expect("the row");
     assert!(frame.contains("over 65568 (32-byte id plus 65536 payload)"), "{frame}");
 }

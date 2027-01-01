@@ -129,7 +129,7 @@ operator's part alone read GitHub's SSH banner through
 2. A `reject` text frame carries the full reason before the close. The
    reason of the close is cut to 123 bytes. (Measured 2026-10-09: a node's
    reason of 200 bytes reached the operator whole, with a Close `1011`.)
-3. Wait longer than the relay's 15 s for `ready`.
+3. Wait longer than the relay's 60 s for `ready` (15 s before its version 2027-01-02).
 
 podssh's operator (`podssh_relay::reverse::operator`, feature `pair`, T-080)
 keeps these rules. Before `ready` it keeps up to 1 MiB of input and sends
@@ -813,7 +813,7 @@ node's socket on such a stream, with no relay, no pair and no token
    of "Node" hold as they are, and the role's checks of them too.
 2. The role speaks first (`hello`). The node's first frame is a Ping, sent
    once its TARGET answered: no `open` goes before it, as the role ends a
-   session that the node does not ready within 15 s (`1013 node open
+   session that the node does not ready within 60 s (`1013 node open
    timeout`), and a node that a program starts can take longer to read.
 3. The stream is the door: whoever holds it reached the node through what
    carries it. The end-to-end channel stays on, and the operator pins the

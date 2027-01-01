@@ -360,7 +360,7 @@ def note_line(entry: dict) -> str:
 
 PLANTS = {
     "plant_bad_path": ("/v1/node/<name>", "/v1/drop/<name>", "reverse-node-path"),
-    "plant_bad_timeout": ("within 15 s of `open`", "within 45 s of `open`",
+    "plant_bad_timeout": ("within 60 s of `open`", "within 45 s of `open`",
                           "node-open-timeout"),
     "plant_bad_cap": ("over 65568 (32-byte id plus 65536 payload)",
                       "over 32768 (32-byte id plus 65536 payload)",

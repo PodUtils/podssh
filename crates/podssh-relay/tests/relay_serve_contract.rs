@@ -21,11 +21,11 @@ use std::time::Duration;
 use podssh_relay::serve::egress::Egress;
 use podssh_relay::serve::policy::Policy;
 use podssh_relay::serve::{tokens, Limits, Mint};
-use podssh_ws::frame::{OPCODE_BINARY, OPCODE_CLOSE};
+use podssh_ws::frame::{OPCODE_BINARY, OPCODE_CLOSE, OPCODE_TEXT};
 use podssh_ws::session::{close_code_and_reason, RelaySession};
 use podssh_ws::ConnectError;
 use role_harness::proxy::{self, StandIn};
-use role_harness::{closed, next, next_text, Role, LIMIT};
+use role_harness::{closed, frame_within, next, next_text, Role, LIMIT};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
@@ -213,15 +213,16 @@ async fn a_frame_in_flight_is_dropped_and_an_id_never_given_closes_the_node() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_open_that_the_node_never_answers_ends_in_15_s() {
+async fn an_open_that_the_node_never_answers_ends_at_the_contracts_limit() {
     let role = Role::start().await;
     let (pair, node) = joined(&role).await;
     let (operator, id) = opened(&role, &pair, &node).await;
-    let started = std::time::Instant::now();
-    assert_eq!(closed(&operator).await, (Some(1013), "node open timeout".into()));
-    assert!(started.elapsed() >= Duration::from_secs(14), "{:?}", started.elapsed());
-    let close = next_text(&node).await;
-    assert_eq!((close["id"].as_str(), close["reason"].as_str()), (Some(id.as_str()), Some("node open timeout")));
+    let (started, limit) = (std::time::Instant::now(), podssh_relay::serve::reverse::OPEN_WAIT);
+    let close = frame_within(&operator, OPCODE_CLOSE, limit + LIMIT);
+    let (close, told) = tokio::join!(close, frame_within(&node, OPCODE_TEXT, limit + LIMIT));
+    assert_eq!(close_code_and_reason(&close), (Some(1013), "node open timeout".into()));
+    assert!(started.elapsed() >= limit - Duration::from_secs(1), "{:?}", started.elapsed());
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&told).unwrap()["id"], id);
     // A `ready` that comes late, in the grace, is dropped as one in flight,
     // and the node's socket goes on.
     node.send_text(&format!(r#"{{"type":"ready","id":"{id}"}}"#)).await.unwrap();
