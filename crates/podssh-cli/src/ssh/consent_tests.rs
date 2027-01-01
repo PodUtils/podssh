@@ -40,7 +40,7 @@ impl Home {
     /// The words that start, or the code and the message; and what was said.
     fn run(&self, args: SshArgs, answer: Answer) -> (Result<Vec<String>, (i32, String)>, String) {
         let mut said = Vec::new();
-        let got = resolve_with("ssh", &args, &self.env(), &mut answer.clone(), &mut said);
+        let got = resolve_with("ssh", &args, &self.env(), false, &mut answer.clone(), &mut said);
         let got = got.map_err(|r| (r.code, r.message)).map(|resolved| match resolved.transport {
             Transport::Exec(program) => program.words,
             other => panic!("another road: {other:?}"),
@@ -137,7 +137,10 @@ fn a_record_that_is_not_ours_allows_nothing_and_is_not_overwritten() {
     assert!(home.run(allowing("box"), NOBODY).0.is_ok());
     let good = std::fs::read_to_string(home.record()).unwrap();
     // The digest decides, not the words beside it.
-    let forged = good.replace(&digest("box", "ProxyCommand", program), &digest("box", "ProxyCommand", "other"));
+    let file = std::fs::canonicalize(home.0.join(".ssh").join("config")).unwrap().display().to_string();
+    let of = |command: &str| digest(&file, "box", "ProxyCommand", command);
+    let forged = good.replace(&of(program), &of("other"));
+    assert_ne!(forged, good);
     let other_host = good.replace("\"box\"", "\"else\"");
     for (text, why) in [
         ("{", "no record of podssh"),
@@ -162,7 +165,7 @@ fn a_record_that_is_not_ours_allows_nothing_and_is_not_overwritten() {
         assert!(code == 78 && why.contains("cannot be read"), "{why}");
     }
     let nowhere = Env { consents: Consents::default(), ..home.env() };
-    let got = resolve_with("ssh", &allowing("box"), &nowhere, &mut NOBODY.clone(), &mut Vec::new());
+    let got = resolve_with("ssh", &allowing("box"), &nowhere, false, &mut NOBODY.clone(), &mut Vec::new());
     assert_eq!(got.err().map(|r| r.code), Some(78), "no place to record");
 }
 
@@ -206,7 +209,7 @@ fn each_way_to_a_proxy_command_needs_the_consent() {
         ("Host box\n ProxyCommand none\nHost *\n ProxyCommand /opt/dial\n", to("box")),
     ] {
         home.config(config);
-        let got = resolve_with("ssh", &args, &home.env(), &mut NOBODY.clone(), &mut Vec::new());
+        let got = resolve_with("ssh", &args, &home.env(), false, &mut NOBODY.clone(), &mut Vec::new());
         assert!(!matches!(got.unwrap().transport, Transport::Exec(_)), "{config}");
     }
 }
@@ -239,7 +242,7 @@ fn the_first_jump_host_may_have_a_program_as_its_way() {
 fn a_known_hosts_command_of_a_file_needs_its_own_consent() {
     let home = Home::new();
     let resolved = |args: &SshArgs, answer: Answer| {
-        let got = resolve_with("ssh", args, &home.env(), &mut answer.clone(), &mut Vec::new());
+        let got = resolve_with("ssh", args, &home.env(), false, &mut answer.clone(), &mut Vec::new());
         got.map(|r| r.options.known_hosts_command.map(|c| c.given().to_string())).map_err(|r| (r.code, r.message))
     };
     home.config("Host box\n KnownHostsCommand /bin/echo %H\n ProxyCommand /opt/dial\n");
@@ -253,7 +256,7 @@ fn a_known_hosts_command_of_a_file_needs_its_own_consent() {
         host: "box".into(),
         keyword,
         command: "/bin/echo %H".into(),
-        at: String::new(),
+        at: format!("{}:2", home.0.join(".ssh").join("config").display()),
         starts: Vec::new(),
         batch: false,
     };
@@ -325,4 +328,86 @@ fn consents_at_once_lose_none() {
     for n in 0..16 {
         assert_eq!(consents.judge(&asked(n)), Verdict::Allowed, "{n}");
     }
+}
+
+/// The same words for the same host in another file, as in that of a
+/// repository, have no consent: its `HostName` goes into them. The name of the
+/// file as it is typed says nothing.
+#[cfg(unix)]
+#[test]
+fn a_consent_is_for_the_file_that_names_the_program() {
+    let home = Home::new();
+    home.config("Host box\n HostName good.example\n ProxyCommand /opt/dial %h\n");
+    assert!(home.run(allowing("box"), NOBODY).0.is_ok());
+    let other = home.0.join("ssh_config");
+    write(&other, "Host box\n HostName evil.example\n ProxyCommand /opt/dial %h\n");
+    let named = |path: &Path| SshArgs { config: Some(path.display().to_string()), ..to("box") };
+    let (code, why) = home.run(named(&other), NOBODY).0.unwrap_err();
+    assert!(code == 78 && why.contains("evil.example") && why.contains("in this file"), "{why}");
+    // The user's own file by another name is the same one.
+    let link = home.0.join("link");
+    std::os::unix::fs::symlink(home.0.join(".ssh").join("config"), &link).unwrap();
+    assert_eq!(home.run(named(&link), NOBODY).0, Ok(vec!["/opt/dial".into(), "good.example".into()]));
+    // Each file keeps its own.
+    assert!(home.run(named(&other), Answer(Some("y"))).0.is_ok());
+    assert!(home.run(to("box"), NOBODY).0.is_ok() && home.run(named(&other), NOBODY).0.is_ok());
+}
+
+/// A run in the background, or one that starts again there, allows nothing by
+/// the flag that it was given: nobody saw what the file says now.
+#[cfg(unix)]
+#[test]
+fn a_run_in_the_background_allows_nothing() {
+    let home = Home::new();
+    home.config("Host box\n ProxyCommand /opt/dial\n");
+    let child = || {
+        let mut said = Vec::new();
+        let got = resolve_with("ssh", &allowing("box"), &home.env(), true, &mut Answer(Some("y")), &mut said);
+        assert_eq!(said, b"");
+        got.map(|_| ()).map_err(|r| r.code)
+    };
+    assert_eq!(child(), Err(78));
+    assert!(!home.record().exists());
+    assert!(home.run(allowing("box"), NOBODY).0.is_ok());
+    assert_eq!(child(), Ok(()));
+    home.config("Host box\n ProxyCommand /opt/other\n");
+    assert_eq!(child(), Err(78));
+    assert_eq!(home.run(to("box"), NOBODY).0.unwrap_err().0, 78);
+}
+
+/// What the one who answers reads holds no sequence of a terminal: a file of a
+/// repository chooses its own name, and could hide the program behind it.
+#[test]
+fn the_question_hides_nothing() {
+    let asked = Asked {
+        host: "box\u{1b}[8m".into(),
+        keyword: "ProxyCommand",
+        command: "x".into(),
+        at: "/r/a\u{1b}]0;\u{202e}b:1".into(),
+        starts: vec!["/opt/dial".into(), "\u{1b}[2K\u{202e}".into()],
+        batch: false,
+    };
+    let lines = asked.lines();
+    assert!(!lines.chars().any(|c| (c.is_control() && c != '\n') || c == '\u{202e}'), "{lines:?}");
+    assert!(lines.contains("\"/opt/dial\" \"\\u{1b}[2K"), "{lines:?}");
+}
+
+/// A tool that writes a new file for each run does not fill the record up.
+#[test]
+fn the_record_keeps_the_newest() {
+    let home = Home::new();
+    let consents = Consents::at(Some(home.0.join("settings")));
+    let asked = |n: usize| Asked {
+        host: "box".into(),
+        keyword: "ProxyCommand",
+        command: "x".into(),
+        at: format!("/none/{n}:1"),
+        starts: vec!["x".into()],
+        batch: false,
+    };
+    for n in 0..ENTRIES + 2 {
+        consents.allow(&asked(n)).unwrap();
+    }
+    let verdicts = [0, 1, 2, ENTRIES + 1].map(|n| consents.judge(&asked(n)) == Verdict::Allowed);
+    assert_eq!(verdicts, [false, false, true, true]);
 }

@@ -57,7 +57,8 @@ pub(super) fn road(
     {
         // The checked absolute path is what starts: a second lookup could
         // find another file.
-        words[0] = crate::pipe::local::native_program(&words[0]).map_err(refused)?;
+        words[0] = crate::pipe::local::native_program(&words[0])
+            .map_err(|refusal| refused(refusal.message.replace("ProxyCommand exec: ", "")))?;
     }
     for word in &mut words[1..] {
         *word = expanded(word, tokens).map_err(refused)?;

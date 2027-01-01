@@ -1,6 +1,8 @@
-//! What a user allowed an `ssh_config` file to start (#462): for each host the
-//! digest of the exact words of its `ProxyCommand` and of its
-//! `KnownHostsCommand` (T-1351), and the words, to name what changed. The
+//! What a user allowed an `ssh_config` file to start (#462): for each file and
+//! host the digest of the exact words of its `ProxyCommand` and of its
+//! `KnownHostsCommand` (T-1351), and the words, to name what changed. The file
+//! counts, as its `HostName` and `User` go into the words: the same line in
+//! the file of a repository is another program call. The
 //! record is `allowed-programs` beside podssh's settings, mode 0600. A file
 //! never starts a program without it: the resolver, which each command goes
 //! through, asks [`Consents::admit`], which has no way past the record.
@@ -22,6 +24,7 @@ use super::resolve::{resolve_or_refuse, Env, Resolved};
 use crate::node_install::lock::{try_hold, Tried};
 use crate::relay_settings::Refusal;
 use crate::snippets::{Asker, Prompt};
+use podssh_ws::text::one_line;
 
 const FILE: &str = "allowed-programs";
 /// The largest record that is read.
@@ -29,6 +32,9 @@ const MOST: u64 = 1 << 20;
 /// The programs that one run can name: two of the host, and two of each jump
 /// host.
 const PROGRAMS: usize = 64;
+/// The most entries that are kept, the newest: a tool can write a new file for
+/// each run.
+const ENTRIES: usize = 500;
 /// How long a run waits for another that writes the record.
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 
@@ -53,7 +59,7 @@ pub struct Asked {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Verdict {
     Allowed,
-    /// No word of this host.
+    /// No word of this host in this file.
     Unknown,
     /// Other words were allowed, which these are.
     Changed(String),
@@ -69,17 +75,20 @@ struct Record {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Entry {
+    /// The file that names it, by its one path.
+    #[serde(default)]
+    file: String,
     host: String,
     keyword: String,
     sha256: String,
     command: String,
 }
 
-/// The digest of the words for one host and one keyword, so that no entry
-/// serves another.
-fn digest(host: &str, keyword: &str, command: &str) -> String {
+/// The digest of the words for one file, one host and one keyword, so that no
+/// entry serves another.
+fn digest(file: &str, host: &str, keyword: &str, command: &str) -> String {
     let mut hash = Sha256::new();
-    for part in ["podssh allowed-programs 1", host, keyword, command] {
+    for part in ["podssh allowed-programs 1", file, host, keyword, command] {
         hash.update((part.len() as u64).to_be_bytes());
         hash.update(part.as_bytes());
     }
@@ -128,8 +137,11 @@ impl Consents {
             Ok(record) => record,
             Err(why) => return Verdict::Unreadable(why),
         };
-        match record.allowed.into_iter().find(|entry| asked.is_of(entry)) {
-            Some(entry) if entry.sha256 == digest(&asked.host, asked.keyword, &asked.command) => Verdict::Allowed,
+        let file = asked.file();
+        match record.allowed.into_iter().find(|entry| asked.is_of(&file, entry)) {
+            Some(entry) if entry.sha256 == digest(&file, &asked.host, asked.keyword, &asked.command) => {
+                Verdict::Allowed
+            }
             Some(entry) => Verdict::Changed(entry.command),
             None => Verdict::Unknown,
         }
@@ -158,10 +170,13 @@ impl Consents {
         // Read under the lock: a run beside this one may have added its own.
         let mut record = self.read()?;
         record.schema = 1;
-        record.allowed.retain(|entry| !asked.is_of(entry));
-        let sha256 = digest(&asked.host, asked.keyword, &asked.command);
+        let file = asked.file();
+        record.allowed.retain(|entry| !asked.is_of(&file, entry));
+        let over = (record.allowed.len() + 1).saturating_sub(ENTRIES);
+        record.allowed.drain(..over);
+        let sha256 = digest(&file, &asked.host, asked.keyword, &asked.command);
         let (host, keyword, command) = (asked.host.clone(), asked.keyword.to_string(), asked.command.clone());
-        record.allowed.push(Entry { host, keyword, sha256, command });
+        record.allowed.push(Entry { file, host, keyword, sha256, command });
         let text = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
         podssh_relay::cache::replace_private(path, &text, 0o600, false).map(|_| ()).map_err(said)
     }
@@ -191,8 +206,15 @@ fn hold(path: &Path) -> Result<Option<pod_core::lock::FileLock>, String> {
 }
 
 impl Asked {
-    fn is_of(&self, entry: &Entry) -> bool {
-        entry.host == self.host && entry.keyword == self.keyword
+    /// The file of `at` by its one path, so that a name from the working
+    /// directory is not another file's; as it was named, where it has none.
+    fn file(&self) -> String {
+        let named = self.at.rsplit_once(':').map_or(self.at.as_str(), |(file, _)| file);
+        std::fs::canonicalize(named).map_or_else(|_| named.to_string(), |path| path.display().to_string())
+    }
+
+    fn is_of(&self, file: &str, entry: &Entry) -> bool {
+        entry.file == file && entry.host == self.host && entry.keyword == self.keyword
     }
 
     /// The program and its arguments, each in quotes, so that a space or a
@@ -212,7 +234,7 @@ impl Asked {
             ),
             Verdict::Unreadable(why) => format!("what was allowed cannot be read, so it does not start: {why}"),
             Verdict::Unknown | Verdict::Allowed => {
-                format!("it would start {}, which nobody allowed for {host}; {allow}", self.shown())
+                format!("it would start {}, which nobody allowed for {host} in this file; {allow}", self.shown())
             }
         }
     }
@@ -222,8 +244,9 @@ impl Asked {
         format!(
             "{} of {} ({}) starts this program at each connection:\n  {}\n",
             self.keyword,
-            self.host,
-            self.at,
+            one_line(&self.host),
+            // A file's name must not hide the program from the one who answers.
+            one_line(&self.at),
             self.shown()
         )
     }
@@ -246,15 +269,18 @@ fn difference(before: &str, now: &str) -> String {
 /// `--allow-proxy-command` each program is shown and recorded; else, where a
 /// person can answer and its host has no other words on record, it is asked.
 /// Each other end is the refusal of the resolver. Nothing has started and
-/// nothing connected.
+/// nothing connected. The run in the `background` has the record alone: the one
+/// before it showed what starts and asked, and a file that changed since, also
+/// before a start again (`--restart`), was shown to nobody.
 pub fn resolve(verb: &str, args: &SshArgs, env: &Env, err: &mut dyn Write) -> Result<Resolved, Refusal> {
-    resolve_with(verb, args, env, &mut Prompt, err)
+    resolve_with(verb, args, env, crate::detach::is_child(), &mut Prompt, err)
 }
 
 fn resolve_with(
     verb: &str,
     args: &SshArgs,
     env: &Env,
+    background: bool,
     asker: &mut dyn Asker,
     err: &mut dyn Write,
 ) -> Result<Resolved, Refusal> {
@@ -262,9 +288,11 @@ fn resolve_with(
         env.consents.take();
         let got = resolve_or_refuse(args, env);
         let (Err(_), Some(Owed { asked, changed })) = (&got, env.consents.take()) else { return got };
+        if background {
+            return got;
+        }
         if args.allow_proxy_command {
-            // The run in the background is the one that was shown before.
-            if !crate::detach::is_child() && args.quiet == 0 {
+            if args.quiet == 0 {
                 for line in asked.lines().lines() {
                     let _ = writeln!(err, "podssh {verb}: {line}");
                 }

@@ -107,6 +107,14 @@ fn each_command_needs_the_consent_and_then_goes_over_the_program() {
         assert!(text(&out.stderr).contains("\"--more\" was added as word 5"), "{words:?}: {}", text(&out.stderr));
     }
     assert_eq!(starts(&k), before);
+
+    // The start asks with the flag, and its run in the background goes by the
+    // record that it made.
+    assert_eq!(podssh(&k, &["mux", "stop", "box"]).status.code(), Some(0));
+    let out = podssh(&k, &["mux", "start", "--allow-proxy-command", "box"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("--more") && starts(&k) > before, "{}", text(&out.stderr));
+    assert_eq!(podssh(&k, &["mux", "stop", "box"]).status.code(), Some(0));
 }
 
 /// A machine of a home keeps the consent that `mux add` recorded, and not the

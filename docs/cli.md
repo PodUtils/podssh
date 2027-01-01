@@ -10284,14 +10284,22 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
 `run`, `job`, `mux start`, `session start`, `edit`, `containers`, `ping` and
 `health`. Each of them takes the flag.
 
-- **A consent is for one host, one keyword and the exact words.** Its record
-  holds the SHA-256 of them, in `allowed-programs` beside podssh's settings,
+- **A consent is for one file, one host, one keyword and the exact words.** The
+  same line in another file, as in the `ssh_config` of a repository, needs its
+  own: the `HostName` and the `User` of that file would go into it. A later
+  `HostName`, `User` or `Port` in the same file asks nothing, and nor does a
+  change of the program itself: allow none in a file that others change for you
+  (a `git pull`). The record
+  holds the SHA-256 of the words, in `allowed-programs` beside podssh's settings,
   mode 0600. The record is the only gate: the flag writes it, and a run that
   does not find the words there starts nothing. `mux add` with the flag among
   the words of the way records the consent and does not keep the flag.
   Where the words changed, each command ends with 78 and names the first word
   that differs; `--allow-proxy-command` allows the new words in place of the
-  old. Another host of the same `Host *` block needs its own.
+  old. Another host of the same `Host *` block needs its own. A run in the
+  background (`-f`, `--detach`, `mux start`), also one that `--restart` starts
+  again, has the record alone: the flag allows nothing there, as nobody would
+  see it. The record keeps the newest 500.
 - **With no record** podssh asks at a terminal (`[y/N]`). With no terminal, or
   with `BatchMode yes`, it ends with 78 and names the program.
 - **No shell.** OpenSSH gives the words of `ProxyCommand` to your shell; podssh splits them
@@ -10312,7 +10320,8 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
   `ProxyCommand` of its own, with the consent of that host. That of a later
   host is not read, as OpenSSH does not read it.
 - **`KnownHostsCommand`** runs with no shell in OpenSSH too, and is split and
-  filled as there; its program is a whole path. That of a jump host is asked
+  filled as there; its program is a whole path. A name that would put an option
+  in the place of a token (`HostKeyAlias --x`) is refused. That of a jump host is asked
   for that host.
 - The host key is checked as on each other road, by `known_hosts` and
   `StrictHostKeyChecking`. The strict pin of `exec:` on the command line is not
