@@ -431,6 +431,9 @@ pub struct Handle<H: Handler> {
     /// A session channel that opens with the login (podssh's patch,
     /// vendor/patches/russh/); None where the application asked for none.
     with_login: Option<early_session::OnItsWay>,
+    /// How long the first key exchange took (podssh's patch,
+    /// vendor/patches/russh/).
+    first_exchange: std::time::Duration,
 }
 
 impl<H: Handler> Drop for Handle<H> {
@@ -962,6 +965,7 @@ impl<H: Handler> Handle<H> {
                             sender: self.sender.clone(),
                             max_packet_size,
                             window_size: window_size_ref,
+                            first_exchange: self.first_exchange,
                         },
                         read_half: ChannelReadHalf {
                             receiver,
@@ -1465,6 +1469,7 @@ where
     H: Handler + Send + 'static,
     R: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let started = Instant::now();
     // Writing SSH id, and with `first_kex_follows` the KEXINIT and the
     // guessed packet behind it, in one write.
     let mut packet_writer = PacketWriter::clear();
@@ -1556,6 +1561,7 @@ where
         step,
         config: handle_config,
         with_login,
+        first_exchange: started.elapsed(),
     })
 }
 

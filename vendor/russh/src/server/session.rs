@@ -425,6 +425,7 @@ impl Handle {
                             sender: self.sender.clone(),
                             max_packet_size,
                             window_size: window_size_ref,
+                            first_exchange: std::time::Duration::ZERO,
                         },
                         read_half: ChannelReadHalf {
                             receiver,

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
+use std::time::Duration;
 
 use bytes::Bytes;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -238,6 +239,9 @@ pub struct ChannelWriteHalf<Send: From<(ChannelId, ChannelMsg)>> {
     pub(crate) sender: Sender<Send>,
     pub(crate) max_packet_size: u32,
     pub(crate) window_size: WindowSizeRef,
+    /// How long the first key exchange of its connection took (podssh's patch,
+    /// vendor/patches/russh/)
+    pub(crate) first_exchange: Duration,
 }
 
 impl<S: From<(ChannelId, ChannelMsg)>> std::fmt::Debug for ChannelWriteHalf<S> {
@@ -564,6 +568,7 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
             sender,
             max_packet_size,
             window_size: window_size.clone(),
+            first_exchange: Duration::ZERO,
         };
 
         (
@@ -586,6 +591,12 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
 
     pub fn id(&self) -> ChannelId {
         self.write_half.id()
+    }
+
+    /// How long the first key exchange of this channel's connection took, for
+    /// a channel that a client opened: a measure of the road.
+    pub fn first_exchange(&self) -> Duration {
+        self.write_half.first_exchange
     }
 
     /// Reserve a writer slot before checking admission. Calling the returned
@@ -820,6 +831,7 @@ mod tests {
                 sender,
                 max_packet_size,
                 window_size,
+                first_exchange: Duration::ZERO,
             },
             receiver,
         )

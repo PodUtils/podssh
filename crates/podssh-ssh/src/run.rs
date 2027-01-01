@@ -437,7 +437,6 @@ where
         }
         Ok(Ok(handle)) => handle,
     };
-    crate::reply::exchanged(started.elapsed());
     // The first key exchange's binding, before the server can ask for the
     // agent: `-A` binds the agent with it (T-279).
     if let Some(binding) = handle.agent_session_binding() {
