@@ -116,6 +116,8 @@ pub mod remember;
 pub mod remote;
 mod remote_join;
 pub mod remote_spec;
+// How long the reply to a request may take, by the road's own measure.
+mod reply;
 pub mod retry;
 mod rsa_key;
 pub use rsa_key::{seeded_login_key, throwaway_login_key};

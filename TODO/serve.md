@@ -38,7 +38,7 @@ core: the handshake, a host key that does not change, and key authentication.
 1. Add crates/podssh-ssh/src/server/ (see Decision), files under 500 lines,
    with one entry point that takes a stream. Invariant: it never listens.
    Each request handler answers: russh's defaults send no reply, and a client
-   waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-26`).
+   waits (podssh: 30 s, `crates/podssh-ssh/src/reply.rs:16`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
    cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:777`).

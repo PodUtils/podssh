@@ -200,7 +200,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    (`iroh:@FILE`), never from argv.
 6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8311`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
-   `crates/podssh-ssh/src/run.rs:333-466` a typed error, so that 77 is not
+   `crates/podssh-ssh/src/run.rs:333-467` a typed error, so that 77 is not
    guessed from a message.
 7. In the same commit: `docs/cli.md`, `docs/design.md:1441-1450`, the notes,
    the examples, `docs/STATUS.md`.
@@ -584,7 +584,7 @@ running on the server (`docs/design.md:918-922`).
   an error at `crates/podssh-ssh/src/session.rs:51`. An exit status, a
   close with no status, and `~.` are other ends
   (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
-  each session (`crates/podssh-ssh/src/session.rs:193-284`).
+  each session (`crates/podssh-ssh/src/session.rs:195-286`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
   (`docs/relay.md:809-815`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:552-553`).

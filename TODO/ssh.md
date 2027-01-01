@@ -128,7 +128,7 @@ sends with its disconnect is not shown at all.
 Read:
 
 - `describe` maps `Disconnect`, `HUP`, `RecvError`, `SendError` and an
-  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:474-480`).
+  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:475-481`).
   `run` prints it first, and the relay's reason second
   (`crates/podssh-ssh/src/run.rs` lines 38-46 at `80f20bf`,
   `crates/podssh-ssh/src/relay_stream.rs:51-67`).
@@ -260,10 +260,10 @@ Read:
   After the upgrade, a relay close ends the run
   (`crates/podssh-ssh/src/run.rs`, lines 38-47 at `981b8fc`).
 - Both reported drops printed `HOST: the connection closed unexpectedly`,
-  which only the SSH handshake prints (`crates/podssh-ssh/src/run.rs:405-442`).
+  which only the SSH handshake prints (`crates/podssh-ssh/src/run.rs:405-443`).
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
-  (`crates/podssh-ssh/src/session.rs:154-189`). `-W` reads stdin only after its
+  (`crates/podssh-ssh/src/session.rs:154-191`). `-W` reads stdin only after its
   channel opens (`crates/podssh-ssh/src/forward.rs:77-117`). `-N` never reads
   stdin (`crates/podssh-ssh/src/run.rs:237-242`).
 - Measured by the reporter (read in the reports, not verified here): on one
@@ -386,7 +386,7 @@ Read:
 
 - A channel that closes with no `exit-status` and no `exit-signal` gives 255
   (`crates/podssh-ssh/src/io.rs`, line 226 at `8cf2587`,
-  `crates/podssh-ssh/src/session.rs:19-20`,
+  `crates/podssh-ssh/src/session.rs:21-22`,
   `crates/podssh-ssh/src/session.rs:50`). A channel that ends with no Close
   is `Lost`: an error, and 255 (`crates/podssh-ssh/src/io.rs:379`,
   `crates/podssh-ssh/src/session.rs:51`).
@@ -1118,8 +1118,8 @@ acceptable.
    remove M1 from the output. When M2 comes, remove it and start to copy
    stdin. A second M1 (a wrong password) ends the session with a clear
    message.
-3. When neither marker comes within 30 s (as `REPLY_WAIT`,
-   `crates/podssh-ssh/src/session.rs:25-26`), stop with 255 and say why.
+3. When neither marker comes within 30 s (as `LEAST`,
+   `crates/podssh-ssh/src/reply.rs:16`), stop with 255 and say why.
 4. `--su`, a second step: `su` reads only a terminal, so it needs `-tt`. Send
    the password only for a prompt that ends the output with no newline after
    it, before M2, and once.
@@ -1173,7 +1173,7 @@ M1, and the NOPASSWD check fails.
 2026-10-11. The markers, the command and the filter in
 `crates/podssh-ssh/src/elevate.rs:1-419`. The session wraps the command
 (`crates/podssh-ssh/src/session.rs:159-174`, the question at
-`crates/podssh-ssh/src/session.rs:351-360`), and the pump filters the output,
+`crates/podssh-ssh/src/session.rs:353-362`), and the pump filters the output,
 asks, and holds its input until the start (`crates/podssh-ssh/src/io.rs:220-243`,
 `crates/podssh-ssh/src/io.rs:443-450`). The flags at
 `crates/podssh-cli/src/flags.rs:239-244`, and their check in
@@ -1281,7 +1281,7 @@ byte boundary, and the UTF-8 test fails.
 
 2026-10-11. The recorder in `crates/podssh-ssh/src/record.rs:1-153`, which a
 session starts with the size of its start
-(`crates/podssh-ssh/src/session.rs:220-227`) and its output passes through
+(`crates/podssh-ssh/src/session.rs:222-229`) and its output passes through
 (`crates/podssh-ssh/src/io.rs:130-210`). The flag at
 `crates/podssh-cli/src/flags.rs:241-242`, its check and its file in
 `crates/podssh-cli/src/ssh/recording.rs:1-42`; the verb in
@@ -3596,7 +3596,7 @@ as the server's are russh's.
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
   `crates/podssh-ssh/src/sftp/mod.rs:177`). `describe` reads `Disconnect` and `SendError` as a
-  connection that closed (`crates/podssh-ssh/src/run.rs:477-479`); the session's open does not
+  connection that closed (`crates/podssh-ssh/src/run.rs:478-480`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
@@ -7213,7 +7213,7 @@ exited 0 with no line.
 1. A write of the channel's data or of a frame that fails for another cause than EPIPE is said at once, "the output
    could not be written: WHY; the session ends" (`gone` in `crates/podssh-ssh/src/io/msg.rs`), and kept in the
    session's record (`crate::outcome::unwritten`); the session then ends as for a closed stdout, with no second line.
-2. `session::code` gives 74 (`UNWRITTEN`, `crates/podssh-ssh/src/session.rs:24`) for a status of 0, or no status,
+2. `session::code` gives 74 (`UNWRITTEN`, `crates/podssh-ssh/src/session.rs:26`) for a status of 0, or no status,
    after such a write; a nonzero status, Ctrl-C and a lost link keep theirs. `ssh`, `run` and each caller of
    `session::run` take it.
 3. EXIT STATUS's row of 74 names `ssh` and `run`; `docs/cli.md` too.

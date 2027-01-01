@@ -14,6 +14,8 @@ use crate::io;
 use crate::keep::Ask;
 use crate::log::Log;
 use crate::options::{Agent, Elevate, Options, Request, RequestTty};
+pub(crate) use crate::reply::wait_reply;
+use crate::reply::Reply;
 use crate::terminal;
 
 /// The exit code when the session ends without an exit status (OpenSSH: 255).
@@ -22,8 +24,6 @@ const NO_STATUS: i32 = 255;
 /// sysexits' `EX_IOERR`, pod-core's `Class::IoErr`, as for each command of
 /// podssh (T-1047, T-1120); the test below holds it to the class.
 pub const UNWRITTEN: i32 = 74;
-/// How long to wait for the server to answer a pty or session request.
-const REPLY_WAIT: Duration = Duration::from_secs(30);
 
 /// Run `opts.request` on a new session channel.
 pub async fn run(handle: &Handle<Client>, opts: &Options, host: &str, log: &Arc<Log>) -> Result<i32, String> {
@@ -184,8 +184,10 @@ pub async fn attach(
     }
     let frames = crate::frames::answered(&mut channel, &mut early, (frames_asked, scroll), log).await?;
     let rtt = crate::predict::answered(&mut channel, &mut early, predict_at, log).await?;
-    if !wait_reply(&mut channel, &mut early).await? {
-        return Err(format!("the server refused to start {what}"));
+    match crate::reply::reply(&mut channel, &mut early).await? {
+        Reply::Yes => {}
+        Reply::No => return Err(format!("the server refused to start {what}")),
+        Reply::Silent(wait) => return Err(unanswered(&what, wait)),
     }
 
     // Raw mode only when the server runs the line discipline (a pty) and the
@@ -359,22 +361,9 @@ fn question(how: Elevate, opts: &Options, host: &str) -> String {
     }
 }
 
-/// Wait for the reply to a request sent with `want_reply`. Messages that
-/// arrive first are kept for the pump. Silence for [`REPLY_WAIT`] counts as a
-/// refusal (RFC 4254 gives the reply no reason, and a server may never send
-/// one). The `sftp` subsystem of [`crate::sftp`] waits the same way.
-pub(crate) async fn wait_reply(channel: &mut Channel<Msg>, early: &mut Vec<ChannelMsg>) -> Result<bool, String> {
-    let deadline = tokio::time::Instant::now() + REPLY_WAIT;
-    loop {
-        match tokio::time::timeout_at(deadline, channel.wait()).await {
-            Err(_) => return Ok(false),
-            Ok(None) => return Err("the server closed the session".into()),
-            Ok(Some(ChannelMsg::Success)) => return Ok(true),
-            Ok(Some(ChannelMsg::Failure)) => return Ok(false),
-            Ok(Some(ChannelMsg::WindowAdjusted { .. })) => {}
-            Ok(Some(other)) => early.push(other),
-        }
-    }
+/// The line of a server that said nothing to the request for `what`.
+fn unanswered(what: &str, wait: Duration) -> String {
+    format!("the server gave no answer within {} s to the request for {what}: it may run there", wait.as_secs())
 }
 
 /// `SetEnv` pairs, then local variables matching a `SendEnv` pattern.
