@@ -39,6 +39,8 @@ pub(in crate::mux) struct Patience {
     limit: Duration,
     /// The end of the whole wait, whatever the mux says.
     end: Option<Instant>,
+    /// The same for a next try, once `end` was taken away.
+    first_end: Option<Instant>,
 }
 
 impl Patience {
@@ -46,7 +48,7 @@ impl Patience {
     pub(in crate::mux) fn new(host: &str, within: Option<Duration>) -> Patience {
         let now = Instant::now();
         let end = within.map(|within| now + within.min(MOST) + GRACE);
-        Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end }
+        Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end, first_end: end }
     }
 
     pub(in crate::mux) fn for_exec(host: &str, within: Option<Duration>) -> Self {
@@ -54,6 +56,7 @@ impl Patience {
         if let Some(wait) = within {
             // The result still needs time to reach the caller's stderr.
             patience.end = Some(patience.began + wait.min(MOST) - crate::mux::given::report_time(wait));
+            patience.first_end = patience.end;
             if wait >= Duration::from_secs(2) {
                 patience.line = patience.line.min(patience.began + wait / 2);
             }
@@ -64,6 +67,22 @@ impl Patience {
     /// What was asked runs, and nothing but its own end is waited for.
     pub(in crate::mux) fn unbounded(&mut self) {
         self.end = None;
+    }
+
+    /// Nothing ran after all: the next try has what is left of the wait.
+    pub(in crate::mux) fn bounded_again(&mut self) {
+        self.end = self.first_end;
+    }
+
+    /// An engine of an older podssh, which has the whole wait for itself, is
+    /// heard out: it alone knows whether the command went.
+    pub(in crate::mux) fn hears_out(&mut self) -> bool {
+        let later = self.first_end.map(|end| end + GRACE);
+        let more = self.end.is_some() && self.end < later && Instant::now() < self.heard + self.limit;
+        if more {
+            self.end = later;
+        }
+        more
     }
 
     pub(in crate::mux) fn bounded(&self) -> bool {

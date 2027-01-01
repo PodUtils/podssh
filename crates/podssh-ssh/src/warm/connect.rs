@@ -28,7 +28,7 @@ const LINGER: Duration = if cfg!(windows) { Duration::ZERO } else { Duration::fr
 
 /// A client that leaves ends stdin and, by its last word, the stream too, in
 /// either order: for so long the end of the stream waits for that of stdin.
-const LEAVES: Duration = Duration::from_millis(200);
+const LEAVES: Duration = Duration::from_secs(1);
 
 /// Which side ended the copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +125,7 @@ fn join(
     while end == End::Stream && Instant::now() < until {
         if client_left.load(Ordering::SeqCst) {
             end = End::Client;
+            break;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -225,6 +226,7 @@ where
     while end == End::Stream && Instant::now() < until {
         if client_left.load(Ordering::SeqCst) {
             end = End::Client;
+            break;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }

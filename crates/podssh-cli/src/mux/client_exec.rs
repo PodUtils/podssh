@@ -251,10 +251,13 @@ async fn carry(
     loop {
         match attempt(at, &mut patience, host, &mut input, &mut kept, keys, tell).await {
             Ok(end) => return end,
-            Err(_) if again && kept.is_some() && patience.lasts() => {
+            Err(end) => {
+                patience.bounded_again();
+                if !(again && kept.is_some() && patience.lasts()) {
+                    return *end;
+                }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            Err(end) => return *end,
         }
     }
 }

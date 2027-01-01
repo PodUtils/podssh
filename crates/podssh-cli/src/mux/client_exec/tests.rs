@@ -224,6 +224,41 @@ async fn a_command_that_runs_has_no_limit() {
     }
 }
 
+/// An engine of an older podssh has the whole wait for itself, and says at its
+/// end that nothing was sent: the client is there to hear it.
+#[tokio::test(start_paused = true)]
+async fn an_older_engine_is_heard_out() {
+    let (near, mut far) = tokio::io::duplex(1 << 16);
+    let engine = async {
+        Frames::default().next(&mut far).await.unwrap().unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let why = Why::new("not sent", "sessions_full", "retry");
+        frame::write(&mut far, Kind::Reply, &frame::refused(75, &why)).await.unwrap();
+    };
+    let (tell, _events) = mpsc::channel(16);
+    let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)));
+    let (at, mut input) = (Found::At("mux".into()), None);
+    let mut keys = Keys::none();
+    let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
+    let (got, ()) = tokio::join!(client, engine);
+    let end = got.map_err(|end| end.line).expect("it said so");
+    assert_eq!((end.sent, end.ended.code), (false, 75));
+}
+
+/// An engine that is killed before the answer leaves the next try what is left
+/// of the wait.
+#[tokio::test(start_paused = true)]
+async fn the_next_try_has_the_rest_of_the_wait() {
+    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)));
+    patience.unbounded();
+    tokio::time::advance(Duration::from_secs(4)).await;
+    patience.bounded_again();
+    assert!(patience.lasts());
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(!patience.lasts());
+}
+
 /// The time is over at the very word that the command can go: the client keeps
 /// its answer back, and may say that nothing ran.
 #[tokio::test(start_paused = true)]

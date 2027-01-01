@@ -46,6 +46,12 @@ struct Known {
 }
 
 impl Known {
+    /// Whether the engine has the command and asks for no answer, as one of an
+    /// older podssh.
+    fn may_have_gone(&self) -> bool {
+        self.submitted.get() && !self.asks.get() && !self.answered.get()
+    }
+
     /// Whether no byte of the command can have gone out.
     fn nothing_went(&self) -> bool {
         !self.submitted.get() || self.asks.get() && !self.answered.get()
@@ -184,6 +190,7 @@ pub(super) async fn exchange(
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
         let event = match got {
+            Err(()) if known.may_have_gone() && !patience.lasts() && patience.hears_out() => continue,
             Err(()) => match patience.due() {
                 Ok(Some(line)) => Event::Said(line),
                 Ok(None) => continue,
