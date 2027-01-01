@@ -84,7 +84,8 @@ fn exercise(shell: &Path) {
     assert_eq!(job["stdout_bytes"], 3);
     assert_eq!(job["stderr_bytes"], 3);
     assert_eq!(job["bytes"], 6);
-    assert!(job["ended_s"].is_number());
+    assert!(job["started_s"].as_u64().unwrap() <= job["ended_s"].as_u64().unwrap());
+    assert!(job["signal"].is_null());
     let listed = json("list", &["--json"]);
     assert_eq!(listed["jobs"][0]["id"], id);
     assert_eq!(listed["jobs"][0]["exit_code"], 7);
@@ -96,6 +97,22 @@ fn exercise(shell: &Path) {
     assert_eq!(json("start", &start)["replay"], true);
     assert_eq!(fs::read(dir.join("count")).unwrap(), b"run\n");
 
+    for (cmd, code) in [("exit 143", 143), ("kill -TERM $$", 143), ("exit 128", 128)] {
+        let reply = json("start", &["--json", "--no-tmux", "--", cmd]);
+        let id = reply["id"].as_str().unwrap();
+        assert_eq!(call("wait", &[id, "--timeout", "20s"]).status.code(), Some(code));
+        let status = json("status", &[id, "--json"]);
+        let job = &status["job"];
+        assert_eq!(job["status"], code);
+        if code == 143 {
+            assert_eq!(job["signal"], "maybe");
+            assert!(job["exit_code"].is_null());
+        } else {
+            assert_eq!(job["exit_code"], code);
+            assert!(job["signal"].is_null());
+        }
+        successful(call("stop", &[id]));
+    }
     if cfg!(target_os = "linux") && on_path("setsid").is_some() {
         // Both ancestors exit before inspection. Only the environment links this new session.
         let cmd = "(setsid sh -c 'echo $$ > orphan; exec sleep 60' </dev/null >/dev/null 2>&1 &)";

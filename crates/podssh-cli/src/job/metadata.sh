@@ -1,15 +1,15 @@
 # Extra fields only for machine-readable inspection. Missing facts of an
 # older record stay unknown. File sizes can change while a job is writing.
-record_end() {
+record_time() {
     if command -v date >/dev/null; then
-        ended=$(date +%s) && printf '%s\n' "$ended" >"$d/ended"
+        date +%s >"$d/$1" 2>/dev/null || :
     fi
 }
 
 detail_row() {
     printf 'meta'
     for key in child.pid child.birth ended; do
-        value=$(cat "$d/$key" 2>/dev/null) || value=-
+        IFS= read -r value 2>/dev/null <"$d/$key" || value=-
         printf '\t%s' "$value"
     done
     for key in out stdout stderr; do
@@ -19,6 +19,8 @@ detail_row() {
         fi
         printf '\t%s' "$value"
     done
+    IFS= read -r value 2>/dev/null <"$d/started" || value=-
+    printf '\t%s' "$value"
     inspect_marks
     marks_row
 }

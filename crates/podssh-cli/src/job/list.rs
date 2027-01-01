@@ -111,7 +111,7 @@ pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
     let mut result = Vec::new();
     for [metadata, row] in pairs {
         let meta: Vec<_> = metadata.split('\t').collect();
-        if meta.len() != 11 || meta[0] != "meta" {
+        if meta.len() != 12 || meta[0] != "meta" {
             return None;
         }
         let number = |n: usize| match meta[n].trim() {
@@ -121,10 +121,12 @@ pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
         let job = parse_line(row)?;
         result.push(serde_json::json!({
             "id": job.id, "command": job.command, "started_ms": job.started_ms,
-            "processes": processes(&meta[7..])?, "state": job.state, "status": job.status, "pid": number(1)?,
+            "processes": processes(&meta[8..])?, "started_s": number(7)?, "state": job.state, "status": job.status, "pid": number(1)?,
             "pid_start_ticks": number(2)?, "ended_s": number(3)?, "bytes": number(4)?.or_else(|| number(5)??.checked_add(number(6)??)),
             "stdout_bytes": number(5)?, "stderr_bytes": number(6)?,
-            "exit_code": job.status.filter(|s| *s < 128), "signal": null,
+            // POSIX wait loses the distinction. kill -l only decodes the same number.
+            "exit_code": job.status.filter(|s| *s <= 128),
+            "signal": job.status.filter(|s| *s > 128).map(|_| "maybe"),
         }));
     }
     Some(result)

@@ -150,6 +150,7 @@ leads() {
 }
 
 start_command() {
+    record_time started
     mark=
     if [ -f "$d/mark" ]; then IFS= read -r mark <"$d/mark" || exit 1; fi
     if [ -f "$d/stdout" ]; then
@@ -224,7 +225,7 @@ runplain() {
     if [ -z "$runner_ticks" ] || { read_birth "$tick" 2>/dev/null && [ "$birth_ticks" = "$tick_ticks" ]; }; then
         kill -KILL "$tick" 2>/dev/null
     fi
-    record_end
+    record_time ended
     put "$d" status "$s"
     printf 'done\n' >"$d/state"
 }

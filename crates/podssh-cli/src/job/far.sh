@@ -272,7 +272,7 @@ job)
     start_command
     wait "$kid"
     s=$?
-    record_end
+    record_time ended
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"
     ;;
