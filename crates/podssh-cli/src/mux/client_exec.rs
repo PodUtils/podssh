@@ -142,16 +142,15 @@ fn through(
     };
     let ask = request(args, &Op::Exec(ask));
     let within = args.within.map(Duration::from_secs);
-    let deadline = args.deadline;
     let check = within.map(|_| request(args, &Op::Check));
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();
     let carrying = move || {
         let end = runtime.block_on(async {
-            let mut patience = Patience::for_exec(&host, within, deadline);
+            let mut patience = Patience::for_exec(&host, within);
             // A bounded exec can still report definite non-delivery when its local
-            // mux is frozen. This question uses only IPC and shares the exec deadline.
+            // mux is frozen. This question uses only IPC and shares the limit.
             if let Some(check) = check {
                 let mut say = |line| drop(tell.try_send(Event::Said(line)));
                 if let Err(failed) = ask_before(&at, &host, &check, &mut patience, &mut say).await {
@@ -189,16 +188,12 @@ fn written(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> End {
-    let late = |wrote: &std::io::Result<()>| wrote.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::TimedOut);
     let mut unwritten = None;
     loop {
         match events.blocking_recv() {
             Some(Event::Stdout(data)) => {
                 let data = screen.output(false, data, err);
                 let wrote = out.write_all(&data).and_then(|()| out.flush());
-                if late(&wrote) {
-                    return output_late();
-                }
                 if wrote.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) {
                     unread.notify_one();
                 }
@@ -206,9 +201,7 @@ fn written(
             }
             Some(Event::Stderr(data)) => {
                 let data = screen.output(true, data, err);
-                if late(&err.write_all(&data).and_then(|()| err.flush())) {
-                    return output_late();
-                }
+                let _ = err.write_all(&data).and_then(|()| err.flush());
             }
             Some(Event::Said(line)) => screen.said(out, err, &line),
             Some(Event::Help(text)) => screen.help(err, &text),
@@ -225,12 +218,6 @@ fn written(
             None => return End::failed(Failed::of("the thread of the stream ended".into(), NO_RUNTIME), true),
         }
     }
-}
-
-fn output_late() -> End {
-    let line = "the output reader timed out; the command may have run".to_string();
-    let why = Why::new(line.clone(), "no_answer", outcome::UNKNOWN);
-    End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
 /// The end of a command whose output nobody reads, `wait` after its reader

@@ -76,3 +76,24 @@ fn programs_that_stand_still_hold_no_other_machine_up() {
     assert_ne!(waits.wait().unwrap().code(), Some(0));
     wait("no program is left", Duration::from_secs(5), || hung(&lab).is_empty().then_some(()));
 }
+
+/// `--wait` bounds the wait until a command is sent, and never one that runs,
+/// nor a reader of its output that takes its time.
+#[test]
+fn a_command_that_runs_outlives_the_limit_of_its_wait() {
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    let out = lab.typed(&["exec", "-n", "--wait", "1", "m1", "sleep 4; echo late; exit 3"], b"");
+    assert_eq!((out.status.code(), &*text(&out.stdout), &*text(&out.stderr)), (Some(3), "late\n", ""));
+
+    let mut slow = std::process::Command::new(mux_home_kit::program());
+    slow.args(["mux", "--home"]).arg(&lab.home.dir);
+    slow.args(["exec", "-n", "--wait", "1", "m1", "head -c 3000000 /dev/zero; echo end"]);
+    let mut slow = slow.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(3));
+    let mut got = Vec::new();
+    std::io::Read::read_to_end(&mut slow.stdout.take().unwrap(), &mut got).unwrap();
+    let out = slow.wait_with_output().unwrap();
+    assert_eq!((out.status.code(), &*text(&out.stderr)), (Some(0), ""));
+    assert_eq!((got.len(), got.ends_with(b"\0end\n")), (3_000_004, true));
+}

@@ -68,7 +68,7 @@ async fn an_expired_budget_sends_no_request() {
     let at = Found::At("mux".into());
     let (tell, _events) = mpsc::channel(4);
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
-    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(1)), None);
+    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(1)));
     tokio::time::advance(Duration::from_secs(1)).await;
     let result =
         exchange(Box::new(socket), &at, &mut patience, "box", &mut None, &mut kept, &mut Keys::none(), &tell).await;
@@ -170,7 +170,7 @@ async fn nothing_ran_until_the_answer_was_written() {
         });
         let (tell, _events) = mpsc::channel(16);
         let mut kept = Some(frame::encode(Kind::Request, b"{}"));
-        let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)), None);
+        let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)));
         let at = Found::At("mux".into());
         let got =
             exchange(Box::new(near), &at, &mut patience, "box", &mut None, &mut kept, &mut Keys::none(), &tell).await;
@@ -182,6 +182,45 @@ async fn nothing_ran_until_the_answer_was_written() {
         assert_eq!(again, matches!(then, Ends | Breaks) && !sent, "{words:?} {then:?}");
         assert!(kept.is_some() || !again, "{words:?} {then:?}: nothing is left to send again");
         engine.await.unwrap();
+    }
+}
+
+/// The limit is for the wait until a command is sent: one that runs has the time
+/// that it takes, says nothing meanwhile, and nobody calls its mux silent.
+#[tokio::test(start_paused = true)]
+async fn a_command_that_runs_has_no_limit() {
+    for (asks, within) in [(true, Some(1)), (true, Some(5)), (true, None), (false, Some(1))] {
+        let (near, mut far) = tokio::io::duplex(1 << 16);
+        let engine = async {
+            let mut frames = Frames::default();
+            frames.next(&mut far).await.unwrap().unwrap();
+            if asks {
+                frame::write(&mut far, Kind::Asks, b"").await.unwrap();
+            }
+            frame::write(&mut far, Kind::Sent, b"").await.unwrap();
+            if asks {
+                assert_eq!(frames.next(&mut far).await.unwrap().unwrap().0, Kind::Go);
+            }
+            // The server's yes comes late, and the command says nothing long.
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            frame::write(&mut far, Kind::Reply, &frame::ok(serde_json::Map::new())).await.unwrap();
+            tokio::time::sleep(Duration::from_secs(900)).await;
+            let end = Ended { code: 7, signal: None, lost: false, why: None };
+            frame::write(&mut far, Kind::Exit, &end.encode(true)).await.unwrap();
+        };
+        let (tell, mut events) = mpsc::channel(16);
+        let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+        let mut patience = Patience::for_exec("box", within.map(Duration::from_secs));
+        let (at, mut input) = (Found::At("mux".into()), None);
+        let mut keys = Keys::none();
+        let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
+        let (got, ()) = tokio::join!(client, engine);
+        let end = got.map_err(|end| end.line).expect("it ran");
+        assert_eq!((end.sent, end.ended.code, end.line), (true, 7, None), "{asks} {within:?}");
+        drop(tell);
+        while let Some(event) = events.recv().await {
+            assert!(!matches!(event, Event::Said(_)), "{asks} {within:?}: a line for nothing");
+        }
     }
 }
 
@@ -201,7 +240,7 @@ async fn an_answer_is_not_given_past_the_time() {
     };
     let (tell, _events) = mpsc::channel(16);
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
-    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)), None);
+    let mut patience = Patience::for_exec("box", Some(Duration::from_secs(5)));
     let (at, mut input) = (Found::At("mux".into()), None);
     let mut keys = Keys::none();
     let client = exchange(Box::new(near), &at, &mut patience, "box", &mut input, &mut kept, &mut keys, &tell);
@@ -270,7 +309,7 @@ async fn a_signal_ends_a_session_whatever_the_engine_does() {
         let mut input = Some(keys_in);
         let mut kept = Some(frame::encode(Kind::Request, b"{}"));
         let mut keys = Keys::none();
-        (keys.local, keys.session) = (true, true);
+        keys.local = true;
         let mut patience = Patience::new("box1", None);
         let ask = exchange(Box::new(socket), &at, &mut patience, "box1", &mut input, &mut kept, &mut keys, &tell);
         let other = async {

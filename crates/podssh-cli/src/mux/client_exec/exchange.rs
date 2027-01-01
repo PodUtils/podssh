@@ -92,7 +92,7 @@ pub(super) async fn exchange(
     let known = Known::default();
     let goes = Notify::new();
     let (turn, turned) = (Turn::default(), Notify::new());
-    let (session, local) = (keys.session, keys.local);
+    let local = keys.local;
     let up = async {
         known.submitted.set(true);
         let mut ahead = first.len();
@@ -172,14 +172,14 @@ pub(super) async fn exchange(
         // of the patience: a program that stood still finds both at once.
         // Reaching the mux can use the whole budget. A ready writer must
         // submit neither the request nor the answer after that.
-        let got = if (replied || known.nothing_went()) && patience.bounded() && !patience.lasts() {
+        let got = if !replied && known.nothing_went() && patience.bounded() && !patience.lasts() {
             Err(())
         } else {
             tokio::select! {
                 biased;
                 got = frames.next(&mut rd) => Ok(got),
                 stop = &mut up => return Ok(End::stopped(stop)),
-                () = tokio::time::sleep_until(patience.next()), if !replied || patience.bounded() => Err(()),
+                () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
             }
         };
         patience.heard_if(matches!(got, Ok(Ok(Some(_)))));
@@ -204,8 +204,13 @@ pub(super) async fn exchange(
                 continue;
             }
             Ok(Ok(Some((Kind::Sent, _)))) if !replied => {
-                // Of an older engine the command goes out with this word.
+                // Of an older engine the command goes out with this word. The
+                // limit was for the wait until then: one that runs has the
+                // time that it takes. A word past the limit gets no answer.
                 if !std::mem::replace(&mut sent, true) {
+                    if patience.lasts() {
+                        patience.unbounded();
+                    }
                     goes.notify_one();
                 }
                 continue;
@@ -218,10 +223,7 @@ pub(super) async fn exchange(
                     }
                     replied = true;
                     **kept.borrow_mut() = None;
-                    // A session lasts as long as its user wants.
-                    if session {
-                        patience.unbounded();
-                    }
+                    patience.unbounded();
                     turn.began.set(local.then(Signals::new));
                     turned.notify_one();
                     Event::Began

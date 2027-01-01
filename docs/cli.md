@@ -8589,7 +8589,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   a socket or a pipe that is there and gives no answer is waited for, with a
   line after 6 s and then every 5 s, for 60 s or `--wait SECONDS`; then 75,
   `reason_code` `no_answer` while no command can have gone. A bounded exec first asks the local mux to answer.
-  Its wait also covers the exit status and a blocked stdout or stderr.
+  Its wait ends once the command goes out: that runs as long as it takes.
   It is never "no mux" (69), and no second one is made.
 - **Whether a command went** (`crates/podssh-cli/src/mux/client_exec/exchange.rs`, `crates/podssh-cli/src/mux/engine/exec.rs`):
   once a session is there the mux says so, and sends the command only after the client answered. Until the client
@@ -8857,7 +8857,7 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   in its first message (`machine`), then goes on as with the mux of one host; `connect` waits for a word that the
   process took it, so that a stock `ssh` misses no change of the process. A name that no machine has gives 78
   (`no_such_machine`), where no mux of a host by that name runs. `connect --wait SECONDS` bounds how long a command
-  of that `ssh` waits for a machine that is away (255 then). It also bounds local IPC setup and a blocked stream write, and `ssh-config --wait SECONDS` writes it into the
+  of that `ssh` waits for a machine that is away (255 then). It also bounds the way to the mux, and never a session that is up, and `ssh-config --wait SECONDS` writes it into the
   block: the `ConnectTimeout` of `ssh` ends at the mux and bounds no such wait.
 - **Ways and dials.** After three failures of a way the next `--fallback` is tried; the first way is tried again
   after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. A home connects

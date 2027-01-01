@@ -195,10 +195,7 @@ fn join_async(at: &Found, args: &MuxArgs, seen: bool) -> Result<std::io::Result<
             }
         };
         let stream = setup_within(bound, setup).await?;
-        Ok(match within {
-            Some(limit) => connect::stdio_bounded(stream, limit).await,
-            None => connect::stdio(stream).await,
-        })
+        Ok(connect::stdio(stream).await)
     });
     // The thread of stdin may wait in its read still.
     runtime.shutdown_background();

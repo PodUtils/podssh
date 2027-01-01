@@ -80,7 +80,6 @@ pub(super) fn plan(ssh: &SshArgs, shell: bool, err: &mut dyn Write) -> Result<(K
         resize,
         signals: None,
         local,
-        session: shell || wanted(ssh, shell).0,
     };
     let screen = Screen {
         local,
@@ -131,15 +130,13 @@ pub(super) struct Keys {
     signals: Option<Signals>,
     /// The terminal goes raw once the session runs.
     pub local: bool,
-    /// Its end is the user's: no wait for the start bounds it.
-    pub session: bool,
 }
 
 impl Keys {
     /// Those of a command with no terminal.
     #[cfg(test)]
     pub(super) fn none() -> Keys {
-        Keys { pty: None, gate: None, escapes: None, resize: None, signals: None, local: false, session: false }
+        Keys { pty: None, gate: None, escapes: None, resize: None, signals: None, local: false }
     }
 
     /// The session runs. `signals` were caught before the terminal went raw.
