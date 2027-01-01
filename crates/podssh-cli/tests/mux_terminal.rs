@@ -161,8 +161,9 @@ fn with_no_terminal_here_it_is_as_ssh_has_it() {
         assert!(err.contains(no), "{way:?}: {err}");
         let (code, out, _) = run(&["-tt"], &["stty size; exit 4"], b"");
         // A pty of no size breaks full-screen programs: podssh gives it one.
-        let size = if way == Way::Stock { "0 0\r\n" } else { "24 80\r\n" };
-        assert_eq!((code, out.as_str()), (Some(4), size), "{way:?}");
+        // BusyBox's stty has no numbers for none.
+        let sizes = if way == Way::Stock { &["0 0\r\n", "stty: standard input\r\n"][..] } else { &["24 80\r\n"] };
+        assert!(code == Some(4) && sizes.contains(&out.as_str()), "{way:?}: {code:?} {out:?}");
         let (code, out, err) = run(&["-T"], &[], b"echo from$((1+1))\nexit 6\n");
         assert_eq!((code, out.contains("from2")), (Some(6), true), "{way:?}: {out:?} {err}");
         if way != Way::Stock {

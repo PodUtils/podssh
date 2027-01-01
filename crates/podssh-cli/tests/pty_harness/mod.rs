@@ -37,7 +37,9 @@ fn settings_of(path: &str) -> Settings {
     assert_eq!(unsafe { libc::tcgetattr(end.as_raw_fd(), now.as_mut_ptr()) }, 0, "tcgetattr");
     // SAFETY: tcgetattr returned 0.
     let now = unsafe { now.assume_init() };
-    ([now.c_iflag, now.c_oflag, now.c_cflag, now.c_lflag].map(u64::from), now.c_cc.to_vec())
+    // Linux fills 19 of them; musl's struct has more, and leaves those as they were.
+    let keys = if cfg!(target_os = "linux") { 19 } else { now.c_cc.len() };
+    ([now.c_iflag, now.c_oflag, now.c_cflag, now.c_lflag].map(u64::from), now.c_cc[..keys].to_vec())
 }
 
 impl Pty {
