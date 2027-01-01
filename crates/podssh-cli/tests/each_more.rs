@@ -318,3 +318,37 @@ fn script_upload_is_complete_before_execution() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_silent_watch_host_does_not_trigger_a_login_storm() {
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let finished = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let count = scope.spawn(|| {
+            let mut attempts = 0;
+            while let Ok((connection, _)) = listener.accept() {
+                if finished.load(Ordering::Acquire) {
+                    break;
+                }
+                attempts += 1;
+                drop(connection);
+            }
+            attempts
+        });
+        let out = Command::new(program())
+            .args(["each", "--direct", "-F", "none", "--watch", "0.02", "--timeout", "0.8", "--jsonl"])
+            .arg(address.to_string())
+            .output();
+        finished.store(true, Ordering::Release);
+        let _ = TcpStream::connect(address);
+        assert_eq!(count.join().unwrap(), 1);
+        let out = out.unwrap();
+        assert!(out.status.success());
+        let event: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(event["event"], "machine.silent");
+    });
+}

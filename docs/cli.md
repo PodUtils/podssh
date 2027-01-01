@@ -2054,7 +2054,7 @@ maximum), `--hosts-file -` for stdin, `--all` for literal ssh_config names (opti
 exchange of mux exec, with no fallback to a new login. Its destination is the machine name.
 
 `--watch SECONDS HOSTS [-- COMMAND]` reuses each login. An unreachable host gives `machine.silent` once,
-recovery `machine.back`, a changed Linux boot id `machine.restarted`. `--disk-limit PERCENT` gives
+recovery `machine.back`. Failed logins back off from at least one second to the longer of one minute and the polling interval. Each host reports a changed Linux boot id `machine.restarted`. `--disk-limit PERCENT` gives
 `disk.full` on first reaching the threshold for /, including at startup. A change from the previous command
 exit gives `command.changed`. Command output is discarded. Samples have 30 seconds by default, adjustable
 with `--host-timeout`. Stop with Ctrl-C or `--timeout`. `--jsonl` writes each change. Only `--hook PROGRAM`

@@ -6514,6 +6514,10 @@ gives the same events (`silent`, `back`, `restarted` by the boot id, a full disk
 
 A kill, a silent link, a restart and a tunnel change each give their one event with the right words, in a test. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+Watch reuses a healthy SSH login and delays further attempts for each unavailable host. The OpenSSH test compares the connection across samples and counts hook calls. A paused clock covers a twelve-hour outage and recovery. Mux tunnel events remain open.
+
 # T-1311: Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time
 
 **Source:** dot-bridge's needs, 2026-12-25 (the design of the warm mux), no issue

@@ -65,6 +65,8 @@ impl Watch {
 #[derive(Default)]
 struct State {
     silent: bool,
+    retry_at: Option<Instant>,
+    delay: Duration,
     boot: Option<String>,
     full: Option<bool>,
     status: Option<u32>,
@@ -72,12 +74,23 @@ struct State {
 }
 
 impl State {
+    fn due(&self) -> bool {
+        self.retry_at.is_none_or(|at| Instant::now() >= at)
+    }
+
     fn change(&mut self, sample: Option<(&str, u32)>, w: &Watch) -> Vec<&'static str> {
         let mut events = vec![];
         let Some((data, code)) = sample else {
             if !self.silent {
                 events.push("machine.silent");
             }
+            // Healthy hosts keep their cadence while an offline one backs off.
+            self.delay = if self.silent {
+                self.delay.saturating_mul(2).min(w.every.max(Duration::from_secs(60)))
+            } else {
+                w.every.max(Duration::from_secs(1))
+            };
+            self.retry_at = Some(Instant::now() + self.delay);
             self.silent = true;
             self.handles.clear();
             return events;
@@ -85,6 +98,7 @@ impl State {
         if self.silent {
             events.push("machine.back");
             self.silent = false;
+            self.retry_at = None;
         }
         let mut lines = data.lines();
         if let Some(id) = lines.next().filter(|v| !v.is_empty())
@@ -145,7 +159,7 @@ pub(super) async fn run(
         }
         loop {
             let start = Instant::now();
-            let mut samples = stream::iter(plans.iter().zip(&mut states))
+            let mut samples = stream::iter(plans.iter().zip(&mut states).filter(|(_, state)| state.due()))
                 .map(|(p, state)| async move {
                     let (sample, _) = podssh_ssh::outcome::scoped(timeout(limit, state.sample(p, limit))).await;
                     (p, state, sample.ok().flatten())
@@ -195,4 +209,24 @@ fn edges() {
     let back = Some(("b\n90%", 1));
     assert_eq!(s.change(back, &w), ["machine.back", "machine.restarted", "disk.full", "command.changed"]);
     assert!(s.change(back, &w).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_offline_host_backs_off_and_recovery_resets_it() {
+    let mut state = State::default();
+    let w = Watch { every: Duration::from_millis(10), disk: None, check: false, hook: None };
+    let mut events = Vec::new();
+    let mut tries = 0;
+    for _ in 0..(12 * 3600) {
+        if state.due() {
+            tries += 1;
+            events.extend(state.change(None, &w));
+        }
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+    assert!(tries < 730, "{tries} logins in twelve hours");
+    assert_eq!(events, ["machine.silent"]);
+    assert_eq!(state.change(Some(("same", 0)), &w), ["machine.back"]);
+    assert!(state.retry_at.is_none());
+    assert!(state.change(Some(("same", 0)), &w).is_empty());
 }
