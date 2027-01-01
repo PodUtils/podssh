@@ -57,6 +57,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
     if let (Some(why), false) = (&end.ended.why, end.sent) {
         end.ended.code = code_of(args, why, end.ended.code);
     }
+    super::diagnostic::ended(&end.ended, end.sent);
     match &args.result {
         Some(file) => outcome::write(file, Some(&id), &end.ended, end.sent, err),
         None => end.ended.code,

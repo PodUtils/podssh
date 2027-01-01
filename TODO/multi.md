@@ -7178,6 +7178,12 @@ versions of the JSON forms.
 
 A table-driven test: each failure of each `mux` command gives one line with the three values, and `sent` is false only where the server got nothing.
 
+## Done
+
+Mux diagnostics identify whose status was returned. The machine result keeps
+its boolean send field. An ambiguous submission is unknown on stderr, and
+an unrecognized peer reason survives in the error text.
+
 # T-1365: Two dial programs with one credential can run at once
 
 **Source:** dot-bridge's sixteen points of 2026-12-29 (11), no issue

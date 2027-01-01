@@ -86,7 +86,7 @@ const HOME: &[&str] = &[
      and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok. exec and connect keep stdout for their \
-     bytes. For exec, --result FILE writes its document. When ok is false there are also error, \
+     bytes. For exec, --result FILE writes its document. --json or PODSSH_ERRORS=json adds one failure object on stderr. When ok is false there are also error, \
      reason_code and kind: retry, refused, unknown or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
      also from status and tunnel list, whose document is whole then; 75 try again; 77 a host that refuses, a machine that is locked, or a \
      home or a name of another user; 78 a configuration, such as a \

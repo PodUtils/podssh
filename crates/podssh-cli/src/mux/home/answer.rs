@@ -105,7 +105,12 @@ impl Fail {
             _ => Kind::Retry,
         };
         let code = WORDS.iter().find(|word| **word == why.code).copied().unwrap_or("internal");
-        Fail { kind, code, text: why.text.clone(), exit }
+        let text = if code == "internal" && why.code != code {
+            format!("{}: {}", why.code, why.text)
+        } else {
+            why.text.clone()
+        };
+        Fail { kind, code, text, exit }
     }
 
     fn fields(&self) -> Map<String, Value> {
@@ -155,6 +160,11 @@ impl Said<'_> {
     /// Not done: the document on stdout, or the line on stderr; `also` holds
     /// the fields that the command gives in either case.
     pub fn failed(&mut self, fail: &Fail, also: Value) -> i32 {
+        super::super::diagnostic::note(
+            fail.code,
+            &fail.text,
+            if fail.kind == Kind::Unknown { json!("unknown") } else { json!(false) },
+        );
         if self.json {
             let mut fields = self::fields(also);
             fields.extend(fail.fields());
@@ -197,4 +207,16 @@ pub const WORDS: &[&str] = &[
     "port_held",
     "forward_target_down",
     "drain_incomplete",
+    "interrupted",
+    "command_record",
+    "remote_exit",
+    "refused",
+    "forward_refused",
+    "output_closed",
+    "down",
+    "silent",
+    "waiting",
+    "connecting",
+    "unknown_op",
+    "unknown_version",
 ];

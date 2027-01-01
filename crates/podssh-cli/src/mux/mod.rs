@@ -19,15 +19,15 @@
 //! its bind is the probe. A client of another user is closed. `forward add`
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
-
 #[cfg(any(unix, windows))]
 mod beside;
 pub(crate) mod binding;
+pub mod diagnostic;
 pub(crate) mod given;
 pub mod home;
 mod place;
 mod took;
-
+pub use diagnostic::run;
 pub mod frame;
 mod outcome;
 mod turn;
@@ -221,7 +221,7 @@ pub(crate) enum Ask {
 }
 
 /// Run `podssh mux`; the process exit code.
-pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+fn run_inner(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.subcommand.as_deref() == Some("helper") {
         return helper(args.word.as_deref(), out, err);
     }

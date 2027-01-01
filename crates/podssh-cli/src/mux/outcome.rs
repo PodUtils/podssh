@@ -101,7 +101,10 @@ pub(super) fn object(id: Option<&str>, ended: &Ended, sent: bool) -> Value {
 /// 74, as one whose output could not be.
 pub(super) fn write(path: &str, id: Option<&str>, ended: &Ended, sent: bool, err: &mut dyn Write) -> i32 {
     match crate::ssh::result::write_as(FLAG, "mux", path, &object(id, ended, sent), err) {
-        false if ended.code == 0 => EX_IOERR,
+        false if ended.code == 0 => {
+            super::diagnostic::note("output_unwritten", "the result file could not be written", json!(sent));
+            EX_IOERR
+        }
         _ => ended.code,
     }
 }

@@ -109,7 +109,7 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start: node://NAME: no resume; the mux's session ends with its link, and the node keeps nothing of it after a loss", None),
     // A home of machines (src/mux/home/).
     row(None, "json", None, FlagKind::Supported,
-        "the commands of the machines of a home, and check: one JSON document on stdout, of the contract's version 1", None),
+        "report mux failures as JSON on stderr; check, list and machine commands also give their document on stdout", None),
     row(None, "drain", Some("SECONDS"), FlagKind::Supported,
         "remove and stop NAME: take nothing new, and wait this long, from 0 to 86400, for the commands that were sent; 79 names those that may still run or start", None),
     row(None, "all", None, FlagKind::Supported,

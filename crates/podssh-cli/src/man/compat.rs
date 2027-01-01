@@ -46,7 +46,7 @@ fn document() -> Value {
         "compat": V1, "doctor": V1, "ping": V1, "ping.node": V1, "ping.nodes": V1,
         "relay.status": V1, "relay.info": V1, "relay.trace": V1, "relay.conform": V1,
         "relay.rank": V1, "relay.pair_status": V1, "relay.rank_forget": V1, "mux.result": V1,
-        "mux.home": crate::mux::home::answer::SCHEMA, "mux.frame": crate::mux::frame::SCHEMA,
+        "mux.error": crate::mux::home::answer::SCHEMA, "mux.home": crate::mux::home::answer::SCHEMA, "mux.frame": crate::mux::frame::SCHEMA,
         "man": pod_manual::model::SCHEMA, "status": crate::status::SCHEMA,
         "each": crate::each::record::SCHEMA, "ssh.result": crate::ssh::result::SCHEMA,
         "job.events": crate::job::events::SCHEMA, "health": crate::health::show::SCHEMA,

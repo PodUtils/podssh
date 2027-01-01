@@ -3,6 +3,7 @@
 
 /// The variables of a home and of the program of a way, for ENVIRONMENT.
 pub const VARIABLES: &[(&[&str], &str)] = &[
+    (&["PODSSH_ERRORS"], "json writes the reason, process status, source and send state of each mux failure on stderr"),
     (
         &["PODSSH_MUX_HOME"],
         "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \

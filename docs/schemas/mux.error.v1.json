@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mux.error",
+  "type": "object",
+  "required": [
+    "schema",
+    "exit_code",
+    "reason_code",
+    "sent",
+    "source",
+    "error"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "sent": {
+      "enum": [
+        true,
+        false,
+        "unknown"
+      ]
+    },
+    "source": {
+      "enum": [
+        "podssh",
+        "remote"
+      ]
+    },
+    "exit_code": {
+      "type": "integer"
+    },
+    "reason_code": {
+      "type": "string"
+    },
+    "error": {
+      "type": "string"
+    }
+  }
+}
