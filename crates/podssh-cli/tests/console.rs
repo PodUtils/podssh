@@ -98,8 +98,8 @@ fn wrapped(home: &Path, port: u16, args: &[&str]) -> Console {
 
 fn wrapped_words(home: &Path, words: &[String]) -> Console {
     let me = std::env::current_exe().unwrap().display().to_string();
-    let words = [me, "console_wrapper".into(), "--exact".into(), "--ignored".into(), "--nocapture".into()];
     let podssh = words.join("\u{1f}");
+    let words = [me, "console_wrapper".into(), "--exact".into(), "--ignored".into(), "--nocapture".into()];
     Console::start(&line(&words), &changes(home.to_str().unwrap(), Some(&podssh)), 24, 80)
 }
 
@@ -252,8 +252,8 @@ impl Mux<'_> {
     /// `mux exec` with `args` in the wrapper's console.
     fn exec(&self, args: &[&str]) -> Console {
         let home = self.0.join("mux").display().to_string();
-        let words = ["mux", "exec", "--home", &home].iter().chain(args).map(|word| word.to_string());
-        wrapped_words(self.0, &words.collect::<Vec<_>>())
+        let words = [&["mux", "exec", "--home", &home], args].concat();
+        wrapped_words(self.0, &words.into_iter().map(String::from).collect::<Vec<_>>())
     }
 }
 

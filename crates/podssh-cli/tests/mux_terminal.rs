@@ -238,9 +238,14 @@ fn a_stopped_window_does_not_keep_a_killed_session() {
     let fd = std::os::fd::AsRawFd::as_raw_fd(&writer);
     // SAFETY: dup2 is safe between fork and exec.
     unsafe {
-        std::os::unix::process::CommandExt::pre_exec(&mut cmd, move || match libc::dup2(fd, 9) {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
+        std::os::unix::process::CommandExt::pre_exec(&mut cmd, move || {
+            // By chance it has that number already, and would close at the start.
+            let done = if fd == 9 { libc::fcntl(fd, libc::F_SETFD, 0) } else { libc::dup2(fd, 9) };
+            if done == -1 {
+                Err(std::io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         });
     }
     cmd.current_dir(&k.dir);

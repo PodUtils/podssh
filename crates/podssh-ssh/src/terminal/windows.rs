@@ -109,7 +109,7 @@ impl Stdin {
     }
 
     /// UTF-16 of the console as UTF-8; a half with no other half is U+FFFD.
-    fn take(&mut self, units: &[u16]) {
+    fn typed(&mut self, units: &[u16]) {
         let mut all: Vec<u16> = self.half.take().into_iter().chain(units.iter().copied()).collect();
         if all.last().is_some_and(|unit| (0xD800..0xDC00).contains(unit)) {
             self.half = all.pop();
@@ -140,7 +140,7 @@ impl Read for Stdin {
                 (_, 0) if error.raw_os_error() == Some(ERROR_OPERATION_ABORTED as i32) => {}
                 (0, _) => return Err(error),
                 (_, 0) => return Ok(0),
-                _ => self.take(&units[..got as usize]),
+                _ => self.typed(&units[..got as usize]),
             }
         }
         self.rest.read(buf)
@@ -361,9 +361,9 @@ mod tests {
     #[test]
     fn the_keys_of_a_raw_console_are_bytes() {
         let mut stdin = Stdin::new();
-        stdin.take(&[0x1a]);
-        stdin.take(&[u16::from(b'a'), 0xD83D]);
-        stdin.take(&[0xDE00, 0xDC00, 0x03]);
+        stdin.typed(&[0x1a]);
+        stdin.typed(&[u16::from(b'a'), 0xD83D]);
+        stdin.typed(&[0xDE00, 0xDC00, 0x03]);
         let mut got = [0; 64];
         let n = stdin.read(&mut got).unwrap();
         assert_eq!(&got[..n], "\x1aa\u{1f600}\u{fffd}\x03".as_bytes());
