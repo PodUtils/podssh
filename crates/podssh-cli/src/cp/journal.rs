@@ -61,14 +61,16 @@ impl Journal {
         let sum: Sum = hasher.finalize().into();
         let name = format!("podssh-cp-{}.files", &digest::hex(&sum)[..16]);
         let Some(lock) = held(&dirs, &name) else { return alone };
-        let text = podssh_relay::cache::load_file_from(&dirs, &name);
-        let (went_on, tag, before) = match text.as_deref().and_then(read) {
-            Some((tag, before)) => (true, tag, before),
-            None => (false, tag, HashMap::new()),
-        };
-        let into = text.as_deref().and_then(|s| {
-            s.lines().find_map(|line| serde_json::from_str::<serde_json::Value>(line).ok()?["into"].as_bool())
+        // One line per copied file. The token cache's 64 KiB limit fits only a few hundred.
+        let saved = dirs.iter().find_map(|dir| {
+            use podssh_relay::cache::{read_own_bytes, Others};
+            let bytes = read_own_bytes(&dir.join(&name), Others::NoAccess, 256 << 20).ok()??;
+            // A kill can split the last UTF-8 character as well as the JSON object.
+            let end = bytes.iter().rposition(|&byte| byte == b'\n')?;
+            read(std::str::from_utf8(&bytes[..end]).ok()?)
         });
+        let went_on = saved.is_some();
+        let (tag, into, before) = saved.unwrap_or_else(|| (tag, None, HashMap::new()));
         // Written whole once, which also drops a last line that a kill cut.
         let mut body = format!("{}\n", serde_json::json!({ "v": 1, "tag": tag, "into": into }));
         for (dest, (state, entry)) in &before {
@@ -152,9 +154,11 @@ fn line(dest: &str, state: &str, entry: &Entry) -> String {
 }
 
 /// The tag and the entries of a journal; a line that is not whole is no entry.
-fn read(text: &str) -> Option<(String, Entries)> {
+fn read(text: &str) -> Option<(String, Option<bool>, Entries)> {
     let mut lines = text.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok());
-    let tag = lines.next()?.get("tag")?.as_str()?.to_string();
+    let header = lines.next()?;
+    let tag = header.get("tag")?.as_str()?.to_string();
+    let mut into = header["into"].as_bool();
     if tag.len() != 16 || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -167,7 +171,15 @@ fn read(text: &str) -> Option<(String, Entries)> {
         let entry = Entry { size: v.get("size")?.as_u64()?, mtime, sum: digest::from_hex(text("sha256")?)? };
         Some((text("to")?.to_string(), (text("from")?.to_string(), entry)))
     };
-    Some((tag, lines.filter_map(entry).collect()))
+    let entries = lines
+        .filter_map(|v| {
+            if into.is_none() {
+                into = v["into"].as_bool();
+            }
+            entry(v)
+        })
+        .collect();
+    Some((tag, into, entries))
 }
 
 #[cfg(test)]
@@ -186,17 +198,22 @@ mod tests {
         let temp = first.temp("f");
         // A name with a line end is one line here.
         first.add("dst/a\nb", "local 3 1 1:1", &entry);
+        // A tree journal outgrows the relay cache limit after a few hundred files.
+        for n in 0..1024 {
+            first.add(&n.to_string(), "local 3 1 1:1", &entry);
+        }
         drop(first);
         // A kill in the middle of a line.
         let path = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).next().unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        std::fs::write(&path, format!("{text}{{\"to\":\"dst/c")).unwrap();
+        let mut text = std::fs::read(&path).unwrap();
+        text.extend_from_slice(b"{\"to\":\"dst/\xe2");
+        std::fs::write(&path, text).unwrap();
         let second = open();
         assert!(second.went_on());
         assert_eq!(second.temp("f"), temp);
         assert_eq!(second.done("dst/a\nb", "local 3 1 1:1"), Some(&entry));
         assert_eq!(second.done("dst/a\nb", "local 4 2 1:1"), None, "the source changed");
-        assert_eq!(second.before.len(), 1);
+        assert_eq!(second.before.len(), 1025);
         second.finish();
         assert!(!open().went_on(), "a copy that ended leaves nothing");
         let _ = std::fs::remove_dir_all(&dir);
