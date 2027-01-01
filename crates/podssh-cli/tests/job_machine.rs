@@ -85,7 +85,15 @@ fn exercise(shell: &Path) {
     let reply: Value = serde_json::from_slice(&unknown.stdout).unwrap();
     assert_eq!(reply["reason"], "unknown");
     assert_eq!(reply["id"], id);
+    let queued = call("submit", &["--no-tmux", "--", "printf queued"]);
+    assert_eq!(queued.status.code(), Some(255));
+    let message = String::from_utf8(queued.stderr).unwrap();
+    let (_, rest) = message.split_once("submit outcome unknown for job ").expect("keep the submitted ID");
+    let queued_id = &rest[..8];
     fs::remove_file(dir.join("drop-reply")).unwrap();
+    successful(call("wait", &[queued_id, "--timeout", "20s"]));
+    assert_eq!(successful(call("log", &[queued_id])), b"queued");
+    successful(call("stop", &[queued_id]));
     assert_eq!(json("start", &start)["replay"], true);
     assert_eq!(call("wait", &[id, "--timeout", "20s"]).status.code(), Some(7));
     let status = json("status", &[id, "--json"]);

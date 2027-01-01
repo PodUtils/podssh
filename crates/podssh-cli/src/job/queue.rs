@@ -73,10 +73,13 @@ pub(crate) async fn submit(
             &format!("{:032x}", rand::random::<u128>()),
         ],
     )
-    .await?;
-    let first = first_line(host, &lines)?;
-    if first != format!("queued {id}") {
-        return Err(unexpected(host, first));
+    .await;
+    let first = lines.as_ref().ok().and_then(|lines| lines.first());
+    if first != Some(&format!("queued {id}")) {
+        if let Some(reason) = first.and_then(|line| far::refusal(host, line)) {
+            return Err(reason);
+        }
+        return Err(format!("submit outcome unknown for job {id}; inspect it with job status {host} {id}"));
     }
     Ok(id)
 }
