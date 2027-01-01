@@ -20,8 +20,8 @@ const ALIVE: Duration = Duration::from_secs(15);
 /// The logins under way at one carrier: an sshd with the usual `MaxStartups`
 /// drops some from the eleventh on.
 const LOGINS: usize = 8;
-/// A carrier that gives no byte for this long after a question is not used
-/// for a new login.
+/// A carrier that gives no byte for this long after a question, or for as
+/// long as its own login took on a slow line, is not used for a new login.
 const LATE: Duration = Duration::from_secs(3);
 
 #[derive(PartialEq, Clone)]
@@ -38,13 +38,15 @@ struct Key {
 struct Carrier {
     handle: Connection,
     wire: Arc<Wire>,
+    /// [`LATE`], or more on a slow line.
+    late: Duration,
     /// What its program says, also of the end of each machine on it.
     said: Said,
     _cut: Cut,
 }
 
 impl Carrier {
-    /// Resolves once it gave no byte for [`LATE`]; never where it answers.
+    /// Resolves once it gave no byte for its `late`; never where it answers.
     async fn silent(&self) {
         let asked = Instant::now();
         let ping = self.handle.send_ping();
@@ -54,7 +56,7 @@ impl Carrier {
             tokio::select! {
                 // At its end the open beside this one says why.
                 _ = &mut ping => return std::future::pending().await,
-                () = tokio::time::sleep_until(heard + LATE) => {
+                () = tokio::time::sleep_until(heard + self.late) => {
                     if self.wire.last_heard() <= heard {
                         return;
                     }
@@ -158,6 +160,8 @@ pub(super) async fn open(
         (failed::login(e, &ends, lines.take()), unsaid)
     };
     let next = options.jump.get(1).unwrap_or(&options.destination);
+    // One is left at most: a new one that is as slow gets its time.
+    let mut left = false;
     loop {
         let slot = if key.program.share { reserve(key.clone()) } else { Slot::new(key.clone()) };
         // Concurrent starters await the same handshake, never another
@@ -167,7 +171,7 @@ pub(super) async fn open(
             .get_or_try_init(|| async {
                 let dial = dial_program::dial_with(&slot.key.program, said.clone(), env.clone(), None);
                 let dial = dial.await.map_err(failure)?;
-                let wire = Wire::new();
+                let (wire, began) = (Wire::new(), Instant::now());
                 let cut = Cut(wire.clone(), None);
                 let mut outer = hop.clone();
                 outer.load = podssh_ssh::pace::Load::Shared;
@@ -178,15 +182,19 @@ pub(super) async fn open(
                     .run(podssh_ssh::run::connect_carrier(wire.watch(dial.stream), &outer, log))
                     .await
                     .map_err(login_error)?;
-                Ok::<_, Failed>(Carrier { handle, wire, said: said.clone(), _cut: cut })
+                // Under the limit of the open, which would end first.
+                let late = began.elapsed().min(options.connect_timeout / 2).max(LATE);
+                Ok::<_, Failed>(Carrier { handle, wire, late, said: said.clone(), _cut: cut })
             })
             .await?;
+        let began = Instant::now();
         let open = podssh_ssh::forward::open(&carrier.handle, &next.host, next.port);
         let open = tokio::time::timeout(options.connect_timeout, open);
         let opened = tokio::select! {
             biased;
             opened = open => opened,
-            () = carrier.silent(), if slot.key.program.share => {
+            () = carrier.silent(), if slot.key.program.share && !left => {
+                left = true;
                 slot.retired.store(true, Ordering::Release);
                 continue;
             }
@@ -198,6 +206,10 @@ pub(super) async fn open(
             }
             Ok(Err(why)) => Err(login_error(HopError::Unreachable(why))),
             Err(_) => {
+                // The next dial takes another one.
+                if carrier.wire.last_heard() <= began {
+                    slot.retired.store(true, Ordering::Release);
+                }
                 let (hop, limit) = (&hop.destination.host, options.connect_timeout.as_secs());
                 let why = format!("the hop {hop} opened no channel to {}:{} within {limit} s", next.host, next.port);
                 Err(login_error(HopError::Unreachable(why)))

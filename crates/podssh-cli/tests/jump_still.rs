@@ -27,6 +27,11 @@ struct Line {
 
 impl Line {
     async fn to(carrier: u16) -> Line {
+        Line::late(carrier, Duration::ZERO).await
+    }
+
+    /// One whose bytes from the carrier come `late`.
+    async fn late(carrier: u16, late: Duration) -> Line {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let (port, goes) = (listener.local_addr().unwrap().port(), watch::channel(true).0);
         let came: Arc<Mutex<Vec<Arc<AtomicU64>>>> = Arc::default();
@@ -37,8 +42,8 @@ impl Line {
                 all.lock().unwrap().push(count.clone());
                 let far = TcpStream::connect(("127.0.0.1", carrier)).await.unwrap();
                 let ((near_read, near_write), (far_read, far_write)) = (near.into_split(), far.into_split());
-                tokio::spawn(carry(near_read, far_write, gate.subscribe(), Arc::default()));
-                tokio::spawn(carry(far_read, near_write, gate.subscribe(), count));
+                tokio::spawn(carry(near_read, far_write, gate.subscribe(), Arc::default(), Duration::ZERO));
+                tokio::spawn(carry(far_read, near_write, gate.subscribe(), count, late));
             }
         });
         Line { port, goes, came }
@@ -54,12 +59,14 @@ async fn carry(
     mut to: impl AsyncWriteExt + Unpin,
     mut goes: watch::Receiver<bool>,
     count: Arc<AtomicU64>,
+    late: Duration,
 ) {
     let mut buf = vec![0; 16 * 1024];
     loop {
         let _ = goes.wait_for(|goes| *goes).await;
         let Ok(n @ 1..) = from.read(&mut buf).await else { break };
         let _ = goes.wait_for(|goes| *goes).await;
+        tokio::time::sleep(late).await;
         if to.write_all(&buf[..n]).await.is_err() {
             break;
         }
@@ -269,6 +276,26 @@ fn jump_a_shared_carrier_that_stands_still_is_left_at_once() {
     std::thread::sleep(Duration::from_secs(40).saturating_sub(began.elapsed()));
     signal(dials[0], libc::SIGCONT);
     is_whole(rt.block_on(run).unwrap(), &file, 50);
+}
+
+/// A carrier that answers, each time later than a silent one is left, is not
+/// left: both machines come up over the one login.
+#[test]
+fn jump_a_slow_shared_carrier_is_kept() {
+    let Some(lab) = Lab::new(2) else { return };
+    let rt = runtime();
+    let carrier = rt.block_on(ssh_harness::start(&lab.dir.join("id")));
+    let line = rt.block_on(Line::late(carrier, Duration::from_millis(3300)));
+    for name in ["m1", "m2"] {
+        lab.put(&["change", name], &jump(line.port, &["--share-carrier"], lab.words(lab.port())));
+    }
+    let _ = lab.run(&["start", "--all", "--processes", "solo", "--wait", "1"]);
+    for name in ["m1", "m2"] {
+        wait("up over a slow line", Duration::from_secs(120), || {
+            assert_eq!(line.connections().max(1), 1, "a carrier that answers was left");
+            (state(&lab, name) == "up").then_some(())
+        });
+    }
 }
 
 /// What the file of `--dial-env-file` holds is nowhere but in the program's

@@ -2596,7 +2596,7 @@ the agent's error, as now; the test fails.
 
 2026-10-11. When the agent fails to sign, the signer keeps the reason and gives russh a signature
 that each server decodes and none verifies, of the key's own kind: Ed25519 64 bytes of zero, RSA
-zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:52-110`); an
+zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:48-108`); an
 empty one, the first try, made russh's server close the session, as it cannot decode it. The login
 says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:269`).
 - `cargo test -p podssh-ssh --lib -- agent_sign`: 1 passed, on Windows: for an Ed25519, an ECDSA
@@ -9888,7 +9888,7 @@ Run jump_none_is_scoped and try a server that requires a key.
 
 ## Done
 
-2027-01-01. An agent that took the question and never answered held each login for ever, also one with `-i`. Now one line says so, and the key file goes on after 5 s. A login with `none` opens no agent, seen on Linux and on a real Windows.
+2027-01-01. An agent that took the question and never answered held each login for ever, also one with `-i`. Now one line says so, and a key file that needs nobody goes on after 5 s. An agent that answers later is asked again at once. A signature has no limit, as somebody may have to touch a key. A login with `none` opens no agent, seen on Linux and on a real Windows.
 
 # T-1446: Set the dial environment
 

@@ -34,7 +34,8 @@ const LISTS: Duration = Duration::from_secs(30);
 /// The same where nobody is there for that, and a key file can go on.
 const LISTS_ALONE: Duration = Duration::from_secs(5);
 /// An agent that was silent is not asked again for so long where a key file
-/// can go on: each login of a mux would wait for it anew.
+/// can go on, as each login of a mux would wait for it anew. The question
+/// stays open meanwhile: its answer, once somebody unlocked it, ends this.
 const LEFT_ALONE: Duration = Duration::from_secs(300);
 
 /// The agents that gave no answer, and since when.
@@ -135,15 +136,21 @@ impl PublicKeys {
     /// `IdentitiesOnly`, those whose key a key file holds.
     async fn open_agent(&mut self) -> AgentState {
         let choice = self.agent_choice.clone();
-        let has_file = self.all_files.iter().any(|file| file.exists());
+        // Without a person, a file with a passphrase or a public half alone
+        // cannot take the agent's place.
+        let has_file = self.all_files.iter().any(|file| match self.can_prompt {
+            true => file.exists(),
+            false => crate::key_file::load(file, None).is_ok(),
+        });
         if has_file && was_silent(&choice) {
             self.log.verbose("the SSH agent gave no answer a short time ago: this login does not ask it");
             return AgentState::Done;
         }
         // An agent that takes the question and never answers would hold the
         // login for ever.
-        let ask = async {
-            let Some(mut agent) = connect_agent(&choice).await.map_err(|why| format!("no agent: {why}"))? else {
+        let asked = choice.clone();
+        let ask = async move {
+            let Some(mut agent) = connect_agent(&asked).await.map_err(|why| format!("no agent: {why}"))? else {
                 return Ok(None);
             };
             let listed = agent.request_identities().await;
@@ -152,15 +159,23 @@ impl PublicKeys {
             Ok::<_, String>(Some((agent, listed)))
         };
         let limit = if has_file && !self.can_prompt { LISTS_ALONE } else { LISTS };
-        let (agent, listed) = match tokio::time::timeout(limit, ask).await {
-            Ok(Ok(Some(ready))) => ready,
-            Ok(Ok(None)) => return AgentState::Done,
-            Ok(Err(why)) => {
+        let mut answer = tokio::spawn(tokio::time::timeout(LEFT_ALONE, ask));
+        let (agent, listed) = match tokio::time::timeout(limit, &mut answer).await {
+            Ok(Ok(Ok(Ok(Some(ready))))) => ready,
+            Ok(Ok(Ok(Ok(None)))) => return AgentState::Done,
+            Ok(Ok(Ok(Err(why)))) => {
                 self.log.verbose(&why);
                 return AgentState::Done;
             }
+            Ok(_) => return AgentState::Done,
             Err(_) => {
                 SILENT.lock().unwrap_or_else(PoisonError::into_inner).push((choice.clone(), Instant::now()));
+                let silent = choice.clone();
+                tokio::spawn(async move {
+                    if let Ok(Ok(_)) = answer.await {
+                        SILENT.lock().unwrap_or_else(PoisonError::into_inner).retain(|(its, _)| *its != silent);
+                    }
+                });
                 self.log.info(&format!(
                     "the SSH agent{} gave no answer within {} s: the login goes on without it",
                     place(&choice),

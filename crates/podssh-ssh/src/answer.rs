@@ -27,10 +27,6 @@ pub(crate) async fn within<T>(
     tokio::time::timeout(limit, call).await.map_err(|_| late(host, what, limit))
 }
 
-/// The time of an agent for one signature: somebody may confirm it, and a
-/// usual sshd ends a login after 120 s.
-const SIGNS: Duration = Duration::from_secs(100);
-
 /// The time that the agent spent signing, and since when it signs now.
 #[derive(Default)]
 pub(crate) struct AgentTime {
@@ -64,18 +60,20 @@ where
     ) -> Result<Vec<u8>, Self::Error> {
         let unsigned = to_sign.clone();
         self.time.lock().unwrap_or_else(|e| e.into_inner()).since = Some(Instant::now());
-        let signed = tokio::time::timeout(SIGNS, self.inner.auth_sign(key, hash_alg, to_sign)).await;
+        // No limit here: somebody may have to touch a key or type a
+        // passphrase, and the server ends a login that takes too long.
+        let signed = self.inner.auth_sign(key, hash_alg, to_sign).await;
         let mut time = self.time.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(start) = time.since.take() {
             time.spent += start.elapsed();
         }
-        let why = match signed {
-            Ok(Ok(data)) => return Ok(data),
-            Ok(Err(e)) => podssh_ws::text::said(&e),
-            Err(_) => format!("it gave no signature within {} s", SIGNS.as_secs()),
-        };
-        self.failed = Some(why);
-        Ok(unverifiable(unsigned, key, hash_alg))
+        match signed {
+            Ok(data) => Ok(data),
+            Err(e) => {
+                self.failed = Some(podssh_ws::text::said(&e));
+                Ok(unverifiable(unsigned, key, hash_alg))
+            }
+        }
     }
 }
 
