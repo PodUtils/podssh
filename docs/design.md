@@ -736,7 +736,7 @@ with one rider.
   callback runs after the proof (`src/server/mod.rs:322-335`).
 - The rider: a signed request that no probe preceded calls
   `auth_publickey_offered` first (`encrypted.rs:1207-1216`). That includes
-  the patched client's single request (`vendor/russh/src/client/mod.rs:599-612`,
+  the patched client's single request (`vendor/russh/src/client/mod.rs:602-615`,
   patch 0003). So `auth_publickey_offered` runs for keys that proved nothing,
   and a gateway never dials in it; `auth_publickey` is the one callback that
   has a verified key and the user name.

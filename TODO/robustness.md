@@ -543,7 +543,7 @@ Read, the bounds today:
   (`crates/podssh-ssh/src/relay_stream.rs:36-39`). Pump buffers: 32 KiB
   (`crates/podssh-cli/src/pipe/pump.rs:26`).
 - Time: `crates/podssh-ws/src/client.rs:32-50`,
-  `PodUtils/podssh:crates/podssh-relay/src/open.rs:35-39`, `crates/podssh-ssh/src/reply.rs:16`.
+  `PodUtils/podssh:crates/podssh-relay/src/open.rs:35-39`, `crates/podssh-ssh/src/reply.rs:15`.
 - No limit: a `known_hosts` file was read whole (`crates/podssh-ssh/src/known_hosts.rs`,
   lines 186-192 at `72ca309`); the IRC buffer (T-096).
 - Two texts disagreed until T-024. The comment on the SSH window
@@ -861,7 +861,7 @@ Read:
 - The time limits that latency meets today: the SSH handshake, 60 s
   (`crates/podssh-ssh/src/options.rs:415`, enforced at
   `crates/podssh-ssh/src/run.rs:404-407`); a reply, 30 s and more on a slow road
-  (`crates/podssh-ssh/src/reply.rs:16`); a write, 60 s, and liveness, three
+  (`crates/podssh-ssh/src/reply.rs:15`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:46-50`).
 - The gate's container gets no added capability
   (`.github/workflows/build.yml:114-125`).
@@ -2871,7 +2871,7 @@ Facts, read at `35d51884`:
   the signal, `~d`, the elevated command's acts and the close (`io.rs:307`, `313`, `334`, `338`, `367`). The test
   writes 20 MiB and closes the client's stdin, so the pump takes the `None` arm once, near the end of the upload.
 - `writer.eof()` puts its message into the bounded queue from the handle to russh's loop, of 10
-  (`vendor/russh/src/channels/mod.rs:471-489`, `vendor/russh/src/client/mod.rs:1487`). The loop takes that queue only
+  (`vendor/russh/src/channels/mod.rs:475-493`, `vendor/russh/src/client/mod.rs:1492`). The loop takes that queue only
   while no data waits for the far end's window and its unwritten output is under `OUTPUT_ROOM`
   (`client/mod.rs:1571-1574`, `1649`), and it puts each CHANNEL_DATA into the channel's queue of 100
   (`client/mod.rs:2926`) inline, awaiting room (`client/encrypted.rs:638-641`). Only the pump takes that queue.
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:483`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:482`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 
@@ -4569,7 +4569,7 @@ server's side). `--test serve_pressure` 3 passed here; clippy clean.
 2026-11-25, step 2, the cause in the test's client (a reading of the code, not yet a run): the client holds 8 messages
 of a channel (`crates/podssh-ssh/tests/serve_pressure.rs:72`, `channel_buffer_size: 8`); after it reads 1 MiB it calls
 `channel.close()` and reads the channel no more. russh's `close()` only queues a message for the client's loop
-(`vendor/russh/src/channels/mod.rs:480-488`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
+(`vendor/russh/src/channels/mod.rs:484-492`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
 the channel's bounded queue (`vendor/russh/src/client/encrypted.rs:686-688`): with `yes` flooding, the 8 slots fill and
 the loop waits there before it takes the close, so the close is sent late or never, and with it no window, which the
 second failure's `wait_woken` (a `yes` that waits for room in the pty) shows. The server's part, `finish`'s hangup on
@@ -4883,7 +4883,7 @@ at Ctrl-C and at CAN, each with one line and no file left under its final name.
   window's tokio lock. tokio 1.54.1's `Acquire::poll` takes its permit first and then asks the task's budget of work,
   and yields with the permit held when the budget is spent: the pinned write that waited could hold the lock while it
   was not polled, and the body queued behind it for good. russh's loop queued behind both at the server's next
-  window adjust (`vendor/russh/src/client/encrypted.rs:846`, `vendor/russh/src/channels/mod.rs:151`), so nothing more
+  window adjust (`vendor/russh/src/client/encrypted.rs:846`, `vendor/russh/src/channels/mod.rs:152`), so nothing more
   was sent or read: the far `rz` waited for the next byte. `-v` said "held in the pump's turn before its wait" and "the
   SSH session's loop read nothing of its stream for 20 s, held in a reply to CHANNEL_WINDOW_ADJUST"; a build with
   markers said, in 3 stalls of 3, that the pump waited in that check and russh's loop in the lock of `grow`.

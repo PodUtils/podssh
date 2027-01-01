@@ -38,7 +38,7 @@ core: the handshake, a host key that does not change, and key authentication.
 1. Add crates/podssh-ssh/src/server/ (see Decision), files under 500 lines,
    with one entry point that takes a stream. Invariant: it never listens.
    Each request handler answers: russh's defaults send no reply, and a client
-   waits (podssh: 30 s, `crates/podssh-ssh/src/reply.rs:16`).
+   waits (podssh: 30 s, `crates/podssh-ssh/src/reply.rs:15`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
    cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:777`).
@@ -317,7 +317,7 @@ the entry joins the work order by its priority.
   written by a task of their own, which drains the rest after a broken pipe; past that queue the
   connection waits. The window of each channel apart is T-118's.
 - `exit-signal` is not a method of russh's `ChannelWriteHalf`; the connection's `Handle` sends it
-  (`vendor/russh/src/server/session.rs:452-473`) through the same queue as the channel's writers,
+  (`vendor/russh/src/server/session.rs:453-474`) through the same queue as the channel's writers,
   so the order of Approach item 6 holds. `Sig` has no `PartialEq`, and its own `name` and
   `from_name` are private (`vendor/russh/src/lib_inner.rs:351-387`): `crates/podssh-ssh/src/signals.rs:26-64`
   becomes one table read both ways (`number` and `from_number`); a number with no name is sent as
@@ -487,7 +487,7 @@ the entry joins the work order by its priority.
 - russh is 0.65.0 from `vendor/russh` (T-107's Correction). A `ChannelOpenHandle` that is dropped
   still refuses with `AdministrativelyProhibited` (`vendor/russh/src/lib_inner.rs:614-623`), and
   `ChannelOpenFailure::Other { code, reason }` sends its own code and words
-  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1153-1185`):
+  (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1154-1186`):
   so a refusal of code 2 with the dial's words is `Other { code: 2, .. }`, as `ConnectFailed` carries
   the fixed words "Connect failed". russh's client maps code 2 back to `ConnectFailed` and gives the
   words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-636`),
@@ -2027,7 +2027,7 @@ Correction):
 
 - Data past a peer's window still waits in each channel's `pending_data`
   (`vendor/russh/src/lib_inner.rs:517`), and the server's loop takes no message from a `Handle` while
-  any channel holds some (`vendor/russh/src/server/session.rs:716` and `vendor/russh/src/server/session.rs:840`).
+  any channel holds some (`vendor/russh/src/server/session.rs:717` and `vendor/russh/src/server/session.rs:841`).
   But serve's output never puts data there: each output goes through a channel's writer, which waits
   for that channel's window (`vendor/russh/src/channels/io/tx.rs:82`, `poll_writable`), and T-108
   already wrote it so: `pump` (`crates/podssh-ssh/src/server/child.rs:297`) reads 32 KiB, and reads
@@ -3529,10 +3529,10 @@ Read at `2042200`:
   and the key exchange and the login run in the session that
   `vendor/russh/src/server/mod.rs:1237` spawns.
 - In the session, the inactivity timer starts again at each event
-  (`vendor/russh/src/server/session.rs:886-890`): a cut for silence, not a deadline.
+  (`vendor/russh/src/server/session.rs:887-891`): a cut for silence, not a deadline.
 - T-124's step 4 asks for a cap with no time: its Approach, step 4, says "a cap on connections at
   once and on connections that have not authenticated".
-- What a deadline needs is there: `vendor/russh/src/server/session.rs:487` (`Handle::disconnect`) and
+- What a deadline needs is there: `vendor/russh/src/server/session.rs:488` (`Handle::disconnect`) and
   `vendor/russh/src/lib_inner.rs:315` says "TooManyConnections = 12,".
 
 ## Approach
@@ -3586,8 +3586,8 @@ follows and the test of the listener that this Prove extends. T-124 waits for T-
 ## Correction
 
 2026-11-24 (a drafting agent), read at `e9db680f`: each line of the Premise holds there
-(`vendor/russh/src/server/mod.rs:1393` and `:1237`, `vendor/russh/src/server/session.rs:884-890`,
-`vendor/russh/src/server/session.rs:487`, `vendor/russh/src/lib_inner.rs:315`), and the server of
+(`vendor/russh/src/server/mod.rs:1393` and `:1237`, `vendor/russh/src/server/session.rs:885-891`,
+`vendor/russh/src/server/session.rs:488`, `vendor/russh/src/lib_inner.rs:315`), and the server of
 T-107 is `crates/podssh-ssh/src/server/`. Drafted with T-124 in one worktree, as its Start condition
 asks for T-124's listener and test: this entry's commit comes after T-124's. Two refinements of the
 Approach:
@@ -4600,7 +4600,7 @@ Why (b) first. It is the only path that a stock `ssh user-a@gateway` can use wit
 client, which is the Prove of this entry. It works against a stock sshd, as `TrustedUserCAKeys` is
 OpenSSH's own feature (not read here). The parts exist: the certificate is `pod-relay`'s `Mint` with
 principals, a window and critical options (PodUtils/podcrates v0.82.0, `src/grant/cert.rs:149-210`), and
-russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:675-683`),
+russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:678-686`),
 the key a fresh one for each login. The gateway proves the first hop itself: the user's signature is
 verified before any callback that can dial (`encrypted.rs:1225-1239`), and the route table lists the
 keys that may take a route.
@@ -7558,7 +7558,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:989-1007`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:4031-4042`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:4037-4048`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own
