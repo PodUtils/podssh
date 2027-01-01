@@ -98,3 +98,34 @@ marks_row() {
     done
     printf '\t%s\t%s\t%s\t%s\n' "$coverage" "$found" "$ended_marks" "$unread"
 }
+
+intmux() {
+    quotable && command -v tmux >/dev/null 2>&1 || return 1
+    name=$(sess "$1")
+    printf 'running\n' >"$1/state" || return 1
+    # The option belongs to this session even when its name is reused.
+    token=$(cat "$1/mark" 2>/dev/null)
+    tmux new-session -d -s "$name" "exec sh '$q/v2.jobs.sh' - job '$1'" \
+        ';' set-option -t "=$name" @podssh_job "$token" </dev/null
+}
+
+stop_tmux() {
+    name=$(sess "$d")
+    token=$(cat "$d/mark" 2>/dev/null)
+    case $token in ''|*[!0-9a-f]*) token= ;; esac
+    # A legacy session has no token. Keep its record if ownership is unknown.
+    if [ "${#token}" != 32 ]; then
+        say "failed cannot verify the tmux session of this job"
+        exit 0
+    fi
+    result=$(tmux if-shell -F -t "=$name" "#{==:#{@podssh_job},$token}" \
+        "kill-session -t =$name" "display-message -p mismatch") || {
+        say "failed could not stop the tmux session"
+        exit 0
+    }
+    if [ "$result" = mismatch ]; then
+        say "failed tmux session ownership differs; kept job record"
+        exit 0
+    fi
+    w=stopped
+}

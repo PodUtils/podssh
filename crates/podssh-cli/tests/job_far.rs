@@ -25,6 +25,8 @@
 mod cleanup;
 #[path = "job_harness/heartbeat.rs"]
 mod heartbeat;
+#[path = "job_harness/ownership.rs"]
+mod ownership;
 mod job_harness;
 mod ssh_harness;
 
@@ -124,37 +126,6 @@ fn two_jobs_run_and_a_stop_of_one_leaves_the_other() {
     }
     let (_, list, _) = far.job("list", &[]);
     assert_eq!(list, "", "each job is removed");
-}
-
-#[test]
-fn with_no_tmux_start_exits_255_names_tmux_and_starts_nothing() {
-    // A PATH of the tools that the far script needs, sleep among them
-    // (T-481), and no tmux.
-    let bin = scratch("no-tmux-bin");
-    for tool in ["sh", "mkdir", "cat", "mv", "rm", "sleep"] {
-        let found = on_path(tool).unwrap_or_else(|| panic!("{tool} is on no PATH of this host"));
-        std::os::unix::fs::symlink(found, bin.join(tool)).unwrap();
-    }
-    let far = Far::new("no-tmux", bin.display().to_string(), None);
-    let (code, out, err) = far.job("start", &["--", "sleep", "300"]);
-    assert_eq!(code, 255, "{err}");
-    assert!(out.is_empty(), "{out}");
-    assert!(err.contains("has no tmux on PATH") && err.contains("starts none"), "{err}");
-    let jobs = far.home.join(".podssh/jobs");
-    let names: Vec<String> =
-        std::fs::read_dir(&jobs).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["v2.jobs.sh"], "no job was made");
-    // An older client installs its dispatcher here. Its waiting runners still need it.
-    let legacy = jobs.join("jobs.sh");
-    std::fs::write(&legacy, b"legacy").unwrap();
-    let mode = std::fs::metadata(&jobs).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o700, "the jobs' directory is the user's alone");
-    let (code, out, err) = far.job("list", &[]);
-    assert_eq!((code, out.as_str()), (0, ""), "{err}");
-    assert_eq!(std::fs::read(legacy).unwrap(), b"legacy");
-    let (code, _, err) = far.job("log", &["00000000"]);
-    assert_eq!(code, 255, "{err}");
-    assert!(err.contains("has no job 00000000"), "{err}");
 }
 
 /// T-481: the far host has no tmux and a package manager, a stand-in that

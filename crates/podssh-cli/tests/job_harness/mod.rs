@@ -45,7 +45,7 @@ pub fn tmux() -> Option<PathBuf> {
 /// session of the user's own tmux it names that server, which tmux takes
 /// before `TMUX_TMPDIR`, so `kill-server` would end the user's sessions
 /// and the run of the tests in one of them.
-fn far_tmux(tmux: &Path, home: &Path) -> Command {
+pub(super) fn far_tmux(tmux: &Path, home: &Path) -> Command {
     let mut cmd = Command::new(tmux);
     cmd.env("TMUX_TMPDIR", home).env_remove("TMUX").env_remove("TMUX_PANE");
     cmd

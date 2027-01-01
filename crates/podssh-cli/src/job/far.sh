@@ -132,16 +132,6 @@ EOF
     return 1
 }
 
-# Start the job of directory $1 in tmux. Its command runs in sh, in the home
-# directory.
-intmux() {
-    if ! quotable || ! command -v tmux >/dev/null 2>&1; then
-        return 1
-    fi
-    printf 'running\n' >"$1/state" &&
-        tmux new-session -d -s "$(sess "$1")" "exec sh '$q/v2.jobs.sh' - job '$1'" </dev/null
-}
-
 # Start the job of directory $1 as its kind asks: in tmux, or with no tmux.
 launch() {
     if [ "${2:-$(kind_of "$1")}" = plain ]; then
@@ -454,6 +444,7 @@ stop)
     # a bare name would also match a longer one. What the job was before
     # the stop is said: one that had ended gives its status (T-978).
     inspect_marks
+    [ "$(kind_of "$d")" = plain ] || sessions
     was=$(state_of "$d")
     st=$(cat "$d/status" 2>/dev/null)
     w=removed
@@ -473,8 +464,8 @@ stop)
                 [ -f "$d/status" ] && w=stopped
             fi
         fi
-    elif command -v tmux >/dev/null 2>&1 && tmux kill-session -t "=$(sess "$d")" 2>/dev/null; then
-        w=stopped
+    elif [ "$was" = running ]; then
+        stop_tmux
     fi
     stop_marks || { say "stuck $1"; marks_row; exit 0; }
     # A session that a job which ended left is no job that was stopped.
