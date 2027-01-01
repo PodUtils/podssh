@@ -142,7 +142,7 @@ impl Roads<'_> {
                 return (start, going);
             }
             if self.a_last(*kind) {
-                (start, swept(&self.carried, going))
+                (start, within_sweep(&self.carried, going))
             } else {
                 (start, going)
             }
@@ -357,7 +357,7 @@ async fn attempt<'r>(
 
 /// `going`, a last fallback, when it starts within [`SWEEP`] of the first
 /// last fallback of the race; else a true line, and nothing sent.
-fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
+fn within_sweep<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
     Box::pin(async move {
         let now = Instant::now();
         let first = *lock(carried).sweep.get_or_insert(now);
@@ -368,6 +368,22 @@ fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
             ));
         }
         going.await
+    })
+}
+
+/// An open socket need not have a node behind it. Give its first byte
+/// its own wait, leaving the next fallback a turn in this sweep.
+fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
+    Box::pin(async move {
+        let link = within_sweep(carried, going).await?;
+        let greeted = tokio::time::timeout(LAST_ATTEMPT, client::greeted(link))
+            .await
+            .map_err(|_| format!("no greeting in {} s", LAST_ATTEMPT.as_secs()))?
+            .map_err(|e| e.to_string())?;
+        if let Some(why) = greeted.unheard() {
+            return Err(why.to_string());
+        }
+        Ok(Road::Greeted(Box::new(greeted.rewound())))
     })
 }
 

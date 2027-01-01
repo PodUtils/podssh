@@ -56,3 +56,76 @@ async fn a_silent_transit_then_a_slow_fallback_resume_in_one_round() {
         () = exchange => {}
     }
 }
+
+/// A relay which upgrades but never greets must leave room for the next
+/// fallback in the same sweep, just as one which never opens does.
+#[tokio::test(start_paused = true)]
+async fn a_silent_open_link_cannot_exhaust_the_sweep() {
+    let carried = Mutex::new(Carried::default());
+    let (link, _silent) = duplex(16);
+    let (next, mut peer) = duplex(16);
+    peer.write_u8(1).await.unwrap();
+    let list = [link, next].into_iter().map(|wire| {
+        let open = bounded(Box::pin(async move { Ok(Road::Pair(wire)) }), LAST_ATTEMPT);
+        (Start::WhenAllFailed, swept(&carried, open))
+    });
+    let (won, took) = in_turn(list.collect()).await.unwrap();
+    assert_eq!(won.at, 1);
+    assert!(took < SWEEP);
+}
+
+/// The old driver and the caller-bounded driver share the same random
+/// backoff. Count actual attempts on the paused clock, excluding login.
+#[tokio::test(start_paused = true)]
+async fn a_dead_pair_stops_at_the_deadline() {
+    use podssh_relay::session::{resume, End, Sessions};
+    for silent in [false, true] {
+        for old in [true, false] {
+            let settings = Settings { spare_links: false, resumes: true, ..Settings::default() };
+            let (first, node) = duplex(4096);
+            let sessions = Mutex::new(Sessions::new());
+            let first = client::Rewound::new(Vec::new(), first);
+            let (started, accepted) =
+                tokio::join!(async { client::start(first, Ask::New, settings, &mut OsEntropy).await }, async {
+                    far::accept(node, Role::NODE, settings, &sessions, &mut OsEntropy).await
+                });
+            let client = started.unwrap();
+            drop(accepted.unwrap());
+            let (app, _near) = duplex(4096);
+            let start = Instant::now();
+            let mut dials = Vec::new();
+            let mut peers = Vec::new();
+            let connect = |_: &Ended| {
+                dials.push(start.elapsed());
+                let (wire, peer) = duplex(16);
+                peers.push(peer);
+                async move {
+                    if !silent {
+                        Next::Retry("offline".into())
+                    } else if old {
+                        Next::Link(client::Rewound::new(Vec::new(), wire))
+                    } else {
+                        crate::layered::roads::greeted(wire).await
+                    }
+                }
+            };
+            let end = if old {
+                resume::run(client, app, connect, |_| {}, &mut OsEntropy).await
+            } else {
+                crate::layered::roads::run(client, app, connect, |_| {}).await
+            };
+            assert!(matches!(end, client::Outcome::Layer(Ended { end: End::GaveUp(_), .. })));
+            let minute = dials.iter().filter(|t| t.as_secs() < 60).count();
+            let _ = std::io::Write::write_fmt(
+                &mut std::io::stderr(),
+                format_args!("silent={silent} old={old}: {minute} / {}\n", dials.len()),
+            );
+            assert!((595..=600).contains(&start.elapsed().as_secs()));
+            assert!(dials.iter().all(|t| t.as_secs() < 600));
+            if silent && !old {
+                assert_eq!(minute, 2);
+                assert!((18..=20).contains(&dials.len()));
+            }
+        }
+    }
+}
