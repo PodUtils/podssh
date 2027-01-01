@@ -193,6 +193,19 @@ fn wanted(demand: usize, most: usize) -> usize {
 type Got = (Channel<Msg>, Place<Russh<Ssh>>, Option<Used>);
 
 impl WarmConn {
+    /// Close the sessions that wait open, and open no more; those that were
+    /// given out live on.
+    pub(super) fn leave_ahead(&self) {
+        const WHY: &str = "the mux takes no command any more";
+        self.sessions.end(WHY);
+        // An inner login already under way must not replenish the pool.
+        let mut list = self.inners.lock();
+        list.over = true;
+        let up = list.up.clone();
+        drop(list);
+        up.iter().for_each(|inner| inner.sessions.end(WHY));
+    }
+
     /// A session of the outer or of an inner connection: an open one at once,
     /// else the first that opens.
     pub(super) async fn session(&self) -> Result<Got, NotOpened> {

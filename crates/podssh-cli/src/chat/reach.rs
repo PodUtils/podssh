@@ -203,7 +203,7 @@ fn final_end(label: &str, carried: &Carried) -> Option<(i32, String)> {
     // The leg names the end: what the layer says of it says less.
     crate::operator::judged(
         label,
-        &Carried { why: None, leg: Some(outcome.clone()), channel: None, cut: false, signalled: false },
+        &Carried { why: None, leg: Some(outcome.clone()), channel: None, cut: None, signalled: false },
     )
 }
 

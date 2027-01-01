@@ -162,7 +162,7 @@ async fn gather(waiting: &mut Waiting) -> Option<Ask> {
 
 /// Send `pty`, the environment and the command on `up`, and wait for none of
 /// the replies. An error means that the command did not go.
-async fn send(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Result<(), russh::Error> {
+async fn prepare(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Result<(), russh::Error> {
     if let Some(pty) = pty {
         let (cols, rows, pix_width, pix_height) = pty.size;
         up.request_pty(true, &pty.term, cols, rows, pix_width, pix_height, &pty.modes).await?;
@@ -170,16 +170,13 @@ async fn send(up: &Channel<client::Msg>, pty: Option<&PtyAsk>, ask: &Ask) -> Res
     for (name, value) in &ask.env {
         up.set_env(false, name.as_str(), value.as_str()).await?;
     }
-    match &ask.begin {
-        Begin::Shell => up.request_shell(true).await,
-        Begin::Exec(command) => up.exec(true, command.clone()).await,
-        Begin::Subsystem(name) => up.request_subsystem(true, name.as_str()).await,
-    }
+    Ok(())
 }
 
 /// The requests of one flight that the far side answers, in their order.
 struct Flight {
     waits: VecDeque<Asked>,
+    place: Arc<dyn Place>,
     name: String,
     end: &'static str,
 }
@@ -193,7 +190,15 @@ enum Asked {
 impl Answers for Flight {
     fn answer(&mut self, yes: bool) -> Heard {
         let line = |text: String| Some(format!("podssh: {} {text}{}", self.name, self.end));
-        match (self.waits.pop_front(), yes) {
+        let asked = self.waits.pop_front();
+        if let Some(Asked::Start(_)) = asked {
+            if yes {
+                self.place.started()
+            } else {
+                self.place.over()
+            }
+        }
+        match (asked, yes) {
             (Some(Asked::Pty), false) => Heard { line: line("gave no terminal".into()), started: None },
             (Some(Asked::Start(_)), true) => Heard { line: None, started: Some(true) },
             (Some(Asked::Start(word)), false) => {
@@ -220,15 +225,38 @@ async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting
     for _ in 0..TRIES {
         let Some((ready, lease)) = waiting.lease(&*upstream, settings.session_limit).await else { return };
         waiting = ready;
-        let Lease { channel: up, place } = lease;
+        let (up, mut place) = match lease.take_checked().await {
+            Ok(taken) => taken,
+            Err(refused) => return waiting.refuse(&refused.text).await,
+        };
         let pty = waiting.early.pty.clone();
-        match beside(send(&up, pty.as_ref(), &ask), &mut waiting.read, &mut waiting.early).await {
-            Some(Ok(())) => return carry(waiting, &settings, &ask, pty, up, place).await,
+        match beside(prepare(&up, pty.as_ref(), &ask), &mut waiting.read, &mut waiting.early).await {
+            Some(Ok(())) => {
+                let msg = match &ask.begin {
+                    Begin::Shell => ChannelMsg::RequestShell { want_reply: true },
+                    Begin::Exec(command) => ChannelMsg::Exec { want_reply: true, command: command.clone() },
+                    Begin::Subsystem(name) => ChannelMsg::RequestSubsystem { want_reply: true, name: name.clone() },
+                };
+                match beside(super::upstream::submit(&up, &mut *place, msg), &mut waiting.read, &mut waiting.early)
+                    .await
+                {
+                    Some(Ok(())) => return carry(waiting, &settings, &ask, pty, up, place).await,
+                    refused => {
+                        let _ = up.close().await;
+                        if let Some(Err(why)) = refused {
+                            waiting.refuse(&why.text).await
+                        }
+                        return;
+                    }
+                }
+            }
             // The connection ended before the command went on it.
-            Some(Err(_)) => {}
+            Some(Err(_)) => place.over(),
             None => {
                 let (mut reader, writer) = up.split();
-                hang_up(&writer, &mut reader, ask.runs(pty.is_some())).await;
+                if hang_up(&writer, &mut reader, ask.runs(pty.is_some())).await {
+                    place.over();
+                }
                 return;
             }
         }
@@ -257,12 +285,17 @@ async fn carry(
     }
     let name = settings.name.clone();
     let waits = pty.iter().map(|_| Asked::Pty).chain([Asked::Start(ask.begin.word())]).collect();
-    let flight = Flight { waits, name: name.clone(), end };
+    let place: Arc<dyn Place> = place.into();
+    let flight = Flight { waits, place: place.clone(), name: name.clone(), end };
     let begun = Instant::now();
     let lost = Box::new(move |closed: bool| lost(&name, closed, begun.elapsed(), end));
     let tasks =
         pump::session_warm((read, write.clone()), up, handle, msgs, Box::new(flight), lost, ask.runs(pty.is_some()));
-    let ended = async { tokio::join!(tasks.0, tasks.1) };
+    let ended = async {
+        if let (_, Ok(true)) = tokio::join!(tasks.0, tasks.1) {
+            place.over();
+        }
+    };
     tokio::pin!(ended);
     let mut look = tokio::time::interval_at(begun + LOOK_EVERY, LOOK_EVERY);
     look.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -309,8 +342,12 @@ mod tests {
     /// Each reply is matched to its request, in the order they went.
     #[test]
     fn the_replies_of_one_flight_are_told_apart() {
-        let flight =
-            |waits: &[Asked]| Flight { waits: waits.iter().copied().collect(), name: "box1".into(), end: "\n" };
+        let flight = |waits: &[Asked]| Flight {
+            waits: waits.iter().copied().collect(),
+            place: Arc::new(()),
+            name: "box1".into(),
+            end: "\n",
+        };
         let heard = |line: Option<&str>, started| Heard { line: line.map(str::to_string), started };
         let no_pty = Some("podssh: box1 gave no terminal\n");
         let no_exec = Some("podssh: box1 refused the exec request\n");

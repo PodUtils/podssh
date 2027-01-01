@@ -45,9 +45,10 @@ async fn measure_the_cost_of_a_command_through_the_endpoint() {
             let began = Instant::now();
             match way {
                 0 => {
-                    let mut lease = lab.warm.over.session(Arc::new(|_| {})).await.unwrap();
-                    lease.channel.exec(true, "true").await.unwrap();
-                    while lease.channel.wait().await.is_some() {}
+                    let lease = lab.warm.over.session(Arc::new(|_| {})).await.unwrap();
+                    let (mut channel, _place) = lease.take().unwrap();
+                    channel.exec(true, "true").await.unwrap();
+                    while channel.wait().await.is_some() {}
                 }
                 1 => drop(lab.ok("ssh", &["box1", "true"]).await),
                 2 => {

@@ -333,7 +333,9 @@ async fn mux_master_finds_its_forward_beside_a_later_connection() {
                 connect_port: 22,
             };
             assert_eq!(c.forward(remote.clone(), false).await, Ok(Some(CHOSEN)));
-            let _later = login().await;
+            // Boxed: with a second login inside this future, a debug build passed the
+            // 2 MiB stack of a test thread.
+            let _later = Box::pin(login()).await;
             assert_eq!(c.forward(remote, true).await, Ok(None), "cancelled");
         };
         let ended = alongside(&client, Some(control(&scratch, Persist::No, None)), &log, work).await;

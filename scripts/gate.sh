@@ -338,10 +338,12 @@ step_mux() {
     run "OpenSSH, git, rsync and python, for the tests of the warm SSH" retry3 apk add --no-cache \
         openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng iproute2-ss
     tests "the warm SSH and a home of machines, against OpenSSH: tests" \
-        env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test mux_engine \
-        --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
-        --test mux_home_use --test mux_link --test mux_openssh --test mux_takeover --test mux_tunnels \
-        --test mux_tunnels_held -- --test-threads=1
+        env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test mux_autostart \
+        --test mux_end --test mux_engine --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
+        --test mux_home_use --test mux_link --test mux_lock --test mux_no_start --test mux_openssh \
+        --test mux_takeover --test mux_tunnels --test mux_tunnels_held -- --test-threads=1
+    tests "the parts of the mux, its link against OpenSSH among them: tests" \
+        env PODSSH_TEST_SSHD=need cargo test --locked -p podssh-cli --lib mux
     # The stand-in relay is Python with a certificate of openssl's; most
     # steps leave them out.
     run "openssl, for the stand-in relay" retry3 apk add --no-cache openssl

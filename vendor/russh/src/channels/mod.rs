@@ -588,6 +588,14 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
         self.write_half.id()
     }
 
+    /// Reserve a writer slot before checking admission. Calling the returned
+    /// function hands the request to the connection without another wait.
+    pub async fn reserve_request(&self) -> Result<impl FnOnce(ChannelMsg) + '_, Error> {
+        let permit = self.write_half.sender.reserve().await.map_err(|_| Error::SendError)?;
+        let id = self.id();
+        Ok(move |msg| { permit.send((id, msg).into()); })
+    }
+
     /// Split this [`Channel`] into a [`ChannelReadHalf`] and a [`ChannelWriteHalf`], which can be
     /// used to read and write concurrently.
     pub fn split(self) -> (ChannelReadHalf, ChannelWriteHalf<S>) {

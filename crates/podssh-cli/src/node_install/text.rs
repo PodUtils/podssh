@@ -87,6 +87,7 @@ pub(super) fn service_args(args: &NodeArgs, name: &str, env_file: &Path) -> Resu
         no_e2e,
         sshd,
         exit,
+        verbose,
         // What the installer reads itself.
         name: _,
         install: _,
@@ -191,6 +192,7 @@ pub(super) fn service_args(args: &NodeArgs, name: &str, env_file: &Path) -> Resu
         ("--no-e2e", no_e2e),
         ("--sshd", sshd),
         ("--exit", exit),
+        ("--verbose", verbose),
     ];
     for (flag, on) in switches {
         if *on {

@@ -77,13 +77,22 @@ fn tunnels_come_and_go_beside_a_stream() {
 fn tunnels_are_back_after_their_connection_is_killed() {
     let at_once = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 10));
     let measured = |delay: Duration| -> Vec<(Vec<Duration>, Duration)> {
-        let lanes = |lane: usize| {
-            let name = format!("tun-killed-{}-{lane}", delay.as_millis());
-            let mut k = kit(&name, "")?;
-            k.port = Line::new(k.port, delay).port;
-            let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
+        // Hold every lane's ports while setting up the sshds and echo servers.
+        // Dropping each probe at once can give two muxes the same remote port.
+        let lanes: Vec<_> = (0..at_once)
+            .filter_map(|lane| {
+                let name = format!("tun-killed-{}-{lane}", delay.as_millis());
+                let mut k = kit(&name, "")?;
+                k.port = Line::new(k.port, delay).port;
+                let reserved = std::array::from_fn(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+                Some((k, echo("e"), reserved))
+            })
+            .collect();
+        let measure = |(k, local, reserved): (Kit, u16, [TcpListener; 3])| {
+            let ports = reserved.each_ref().map(|listener| listener.local_addr().unwrap().port());
             let specs = ports.map(|port| spec(port, local));
             let words = ["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]];
+            drop(reserved);
             started(&k, &words);
             let session = away(&k, &ports, 2, |k| {
                 std::thread::sleep(STEADY);
@@ -96,11 +105,11 @@ fn tunnels_are_back_after_their_connection_is_killed() {
                 assert!(begun.elapsed() < kit::LIMIT, "{:?}", rows(&k));
                 std::thread::sleep(Duration::from_millis(2));
             }
-            Some((session, begun.elapsed()))
+            (session, begun.elapsed())
         };
         std::thread::scope(|scope| {
-            let running: Vec<_> = (0..at_once).map(|lane| scope.spawn(move || lanes(lane))).collect();
-            running.into_iter().flat_map(|lane| lane.join().unwrap()).collect()
+            let running: Vec<_> = lanes.into_iter().map(|lane| scope.spawn(move || measure(lane))).collect();
+            running.into_iter().map(|lane| lane.join().unwrap()).collect()
         })
     };
     // The usual return, and the slowest that is still a return by itself.

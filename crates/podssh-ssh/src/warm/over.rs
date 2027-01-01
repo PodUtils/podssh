@@ -359,7 +359,7 @@ where
                 match self.open(async move { handle.channel_open_session().await }, permit.take()).await {
                     Ok((channel, permit)) => {
                         let place = Held { permit, ended: self.ended.clone() };
-                        return Ok(Lease { channel, place: Box::new(place) });
+                        return Ok(Lease::new(channel, place));
                     }
                     Err(refused) => {
                         let ended = *self.ended.lock().unwrap_or_else(|p| p.into_inner());
@@ -383,7 +383,7 @@ where
         Box::pin(async move {
             let handle = self.handle.clone();
             let open = async move { handle.channel_open_direct_tcpip(to.0, to.1, from.0, from.1).await };
-            self.open(open, ()).await.map(|(channel, place)| Lease { channel, place: Box::new(place) })
+            self.open(open, ()).await.map(|(channel, place)| Lease::new(channel, place))
         })
     }
 
@@ -395,7 +395,7 @@ where
         Box::pin(async move {
             let handle = self.handle.clone();
             let open = async move { handle.channel_open_direct_streamlocal(path).await };
-            self.open(open, ()).await.map(|(channel, place)| Lease { channel, place: Box::new(place) })
+            self.open(open, ()).await.map(|(channel, place)| Lease::new(channel, place))
         })
     }
 

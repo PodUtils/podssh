@@ -13,7 +13,11 @@
 //! (`Channel::window_on_read`), and what comes until then is kept here.
 //!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
-//! goes to the server: a client that did not hear it knows that nothing ran.
+//! goes to the server: a client that did not hear it knows that nothing ran,
+//! and so does one that gets a refusal after it. To a client that answers, the
+//! request goes only after its [`Kind::Go`], so that it knows the same where
+//! this process is killed or the local stream breaks. The session is held
+//! meanwhile; the lock file and the stop are looked at after the answer.
 //! A command that was not sent waits for a connection as long as its client
 //! lets it, and goes to the next one where this one broke. One that was sent
 //! is never sent again: a connection that is lost then ends it with 255 and a
@@ -41,6 +45,13 @@ use crate::mux::outcome::UNKNOWN;
 
 /// How much of a client's input is kept while its command waits.
 const KEEP: usize = 256 * 1024;
+
+/// What a client may send ahead of its answer, which comes behind it: more
+/// than one of podssh ever does.
+const AHEAD: usize = 2 << 20;
+/// How long a client may take for its answer: its command holds a session of
+/// the server meanwhile.
+const ANSWER: Duration = Duration::from_secs(10);
 
 /// How often a client hears that its command's machine does not answer.
 const SILENT_EVERY: Duration = Duration::from_secs(5);
@@ -76,6 +87,23 @@ impl<R: AsyncRead + Unpin> Inbox<R> {
         }
     }
 
+    fn keep(&mut self, frame: (Kind, Vec<u8>)) {
+        self.bytes += frame.1.len();
+        self.kept.push_back(frame);
+    }
+
+    /// Until the client's [`Kind::Go`]; what came before it is kept, past the
+    /// room that it has else.
+    async fn answer(&mut self) -> Result<(), Gone> {
+        loop {
+            match self.read().await? {
+                (Kind::Go, _) => return Ok(()),
+                frame if self.bytes + self.kept.len() * size_of::<(Kind, Vec<u8>)>() < AHEAD => self.keep(frame),
+                _ => return Err(Gone),
+            }
+        }
+    }
+
     /// `work`, with the client's frames kept meanwhile.
     pub(super) async fn beside<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Gone> {
         tokio::pin!(work);
@@ -85,9 +113,7 @@ impl<R: AsyncRead + Unpin> Inbox<R> {
                 biased;
                 out = &mut work => return Ok(out),
                 frame = self.read(), if room => {
-                    let frame = frame?;
-                    self.bytes += frame.1.len();
-                    self.kept.push_back(frame);
+                    self.keep(frame?);
                 }
             }
         }
@@ -103,37 +129,78 @@ where
     W: AsyncWrite + Unpin,
 {
     let mut inbox = Inbox::new(rd, frames);
-    let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
+    // Leave a fraction of the client budget for a definite refusal to reach it.
+    let deadline = ask.within.map(|seconds| {
+        let wait = Duration::from_secs(seconds);
+        Instant::now() + wait - (wait / 10).min(Duration::from_millis(250))
+    });
+    // Before any wait: a client that lost this process knows what it means.
+    if ask.answers && frame::write(wr, Kind::Asks, &[]).await.is_err() {
+        return;
+    }
+    let mut answered = !ask.answers;
     let (reader, writer, taken, place) = loop {
         let (say, lines) = lines();
-        let session = saying(pool.lease(deadline, say), lines, ask.told, wr);
+        let session = saying(pool.lease(ask.id.clone(), deadline, say), lines, ask.told, wr);
         let lease = match inbox.beside(session).await.and_then(std::convert::identity) {
             Err(Gone) => return,
             Ok(Ok(lease)) => lease,
-            Ok(Err(why)) => {
-                let (code, why) = (code_of(&why), Why::new(why.text, why.code, pool::word(why.kind)));
-                let _ = frame::write(wr, Kind::Reply, &frame::refused(code, &why)).await;
-                return;
-            }
+            Ok(Err(why)) => return no(wr, why).await,
         };
-        let taken = lease.channel.window_on_read();
-        let (reader, writer) = lease.channel.split();
-        if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
-            return pool::leave(writer, reader, lease.place, Runs::Nothing);
+        if ask.told && (ask.answers, answered) != (true, true) && frame::write(wr, Kind::Sent, &[]).await.is_err() {
+            return lease.leave();
         }
-        let mut sent = Ok(());
-        if let Some(pty) = &ask.pty {
-            let modes: Vec<(Mode, u32)> =
-                pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
-            let [cols, rows, width, height] = pty.size;
-            sent = writer.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
+        if !answered {
+            let why = tokio::select! {
+                biased;
+                answer = inbox.answer() => answer.map(|()| None),
+                () = pool::until(deadline) => Ok(Some(super::places::expired())),
+                () = tokio::time::sleep(ANSWER) => Ok(Some(unanswered())),
+            };
+            match why {
+                Ok(None) => answered = true,
+                Ok(Some(why)) => {
+                    lease.leave();
+                    return no(wr, why).await;
+                }
+                Err(Gone) => return lease.leave(),
+            }
         }
-        if sent.is_ok() {
-            sent = writer.exec(true, ask.command.clone().into_bytes()).await;
+        // The last look, with nothing between it and the request. The reply
+        // takes the word before it back.
+        let (channel, mut place) = match lease.take_checked().await {
+            Ok(taken) => taken,
+            Err(why) => return no(wr, why).await,
+        };
+        let taken = channel.window_on_read();
+        let submit = async {
+            if let Some(pty) = &ask.pty {
+                let modes: Vec<(Mode, u32)> =
+                    pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
+                let [cols, rows, width, height] = pty.size;
+                if channel.request_pty(true, &pty.term, cols, rows, width, height, &modes).await.is_err() {
+                    return Ok(false);
+                }
+            }
+            let msg = ChannelMsg::Exec { want_reply: true, command: ask.command.clone().into_bytes() };
+            podssh_ssh::warm::upstream::submit(&channel, &mut *place, msg).await.map(|()| true)
+        };
+        let sent = tokio::select! {
+            biased;
+            () = pool::until(deadline) => Ok(Err(super::places::expired())),
+            result = inbox.beside(submit) => result,
+        };
+        let (reader, writer) = channel.split();
+        if matches!(sent, Ok(Ok(true))) {
+            break (reader, writer, taken, place);
         }
-        // The connection took no request any more, so none went: the next.
-        if sent.is_ok() {
-            break (reader, writer, taken, lease.place);
+        pool::leave(writer, reader, place, Runs::Nothing);
+        match sent {
+            Err(Gone) => return,
+            // Nothing of it was written: the next connection takes it.
+            Ok(Err(why)) if why.code == "connection_lost" => continue,
+            Ok(Err(why)) => return no(wr, why).await,
+            Ok(Ok(_)) => continue,
         }
     };
     // Its client may go from here on.
@@ -190,6 +257,21 @@ where
             pool::leave(writer, reader, place, runs);
         }
     }
+}
+
+fn unanswered() -> Refused {
+    let text = format!("the client did not answer within {} s that it still waits; nothing was sent", ANSWER.as_secs());
+    Refused::new("no_answer", Of::Retry, text)
+}
+
+/// Tell the client why its command was not sent.
+async fn no<W: AsyncWrite + Unpin>(wr: &mut W, why: Refused) {
+    let _ = frame::write(wr, Kind::Reply, &refusal(why)).await;
+}
+
+/// The reply that says why nothing was sent.
+pub(super) fn refusal(why: Refused) -> Vec<u8> {
+    frame::refused(code_of(&why), &Why::new(why.text, why.code, pool::word(why.kind)))
 }
 
 /// The exit code of a command that was not sent. A server that opens no
@@ -269,10 +351,12 @@ impl Down<'_> {
                 Some(ChannelMsg::Data { data }) => (Kind::Stdout, data),
                 Some(ChannelMsg::ExtendedData { data, .. }) => (Kind::Stderr, data),
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
+                    self.place.over();
                     status = Some(podssh_ssh::io::status_code(exit_status));
                     continue;
                 }
                 Some(ChannelMsg::ExitSignal { signal_name, .. }) => {
+                    self.place.over();
                     status = Some(podssh_ssh::signals::number(&signal_name).map_or(EXIT_FAILURE, |n| 128 + n));
                     signal = Some(podssh_ssh::signals::name(&signal_name));
                     continue;
@@ -282,7 +366,10 @@ impl Down<'_> {
                     continue;
                 }
                 Some(ChannelMsg::Success) => {
-                    self.pty = false;
+                    // The pty's answer comes first.
+                    if !std::mem::take(&mut self.pty) {
+                        self.place.started();
+                    }
                     continue;
                 }
                 // The pty's: the command runs with none, as in ssh.
@@ -293,10 +380,14 @@ impl Down<'_> {
                     continue;
                 }
                 Some(ChannelMsg::Failure) => {
+                    self.place.over();
                     let why = Why::new("the server refused the command", "command_refused", "refused");
                     return self.failed(why, false, told, wr).await;
                 }
-                Some(ChannelMsg::Close) => break,
+                Some(ChannelMsg::Close) => {
+                    self.place.over();
+                    break;
+                }
                 None if eof && status.is_some() => break,
                 None => {
                     let text = match status {

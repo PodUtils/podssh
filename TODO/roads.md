@@ -7,7 +7,7 @@ HTTP and of HTTP/2 to the relay.
 
 # T-162: The iroh road behind the cargo feature `iroh`
 
-**Source:** ROADMAP M6 (the iroh road); `docs/design.md:1492-1770`;
+**Source:** ROADMAP M6 (the iroh road); `docs/design.md:1492-1773`;
 `docs/decisions.md` (2026-10-08: iroh is a road that the user must select);
 GitHub #18 (Nemo-010, 2026-10-08: the iroh-ssh, zuko, GPU-Share and quic-ssh
 reports).
@@ -31,7 +31,7 @@ to 245 crates. In the target sandbox it runs only with no UDP transport (or a
 UDP bind after a probe), podssh's proxy in `proxy_url(...)`, the `Minimal`
 preset with no pkarr or DNS, peers dialled by ticket, and a home relay whose
 `/ping` passes the proxy. The operator accepted netlink sockets and extra
-connections for this road (`docs/design.md:1759-1762`). The sandbox refuses UDP
+connections for this road (`docs/design.md:1762-1765`). The sandbox refuses UDP
 (`docs/target-environment.md:23`). Measured on `3ee70dc`: `--iroh` is an
 unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
 
@@ -146,7 +146,7 @@ that uses iroh's own proxy selection fails with `ALL_PROXY` set.
 # T-163: iroh tickets and node keys
 
 **Source:** ROADMAP M6 (dialled by ticket); `docs/design.md:1521` and
-`docs/design.md:1727-1728`; GitHub #18 (Nemo-010, 2026-10-08: zuko's ticket
+`docs/design.md:1730-1731`; GitHub #18 (Nemo-010, 2026-10-08: zuko's ticket
 handoff; iroh-ssh's persistent and ephemeral keys).
 **Category:** feature
 **Milestone:** M6
@@ -163,11 +163,11 @@ no form for a ticket, no place for the keys, and no rule for who may connect.
 
 Read: with the `Minimal` preset nothing is discovered, so a ticket gives the
 key and the relay URL (`docs/design.md:1521`). The key is the identity, and
-access is by an allowlist of keys or a relay token (`docs/design.md:1727-1728`).
+access is by an allowlist of keys or a relay token (`docs/design.md:1730-1731`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
 `crates/podssh-cli/src/ts.rs:190`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
@@ -357,7 +357,7 @@ limit of iroh to each connection.
 Read: for a podssh node, the iroh road is first and the reverse road with the
 resumable layer is second, raced (`docs/design.md:48-53`). The first real
 sandbox can block what iroh needs, so the fallback is necessary
-(`docs/design.md:1764-1770`). The user must select iroh (`docs/decisions.md`,
+(`docs/design.md:1767-1773`). The user must select iroh (`docs/decisions.md`,
 2026-10-08). Each road has one attempt for each host, with a time limit
 (`docs/design.md:76-83`). The relay opener tries one host at a time
 (`PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`), and no code races two roads.
@@ -497,9 +497,9 @@ forward road has one default relay name in library code
 (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:12-13`) and a seed pool
 (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:25-34`); the same shape fits the iroh
 relays. n0's free relays are for development, with a rate limit that is not
-published (`docs/design.md:1744-1746`). At least three projects run the iroh
+published (`docs/design.md:1747-1749`). At least three projects run the iroh
 relay protocol on Workers and Durable Objects (read, not verified:
-`docs/design.md:1750-1752`). The URLs of n0's relays for iroh 1.x must be read
+`docs/design.md:1753-1755`). The URLs of n0's relays for iroh 1.x must be read
 in iroh's source at the pinned version.
 
 ## Approach
@@ -636,7 +636,7 @@ other build.
 # T-166: A roost: a podssh next to a standard sshd
 
 **Source:** `docs/design.md:52` (a standard sshd behind a podssh `roost`) and
-`docs/design.md:911-914`; the `roost` of pigeons (`docs/design.md:1754-1757`);
+`docs/design.md:911-914`; the `roost` of pigeons (`docs/design.md:1757-1760`);
 GitHub #18 (Nemo-010, 2026-10-08: iroh-ssh reaches sshd by node id, and
 refuses early when no sshd answers).
 **Category:** feature
@@ -681,7 +681,7 @@ not verified here: iroh-ssh checks that a local sshd answers before it accepts
 Recommendation: the client records the host key of sshd under the name that
 the user gives to `podssh ssh` (the roost's name), as OpenSSH does for a host
 with a `ProxyCommand`. `podssh ssh` names a host this way today
-(`crates/podssh-ssh/src/run.rs:358-368`). The alternative, the address of sshd
+(`crates/podssh-ssh/src/run.rs:364-374`). The alternative, the address of sshd
 behind the roost (`127.0.0.1`), lost: each roost would share one name, and one
 key would replace another.
 
@@ -2571,7 +2571,7 @@ The test target `mptcp` of `podssh-ws` moved to `pod-proxy` of PodUtils/podcrate
 # T-173: Resumption in the relay for a standard sshd
 
 **Source:** ROADMAP M8 (not now; look at it again after M6);
-`docs/design.md:915-932` (layer 3) and `docs/design.md:1886-1889` (question 1 of
+`docs/design.md:915-932` (layer 3) and `docs/design.md:1889-1892` (question 1 of
 section 8).
 **Category:** feature
 **Milestone:** M10
@@ -2594,7 +2594,7 @@ a resume token in the `101` response, and offset framing as a protocol
 version that the client selects. It is a project of the relay's operator, and
 it costs Durable Object time for the whole session (`docs/design.md:928-932`).
 The recommendation is "not now; look at it again after M6"
-(`docs/design.md:1886-1889`). The relay is in another repository.
+(`docs/design.md:1889-1892`). The relay is in another repository.
 
 ## Approach
 
@@ -4162,7 +4162,7 @@ the task (`transport::settle`); five commands do not.
 - Read: `crates/podssh-cli/src/ssh/transport.rs` gives each road's stream
   in `Reached`, with the layer's task in `Reached::layer`, and `settle`
   waits for it up to `CARRIAGE_WAIT`.
-- Read: `crates/podssh-cli/src/job/far.rs:71-95`,
+- Read: `crates/podssh-cli/src/job/far.rs:64-88`,
   `crates/podssh-cli/src/pipe/ssh.rs:68-92`,
   `crates/podssh-cli/src/health/mod.rs:183-191`,
   `crates/podssh-cli/src/containers/mod.rs:196-207` and
@@ -4422,7 +4422,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:94`).
   `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:232-233` says so too.
 - Read: the road of a run is chosen for the first hop's host
-  (`crates/podssh-cli/src/ssh/resolve.rs:279`), and each later hop runs in a `direct-tcpip`
+  (`crates/podssh-cli/src/ssh/resolve.rs:274`), and each later hop runs in a `direct-tcpip`
   channel of the session before it (`crates/podssh-ssh/src/run.rs:183-195`;
   `crates/podssh-ssh/src/forward.rs:14-23`).
 - Read: the `cf://` road opens the WebSocket of `cloudflared access tcp` through `HTTPS_PROXY`,
@@ -4659,7 +4659,7 @@ adapter under the layer and the tests against derper make it L.
   client's packets when its queue of 32 is full (tailscale/tailscale:cmd/derper/derper.go,
   tailscale/tailscale:derp/derp.go, tailscale/tailscale:derp/derpserver/derpserver.go). Who else
   may use the fleet is not stated, and Tailscale's terms were not read.
-- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4250-4251`).
+- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock`).
 
 ## Approach
 
@@ -5902,7 +5902,7 @@ code that no command of the default build uses is P2 at most".
    is set, a QUIC handshake to the quick tunnel's edge as `podssh node --quick-tunnel` makes it
    (`crates/podssh-relay/src/quick/quic.rs:78-86`), and with a proxy set, that the quick tunnel
    takes HTTP/2. Each answer is `ok`, as a road with no UDP works; a home relay that does not
-   answer is already `FAIL` (`crates/podssh-cli/src/doctor/iroh.rs:93-99`).
+   answer is already `FAIL` (`crates/podssh-cli/src/doctor/iroh.rs:102-108`).
 5. `-v` says which answer the road took. The manual's `PODSSH_IROH_UDP`, `docs/design.md`
    (section 7), `docs/architecture.md` (rule 3) and `SECURITY.md` say that the iroh road takes UDP
    after a datagram came back, not after a socket binds.
@@ -6052,7 +6052,7 @@ does not depend on them.
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:94`), the dial
   (`crates/podssh-cli/src/ssh/transport.rs:317-369`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
-  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:313-316`.
+  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:312-315`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
   forward road comes first, then the direct road (`docs/design.md:51`), which at `8554930` said
   "`--direct`, or when a probe shows it works"; the triage of GitHub #69 to #72 named this entry
@@ -6231,7 +6231,7 @@ relay's path and token.
   nothing of other clients.
 - Read: a relay is a host and a port (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:83-89`), and its forward
   path is `/connect/<host>/<port>` (`:188-201`); a run has one road, of five kinds
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`).
 - Read: `validate` refuses a query other than the relay's knobs, and `connect` always sends a token
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:74-113`, now `crates/podssh-ws/src/client.rs:61-90`); a token goes only to the deployment that
   minted it (`docs/decisions.md:122`).
@@ -6549,8 +6549,8 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`), and `-J` refuses a node only (`:96-102`). The road is
-  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:279`); with `--direct` it
-  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:313-316`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
+  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:274`); with `--direct` it
+  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:312-315`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
   chooses it (`crates/podssh-ssh/src/prompt.rs:1-12`).
 - Read: through the agent proxy of a cloud container, a CONNECT to `ssh.github.com:443` got `200`,
@@ -6678,7 +6678,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`); a destination can also name a road by its scheme,
-  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
+  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`).
 - Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:256-261`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:207-235`), with no ALPN and no client certificate
@@ -7164,10 +7164,10 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:394-395`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node_iroh.rs:355-356`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:130-132`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:21-87`), in a file of 488 of its 500 lines.
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:25-91`), in a file of 488 of its 500 lines.
 - Read: the race of T-164 orders two roads (`PodUtils/podssh:crates/podssh-relay/src/session/race.rs:59-61`), and
   the race of the command line is in a build with the feature `iroh` only
   (`crates/podssh-cli/src/ssh/iroh.rs:8-11`).
@@ -9187,7 +9187,7 @@ as a firewall or a wrong port; it never says that this host has no sshd, or what
   the dial's error, with 69 (`crates/podssh-cli/src/node_target.rs:28-29`); only a dial that
   worked reaches the check of the version line, whose refusal names `--sshd` (`:33-39`).
 - Read: the row of `--sshd` says that each TARGET "is a standard sshd"
-  (`crates/podssh-cli/src/flags/node.rs:139-140`), and the manual that the node "serves a standard
+  (`crates/podssh-cli/src/flags/node.rs:140-141`), and the manual that the node "serves a standard
   sshd" (`crates/podssh-cli/src/man/notes_pair.rs:34`); neither says that it must run already.
 - Read: no line of `doctor` names sshd (searched in `crates/podssh-cli/src/doctor/` at `3bb42ea`).
 - Read: T-481 (open) names the command that installs tmux, from the package managers that a probe
@@ -9951,8 +9951,8 @@ Read at `2042200`:
 - The section is opened at `crates/podssh-cli/src/doctor/mod.rs:298`; its network part is
   `crates/podssh-cli/src/doctor/net.rs:168`.
 - The two lines of UDP that exist each ask one server: `crates/podssh-cli/src/doctor/quick.rs:55`
-  (`UDP out`, the quick tunnel's edge) and `crates/podssh-cli/src/doctor/iroh.rs:34` (`iroh UDP out`); a bind
-  that fails is a fact, not a failure (`crates/podssh-cli/src/doctor/iroh.rs:22`), by the rule of
+  (`UDP out`, the quick tunnel's edge) and `crates/podssh-cli/src/doctor/iroh.rs:35` (`iroh UDP out`); a bind
+  that fails is a fact, not a failure (`crates/podssh-cli/src/doctor/iroh.rs:23`), by the rule of
   `crates/podssh-cli/src/doctor/mod.rs:6`, which says "A condition podssh is built for (no listener, no
   pty, no user database".
 - No code of podssh speaks STUN (searched); the TURN road would bring a STUN codec (T-621, its step 2).
@@ -11379,7 +11379,7 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
   `crates/podssh-cli/src/node_quick.rs:303`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
   after it (`crates/podssh-cli/src/node_quick.rs:417`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
-  `crates/podssh-relay/src/quick/keep.rs:293`, and `shared.ready` runs there once.
+  `crates/podssh-relay/src/quick/keep.rs:298`, and `shared.ready` runs there once.
 
 ## Approach
 
@@ -11457,7 +11457,7 @@ URL already waits for the first registration.
 
 - Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:243`), and its stdout URL at the first
   `ready` (`crates/podssh-cli/src/funnel.rs:279`).
-- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:239`).
+- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:222`).
 
 ## Approach
 
@@ -11554,6 +11554,11 @@ podssh links `pod-dial` of PodUtils/podcrates: the config, the credentials from 
 connection held ahead in the process and its renewal, and typed errors for 64, 69, 75, 77 and 78. It is one more kind of dial of
 `podssh mux`, beside the dial program. No side program is added.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): the headers and a cookie come from a command, the relay dials lazily
+(`?dial=lazy`), a redirect is refused, a proxy with a CA of its own works, and a keepalive goes while a send is blocked. The same road
+as a `ProxyCommand` form `wss:URL` with header files serves a portal that is not podportal, so that no helper process runs for each
+machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:69`).
+
 ## Prove
 
 On Windows at 277 ms: a first login takes 2.7 s with nothing ahead and 1.8 s with one connection ahead, or less. A session through a
@@ -11598,7 +11603,7 @@ Read hostc's version 7 as T-1093 read 6, and write its messages beside those of 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -11618,6 +11623,11 @@ A session over `--carrier dns:FILE` is whole and the client ends with 0. The nod
 
 `cargo test -p podssh-cli --test carrier_dns` with the test that is ignored now, 20 times.
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: a version after `v0.100.0` with that change in the DNS link of `pod-link`. The patch is made and tested.
+2026-12-31: PodUtils/podcrates `v0.101.0` is out and holds the change in `pod-link`, so the entry is not blocked. Left: take the tag
+and run the test of the Prove.
+
+## Done
+
+2026-12-31, `de47f2596` took podcrates v0.101.0 and enabled the DNS close test in the regular suite.

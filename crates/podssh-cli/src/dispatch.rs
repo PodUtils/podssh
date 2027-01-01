@@ -454,20 +454,14 @@ where
     // A program that the user names gets the report of a failure (T-195).
     let hook = crate::error_program::Hook::from_env(argv.first().map(|a| a.as_os_str()));
     let before = crate::mux::Before::of(&argv);
-    let parsed = crate::tree::parse(argv);
+    let mut parsed = crate::tree::parse(argv);
     // A PODSSH_ name that a release stopped reading stops the run (T-634).
     let vars = crate::retired::environment();
+    let Ok((mut out, mut err)) = stdio::writers(&mut parsed) else { return crate::exitmap::sysexits::EX_IOERR };
     let run = |s: &mut Streams<'_>| run_unless_retired(&parsed, s, Tty::probed(), crate::retired::RETIRED, &vars);
     // Unlocked handles: each write takes the lock briefly. Holding the lock
     // for the whole run would deadlock any verb that writes through
     // tokio's stdout, which locks from a helper thread.
-    let mut stdout = std::io::stdout();
-    // A stdout closed at the start is not told apart (T-965's Decision):
-    // Rust's runtime puts /dev/null there, opened for reading and writing,
-    // as a daemon, systemd's StandardOutput=null and --detach's own child
-    // each do for a stdout meant to be thrown away.
-    let out: &mut dyn Write = &mut stdout;
-    let mut err = std::io::stderr();
     let rc = if hook.is_some() {
         let mut tee = crate::error_program::Tee::new(&mut err);
         let rc = run(&mut Streams { out: &mut *out, err: &mut tee });
@@ -494,3 +488,5 @@ where
 mod command;
 #[cfg(test)]
 mod tests;
+
+mod stdio;

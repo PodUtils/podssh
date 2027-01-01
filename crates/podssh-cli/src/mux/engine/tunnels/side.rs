@@ -80,8 +80,14 @@ impl Side {
         self.listeners.count() > 0
     }
 
-    pub(super) async fn listen(&self, at: &At, owner: String, sink: Sink) -> Result<Listener, Refused> {
-        self.listeners.listen(self.far.clone(), at.clone(), owner, sink).await
+    pub(super) async fn listen(
+        &self,
+        at: &At,
+        owner: String,
+        sink: Sink,
+        place: Box<dyn podssh_ssh::warm::upstream::Place>,
+    ) -> Result<Listener, Refused> {
+        self.listeners.listen_with(self.far.clone(), at.clone(), owner, sink, Some(place)).await
     }
 
     /// Listen through the helper.
@@ -91,9 +97,10 @@ impl Side {
         at: &At,
         owner: String,
         sink: Sink,
+        place: Box<dyn podssh_ssh::warm::upstream::Place>,
     ) -> Result<(Listener, Arc<Helper>), Refused> {
         let helper = self.helper(marks).await?;
-        let listener = self.listeners.listen(helper.clone(), at.clone(), owner, sink).await?;
+        let listener = self.listeners.listen_with(helper.clone(), at.clone(), owner, sink, Some(place)).await?;
         Ok((listener, helper))
     }
 

@@ -273,11 +273,27 @@ pub fn endless_pid(file: &Path) -> i32 {
     std::fs::read_to_string(file).unwrap().trim().parse().unwrap()
 }
 
+/// A zombie has exited even if its parent has not yet collected it.
+#[cfg(target_os = "linux")]
+fn zombie(pid: i32) -> std::io::Result<bool> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))?;
+    Ok(pod_core::proc_stat::after_name(&stat).is_some_and(|fields| fields.first() == Some(&"Z")))
+}
+
+/// Whether a process can still run.
+pub fn lives(pid: i32) -> bool {
+    #[cfg(target_os = "linux")]
+    if pid > 0 && zombie(pid).unwrap_or(false) {
+        return false;
+    }
+    // SAFETY: signal zero queries the pid or process group.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
 /// Within `limit`, the process `pid` is gone.
 pub fn gone_within(pid: i32, limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
-    // SAFETY: signal 0 asks only whether the process is there.
-    while unsafe { libc::kill(pid, 0) } == 0 {
+    while lives(pid) {
         if Instant::now() > deadline {
             return false;
         }
@@ -316,7 +332,30 @@ pub fn unharmed(file: &Path, after: &Path) -> [String; 2] {
 
 /// Within `limit`, no process of the group `group` is left.
 pub fn group_gone_within(group: i32, limit: Duration) -> bool {
-    gone_within(-group, limit)
+    if gone_within(-group, limit) {
+        return true;
+    }
+    // Signal zero includes a grandchild that exited but whose new parent
+    // has not reaped it. It cannot run or keep the SSH session open.
+    #[cfg(target_os = "linux")]
+    if let Ok(processes) = std::fs::read_dir("/proc") {
+        let mut exited = false;
+        for process in processes.flatten() {
+            let Some(pid) = process.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue };
+            // SAFETY: getpgid reads the group, without sending a signal.
+            if unsafe { libc::getpgid(pid) } != group {
+                continue;
+            }
+            match zombie(pid) {
+                Ok(true) => exited = true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return false,
+            }
+        }
+        // A group that vanished during the scan is over too.
+        return exited || gone_within(-group, Duration::ZERO);
+    }
+    false
 }
 
 /// How many bytes the process `pid` read in the last second.

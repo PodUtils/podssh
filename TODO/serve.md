@@ -50,7 +50,7 @@ core: the handshake, a host key that does not change, and key authentication.
    `$HOME/.ssh/authorized_keys`. Lines with options wait for T-114. No usable
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
-5. The verb: rows in `crates/podssh-cli/src/flags.rs:405-488` and
+5. The verb: rows in `crates/podssh-cli/src/flags.rs:412-495` and
    `crates/podssh-cli/src/positionals.rs:8-351`, an arm beside
    `crates/podssh-cli/src/dispatch.rs:406-408`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
@@ -3044,7 +3044,7 @@ no reason (`docs/target-environment.md:88-89`).
 ## Premise
 
 - Read: no source in `crates/` reads `SHELL` or selects a shell; `serve` is
-  not a verb (`crates/podssh-cli/src/flags.rs:405-488`). The line numbers in
+  not a verb (`crates/podssh-cli/src/flags.rs:412-495`). The line numbers in
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
@@ -6280,7 +6280,7 @@ and said its fingerprint ("made now"), then exited 78 "no pair is stored". A run
 - Read, at `b562ec9`: serve makes or reads its host key (line 295 of `crates/podssh-cli/src/serve.rs`) before
   `run_node` (line 331 of the same file), whose `prepare` looks for the pair (line 223 of
   `crates/podssh-cli/src/node.rs`). A node with no pair may still take a road unasked: DERP's with a door (Q50,
-  `crates/podssh-cli/src/node_derp.rs:76`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
+  `crates/podssh-cli/src/node_derp.rs:78`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
 
 ## Approach
 
@@ -7558,7 +7558,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:989-1007`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:4012-4023`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:4031-4042`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own
@@ -9930,3 +9930,86 @@ codec crate is asked of podcrates (PodUtils/podcrates#336). Frame pacing is opti
 
 As the issue's acceptance, after T-1313: a request with a foreign destination dials the local port only; a changed
 server certificate is refused; a live run against Windows Server and xrdp. Run with `cargo test -p podssh-cli`.
+
+# T-1431: serve cannot take away a key without a signal, or from a command of the operator
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program that lends a machine takes its key out of the file and must also send SIGHUP to each serve. Windows has no SIGHUP.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/serve_keys_watch.rs:3` reads the files again at a refused key only, for a key that was added. A removal
+  is read at SIGHUP, as `docs/cli.md` says.
+
+## Approach
+
+`--authorized-keys-command COMMAND` (as sshd's `AuthorizedKeysCommand`), asked at each login, and a switch that reads the files again at
+each login when their time changed. A file or a command that fails keeps no key of a removed line, and says one line.
+
+## Prove
+
+A test: remove a line, and the next login with that key is refused with no signal. Run with `cargo test -p podssh-cli`.
+
+# T-1432: No one command makes a restricted server from a list of members, with a folder for the receiver
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A program writes keys, forced commands, names, renewals and a folder with `ssh_config` and a key by itself, to let machines reach each
+other or to lend one.
+
+## Premise
+
+- Read: `podssh serve` has the parts (`authorized_keys` options, `--revoke-ends-sessions`,
+  `crates/podssh-cli/src/flags/serve.rs`). No command takes a list of members and applies it.
+
+## Approach
+
+`serve --roster FILE`: a JSON list of members with key, end date and forced command; the file is read again when it changes, and a
+member that left loses its sessions. `serve --receiver DIR` writes the folder for the other side: `ssh_config`, key, short text. T-1320
+holds the fixed name that stock `ssh` uses; the relay codes are `podnet`'s.
+
+## Prove
+
+A roster with two members and one end date: each logs in, the ended one not, and a removed one loses its session. The folder works with
+stock `ssh`. Run with `cargo test -p podssh-cli`.
+
+# T-1441: serve records no session, so what was typed at a server is lost
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A person or a team cannot read later what a session at a server showed. `tailscale ssh` can record.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/server/audit/mod.rs:55` and `:56` decline `pty.in` and `pty.out`.
+
+## Approach
+
+An opt-in of `serve` writes asciicast v2 files with the client's writer of T-033, with a limit of size, mode 0600, and a line at login
+that says that the session is recorded.
+
+## Prove
+
+A session with the switch gives a file that `podssh play` plays; without it no file exists. Run with `cargo test -p podssh-cli`.

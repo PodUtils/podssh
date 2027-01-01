@@ -7,21 +7,21 @@
 //! reconnection: the node stays reachable on one road while another
 //! connects again, and each road's health goes to `podssh status`. A tunnel
 //! with no pair and no `--derp` runs here too, alone, so that each tunnel of
-//! serve takes `serve reload`'s lock and its reload's cycles (T-1076). Each
-//! road asked must start: a DERP road with no server that
-//! answers, or a tunnel that the API does not give, ends the start with the
-//! code of that road alone.
+//! serve takes `serve reload`'s lock and its reload's cycles (T-1076). The
+//! roads start together, and the first one online readies the node
+//! (`node_health::start`, T-1377).
 
 use std::io::Write;
 use std::sync::Arc;
 
-use podssh_relay::derp::{self, servers, Server};
+use podssh_relay::derp::{self, Server};
 use podssh_relay::pair::Pair;
 use podssh_ws::Trust;
 
 use crate::exitmap::Fault;
 use crate::node::NodeArgs;
 use crate::node_derp::Door;
+use crate::node_health::start::starting;
 use crate::relay_settings::Refusal;
 
 /// Why the node's door is needed: who can reach it with no door.
@@ -205,54 +205,30 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let identity = Arc::new(key.identity);
     // Each road's health for `podssh status`, under this node's label.
     crate::node_health::keep(&label);
-    let road = match servers {
-        Some(servers) => match crate::node_derp::online(&identity, &servers, &trust, say.clone()).await {
-            Ok(road) => Some(road),
-            Err(refusal) => return refusal.report("node", err),
-        },
-        None => None,
-    };
-    // The tunnel: its name is in the first line. Ctrl-C ends a request that
-    // waits, with nothing made to undo (T-401).
-    let tunnel = match Box::pin(crate::node_tunnel_road::take(&trust, warp, &say)).await {
-        Ok(Some(tunnel)) => tunnel,
-        Ok(None) => {
-            return crate::node_upgrade::or_finish(|| {
-                let _ = writeln!(err, "podssh node: {label}: stopped");
-                0
-            })
-            .await
-        }
-        Err(refusal) => return refusal.report("node", err),
-    };
     let through = pair.as_ref().map(|(pair, _)| {
         format!("the pair's road through {} (the pair expires {})", pair.relay.host, crate::pairs::utc(pair.expires_ms))
     });
     let through = through.map_err(Clone::clone);
-    let roads = roads_line(road.is_some(), pair_asked.then_some(&through), &tunnel.shown());
+    let derp = servers.is_some();
+    // A quick tunnel has its name once the API answered: each line asks.
+    let roads = move || roads_line(derp, pair_asked.then_some(&through), &crate::node_tunnel_road::description());
     // With no --allow, the net is the door, and the first line says so.
     let by = match &door {
         Door::Allow(_) => String::new(),
         Door::Net(net) => format!("; with no --allow, the members of the net {net} are its door"),
     };
     let shown = crate::node_serve::SHOWN;
-    let _ = writeln!(err, "podssh node: {label}: serving {shown} over {roads} until Ctrl-C{by}");
+    let target = format!("serving {shown}");
+    let _ = writeln!(err, "podssh node: {label}: {}{by}", starting(&target, &roads()));
+    let serving = Box::new(move || format!("{target} over {} until Ctrl-C{by}", roads()));
     let public = identity.public();
-    let derp_node = match road.is_some() {
+    let derp_node = match servers.is_some() {
         true => format!(", the node derp:{}", public.hex()),
         false => String::new(),
     };
     let _ = writeln!(err, "podssh node: {label}: key {public}{derp_node} ({kept})");
     if let Some(note) = &note {
         let _ = writeln!(err, "podssh node: {label}: {note}");
-    }
-    if let Some(road) = &road {
-        let fleet = servers::fleet_note(road.home());
-        let _ = writeln!(err, "podssh node: {label}: home {}, the first DERP server that answered{fleet}", road.home());
-        let _ = writeln!(err, "podssh node: {label}: ticket {}", road.ticket);
-        if let Some(line) = crate::net::lookup::add_line_unless_held(&label, &public, &road.ticket) {
-            let _ = writeln!(err, "podssh node: {label}: {line}");
-        }
     }
     if let Door::Allow(allow) = &door {
         let _ = writeln!(err, "podssh node: {label}: {}", crate::channel::who_may(Some(allow.as_path())));
@@ -265,18 +241,6 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         let _ = writeln!(err, "podssh node: {label}: {words}");
     };
     let (_record, tell) = crate::node_record::alone(record, &identity, &trust, say.clone(), line);
-    let road = road.map(|road| road.telling(tell.clone()));
-    // A quick tunnel's name is the node's answer, the one line on stdout, and
-    // its record's: both once the edge registered it (T-1178).
-    if let Some(url) = tunnel.url() {
-        let (tell, host, say) = (tell.clone(), tunnel.tunnel.hostname.clone(), say.clone());
-        let done: Box<dyn FnOnce() + Send> = Box::new(move || {
-            tell.quick(&host);
-            say(format!("the tunnel's road: Cloudflare's edge registered it; it serves at {url}"));
-            podssh_ssh::out_line!("{url}");
-        });
-        *tunnel.first.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
-    }
     // The channel of T-088 on each road, with this node's key and its door.
     let allow = match door {
         Door::Allow(path) => Some(path),
@@ -285,9 +249,21 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // The net's members or the allowlist, grants used once (T-226), and the
     // person of --ask (T-638), as on the node's other roads.
     let (channel, _) = crate::net::door::end::of(&label, identity.clone(), allow, say.clone());
-    let tunnel = Some(tunnel);
-    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, road, tell, tunnel };
-    Box::pin(crate::node_derp_roads::run(both, crate::node_derp_roads::Opens::Serve)).await;
+    let tunnel = Some(warp);
+    let both = crate::node_derp_roads::Both {
+        label: label.clone(),
+        pair,
+        trust,
+        say,
+        channel,
+        servers,
+        tell,
+        tunnel,
+        serving,
+    };
+    if let Err(e) = Box::pin(crate::node_derp_roads::run(both, crate::node_derp_roads::Opens::Serve)).await {
+        return e.report("node", err);
+    }
     // An upgrade's handover ends this binary; else the stop's line.
     crate::node_upgrade::or_finish(|| {
         let _ = writeln!(err, "podssh node: {label}: stopped");

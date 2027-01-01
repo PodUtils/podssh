@@ -8,6 +8,11 @@ use futures_util::future::BoxFuture;
 use russh::client::{ChannelOpenHandle, Msg};
 use russh::{Channel, ChannelOpenFailure};
 
+use super::hang_up::{hang_up, Runs};
+
+/// Some admission policies hold a shared configuration lock until writer handoff.
+pub type Permission = Option<Box<dyn Send + Sync>>;
+
 /// The place of a session on its connection: given back when it drops.
 pub trait Place: Send + Sync {
     /// How long the connection of this session has answered nothing, for the
@@ -16,11 +21,56 @@ pub trait Place: Send + Sync {
         None
     }
 
+    /// Whether something may go out on it, asked right before it does
+    /// ([`Lease::take`]).
+    fn allows(&self) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    fn check(&self) -> BoxFuture<'_, Result<Permission, Refused>> {
+        Box::pin(async { self.allows().map(|()| None) })
+    }
+
+    /// Until all that the work needs is there; the last look comes after it.
+    fn ready(&mut self) -> BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Record the work that is about to go out, if admission is still open.
+    fn admit(&mut self) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    /// The server took the command of this session.
+    fn started(&self) {}
+
+    /// Nothing of this session's command runs there any more, or ever did:
+    /// the server gave its status or closed the session, or no byte of it
+    /// went.
+    fn over(&self) {}
+
     /// Why that silence is no end of it, where its road says so, for the same
     /// line.
     fn kept(&self) -> Option<String> {
         None
     }
+}
+
+/// Check after reserving capacity: no await separates admission from dispatch.
+pub async fn submit(channel: &Channel<Msg>, place: &mut dyn Place, msg: russh::ChannelMsg) -> Result<(), Refused> {
+    let send = channel
+        .reserve_request()
+        .await
+        .map_err(|_| Refused::new("connection_lost", Kind::Retry, "the writer closed before dispatch"))?;
+    hand_over(place, || send(msg)).await
+}
+
+pub async fn hand_over(place: &mut dyn Place, send: impl FnOnce()) -> Result<(), Refused> {
+    place.ready().await?;
+    let _permission = place.check().await?;
+    place.admit()?;
+    send();
+    Ok(())
 }
 
 /// A place that nothing counts.
@@ -30,8 +80,48 @@ impl Place for () {}
 /// session, or a stream to another host. Who takes it closes the channel,
 /// then drops the place; until then the connection has work and stays.
 pub struct Lease {
-    pub channel: Channel<Msg>,
-    pub place: Box<dyn Place>,
+    channel: Channel<Msg>,
+    place: Box<dyn Place>,
+}
+
+impl Lease {
+    pub fn new(channel: Channel<Msg>, place: impl Place + 'static) -> Lease {
+        Lease { channel, place: Box::new(place) }
+    }
+
+    /// The channel, for what goes out on it at once. There is no other way to
+    /// it, so whoever sends a command or the bytes of a stream has asked the
+    /// place in that moment, however long the lease was waited for. Refused,
+    /// nothing went, and nothing is left at the server.
+    pub fn take(mut self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.allows().and_then(|()| self.place.admit()) {
+            Ok(()) => Ok((self.channel, self.place)),
+            Err(why) => {
+                self.leave();
+                Err(why)
+            }
+        }
+    }
+
+    pub async fn take_checked(self) -> Result<(Channel<Msg>, Box<dyn Place>), Refused> {
+        match self.place.check().await {
+            Ok(_) => Ok((self.channel, self.place)),
+            Err(why) => {
+                self.leave();
+                Err(why)
+            }
+        }
+    }
+
+    /// Give it back with nothing sent: the channel closes, then the place is
+    /// free.
+    pub fn leave(self) {
+        tokio::spawn(async move {
+            let (mut reader, writer) = self.channel.split();
+            hang_up(&writer, &mut reader, Runs::Nothing).await;
+            drop(self.place);
+        });
+    }
 }
 
 /// What a refusal means for who asked.
@@ -120,5 +210,28 @@ fn no_paths() -> Refused {
     Refused {
         open: Some(ChannelOpenFailure::AdministrativelyProhibited),
         ..Refused::new("no-socket-forward", Kind::Refused, text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn writer_slot_needs_current_permission() {
+        struct Slot(bool, bool);
+        impl Place for Slot {
+            fn allows(&self) -> Result<(), Refused> {
+                self.0.then_some(()).ok_or_else(|| Refused::new("locked", Kind::Refused, "locked"))
+            }
+            fn admit(&mut self) -> Result<(), Refused> {
+                self.1.then_some(()).ok_or_else(|| Refused::new("stopped", Kind::Refused, "stopped"))
+            }
+        }
+        for (open, live) in [(false, true), (true, false), (true, true)] {
+            let mut sent = false;
+            assert_eq!(hand_over(&mut Slot(open, live), || sent = true).await.is_ok(), open && live);
+            assert_eq!(sent, open && live);
+        }
     }
 }

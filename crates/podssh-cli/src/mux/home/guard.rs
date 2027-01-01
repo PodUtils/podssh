@@ -6,6 +6,7 @@
 //! number that a record names, and hears of its end by the end of a stream.
 //! The guard's own lock makes it the only one. At rest it does nothing.
 
+mod solo;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,6 +15,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use super::answer::{Done, Fail};
+use super::deleted::Kept;
 use super::kids::Kids;
 use super::listen::{self, Door};
 use super::log::Log;
@@ -80,14 +82,8 @@ type Asked = (Value, oneshot::Sender<Value>);
 
 /// Run the guard of `home`; the exit code.
 pub async fn run(home: Home) -> i32 {
-    let log = Log::of(&home, "guard");
-    match start(home, &log).await {
-        Ok(code) => code,
-        Err(fail) => {
-            log.say(&fail.text);
-            fail.exit
-        }
-    }
+    let log = Log::of(&home, "guard").background();
+    log.done(start(home, &log).await).await
 }
 
 async fn start(home: Home, log: &Log) -> Done<i32> {
@@ -110,6 +106,9 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
         guard.reap_until_none().await;
         return Err(Fail::busy("a guard of this home runs already"));
     }
+    if guard.home.stopped().try_exists().map_err(|e| Fail::config(place::said(&e)))? {
+        return Err(Fail::not_running("this home was stopped before the guard started"));
+    }
     // The record says that this guard serves: that of the one before goes.
     place::remove(&guard.home.record(Who::Guard));
     listen::sweep(&guard.home.file("m"));
@@ -124,7 +123,7 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
     let _ = guard.home.write_record(Who::Guard, place::now_ms());
     log.say(&format!("starts, podssh {}", super::version()));
     guard.read_registry();
-    Ok(guard.serve(door, &address, ended).await)
+    solo::serve_or_supervise(guard, door, &address, ended).await
 }
 
 /// One client of the guard: each of its requests, until it leaves. The
@@ -149,8 +148,13 @@ impl Guard {
         let mut signals = crate::agent::serve::Stop::new();
         let mut child_ends = ChildEnds::new();
         let mut next = self.look();
+        let kept = Kept::of(&self.home.dir);
+        let deleted = kept.deleted();
+        tokio::pin!(deleted);
         loop {
             tokio::select! {
+                // Each process of the home sees it by itself.
+                () = &mut deleted => return 0,
                 got = door.accept() => {
                     if let Ok(stream) = got {
                         tokio::spawn(client(Talk::new(stream), asks.clone()));
@@ -159,7 +163,7 @@ impl Guard {
                     }
                     continue;
                 }
-                () = tokio::time::sleep(next) => if !door.intact() {
+                () = tokio::time::sleep(next) => if !door.intact() && self.home.dir.is_dir() {
                     if let Ok(mut new) = Door::make(address) {
                         if new.publish(address).is_ok() {
                             door = new;
@@ -278,7 +282,7 @@ impl Guard {
                     self.log.say(&format!("{} is not wanted any more; it is stopped", shown(&unit)));
                     let home = self.home.clone();
                     tokio::spawn(async move {
-                        let stop = wire::request("stop", Value::Null);
+                        let stop = wire::request("stop", json!({"unwanted": true}));
                         let _ = wire::ask(&home, Who::of(unit.as_deref()), &stop, STOPS).await;
                     });
                 }

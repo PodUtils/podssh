@@ -69,11 +69,14 @@ impl Wire {
 }
 
 /// Cuts its stream when dropped.
-pub(super) struct Cut(pub Arc<Wire>);
+pub(super) struct Cut(pub Arc<Wire>, pub Option<crate::ssh::transport::Carriage>);
 
 impl Drop for Cut {
     fn drop(&mut self) {
         self.0.cut();
+        if let Some(mut layer) = self.1.take() {
+            layer.close();
+        }
     }
 }
 
@@ -115,5 +118,73 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Watched<S> {
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         self.wire.check(1, cx)?;
         Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::ssh::transport::{Carriage, CARRIAGE_WAIT};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixStream;
+
+    #[tokio::test(start_paused = true)]
+    async fn cutting_the_mux_road_releases_the_task_and_socket_after_the_goodbye_bound() {
+        for answers in [false, true] {
+            let (sock, mut peer) = UnixStream::pair().unwrap();
+            let tasks = Arc::new(());
+            let active = tasks.clone();
+            let (near, mut far) = tokio::io::duplex(16);
+            let road = Carriage::spawn(async move {
+                let (_active, mut sock) = (active, sock);
+                // SSH has let its stream go. The carriage tries its goodbye.
+                assert_eq!(far.read(&mut [0]).await.unwrap(), 0);
+                sock.write_u8(1).await.unwrap();
+                let _ = sock.read_u8().await;
+            });
+            let cut = Cut(Wire::new(), Some(road));
+            drop(near);
+            drop(cut);
+            assert_eq!(peer.read_u8().await.unwrap(), 1);
+            if answers {
+                peer.write_u8(2).await.unwrap();
+            }
+            tokio::time::advance(CARRIAGE_WAIT + Duration::from_secs(1)).await;
+            tokio::task::yield_now().await;
+            assert_eq!(Arc::strong_count(&tasks), 1, "the abandoned carriage still runs");
+            assert_eq!(peer.read(&mut [0]).await.unwrap(), 0, "the road still holds its socket");
+        }
+    }
+
+    /// Exercise the real layer on a live link. The node must see CLOSE
+    /// before the carriage drops the link, even when the login failed.
+    #[tokio::test(start_paused = true)]
+    async fn the_mux_cut_sends_close_to_the_keeper() {
+        use podssh_relay::session::{client, far, keep::Keeper, Ask, End, OsEntropy, Role, Settings};
+        let settings = Settings::default();
+        let (link, node) = tokio::io::duplex(4096);
+        let (target, mut peer) = tokio::io::duplex(16);
+        let serving = tokio::spawn(async move {
+            let keeper = Keeper::new(settings.resume_deadline);
+            let accepted = far::accept(node, Role::NODE, settings, &keeper.sessions, &mut OsEntropy).await.unwrap();
+            let ended = keeper.run_new(accepted, target).await;
+            assert!(matches!(ended.end, End::Closed(ref why) if why.is_empty()), "{ended:?}");
+            assert_eq!(keeper.kept(), 0);
+        });
+        let client = client::start(link, Ask::New, settings, &mut OsEntropy).await.unwrap();
+        let (near, app) = tokio::io::duplex(16);
+        let road = Carriage::spawn(async move {
+            crate::layered::roads::run(client, app, |_| std::future::pending(), |_| {}).await;
+        });
+        let wire = Wire::new();
+        let mut login = wire.watch(near);
+        let cut = Cut(wire, Some(road));
+        login.write_u8(1).await.unwrap();
+        assert_eq!(peer.read_u8().await.unwrap(), 1);
+        drop(cut);
+        assert!(login.read_u8().await.is_err());
+        drop(login);
+        tokio::time::timeout(CARRIAGE_WAIT, serving).await.unwrap().unwrap();
+        assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
     }
 }

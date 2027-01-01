@@ -155,8 +155,22 @@ where
     let ygg = crate::node_ygg::alongside(Box::pin(dht), beside.ygg, open.clone(), keeper.clone());
     let tox = crate::node_tox::alongside(Box::pin(ygg), beside.tox, open.clone(), keeper.clone());
     let zerotier = crate::node_zerotier::alongside(Box::pin(tox), beside.zerotier, open.clone(), keeper.clone());
-    let mut pair_road = Box::pin(zerotier);
-    let Some(road) = beside.croc else { return pair_road.await };
+    with_croc(Box::pin(zerotier), beside.croc, open, keeper).await
+}
+
+/// Run croc alone beside the other roads when its turn comes.
+pub(crate) async fn with_croc<P, O, F>(
+    mut pair_road: P,
+    road: Option<far::Node>,
+    open: O,
+    keeper: Arc<Keeper<DuplexStream>>,
+) -> P::Output
+where
+    P: Future + Unpin,
+    O: Fn() -> F + Clone + Send + Sync + 'static,
+    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+{
+    let Some(road) = road else { return pair_road.await };
     let (settings, budget) = (crate::layered::settings(), reverse::layered::NODE_BUDGET);
     let croc_road = Box::pin(far::serve_kept(road, settings, budget, open, keeper));
     tokio::select! {

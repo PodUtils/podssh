@@ -7,6 +7,7 @@
 
 use std::io::{self, Read};
 use std::path::Path;
+use std::time::Duration;
 
 use zeroize::Zeroizing;
 
@@ -33,9 +34,20 @@ pub type KeyReader = io::Chain<io::Cursor<Zeroizing<Vec<u8>>>, std::fs::File>;
 /// `path` opened to read a key, a certificate or a signature. Its open
 /// waited for ever on a pipe (FIFO) that no program writes to, so that
 /// `podssh keygen -y -f FIFO` and `podssh agent add FIFO` hung with no line
-/// (T-1194): that pipe is refused at once. A pipe that a program writes to,
-/// as `<(cat key)` gives, is read as before, and so is a device.
+/// (T-1194): such a pipe is refused after [`NO_WRITER_WAIT`], in which a
+/// writer that starts beside podssh (`mkfifo k; cat key > k &`) can open
+/// its end. A pipe that a program writes to, as `<(cat key)` gives, is read
+/// as before, and so is a device.
 pub fn open(path: &Path) -> io::Result<KeyReader> {
+    open_waiting(path, NO_WRITER_WAIT, || ())
+}
+
+/// How long [`open`] waits for the writer of a pipe that has none.
+pub const NO_WRITER_WAIT: Duration = Duration::from_secs(1);
+
+/// [`open`] with the wait given; `none_yet` runs each time the pipe is found
+/// with no writer, before the wait goes on.
+fn open_waiting(path: &Path, wait: Duration, mut none_yet: impl FnMut()) -> io::Result<KeyReader> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
@@ -44,15 +56,27 @@ pub fn open(path: &Path) -> io::Result<KeyReader> {
         if file.metadata()?.file_type().is_fifo() {
             // A read that does not wait: an end of file is a pipe with no
             // writer; "would block" is a writer that has not written yet.
+            // The descriptor stays open while the wait goes on, so that a
+            // writer's open succeeds and its write meets a reader.
             let mut buf = Zeroizing::new([0u8; 4096]);
-            match file.read(&mut buf[..]) {
-                Ok(0) => {
-                    let why = "it is a pipe (FIFO) that no program writes to";
-                    return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+            let until = std::time::Instant::now() + wait;
+            loop {
+                match file.read(&mut buf[..]) {
+                    Ok(0) if std::time::Instant::now() < until => {
+                        none_yet();
+                        std::thread::sleep(Duration::from_millis(10));
+                        continue;
+                    }
+                    Ok(0) => {
+                        let why = "it is a pipe (FIFO) that no program writes to";
+                        return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+                    }
+                    Ok(n) => head.extend_from_slice(&buf[..n]),
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
                 }
-                Ok(n) => head.extend_from_slice(&buf[..n]),
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(e),
+                break;
             }
         }
         // Reads wait again, as a reader of a pipe or a terminal expects.
@@ -67,7 +91,10 @@ pub fn open(path: &Path) -> io::Result<KeyReader> {
         Ok(io::Cursor::new(head).chain(file))
     }
     #[cfg(not(unix))]
-    Ok(io::Cursor::new(Zeroizing::new(Vec::new())).chain(std::fs::File::open(path)?))
+    {
+        let _ = (wait, &mut none_yet);
+        Ok(io::Cursor::new(Zeroizing::new(Vec::new())).chain(std::fs::File::open(path)?))
+    }
 }
 
 /// Whether `path` is a pipe (a FIFO, or `/dev/fd/N` of `<(...)`), by its
@@ -188,44 +215,62 @@ mod tests {
         assert!(!missing.contains("os error"), "{missing}");
     }
 
-    /// A pipe (FIFO) with no writer is refused at once, not waited on.
     #[cfg(unix)]
-    #[test]
-    fn a_fifo_is_refused_at_once() {
+    fn fifo(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("podssh-fifo-{}-{nanos}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("podssh-fifo-{name}-{}-{nanos}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let fifo = dir.join("key");
         let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
         // SAFETY: a path in a directory of this test.
         assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        (dir, fifo)
+    }
+
+    /// A pipe (FIFO) with no writer is refused after a short wait, not
+    /// waited on for ever.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_with_no_writer_is_refused_after_a_short_wait() {
+        let (dir, fifo) = fifo("none");
         let started = std::time::Instant::now();
         let why = text_of(&fifo).unwrap_err();
         assert!(why.contains("it is a pipe (FIFO) that no program writes to") && !why.contains("os error"), "{why}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        // A pipe that a program writes to is read whole, as `<(cat key)`.
-        let writer = {
-            let fifo = fifo.clone();
-            std::thread::spawn(move || {
-                let mut w = std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                std::io::Write::write_all(&mut w, b"ssh-ed25519 AAAA key\n").unwrap();
-            })
-        };
-        let mut text = None;
-        for _ in 0..100 {
-            match text_of(&fifo) {
-                Ok(t) => {
-                    text = Some(t);
-                    break;
-                }
-                // The writer has not opened its end yet.
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
-            }
-        }
-        writer.join().unwrap();
-        assert_eq!(text.as_deref().map(String::as_str), Some("ssh-ed25519 AAAA key\n"));
+        let took = started.elapsed();
+        assert!(took >= NO_WRITER_WAIT && took < Duration::from_secs(30), "{took:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A writer that opens after the pipe was found with none is read whole,
+    /// whether it writes at once or only after the open returned. The writer
+    /// starts from the reader's own report that there is none, so no order
+    /// of the threads changes the result.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_waits_for_its_writer() {
+        for late in [false, true] {
+            let (dir, fifo) = fifo("late");
+            let (go, wait_for_go) = std::sync::mpsc::channel::<()>();
+            let mut waiting = Some(wait_for_go);
+            let mut writer = None;
+            let opened = open_waiting(&fifo, Duration::from_secs(30), || {
+                let Some(wait_for_go) = waiting.take() else { return };
+                let fifo = fifo.clone();
+                writer = Some(std::thread::spawn(move || {
+                    let mut w = std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+                    if late {
+                        wait_for_go.recv().unwrap();
+                    }
+                    std::io::Write::write_all(&mut w, b"ssh-ed25519 AAAA key\n").unwrap();
+                }));
+            });
+            let _ = go.send(());
+            let mut text = String::new();
+            opened.unwrap().read_to_string(&mut text).unwrap();
+            writer.expect("the pipe was found with no writer").join().unwrap();
+            assert_eq!(text, "ssh-ed25519 AAAA key\n", "late: {late}");
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     /// The reader stops at the bound: a file with no end is refused, not

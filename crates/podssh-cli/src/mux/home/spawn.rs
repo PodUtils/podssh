@@ -109,6 +109,10 @@ pub fn machines(home: &Home, only: Option<&str>, take_over: bool) -> io::Result<
 /// `None`: there is nothing to do.
 pub fn guard_once(home: &Home) -> io::Result<Option<Kid>> {
     use pod_core::lock::{FileLock, Mode};
+    // The lock would make the directory of a deleted home again.
+    if !home.dir.is_dir() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
     let turn = home.file("guard-start.lock");
     let turn = FileLock::try_lock(&turn, Mode::Exclusive).map_err(|e| io::Error::other(e.to_string()))?;
     if turn.is_none() || home.held(Who::Guard) {

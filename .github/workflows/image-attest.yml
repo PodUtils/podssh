@@ -1,0 +1,109 @@
+name: image attest
+
+# The provenance of an image that is out and has none (T-1393): the tag run of
+# v1.1.0-beta.5 pushed its image and could not attest it, and a new run of
+# that job takes the workflow of the tag. By hand, on main: each platform of
+# the image is compared with the published file of the release, each file with
+# its own provenance from release.yml at the tag, and then the digest of the
+# index is attested. The signer is this workflow on main, not release.yml,
+# and the release's notes say so.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The published tag whose image to attest, as v1.1.0-beta.5"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  attest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: the tag and its commit
+        run: |
+          set -eu
+          test "$GITHUB_REF" = refs/heads/main || { echo "run this workflow on main, not on $GITHUB_REF"; exit 1; }
+          printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || { echo "not the tag of a release: $TAG"; exit 1; }
+          commit=$(timeout 60 gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          case "$commit" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
+            *) echo "no commit for $TAG: '$commit'"; exit 1 ;;
+          esac
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the published files, each with its provenance from release.yml
+        run: |
+          set -eu
+          repo="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/podssh"
+          echo "REPO=$repo" >> "$GITHUB_ENV"
+          : > "$RUNNER_TEMP/pairs"
+          for pair in \
+            x86_64-unknown-linux-musl:linux/amd64 \
+            aarch64-unknown-linux-musl:linux/arm64 \
+            armv7-unknown-linux-musleabihf:linux/arm/v7 \
+            riscv64gc-unknown-linux-musl:linux/riscv64; do
+            file="podssh-${pair%%:*}"
+            timeout 300 gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$RUNNER_TEMP/release"
+            timeout 120 gh attestation verify "$RUNNER_TEMP/release/$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --source-digest "$COMMIT" --deny-self-hosted-runners > /dev/null
+            echo "${pair#*:} $RUNNER_TEMP/release/$file" >> "$RUNNER_TEMP/pairs"
+          done
+      - name: the image is the published files
+        run: |
+          set -eu
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          digest=$(docker buildx imagetools inspect "$REPO:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          case "$digest" in sha256:*) ;; *) echo "no digest of $REPO:$TAG: $digest" >&2; exit 1 ;; esac
+          sh scripts/check-image.sh "$REPO" "$digest" "$RUNNER_TEMP/pairs"
+          sh scripts/check-image-shape.sh "$REPO" "$digest" "$RUNNER_TEMP/pairs" "$COMMIT"
+          # The check itself: a wrong file for one platform must fail it.
+          sed 's|podssh-aarch64-|podssh-x86_64-|' "$RUNNER_TEMP/pairs" > "$RUNNER_TEMP/planted"
+          if sh scripts/check-image.sh "$REPO" "$digest" "$RUNNER_TEMP/planted" > /dev/null 2>&1; then
+            echo "a wrong file passed the check of the image" >&2
+            exit 1
+          fi
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: the provenance of the image, in the registry
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REPO }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+          # It needs the permission artifact-metadata, which is not here.
+          create-storage-record: false
+      - name: the provenance, checked; the digest in the notes
+        run: |
+          set -eu
+          signer="$GITHUB_REPOSITORY/.github/workflows/image-attest.yml"
+          gh attestation verify "oci://$REPO@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$signer" --source-ref refs/heads/main
+          docker logout ghcr.io
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          if grep -q '^## The image, by digest' "$RUNNER_TEMP/notes.md"; then
+            echo "the notes name a digest already"
+            exit 0
+          fi
+          {
+            echo ""
+            echo "## The image, by digest"
+            echo ""
+            echo "\`$REPO:$TAG\` (each Linux architecture) is \`$DIGEST\`. Pull by digest: \`docker pull $REPO@$DIGEST\`."
+            echo ""
+            echo "Its provenance was made after the release, by \`image-attest.yml\` on \`main\`, not by \`release.yml\`:"
+            echo "that run did not build the image, it compared it with the files of this release. Check it:"
+            echo "\`gh attestation verify oci://$REPO@$DIGEST --repo $GITHUB_REPOSITORY --signer-workflow $signer\`."
+          } >> "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"

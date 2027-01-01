@@ -15,6 +15,8 @@ mod iroh_door;
 mod iroh_each;
 // `podssh ping`'s measures of feel over the road (T-660).
 mod iroh_ping;
+// Which relay a node takes as its home, and when none is usable (T-1377).
+mod iroh_start;
 mod open_cat;
 mod ssh_harness;
 mod upgrade_support;

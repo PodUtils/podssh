@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:184` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:183` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -6393,7 +6393,7 @@ the net that already names them.
 
 - `crates/podssh-cli/src/node_quick.rs:175`, where the node with no `--allow` was refused: its
   name is public, so only the operator keys of the file came in.
-- `crates/podssh-cli/src/node_derp.rs:112` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
+- `crates/podssh-cli/src/node_derp.rs:114` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
   the door of T-452 that the quick tunnel's node can take too.
 
 ## Approach
@@ -6548,7 +6548,7 @@ keep it for the whole run (`crates/podssh-cli/src/cp/link.rs`, line 161 at `6a62
 `ssh::roads::connect` runs SSH itself over the layered stream, its roads borrowing the run's
 locals (`crates/podssh-cli/src/ssh/roads.rs`, lines 238-246 at `6a62cdc`). So the copies need the race in a task of
 its own, which owns what the roads borrow. Measured: `Transport` is `Clone`
-(`crates/podssh-cli/src/ssh/transport_kind.rs:21`), and each road's future is `Send` already (the type
+(`crates/podssh-cli/src/ssh/transport_kind.rs:25`), and each road's future is `Send` already (the type
 `Going` with `+ Send` compiled with no change elsewhere). The Approach's item 1 is then: the body
 of `connect` as a function that hands the layered stream to a closure in the place of
 `podssh_ssh::run`; `connect` passes SSH, and a copy's `reach` spawns it with a clone of the
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:322-334`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:321-333`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:333-334`), and needs the net's role exit, signed by
-  its owner (`:328-329`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:332-333`), and needs the net's role exit, signed by
+  its owner (`:327-328`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:178`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -13766,7 +13766,7 @@ that a person copies (`net join`, `net invite`).
 ## Premise
 
 - Read: the node takes its door from `--allow FILE` or from the net held on its host
-  (`crates/podssh-cli/src/flags/node.rs:147`, `crates/podssh-cli/src/node_members.rs:1-10`,
+  (`crates/podssh-cli/src/flags/node.rs:148`, `crates/podssh-cli/src/node_members.rs:1-10`,
   `crates/podssh-cli/src/net/store.rs:72`).
 - Read: `store::take(signed, owner, now)` verifies a document against its owner's key and its end
   (`crates/podssh-cli/src/net/store.rs:217`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
@@ -17055,7 +17055,7 @@ road's FILE was not.
 ## Premise
 
 - Read: the settings file is refused when others can change it, by `crate::ssh::config::owner_alone_writes`
-  (`crates/podssh-cli/src/ssh/config.rs:358`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:227`).
+  (`crates/podssh-cli/src/ssh/config.rs:359`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:227`).
 - Read at `b981f5f`: `read` of `crates/podssh-cli/src/carrier_dns.rs` opened FILE and read it with no check of its
   owner or mode.
 
@@ -19243,7 +19243,7 @@ carry, which gives the reason of the end. podssh's part then asks the door again
 5. A change of the list asks the admission once for each open session, on the runtime, and each error is a no. So it answers from the
    last good list in memory: in that call it reads no file and checks no signature.
 6. Each `ends::Node` literal of the process shares one door: a node with its own default door is never asked. The iroh road with
-   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:385`), outside this door, and needs its
+   `--no-e2e` checks the net's key in its own closure (`crates/podssh-cli/src/node_iroh.rs:347`), outside this door, and needs its
    own answer.
 
 The member sees a cut session with no reason. The node's event has it: `e2e.ended`, or `e2e.refused` where the target was still
@@ -19294,6 +19294,9 @@ the block, and T-1323 writes it.
 
 The suffix is the net's name. Lost: a block `Host *`, which takes each host that the user reaches.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): a lent machine keeps one name when it is replaced, and stock `ssh` reaches
+it by that name with no tailnet.
+
 ## Prove
 
 With OpenSSH's `ssh`, `scp`, `rsync` and `git` and one `Host *.NET` block, a member with a name of 63 characters is
@@ -19343,6 +19346,9 @@ before the end with a stand-in relay, and a failed renewal is in `status` (`carg
 (`RENEW_WINDOW`, `crates/podssh-cli/src/node_expiry.rs:43`): with a stored pair whose end was set to 20 h it did so within seconds. Not seen
 yet: a pair that is really two days old. Such a node runs since 2026-12-29, and its renewal is due about 2026-12-31 12:30Z. A machine
 that is off for more than 72 h still loses its pair.
+
+2026-12-31: seen. A node that ran since 2026-12-29 renewed its pair at the public relay in the pair's last day, to
+2027-01-03 12:28Z. Item 1 of the Approach is left for `podrelay` alone.
 
 # T-1322: A new list does not reach an idle member while the owner's host is off
 
@@ -19630,7 +19636,7 @@ the owner then goes to the public relay and to public resolvers.
 - Measured by podnet, 2026-12-25 (b3): `podssh ssh box3` on a member with the old list: `relay: refused: box3... does not
   resolve`, then DNS (2 of 2).
 - Read: an unknown bare word is a host, with a hint joined to the failure only
-  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:163-167`,
+  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:158-162`,
   `crates/podssh-cli/src/ssh/unknown_name.rs:1-5`).
 
 ## Approach
@@ -19670,7 +19676,7 @@ slim binary of one build.
   29,583,568 (another target and profile, so the two do not compare). The idle node took 17 MB (2.5 MB private) on one
   machine; 2.2 to 7.7 MB on others, which the trial did not trust.
 - Read: the release profile is `opt-level = "z"` with LTO and strip (`Cargo.toml:210-217`), and the slim binary is
-  `--no-default-features --features slim-serve` (`docs/development.md:1188-1200`).
+  `--no-default-features --features slim-serve` (`docs/development.md:1190-1202`).
 
 ## Approach
 
@@ -19781,7 +19787,7 @@ Still to prove on the release tag are the two outages above. The signed hint and
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19789,7 +19795,7 @@ A node has its pair and its DERP road. With `--iroh`, and no answer from an iroh
 
 ## Premise
 
-- Read: the node waits `ONLINE_LIMIT`, 30 s (`crates/podssh-cli/src/node_iroh.rs:55`), and then ends.
+- Read: the node waits `ONLINE_LIMIT`, 30 s (`crates/podssh-cli/src/node_iroh_health.rs:22`), and then ends.
 - Measured, 2026-12-29: the same on a second host, after 33 s, while `curl` to an iroh relay got 200. That host has proxy variables set.
 
 ## Approach
@@ -19800,6 +19806,40 @@ the proxy variables first.
 ## Prove
 
 A node with `--iroh` and a stand-in relay that says nothing serves its pair, names the road that is away, and takes it when it answers.
+
+## Done
+
+2027-01-01: `podssh node` and `serve NAME` start their pair, DERP, iroh and tunnel together under one keeper of sessions, and are ready with
+the first road that stands. The line `ready:` says which stand and why the others do not yet. Each missing road is tried again by itself
+(`node_start.rs`, `node_start_waits.rs`), with one line for a loss and one for a return. podssh's own iroh relays answered `/ping` and refused
+the node's upgrade (401), so the road looked dead: a node now asks for the upgrade before it takes a relay (`node_iroh_health.rs`).
+
+- **The door.** Each road, at the start and in each later round, has the live lists of T-1319: a key taken off while the road was away stays
+  out, one put on comes in, and an open session ends with its key (`tests/late_door`, over DERP and iroh).
+- **The codes** are those of v1.1.0-beta.5: 69 where no road stood; 75 for a tunnel alone that the API refuses for now; 78 for a proxy or a CA
+  file that the iroh road cannot use. A tunnel alone that never reached the edge gives 69, not 0. With a pair too, a tunnel that the API
+  refuses for now gives 69, not 75. A proxy's name that does not resolve gives 69, not 78.
+- **The pace.** The pair's road keeps the pace of its own runner. A relay that refuses it for load (429, or 503 for a minute) is left alone for
+  60 to 120 s, a DERP server that was asked for a login for 150 s at least. Twenty nodes behind one address then ask for 40 logins in five
+  minutes at most.
+- **The iroh relays.** One that refuses the upgrade is passed over with a line; one whose upgrade did not tell gets its dial after the others;
+  those with no `/ping` are tried in one endpoint. The proxy is checked for each relay as its turn comes.
+- **An upgrade in place** goes on with its sessions also where no road answers at that moment: that start does not end with 69. A detached
+  node declines an upgrade until it said that it is ready.
+- **Transit and croc** start after the first attempt of the pair and DERP, and a session that they carry readies the node.
+
+- **Read again before the release** (2027-01-01). Each of these has its test, seen failing without the repair. The pair's road rested for a
+  minute after one 503, also as a reload gave it another pair: now after a minute of 503, and never past a reload. A road waited up to 300 s
+  where no road stood, as after an upgrade in an outage: now 45 s at most. Two roads that were both refused for good ended serve with 0: now
+  69. The edge's wait for a tunnel had no bound: 300 s now. One 503 of the tunnel's API, or of an iroh relay, cost a minute: now a second or
+  two, or none.
+- **A start that ends where v1.1.0-beta.5 went on.** `serve NAME` with a pair and `--tunnel-token-file`, and no network, waited for its pair's
+  relay for ever. It ends after 30 s with 69 now, as the rule for each node of several roads says, so it needs a supervisor.
+- **The lines.** `starting ...` names the roads at once, and `serving ...` comes with the first road that stands, as in v1.1.0-beta.5. A node of
+  its pair's road alone says `serving` as it starts, as before.
+
+Tests: `--test node_start`, `--test iroh_road iroh_start`, `--test derp_road croc`, `--lib node_health::start`, `--lib node_tunnel_road`. Not run: a
+live tunnel of Cloudflare's, macOS, and Windows at run time.
 
 # T-1378: A resume races no last fallback that did not carry the session, so the transit relay does not take over
 

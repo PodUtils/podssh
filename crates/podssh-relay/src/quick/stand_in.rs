@@ -28,6 +28,8 @@ use super::rpc::{self, Incoming};
 /// (question 0), and the registration's details (question 1, `msp01`).
 const RETURN_CAPABILITY: &[u8] = include_bytes!("../../tests/fixtures/quick/rpc-return-capability.bin");
 const RETURN_DETAILS: &[u8] = include_bytes!("../../tests/fixtures/quick/rpc-return-details.bin");
+/// A refusal of the registration; its byte at 0x68 says whether to try again.
+const RETURN_REFUSED: &[u8] = include_bytes!("../../tests/fixtures/quick/rpc-return-refused.bin");
 /// The node's questions that those answers name.
 const BOOTSTRAP_QUESTION: u32 = 0;
 const REGISTER_QUESTION: u32 = 1;
@@ -66,6 +68,23 @@ pub async fn register<IO>(io: IO, limit: Duration) -> Result<Connection, String>
 where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    answer(io, limit, RETURN_DETAILS).await
+}
+
+/// As [`register`], with a registration that the edge refuses for good.
+pub async fn refuse<IO>(io: IO, limit: Duration) -> Result<Connection, String>
+where
+    IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut refused = RETURN_REFUSED.to_vec();
+    refused[0x68] = 0;
+    answer(io, limit, &refused).await
+}
+
+async fn answer<IO>(io: IO, limit: Duration, outcome: &[u8]) -> Result<Connection, String>
+where
+    IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let shaken = tokio::time::timeout(limit, h2::client::handshake(io)).await;
     let (edge, connection) = shaken.map_err(|_| "no HTTP/2 preface in time")?.map_err(|e| format!("HTTP/2: {e}"))?;
     let driver = tokio::spawn(async move {
@@ -80,7 +99,7 @@ where
     let first = next_frame(&mut from_node, &mut inbox, limit).await?;
     let second = next_frame(&mut from_node, &mut inbox, limit).await?;
     let registered = registration(&first, &second)?;
-    let answers = Bytes::from([RETURN_CAPABILITY, RETURN_DETAILS].concat());
+    let answers = Bytes::from([RETURN_CAPABILITY, outcome].concat());
     to_node.send_data(answers, false).map_err(|e| format!("the control stream: {e}"))?;
     let finish = next_frame(&mut from_node, &mut inbox, limit).await?;
     let message = Message::read(&finish).map_err(|e| e.to_string())?;

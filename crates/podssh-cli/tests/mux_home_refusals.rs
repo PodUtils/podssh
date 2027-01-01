@@ -65,10 +65,11 @@ fn a_local_tunnel_waits_for_a_port_that_another_program_has() {
 fn a_tunnel_that_listens_here_is_refused_where_listeners_are_off() {
     let Some(lab) = Lab::new(1) else { return };
     lab.start();
+    let spec = format!("{}:localhost:{}", lab.forward_port(), lab.port());
     for (words, code) in [
         (["tunnel", "add", "m1", "-L", "1:h:1"], 78),
         (["tunnel", "add", "m1", "-D", "1080"], 78),
-        (["tunnel", "add", "m1", "-R", "8022:localhost:22"], 0),
+        (["tunnel", "add", "m1", "-R", spec.as_str()], 0),
     ] {
         let (got, value) = read(&lab.command(&words).env("PODSSH_LISTEN", "no").output().unwrap());
         assert_eq!(got, code, "{words:?}: {value}");
@@ -97,6 +98,43 @@ fn a_stock_client_of_a_machine_that_is_away_has_a_limit() {
     assert_eq!(code, Some(255), "{err}");
     assert!(took > Duration::from_secs(2) && took < Duration::from_secs(15), "{took:?}: {err}");
     assert!(err.contains("no session within 3 s"), "{err}");
+}
+
+/// A home that does not run is started once by many stock clients of its
+/// machines, and one that somebody stopped is not.
+#[test]
+fn forty_stock_clients_start_a_home_once_and_none_that_was_stopped() {
+    let Some(lab) = Lab::new(1) else { return };
+    let out = lab.typed(&["ssh-config", "m1"], b"");
+    let block = text(&out.stdout);
+    assert!(out.status.success() && !block.contains("--start"), "{block}{}", text(&out.stderr));
+    let config = lab.dir.join("ssh_config");
+    std::fs::write(&config, block).unwrap();
+    let ssh = |command: &str| {
+        let mut ssh = Command::new("ssh");
+        ssh.arg("-F").arg(&config).args(["m1", command]).env("HOME", &lab.dir).env_remove("PODSSH_MUX_HOME");
+        ssh.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        ssh
+    };
+    let all: Vec<_> = (0..40).map(|n| ssh(&format!("echo {n}")).spawn().unwrap()).collect();
+    for (n, ssh) in all.into_iter().enumerate() {
+        let out = ssh.wait_with_output().unwrap();
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), format!("{n}\n")), "{}", text(&out.stderr));
+    }
+    let (guard, machines) = (lab.pid(Who::Guard), lab.pid(Who::All));
+    let mut run = lab.processes();
+    run.sort_unstable();
+    let mut wanted = [guard, machines];
+    wanted.sort_unstable();
+    assert_eq!(run, wanted, "a guard and one process");
+    for (stop, start) in [(&["stop", "m1"][..], &["start", "m1"][..]), (&["stop", "--all"], &["start", "--all"])] {
+        lab.good(stop);
+        let out = ssh("true").output().unwrap();
+        let err = text(&out.stderr);
+        assert!(out.status.code() == Some(255) && err.contains("m1 was stopped"), "{stop:?}: {err}");
+        lab.good(start);
+        assert_eq!(ssh("true").output().unwrap().status.code(), Some(0), "{start:?}");
+    }
 }
 
 /// Where the directory takes no new file, as on a full disk, the record of a

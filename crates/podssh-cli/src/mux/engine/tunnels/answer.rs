@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use super::{Asked, Tunnels};
 use crate::exitmap::sysexits::{EX_TEMPFAIL, EX_USAGE};
+use crate::mux::engine::exec::refusal;
 use crate::mux::engine::pool::word;
 use crate::mux::frame::{self, Why};
 use crate::mux::Spec;
@@ -34,6 +35,9 @@ pub(in crate::mux::engine) async fn forward(tunnels: &Arc<Tunnels>, add: bool, s
     if matches!(spec, Spec::Remote(_)) || !add {
         return tunnel(tunnels, add, spec).await;
     }
+    if let Err(why) = tunnels.hub.pool.gate.check_async().await {
+        return refusal(why);
+    }
     match tunnels.open(spec).await {
         Ok(()) => frame::ok(Map::new()),
         Err(line) => frame::failed(EXIT_FAILURE, &line),
@@ -50,6 +54,9 @@ pub(in crate::mux::engine) async fn tunnel(tunnels: &Arc<Tunnels>, add: bool, sp
             Ok(free) => frame::ok(Map::from_iter([("free".to_string(), free.into())])),
             Err(why) => frame::failed(EXIT_FAILURE, &why),
         };
+    }
+    if let Err(why) = tunnels.hub.pool.gate.check_async().await {
+        return refusal(why);
     }
     match tunnels.add(spec).await {
         Ok(row) => match not_up(&row) {

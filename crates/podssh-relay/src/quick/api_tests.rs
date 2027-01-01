@@ -137,7 +137,7 @@ async fn cfrs_42_s_answer_ends_at_once_and_says_its_wait() {
     let (got, requests, said) = ask_with(vec![captured]).await;
     let why = "api.trycloudflare.com answered 429: error code: 1015; it asks to wait 2994 s, until Sat, 31 Oct 2026 \
                16:06:54 GMT, past the 300 s that podssh asks again for: run again then";
-    assert_eq!(got.unwrap_err(), Failed::ForNow(why.into()));
+    assert_eq!(got.unwrap_err(), Failed::ForNow(why.into(), Duration::from_secs(2994)));
     assert_eq!((requests, said.len()), (1, 0));
     assert!(started.elapsed() < Duration::from_secs(1), "no wait");
 }
@@ -175,7 +175,8 @@ async fn a_429_with_no_retry_after_waits_the_backoff_until_the_budget_ends() {
         Failed::ForNow(
             "api.trycloudflare.com answered 429: error code: 1015; still refused after 300 s of requests: run \
              again later"
-                .into()
+                .into(),
+            Duration::ZERO
         )
     );
     assert!((5..=40).contains(&requests), "{requests} requests");
@@ -203,12 +204,29 @@ fn a_wait_past_the_budget_stops_and_one_within_it_is_kept() {
     let left = Duration::from_secs(100);
     assert_eq!(then(&limited, Some("100"), 1, left, AT_42), Then::Again(Duration::from_secs(100)));
     assert_eq!(then(&limited, Some("0"), 1, left, AT_42), Then::Again(LEAST_WAIT));
-    assert!(matches!(then(&limited, Some("101"), 1, left, AT_42), Then::Stop(Failed::ForNow(_))));
+    assert!(matches!(then(&limited, Some("101"), 1, left, AT_42), Then::Stop(Failed::ForNow(_, _))));
     let date = "Sat, 31 Oct 2026 15:19:00 GMT";
-    let Then::Stop(Failed::ForNow(why)) = then(&limited, Some(date), 1, left, AT_42) else { panic!("not stopped") };
+    let Then::Stop(Failed::ForNow(why, wait)) = then(&limited, Some(date), 1, left, AT_42) else {
+        panic!("not stopped")
+    };
+    assert_eq!(wait, Duration::from_secs(120));
     assert!(why.contains("it asks to wait 120 s, until Sat, 31 Oct 2026 15:19:00 GMT"), "{why}");
     let Then::Again(wait) = then(&limited, None, 1, left, AT_42) else { panic!("not again") };
     assert!(wait >= LEAST_WAIT && wait < Duration::from_secs(2), "{wait:?}");
     let missing = Refused::Status { status: 404, detail: String::new() };
     assert_eq!(then(&missing, Some("1"), 1, left, AT_42), Then::Stop(Failed::Refused(missing.to_string())));
+}
+
+/// A node's floor is for the API's limit of this address alone: one 503 as the
+/// node starts costs it a second or two, not a minute without its name.
+#[tokio::test(start_paused = true)]
+async fn a_node_s_floor_holds_after_a_429_and_not_after_a_503() {
+    for (status, least, most) in [(429, 60, 60), (503, 1, 2)] {
+        let answers = RefCell::new(vec![tunnel(), answer(status, None, b"not now")]);
+        let post = || std::future::ready(Ok::<_, String>(answers.borrow_mut().pop().unwrap()));
+        let began = tokio::time::Instant::now();
+        ask_with_floor(post, &|_| {}, || AT_42, Duration::from_secs(60)).await.unwrap();
+        let waited = began.elapsed().as_secs();
+        assert!((least..=most).contains(&waited), "{waited} s after {status}");
+    }
 }

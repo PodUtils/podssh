@@ -9,6 +9,7 @@
 //! which is the reason that a person reads. Its stderr is shown as it comes.
 //! It ends with its connection, and with podssh, however that ends ([`life`]).
 
+mod environment;
 mod life;
 #[cfg(all(test, unix))]
 mod tests;
@@ -25,7 +26,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Join, ReadBu
 use self::life::Life;
 use super::banner::Prefixed;
 use super::transport::{Duplex, NotReached, Reached};
-use super::transport_kind::Program;
+pub(crate) use super::transport_kind::Program;
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL, EX_UNAVAILABLE};
 use crate::pipe::pump::{End, Reader, Writer};
 
@@ -108,6 +109,16 @@ pub(super) async fn reach(program: &Program) -> Result<Reached, NotReached> {
 /// Start `program` and wait for the server's first byte. Dropped before it is
 /// done, it ends the program at once.
 pub(crate) async fn dial(program: &Program, said: Said) -> Result<Dialed, Failed> {
+    dial_with(program, said, variables(program)?).await
+}
+
+type Variables = Vec<(String, std::ffi::OsString)>;
+
+pub(crate) fn variables(program: &Program) -> Result<Variables, Failed> {
+    environment::read(program).map_err(|why| Failed { how: How::NotStarted, what: why.into(), said: None })
+}
+
+pub(crate) async fn dial_with(program: &Program, said: Said, env: Variables) -> Result<Dialed, Failed> {
     let name = name_of(&program.words[0]);
     let failed = |how, what: String, said: &Said| Failed { how, what: format!("{name}: {what}"), said: said.last() };
     let mut leads = false;
@@ -117,7 +128,12 @@ pub(crate) async fn dial(program: &Program, said: Said) -> Result<Dialed, Failed
             Some(machine) => cmd.env(MACHINE, machine),
             None => cmd.env_remove(MACHINE),
         };
-        leads = life::prepare(cmd);
+        cmd.envs(env);
+        // A program may echo a secret in a diagnostic, even after login.
+        if program.env_file.is_some() || program.env.iter().any(|v| !v.contains('=')) {
+            cmd.stderr(std::process::Stdio::null());
+        }
+        leads = life::prepare(cmd, program.carrier);
     });
     let (read, write, child) = match started {
         Ok(End { read, write, child: Some(child), .. }) => (read, write, child),
@@ -291,4 +307,16 @@ impl Said {
     pub(crate) fn lately(&self, age: Duration) -> Option<String> {
         self.heard().last.as_ref().filter(|(_, at)| at.elapsed() <= age).map(|(line, _)| line.clone())
     }
+}
+
+pub(super) fn check(args: &super::args::SshArgs, transport: &super::resolve::Transport) -> Result<(), String> {
+    if (!args.dial_env.is_empty() || args.dial_env_file.is_some())
+        && !matches!(transport, super::resolve::Transport::Exec(_))
+    {
+        return Err("--dial-env and --dial-env-file need an exec: program".into());
+    }
+    if args.share_carrier && (!args.pinned || args.jump_proxy.is_none()) {
+        return Err("--share-carrier needs a mux home machine with --jump-proxy".into());
+    }
+    environment::validate(&args.dial_env, args.dial_env_file.as_deref())
 }

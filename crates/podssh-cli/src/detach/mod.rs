@@ -18,10 +18,11 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
+pub(crate) mod apart;
 pub mod beat;
 mod child;
 pub mod control;
-mod cwd;
+pub(crate) mod cwd;
 #[cfg(target_os = "linux")]
 mod dbus;
 mod hazards;

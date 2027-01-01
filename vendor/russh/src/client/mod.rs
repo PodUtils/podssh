@@ -922,6 +922,25 @@ impl<H: Handler> Handle<H> {
         }
     }
 
+    /// Reserve a slot for a global request before applying a dispatch guard.
+    pub async fn reserve_global(&self) -> Result<impl FnOnce(Msg) + '_, crate::Error> {
+        let permit = self.sender.reserve().await.map_err(|_| crate::Error::SendError)?;
+        Ok(move |msg| { permit.send(msg); })
+    }
+
+    /// Reserve a queue slot separately from submission and confirmation.
+    pub async fn reserve_open(
+        &self,
+        make: impl FnOnce(ChannelRef) -> Msg,
+    ) -> Result<(impl FnOnce() + '_, impl Future<Output = Result<Channel<Msg>, crate::Error>> + '_), crate::Error> {
+        let permit = self.sender.reserve().await.map_err(|_| crate::Error::SendError)?;
+        let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
+        let channel_ref = ChannelRef::new(sender);
+        let window = channel_ref.window_size().clone();
+        let msg = make(channel_ref);
+        Ok((move || { permit.send(msg); }, self.wait_channel_confirmation(receiver, window)))
+    }
+
     /// Wait for confirmation that a channel is open
     async fn wait_channel_confirmation(
         &self,

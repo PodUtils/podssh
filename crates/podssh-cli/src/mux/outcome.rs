@@ -70,11 +70,11 @@ pub(super) fn refused(path: &str, code: i32, text: &str, err: &mut dyn Write) {
         crate::exitmap::sysexits::EX_CONFIG => ("config_bad", "refused"),
         _ => ("internal", "refused"),
     };
-    write(path, &Ended { code, signal: None, lost: false, why: Some(Why::new(text, word, kind)) }, false, err);
+    write(path, None, &Ended { code, signal: None, lost: false, why: Some(Why::new(text, word, kind)) }, false, err);
 }
 
-/// The object of a command that ended as `ended`.
-pub(super) fn object(ended: &Ended, sent: bool) -> Value {
+/// The object of the command `id` that ended as `ended`.
+pub(super) fn object(id: Option<&str>, ended: &Ended, sent: bool) -> Value {
     // The status is the command's only where podssh did not fail; one whose
     // output could not be written here had given 0.
     let its = match ended.why.as_ref().map(|why| why.code.as_str()) {
@@ -84,6 +84,7 @@ pub(super) fn object(ended: &Ended, sent: bool) -> Value {
     };
     json!({
         "schema": 1,
+        "id": id,
         "ok": ended.why.is_none(),
         "sent": sent,
         "exit_code": its.filter(|_| ended.signal.is_none()),
@@ -98,8 +99,8 @@ pub(super) fn object(ended: &Ended, sent: bool) -> Value {
 /// Write the object to `path`; a failure is a line on `err`. The exit code of
 /// the run: a command that gave 0 and whose object could not be written gives
 /// 74, as one whose output could not be.
-pub(super) fn write(path: &str, ended: &Ended, sent: bool, err: &mut dyn Write) -> i32 {
-    match crate::ssh::result::write_as(FLAG, "mux", path, &object(ended, sent), err) {
+pub(super) fn write(path: &str, id: Option<&str>, ended: &Ended, sent: bool, err: &mut dyn Write) -> i32 {
+    match crate::ssh::result::write_as(FLAG, "mux", path, &object(id, ended, sent), err) {
         false if ended.code == 0 => EX_IOERR,
         _ => ended.code,
     }
@@ -149,12 +150,16 @@ mod tests {
             (end(255, None, false, why("command_refused", "refused")), false, json!({"ok": false, "sent": false, "kind": "refused"})),
         ];
         for (ended, sent, want) in rows {
-            let got = object(&ended, sent);
+            let got = object(Some("c1"), &ended, sent);
             for (field, value) in want.as_object().unwrap() {
                 assert_eq!(&got[field], value, "{field} of {ended:?}: {got}");
             }
             assert_eq!(got["schema"], 1);
-            assert_eq!(got.as_object().unwrap().len(), 9, "a field with no value is null, never missing: {got}");
+            assert_eq!(
+                (&got["id"], got.as_object().unwrap().len()),
+                (&json!("c1"), 10),
+                "a field with no value is null, never missing: {got}"
+            );
         }
     }
 

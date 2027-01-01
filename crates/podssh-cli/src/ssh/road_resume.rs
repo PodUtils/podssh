@@ -301,11 +301,23 @@ async fn resumed<'r>(
             lock(carried).swept_at(Instant::now());
             say("no road of the session's own answers: the last fallbacks are tried too");
         }
-        raced((list, kinds)).await
+        raced((stagger(list), kinds)).await
     };
     // The road that carried the session waits for a whole try of the own ones,
     // so that one that is back takes the session, also a slow one.
     attempt(own, late, at, if each { OWN_AHEAD } else { RESUME_ATTEMPT }, last).await
+}
+
+/// A dial can finish without a greeting. Give the next fallback a
+/// turn then, but keep the open link in the race until it speaks or
+/// its own greeting times out. Only the winner sends a resume.
+fn stagger(mut list: Vec<(Start, Going<'_>)>) -> Vec<(Start, Going<'_>)> {
+    for (start, _) in list.iter_mut().skip(1) {
+        if matches!(start, Start::WhenAllFailed) {
+            *start = Start::After(LAST_ATTEMPT);
+        }
+    }
+    list
 }
 
 /// The race of `own(late)` alone until `at`; from then on a fresh race of
@@ -397,3 +409,7 @@ fn bounded(going: Going<'_>, bound: Duration) -> Going<'_> {
 #[cfg(test)]
 #[path = "road_resume_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "road_resume_round.rs"]
+mod round;

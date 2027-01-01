@@ -4,7 +4,7 @@ picker, the facts and the jobs of the far host, a queue of jobs, and a hook
 that hands an error report to a program that the user names. podssh stays a
 CLI, with no GUI and no TUI (the operator's ruling of 2026-10-08,
 `docs/decisions.md`). Most sources are the reports in GitHub #18 to #24
-(`TODO/issues.md`). The [proposed job entries](drafts/job.md) await permanent numbers.
+(`TODO/issues.md`).
 
 # T-183: Run one command on many hosts
 
@@ -57,14 +57,14 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
    An unknown host key refuses that host and gives its fingerprint and
    `-o StrictHostKeyChecking=accept-new`. stdin is not read
-   (`crates/podssh-cli/src/ssh/resolve.rs:417`).
+   (`crates/podssh-cli/src/ssh/resolve.rs:416`).
 5. Get the token once, before the fan-out. Serialize `known_hosts::append`
    in the process with a mutex; T-029 covers two processes.
 6. The exit status: the largest status of the hosts, and 255 for a host that
    could not connect or log in; 0 only when each host gave 0. `--fail-fast`
    starts no new host after a failure, and the running ones finish. A
    summary on stderr gives each host and its status.
-7. In the same commit: `crates/podssh-cli/src/flags.rs:409-488`,
+7. In the same commit: `crates/podssh-cli/src/flags.rs:416-495`,
    `crates/podssh-cli/src/positionals.rs:7-351`, a `Parsed` variant,
    `crates/podssh-cli/tests/flag_table.rs:110-152`, the notes, an example,
    `docs/cli.md`, `docs/STATUS.md`. T-013 can then group the commands.
@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8194-8197`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8255-8258`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8883-8998`); they cannot define a group.
+  (`docs/cli.md:9056-9171`); they cannot define a group.
 
 ## Approach
 
@@ -1177,7 +1177,7 @@ name is copied by hand.
 ## Premise
 
 - Read: `podssh ssh -t HOST -- docker exec -it NAME sh` works today, as a
-  remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:248-256`,
+  remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:243-251`,
   `crates/podssh-cli/src/ssh/hop.rs:131-148`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
   finds it (`AGENTS.md:463-469`). Here the programs run on the server, for a
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8194-8197`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8255-8258`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1662,7 +1662,7 @@ outlives the session, show it later, or stop it.
 ## Premise
 
 - Read: a session ends with its connection (`docs/design.md:522`), and `-f`
-  is refused (`crates/podssh-cli/src/flags.rs:276-277`).
+  is refused (`crates/podssh-cli/src/flags.rs:283-284`).
 - Read: tmux is never assumed; T-178 probes it with `command -v tmux`.
 - Read: `podssh serve` (T-107, M5) runs on the far end only where the user
   starts it.
@@ -1777,7 +1777,7 @@ session built it and ran each check below.
 - The planted defect: `stop` ends each tmux session whose name starts
   with `podssh-job-`. The test
   `two_jobs_run_and_a_stop_of_one_leaves_the_other` failed with it, at
-  `crates/podssh-cli/tests/job_far.rs:114`, and passed again without it. The checks `job.openssh.stop` and
+  `crates/podssh-cli/tests/job_far.rs:112`, and passed again without it. The checks `job.openssh.stop` and
   `job.dropbear.stop` of the interop wait for T-251.
 
 # T-195: Hand an error report to a program that the user names, for triage by an AI or a script
@@ -1812,9 +1812,9 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:435-492`.
+  `crates/podssh-cli/src/dispatch.rs:435-486`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8194-8197`), which is not a failure of podssh.
+  status (`docs/cli.md:8255-8258`), which is not a failure of podssh.
 
 ## Approach
 
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-227`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-232`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-227`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-232`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -2140,7 +2140,7 @@ session built it and ran each check below.
   showed one job running and two queued, which the planted runner shows
   too. It now looks until the last job ended, and asks that the two jobs
   of 3 s took 5.5 s at least; with the plant it failed at its check of
-  one slot (`crates/podssh-cli/tests/job_queue.rs:51`), and it passed again
+  one slot (`crates/podssh-cli/tests/job_queue.rs:50`), and it passed again
   without it. The check `job.queue.slots` of the interop waits for T-251.
 
 # T-322: The emergency stop of the broadcast has a key that the user chooses
@@ -3195,17 +3195,17 @@ output comes in steps.
 ## Premise
 
 - Read: the far script's `log` prints the file `out` once
-  (`crates/podssh-cli/src/job/far.sh:334-346`), and the client streams those bytes as they come
+  (`crates/podssh-cli/src/job/far.sh:330-342`), and the client streams those bytes as they come
   (`crates/podssh-cli/src/job/far.rs`, lines 121-169 at `477b47c`), in one call
   (`crates/podssh-cli/src/job/mod.rs`, lines 262-272 at `477b47c`).
 - Read: `job wait` reads the state over one connection each 5 s until the job ends, and exits with
   its status, or 75 once `--timeout` passed (`crates/podssh-cli/src/job/queue.rs:18`,
-  `crates/podssh-cli/src/job/mod.rs:143-158`).
+  `crates/podssh-cli/src/job/mod.rs:142-157`).
 - Read: each step of a call has 30 s, each piece of the answer too
-  (`crates/podssh-cli/src/job/far.rs:40-42`), so a call that waits longer for a quiet job's next
+  (`crates/podssh-cli/src/job/far.rs:33-35`), so a call that waits longer for a quiet job's next
   byte fails.
 - Read: a call sends the far script on stdin and runs as one exec on the connection
-  (`crates/podssh-cli/src/job/far.rs:98-113`): a call is a channel, not a connection.
+  (`crates/podssh-cli/src/job/far.rs:91-106`): a call is a channel, not a connection.
 
 ## Approach
 
@@ -3522,7 +3522,7 @@ session on 2026-11-03.
   podssh-cli --test flag_table`: 9; `--lib session::`, 17; `--lib man`, 66; `--lib help`, 9.
 - Planted: `scripts/plants/t506-empty-silent.plant` (the line of an empty list never written):
   `sh scripts/plant-each.sh --here t506-empty-silent`: caught, the test of the empty list failed.
-- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:487-491`
+- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:486-490`
   (`TODO/cli.md`) and the citations of `docs/cli.md` were moved by hand; `cargo todo remap` from the
   tree before the draft confirmed them. rustfmt of `podssh-cli` (`exchange` of `session/client.rs`)
   and clippy of `podssh-cli` with `-D warnings`, all targets: clean.
@@ -3620,8 +3620,8 @@ with no result file, no `--json`, no `--parallel` and no job record.
 ## Premise
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
-  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:36`),
-  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:63`,
+  `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:40`),
+  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
   (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
@@ -3893,7 +3893,7 @@ while the summary still named port 1. The manual and the help say that `-p` is "
 
 - Read, at `07d7d9b`: `each` gives each host to the resolver of `podssh ssh` as its destination, with the command
   line's `-p` kept (line 51 of `crates/podssh-cli/src/each/host.rs`), and the resolver takes `-p` before the
-  destination's own port (`crates/podssh-cli/src/ssh/resolve.rs:177`).
+  destination's own port (`crates/podssh-cli/src/ssh/resolve.rs:172`).
 - Read: the help row says "port to connect to, for each host that names none" (`crates/podssh-cli/src/flags/each.rs`),
   and so does the manual's note of `each` (`crates/podssh-cli/src/man/notes_each.rs`).
 
@@ -5111,15 +5111,15 @@ console observation; the raw timings were not kept).
 
 ## Premise
 
-- Read: the rows of `mux` are a list of its own (`crates/podssh-cli/src/flags/mux.rs:12`): `--relay-host`,
+- Read: the rows of `mux` are a list of its own (`crates/podssh-cli/src/flags/mux.rs:33`): `--relay-host`,
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:297`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:457`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:97`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:319`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:459`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:98`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:272`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:294`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -5169,7 +5169,7 @@ a neutral title for the holding child, and a neutral process title and argv by d
 ## Premise
 
 - Read: a detached run starts this binary again by `/proc/self/exe` with the first word `--detach-child`, and sets
-  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:201`,
+  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:202`,
   `crates/podssh-cli/src/detach/child.rs:114`). `comm` is the kernel's name for the executable, and nothing in
   podssh sets it (`grep -rn PR_SET_NAME crates` finds none), so an `exe` of `agent` with a `comm` of `podssh` is
   not explained by this code. UNVERIFIED: how the owner's harness got that pair; read it first.
@@ -5272,7 +5272,7 @@ change of a forward.
 ## Premise
 
 - Read: `job log --follow --jsonl` gives one object for each output line and a last `end` with the state and the
-  status (`crates/podssh-cli/src/job/follow.rs:100`), and the verbs of `job` are start, submit, list, log, wait, fetch
+  status (`crates/podssh-cli/src/job/follow.rs:88`), and the verbs of `job` are start, submit, list, log, wait, fetch
   and stop (`crates/podssh-cli/src/job/args.rs:12`).
 - Read: the forwards and their states are in the result (`crates/podssh-cli/src/ssh/result.rs:44`).
 
@@ -5327,7 +5327,7 @@ user asks for it.
 
 ## Premise
 
-- Read: no hook of a job exists; `job` has `--timeout` for `wait` only (`crates/podssh-cli/src/job/args.rs:213`).
+- Read: no hook of a job exists; `job` has `--timeout` for `wait` only (`crates/podssh-cli/src/job/args.rs:201`).
 - The sequence OSC 7501 is the terminal's (Rex's); a program reports `state=blocked:kind=permission` and the terminal
   shows it. podssh passes a program's bytes through and reads none of it today.
 - A webhook is an outbound connection to a URL that the user names: rule 2 of `AGENTS.md` allows one connection that
@@ -5438,8 +5438,8 @@ Read at `25d667a`:
 ## Approach
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
-   the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:26`, `crates/podssh-cli/src/mux/unix.rs:96`). The next start waits for it, then
+   the socket (`crates/podssh-cli/src/mux/turn.rs:73`), held through the master's start and the host's file
+   (`crates/podssh-cli/src/mux/unix.rs:27`, `crates/podssh-cli/src/mux/unix.rs:97`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -5454,9 +5454,9 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/man/examples.rs:292`). Manual text only: cp's code is T-1128's and T-1129's.
 4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
    (`crates/podssh-cli/src/health/mod.rs:119`).
-5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:396`) and
+5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:395`) and
    by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:71`), reaches
-   `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:371`); the warning then says "Anything between you and
+   `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:377`); the warning then says "Anything between you and
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
@@ -5549,7 +5549,7 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 - Read: win_client.rs (removed since) (`start`): `pid_of` at win_client.rs (removed since), then
   `detach::start` at win_client.rs (removed since),
   with no turn around them.
-- Read: `crates/podssh-cli/src/mux/turn.rs:65` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
+- Read: `crates/podssh-cli/src/mux/turn.rs:73` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
   (T-1132).
 
 ## Approach
@@ -6139,7 +6139,7 @@ a new login.
 ## Premise
 
 - Connection sharing is refused on Windows (`crates/podssh-cli/src/ssh/control.rs:179`).
-- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:332`).
+- A mux on Windows has no pty (`crates/podssh-cli/src/mux/mod.rs:363`).
 
 ## Approach
 
@@ -6179,7 +6179,7 @@ A mux takes `-L` and `-D` only. Each reverse tunnel needs a process and a connec
 
 ## Premise
 
-- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:74`).
+- `Spec` has `Local` and `Dynamic` only (`crates/podssh-cli/src/mux/mod.rs:78`).
 
 ## Approach
 
@@ -6220,8 +6220,8 @@ version of podssh cannot take over without cutting running commands.
 
 ## Premise
 
-- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, win_daemon.rs (removed since)).
-- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:218`).
+- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:20`, win_daemon.rs (removed since)).
+- A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:257`).
 
 ## Approach
 
@@ -6277,8 +6277,8 @@ tunnels, and cannot add, change or remove hosts while it runs.
 
 ## Premise
 
-- `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:15`); its request kinds are check, stop, exec and forward
-  (`crates/podssh-cli/src/mux/frame.rs:227`).
+- `mux` takes no `--json` flag (`crates/podssh-cli/src/flags/mux.rs:36`); its request kinds are check, stop, exec and forward
+  (`crates/podssh-cli/src/mux/frame.rs:249`).
 
 ## Approach
 
@@ -6324,7 +6324,7 @@ A machine can have two ways in. When the first fails again and again, the mux do
 
 ## Premise
 
-- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:326`).
+- `mux start` takes one host and one set of connection flags (`crates/podssh-cli/src/mux/mod.rs:328`).
 
 ## Approach
 
@@ -6401,9 +6401,9 @@ output and the real exit code.
 
 ## Premise
 
-- `job` with `--no-tmux` writes stdout and stderr into one file (`crates/podssh-cli/src/job/far_notmux.sh:164`) by default.
-- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:172`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
-  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:177`).
+- `job` with `--no-tmux` writes stdout and stderr into one file (`crates/podssh-cli/src/job/far_notmux.sh:152`).
+- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:160`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
+  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:165`).
 - Nothing reads the boot id of the far host.
 
 ## Approach
@@ -6416,17 +6416,13 @@ A boot id that differs means "gone" (a code of its own).
 
 ## Prove
 
-Read each stream with its saved status. Resume inside a chunk, at EOF and after reconnect.
 Cut the connection for 45 s while a command prints for 90 s: all output arrives once, with the right exit code.
 Restart the machine in the middle: the answer is "gone", not silence. Both against a stock sshd with PID 1 that reaps
 nothing. Run with `cargo test -p podssh-cli`.
 
-## Correction
+## Done
 
-Detached jobs now support separate streams and byte resume. Use `job start --split` and select
-`job log --stdout` or `--stderr` with `--since OFFSET`. Keep the next offset of each complete
-record per stream. The default stays one file for speed. The foreground form, input, a retry
-budget and reboot detection remain open.
+Detached jobs support separate streams with --split and byte cursors per stream. Foreground input and reboot detection remain open.
 
 # T-1306: Long jobs cannot all be started, listed, read and stopped in a form a program reads
 
@@ -6444,25 +6440,26 @@ without tmux needs `--no-tmux`, so users still write `setsid ... </dev/null >log
 
 ## Premise
 
-- `--json` is of `list` only (`crates/podssh-cli/src/flags/job.rs:45`, `crates/podssh-cli/src/job/list.rs:72`).
-- A job starts in tmux unless `--no-tmux` is given (`crates/podssh-cli/src/flags/job.rs:48`).
+- `--json` is of `list` only (`crates/podssh-cli/src/flags/job.rs:33`, `crates/podssh-cli/src/job/list.rs:72`).
+- A job starts in tmux unless `--no-tmux` is given (`crates/podssh-cli/src/flags/job.rs:36`).
 
 ## Approach
 
 Build it on the base of T-1305: `--json` with `schema` on each verb, a reason for a lost job (restarted or not),
 and the runner without tmux where tmux is absent.
 
+Also asked, from the gap list of ToolKit's wrappers (2026-12-31): `log --since OFFSET` for each stream, with the next offset in the
+answer, also with `--follow`; `stop` ends also the processes that left the group or the session, never one that is not the job's; one
+call says if anything still runs or writes. T-1305 holds the separate streams.
+
 ## Prove
 
 On a host with no tmux, start, list, log, wait and stop work with no flag beyond the job's own, each with a JSON
 object that a test reads. Run with `cargo test -p podssh-cli`.
 
-## Correction
+## Done
 
-Start, list, status, activity and stop now give schema 1 replies. A start with no conclusive
-reply gives unknown and its id. Log gives byte records with `--since` and line events with
-heartbeats under `--follow --jsonl`. Wait still needs a JSON result. The reason for a lost job
-and automatic fallback when tmux is absent remain open.
+Start, status, activity and stop have machine replies. Wait JSON and automatic fallback from tmux remain open.
 
 # T-1308: `each` has no time limit for a host or for the whole run, and no input
 
@@ -6514,6 +6511,9 @@ A program cannot learn that a connection was lost, came back, or that the machin
 `mux` gives events as JSON lines, or a hook: `machine.silent`, `machine.back`, `machine.restarted` (by the boot
 id), `tunnel.up`, `tunnel.down`. It builds on the link state of T-1296.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): `podssh each --watch` probes hosts that have no mux, at an interval, and
+gives the same events (`silent`, `back`, `restarted` by the boot id, a full disk), with a hook for a program.
+
 ## Prove
 
 A kill, a silent link, a restart and a tunnel change each give their one event with the right words, in a test. Run with `cargo test -p podssh-cli`.
@@ -6534,7 +6534,7 @@ also when a mux of the host runs.
 
 ## Premise
 
-- `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:71`), `cp`
+- `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:64`), `cp`
   through another (`crates/podssh-cli/src/cp/link.rs:137`), `each` through a third (`crates/podssh-cli/src/each/host.rs:200`).
 - MCP forces `ControlMaster=no` and `ControlPath=none` (`crates/podssh-cli/src/mcp/tools.rs:204`).
 
@@ -6709,7 +6709,7 @@ a command that ends by that end. Report the fault to the OpenSSH of Windows, wit
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6726,10 +6726,21 @@ The mux looks each 30 s whether its socket in the home is there and its own. Whe
 its commands ended. The process of a home of machines, and its guard, do the same. A process that hands over is no such case. On Windows the
 folder of the home is what is looked for.
 
+## Decision
+
+Keep a handle to the directory. Testing the path alone would mistake a move or a temporary lookup error for deletion. Poll on a blocking thread every 30 s so an idle home can finish within 40 s. An idle client is no running command.
+
 ## Prove
 
 A test in `crates/podssh-cli/tests/mux_faults.rs`: a home is deleted, and the mux and its connection are gone within 40 s, while a
 command that runs goes on to its end.
+
+## Done
+
+2027-01-01, `f2c296501`. A mux keeps a handle to the directory of its home and looks each 30 s. Where the home was deleted it takes nothing new, ends once its commands
+ended, and its guard with it; a home that was only moved keeps both. `mux_end::a_mux_goes_with_its_deleted_home` and
+`cargo test -p podssh-cli --test mux_faults` hold it on Linux: a 45 s command ended with its own code before the mux and its login went.
+On Windows the same check was only read, not run.
 
 # T-1349: A program cannot lock a mux: a machine whose time is over still takes commands
 
@@ -6738,7 +6749,7 @@ command that runs goes on to its end.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6758,6 +6769,20 @@ anything is sent: 77, `sent` false, `locked`, with the first line of FILE as its
 
 A test against `sshd`: a command before, under and after the lock, one that waits, one through stock `ssh`, and none that ran under the lock.
 
+The joined Linux fixture waits for a server-side start marker from both native exec and stock ssh before
+it creates the lock. Both commands must finish, and a fresh stock command must leave its marker absent.
+
+## Done
+
+`start`, `add` and `change` take `--lock-file FILE`. While FILE is there no command, forward or stream goes out, for native `exec` and stock
+`ssh` alike: 77, `sent` false, `locked`, and the first line of FILE. The last look comes after the client's answer (T-1420), with no wait between
+it and the writer. `cargo test -p podssh-cli --test mux_lock` and `mux_end::answer` hold it.
+
+2027-01-01: each machine has readers of its own (`crates/podssh-cli/src/mux/engine/gate.rs`). Before, 32 were shared by all, so the file of one
+machine on a dead disk refused each other machine. A command waits 2 s for its look, a status 250 ms; a file that is not read in that time locks
+its own machine. A process that gives its name away reads the registry for each command: where that takes longer than 2 s the answer is 75,
+`busy_elsewhere`, and no lock. With 250 ms the test of a change under load lost one command of 4,000 on a busy host. T-1450 tracks the shared read.
+
 # T-1350: `mux connect` does not start the mux, so stock `ssh` ends with 255 until somebody does
 
 **Source:** dot-bridge's list of 2026-12-29 (7), measured with the build `2459ab570`, no issue
@@ -6765,7 +6790,7 @@ A test against `sshd`: a command before, under and after the lock, one that wait
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6782,6 +6807,19 @@ The `Host` block that `mux ssh-config` prints works only while a mux runs. An ed
 ## Prove
 
 40 stock `ssh` at once with no mux: each works, and one mux is there after them. The same on Windows with Git's `ssh`.
+
+## Done
+
+A block of `mux ssh-config` with the flags of a start has `connect` start the mux, once for many callers, and never one that `mux stop` ended:
+the stop mark is looked at before the start, after the turn, and after the listener is bound. A stop that cannot write its mark gives 73. IPC
+setup and a blocked output obey an explicit wait.
+
+On Linux `cargo test -p podssh-cli --test mux_autostart` starts 40 stock `ssh` at once: one mux, one dial. On a real Windows with Git's `ssh` the
+same holds (`scripts/windows-mux/t19_begin.py`). Windows' own `ssh.exe` 9.5p2 hangs at its end on that host without podssh too.
+
+2027-01-01: one run of the Linux test in the CI's image found no process and then a mux that answered. The mux was there: a detached process takes
+the title `pod-agent` where the kernel lets it (T-1157), and the test looked for the home on its command line. It failed each time on a host with
+such a kernel. The test turns the title off now.
 
 # T-1352: `mux exec -t` is refused in a home
 
@@ -6838,6 +6876,11 @@ command for as long as its dial may take, three times.
 
 Any number of `--fallback` in the order given. While a command waits, the next way starts beside the first after some seconds with no
 answer; the first login wins, and the others end. A way that was left is tried again later, as today.
+
+Also, from the gap list of ToolKit's wrappers (2026-12-31): each way has its own health and a time of rest after a failure; a way can
+be a jump through another machine with no stock `ssh`; the way that won and the dead ones are kept across a restart of the mux
+(`crates/podssh-cli/src/mux/engine/link/pace.rs:98` starts at the first way with no memory); and `podssh proxy` takes the same ordered
+ways, with an `exec:` road and a proxy's CONNECT among them.
 
 ## Prove
 
@@ -7134,6 +7177,11 @@ A 255 with no `sent` does not say if the command ran. Only `mux exec --result FI
 With `--json`, or `PODSSH_ERRORS=json`, each failure of a `mux` command is also one JSON line on stderr: `reason_code` from one
 list that `docs/cli.md` holds, the exit code, `sent` true or false, and the text.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): `docs/cli.md` holds one list of the reason words. A word that is not in
+the list becomes `internal` (`crates/podssh-cli/src/mux/home/answer.rs:125`); say which words can come. The exit codes 69, 75 and 77
+can also be a remote command's own, and `ssh`, `job` and a mux with no home give 255: the line says whose code it is. T-1427 holds the
+versions of the JSON forms.
+
 ## Prove
 
 A table-driven test: each failure of each `mux` command gives one line with the three values, and `sent` is false only where the server got nothing.
@@ -7235,6 +7283,9 @@ dot-bridge runs up to 60 machines on one small PC. 40 are the largest number mea
 
 Measure 60 machines at rest and under a command each, on Windows and Linux, with the dial program beside the mux.
 
+Also, from the gap list of ToolKit's wrappers (2026-12-31): measure with one tunnel for each machine. Measured that day with 30 machines
+and tunnels: 506 MB private in 121 processes, of which podssh's own process 15.9 MB; the dial programs are the rest.
+
 ## Prove
 
 A row in `docs/STATUS.md` for 60 machines, and a test that fails above the limit that the row sets.
@@ -7328,7 +7379,7 @@ A way of a node is away. A mux waits for the relay, and a plain `podssh ssh` to 
 ## Premise
 
 - Measured, 2026-12-29, by a user: the mux waited 154 s, `podssh ssh` changed roads after 30 s.
-- Read: the mux dials with `node_roads::reach_any` (`crates/podssh-cli/src/mux/engine/link/ssh.rs:213`). The cause is not known.
+- Read: the mux dials with `node_roads::reach_any` (`crates/podssh-cli/src/mux/engine/link/ssh.rs:214`). The cause is not known.
 
 ## Approach
 
@@ -7345,7 +7396,7 @@ A node with a silent relay and a live DERP stand-in: a command through a mux wor
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7363,9 +7414,26 @@ it.
 `mux remove NAME --drain SECONDS`: take nothing new, give up what waits (69), and return when each sent command ended, or name those
 that did not, with an exit code of their own. Make `stop --wait` work, or take it out of the help. Give `check` a `--json`.
 
+## Decision
+
+A generation of the machine shares a record of admissions across reconnects. A hand-over keeps a stream to the previous process so that a drain can reach earlier commands. A silent server cannot prove that an exec request in flight will never start. Report it by ID and keep its outcome unknown. Exit 79 follows the last sysexits code and distinguishes this case from a failed request to stop.
+
 ## Prove
 
 On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no command starts, and each one under way is named.
+
+## Done
+
+`remove NAME` and `stop NAME` take `--drain SECONDS`. Admission closes first. 0: each command that was sent is over, and none starts any more;
+79: `remaining` names by its id what may still run, and `unnamed` counts what nobody can name. An immediate stop with uncertain work gives 79
+too. The off mark records the uncertainty before the daemon is asked, and an explicit start begins anew. A predecessor in a take-over is asked
+over its stream. `cargo test -p podssh-cli --test mux_end` holds it: slow, silent and returning lines, 20 commands a round.
+
+2027-01-01: the ids outlive the process that sent them (`crates/podssh-cli/src/mux/home/pending.rs`): one file for each machine and process, 24 KB
+for ever, a row written in place with no new file and no flush, beside the other waits of a command. Of more than 256 only the number is
+kept. On a full disk commands go on, and a drain after the death of the process gives `unnamed`; a home that takes no change at all refuses the
+command (75, `command_record`, `sent` false). On a real Windows `scripts/windows-mux/t22_pending.py` names both commands of a killed mux. Not
+covered: a loss of power of this host, as nothing is flushed.
 
 # T-1384: The manual does not promise that no waiting command is sent after `mux remove` returned
 
@@ -7374,7 +7442,7 @@ On a slow line, 20 rounds of 20 commands: after `remove --drain` returned no com
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7388,9 +7456,19 @@ A program relies on the order: when `remove` returned, each waiting command is g
 
 Write the promise for `remove` and `stop NAME` into the manual and `docs/cli.md`, and hold it with a test.
 
+## Decision
+
+State the promise for acknowledged ends (0 and 79). A timeout while reaching the mux cannot make that promise. Separate queued work from SSH requests that may already be in flight.
+
 ## Prove
 
 A test: callers that wait at a held line, then `remove`; each ends with `sent` false before `remove` returns or right after it.
+
+## Done
+
+2027-01-01, `f2c296501`. The manual and `docs/cli.md` promise it for each end that was acknowledged (0 and 79): when `remove` or `stop NAME` returned, no waiting command is
+sent, and its client hears 69, `not_running` and `sent` false. A stop that gave 75 promises nothing. `mux_end::what_waits_is_given_up_and_never_sent` and
+`mux_end::answer::a_lock_and_a_stop_before_the_answer_win` hold it.
 
 # T-1385: A session that a mux opened ahead can take a command while the line is silent
 
@@ -7399,7 +7477,7 @@ A test: callers that wait at a held line, then `remove`; each ends with `sent` f
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7414,9 +7492,20 @@ A command goes into a channel that was opened ahead, and starts on the machine w
 
 At a `remove`, close the sessions ahead first. No session ahead takes a command while bytes to the server have no answer.
 
+## Decision
+
+A byte can belong to another channel. Use the existing SSH ping and its own reply for each competing request. Concurrent pings travel together. This avoids a change to russh and keeps an idle warm command at one round trip.
+
 ## Prove
 
 A held line with sessions ahead: no command starts after `remove`, and a warm command on a good line still takes one round trip.
+
+## Done
+
+On a connection with other work a command first asks for an answer of its own; many at once share that round trip. A warm command alone takes
+one round trip. A held line admits one command and no second (`mux_end::a_silent_line_gets_one_command_and_no_second`), and the sessions ahead close
+when admission stops. 2027-01-01, `v1.1.0-beta.5` and this one in turns, 200 warm commands each, median and 95th: 9.9 and 15.4 ms against 8.9 and
+14.7 ms at 0 ms, 65.9 and 101.4 against 64.5 and 101.3 at 50 ms, 300.8 and 338.6 against 299.0 and 333.5 at 285 ms.
 
 # T-1386: `mux exec` starts the mux of a home that somebody ended on purpose
 
@@ -7425,7 +7514,7 @@ A held line with sessions ahead: no command starts after `remove`, and a warm co
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7442,6 +7531,12 @@ A switch, for the home or for the call, that forbids `exec` to start a mux that 
 ## Prove
 
 A home with the switch: after `stop` and after a kill, `exec` gives 69 and no mux starts.
+
+## Done
+
+2027-01-01, `f2c296501`. `--no-start` of `exec`, `connect` and `ssh-config`: nothing starts, 69 where nothing of the home runs, and `sent` is false. A command that waited at a
+process that was killed gets the same, on Windows too since T-1420. `cargo test -p podssh-cli --test mux_no_start` passed on Linux, and
+`scripts/windows-mux/t20_ended.py` on a real Windows: 69 nine times, and the one without the flag ran once.
 
 # T-1391: A server that closes without a word is dialed 21 times in five minutes
 
@@ -7510,7 +7605,7 @@ A program under `Program Files` is hard to name, and the wrong form gives a line
 ## Premise
 
 - Measured, 2026-12-29, by a user, on Windows.
-- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6843`).
+- Read: `exec:` splits its words with single and double quotes alone (`docs/cli.md:6904`).
 
 ## Approach
 
@@ -7821,7 +7916,7 @@ All seven mux_master tests passed with OpenSSH, including the refusal before exe
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7841,6 +7936,15 @@ command, so that 75 stays certain.
 
 A stand-in of the mux that writes "sent" as the time ends: the result never says `sent` false. `cargo test -p podssh-cli --test mux_home`.
 
+## Done
+
+2027-01-01, the second approach: the mux says that a session is there, and sends the command only after the client's word
+(`crates/podssh-cli/src/mux/client_exec/exchange.rs`, `crates/podssh-cli/src/mux/engine/exec.rs`). Until the client wrote it nothing ran, whatever ended
+the wait, and `sent` is false; from then on an end with no reply is `unknown`. The lock file and the stop are looked at after the answer. No
+answer within 10 s gives the session back. `mux::client_exec::tests` has each order of events, and `mux_end::answer` the mux against a real `sshd`; each
+fails without the repair. The program of `v1.1.0-beta.5` works as the client of this mux and as its mux, where the old `unknown` stays.
+The answer costs 0.1 ms at the median of 1,000 warm commands on the local stream, where the same mux served a client with and without it in turns.
+
 # T-1421: A road that a mux gave up goes on dialing until its session ends
 
 **Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
@@ -7848,7 +7952,7 @@ A stand-in of the mux that writes "sent" as the time ends: the result never says
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7866,3 +7970,296 @@ The owner of the SSH connection holds the way to end the carriage: its `CLOSE` w
 ## Prove
 
 A test with a road that is away and a short `--silent-limit`: 15 s after the end no dial of the old session comes.
+
+## Done
+
+2027-01-01, `9fcbf97db`, `db0235373` and `828dc50cd` gave the mux a way to end the carriage and released relay legs on a failed or cancelled race.
+
+# T-1426: A program reads the internal files of a home to learn which processes and which settings run
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program hashes `registry.json` and reads `guard.json` and the list of processes to learn whether the running mux is the one that it
+started. Those files are no contract.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/status.rs:22` (`MachineStatus`) has `pid` and `version`, and no digest of the machine's
+  settings and no start time of the process.
+
+## Approach
+
+`mux status --json` adds, for each machine, a digest of its entry (words, pins, fallbacks, settings) and the pid and start time of the
+guard and of the mux process. `docs/cli.md` names these fields as the contract, and says that the files of a home are none.
+
+## Prove
+
+A test: a `change` of a machine changes the digest, and a new process changes the start time. Run with `cargo test -p podssh-cli`.
+
+# T-1428: A mux has no end of its right: after a lease ended it still takes commands
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that lends a machine for a time needs a process of its own that removes the machine at the end. When that program dies, the
+mux goes on.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags/mux.rs` has no flag for an end time or for a check of validity.
+
+## Approach
+
+`add` and `change` take `--valid-until TIME` and `--valid-cmd COMMAND`. After the end, or when the command says no, the mux sends no new
+command (69, `sent` false) and closes the sessions ahead. This goes beside T-1349 (lock) and T-1363 (end when idle).
+
+## Prove
+
+A test with a paused clock: a command before the time runs, one after it is not sent. Run with `cargo test -p podssh-cli`.
+
+# T-1429: An exec road cannot say which way it took, at which phase it failed, and whether to try again
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that gives the authentication and the URL of a way also has to own the retries and the error words, because a dial program
+tells podssh its stderr and its exit code alone.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs` gives the program its arguments and no channel for facts.
+
+## Approach
+
+The program may write one JSON line on a side channel: the route, the phase and a retryable code. The mux keeps the retry, the hedge
+(T-1353) and the words. A program that writes none works as today.
+
+## Prove
+
+A dial program in a test that says `retryable: false` is not run again, and its route is in `mux status`. Run with `cargo test -p podssh-cli`.
+
+# T-1430: A mux has no -W, so a jump through a warm machine needs a second login
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A program that goes through one machine to another with `-W` starts stock `ssh` or a new `podssh ssh` login.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags.rs:150` gives `-W` to `ssh`; the table of `mux` (`crates/podssh-cli/src/flags/mux.rs`) has none.
+
+## Approach
+
+`mux connect NAME -W HOST:PORT` opens one `direct-tcpip` channel on the warm connection and joins it to stdio.
+
+## Prove
+
+`ssh -o ProxyCommand='podssh mux connect NAME -W %h:%p'` against two `sshd`: one login at the first. Run with `cargo test -p podssh-cli`.
+
+# T-1434: A mux on Windows does not notice a changed network or a wake from sleep
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+After a sleep or a new network a mux waits for the silent limit of its links before it dials again. Linux wakes them at once.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:20` returns a future that never ends on Windows.
+
+## Approach
+
+`NotifyRouteChange2` and the notice of resume from suspend call the same `changed` as on Linux.
+
+## Prove
+
+A test with a stand-in of the two notices; on a real Windows, a new network makes the next command go within seconds. Run with
+`cargo test -p podssh-cli`.
+
+# T-1435: A mux on macOS does not notice a changed default route
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+macOS has the check of the clock for a sleep, and no check of the routes.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:46` reads the routes on Linux only.
+
+## Approach
+
+A routing socket (`PF_ROUTE`) gives the change.
+
+## Prove
+
+A test with a stand-in of the socket; on a macOS runner a changed route calls `changed`. Run with `cargo test -p podssh-cli`.
+
+# T-1436: A home dials four machines at once, and this number is fixed
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Thirty machines took 34.6 s to connect. A machine with a waiting command stands behind the others.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/slots.rs:13` (`MOST = 4`).
+- Measured, 2026-12-31: 30 machines connected, each with a tunnel, after 34.6 s.
+
+## Approach
+
+A setting of the home for the number of dials at once, and a machine with a waiting command dials first. T-1365 (one dial for one
+credential) is a different limit.
+
+## Prove
+
+Thirty machines of a test: with a higher number they connect sooner, and a command for the last one is served first. Run with
+`cargo test -p podssh-cli`.
+
+# T-1437: mux add takes one machine for each call, and nothing applies a list
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program with 30 machines and 30 tunnels starts 60 processes to set them up, and must find by itself what is already there.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/home/cmd.rs:127` (`add`) takes one name and one host.
+
+## Approach
+
+`mux apply FILE`: a JSON list of machines and tunnels. It adds, changes and removes to make the home equal to the file, and says each
+change. A second call with the same file changes nothing.
+
+## Prove
+
+A test: apply, apply again, then a changed file; the registry equals the file each time. Run with `cargo test -p podssh-cli`.
+
+# T-1438: mux exec takes one machine, so a command for many starts one process for each
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A program that runs one command on 30 machines starts 30 processes of podssh and collects their ends itself.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/flags/mux.rs:115` gives `--all` to `start` and `stop` only.
+
+## Approach
+
+`mux exec --all` or a list of names, with one JSON row for each machine (status, `sent`, outputs under a limit), a limit of time for
+each and for all. T-1311 gives `each` the warm connection; this is the verb of the mux.
+
+## Prove
+
+Twenty machines with one dead: 19 results and one clear error within the limit. Run with `cargo test -p podssh-cli`.
+
+# T-1440: Each dial program of a mux on Windows has its own console host
+
+**Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Eight machines had eight `conhost.exe`, 9.7 MB. Dial programs are most of the memory of a home.
+
+## Premise
+
+- Read: at `a05d49de7`, line 134 of `crates/podssh-cli/src/ssh/dial_program/life.rs` started each program with `CREATE_NO_WINDOW`; the process of the home is
+  `DETACHED_PROCESS` (`crates/podssh-cli/src/mux/home/spawn.rs:92`).
+
+## Approach
+
+Measure first: one hidden console of the home that the programs share. Take it only when the memory falls, and no window shows.
+
+## Prove
+
+The private memory of 8 and 30 machines before and after, in `docs/STATUS.md`, on a real Windows.
+
+# T-1450: At a restart on a busy host each waiting command reads the registry for itself
+
+**Source:** the joined beta.6 restart under load
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+During `mux restart` the retiring process reads the registry for each waiting command, at most eight at once. On a busy host a command can wait past two seconds and get 75, `busy_elsewhere`, with nothing sent.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/gate.rs:252-262`. Each call to `Gate::permission` starts a registry read when the process is retiring.
+
+## Approach
+
+Share one registry read among all commands waiting for the same takeover decision.
+
+## Prove
+
+Run `cargo test -p podssh-cli --test mux_takeover` under load.

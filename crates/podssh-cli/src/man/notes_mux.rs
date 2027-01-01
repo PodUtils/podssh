@@ -82,7 +82,7 @@ pub const MUX: &[&str] = &[
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
      74, with one line, as in podssh ssh. A reader that went away, as head does, is no failure: the command's status \
      stays. -t asks for a pty, on Unix only. With a mux of a home and on Windows, --wait SECONDS \
-     or -o ConnectTimeout=SECONDS says how long the command may wait to be sent. Past it exec gives 75, and nothing ran. \
+     or -o ConnectTimeout=SECONDS bounds the wait for the result and blocked output. Expiry before submission gives 75. After submission an uncertain result gives 255, kind unknown. \
      With no such option it waits as long as it takes.",
     "A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends too, as does that of an ssh that goes \
      through the mux. It gets HUP, and TERM a second later if it still runs. When the reader of the output of podssh \
@@ -112,13 +112,24 @@ pub const MUX: &[&str] = &[
     "CHECK AND LIST: podssh mux check HOST writes three fields on stdout, with a tab between them: running, the \
      pid of the mux and its place. It gives 0 only where a command goes out now. A mux of a home, and each on \
      Windows, that is not connected has its state in place of running: connecting, silent or down (75), or refused (77, \
-     or 78 for a bad setting), and the reason is on stderr. podssh mux list writes a line of four fields for each mux of this user: its \
+     or 78 for a bad setting), and the reason is on stderr. A lock gives 77 and its reason. check --json writes one document in place of the line: ok, \
+     state, pid and place, and error, reason_code and kind where ok is false. podssh mux list writes a line of four fields for each mux of this user: its \
      host as start named it, running and the pid, and its place. A mux that does not answer has no-answer and - \
      in the middle. With no mux, stdout stays empty and one line on stderr says so.",
     "A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on Windows, can stand still: it is \
      stopped, or this host is very busy. start, exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS, and \
-     say so each 5 s. Then they give 75, and exec's reason_code is no_answer: nothing ran. They never say that no mux \
+     say so each 5 s. stop NAME of a machine of a home waits for 10 s. An exec sends its command only after it answered the mux that it can go. Before that answer a timeout gives 75 and no_answer. \
+     A mux that ends gives not_running there. Both have sent false: nothing ran. After it, the end is 255, sent true and kind unknown. \
+     A mux of podssh 1.1.0-beta.5 or older asks for no answer: each wait there is unknown. They never say that no mux \
      runs, and start makes no second one.",
+    "A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows, and add and change of a machine. \
+     A session start, direct channel open or remote listener request that observes FILE at its final check is refused before writer handoff. exec gives 77 with the \
+     first line of FILE, and its reason_code is locked. At most 200 characters of it are given. A FILE that is empty \
+     or cannot be read within 2 s locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
+     gives 255. A later rename cannot recall an accepted request. Existing streams and SFTP sessions can carry more work. What runs goes on, and the connection stays. \
+     Once FILE is gone the next command runs, with no restart. The path is made whole when start, add or change runs; \
+     none is no file. check says locked and gives 77, and status has lock_file, locked and lock_reason. A start that \
+     finds a mux without FILE gives 78. Write FILE under another name first, then rename it.",
     "THE HOST: each subcommand names the host as start named it: the mux of example.org and the mux of \
      user@example.org are two. A host of at most 64 letters, digits, dots, underscores, hyphens and @ is the KEY \
      of its place. Another gets a part of it and a digest of the whole as its KEY. check, stop and the others \
@@ -145,20 +156,29 @@ pub const MUX: &[&str] = &[
      mux-PID.log; a start removes those of a mux that ended which are older than 7 days. DIR/cache has accepted-keys.txt and \
      kex-first.txt of its logins (see FILES). OpenSSH's ssh -S does not work \
      with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
-    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of \
-     a home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the \
-     first value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at \
-     HOST. So do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no \
-     login name where none is given. The mux must run. With none, ssh says so and gives 255. A command waits for a \
-     machine that is away as long as it takes: the ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS \
-     writes a limit into the block, and ssh gives 255 past it.",
+    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of a \
+     home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the first \
+     value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at HOST. So \
+     do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no login name \
+     where none is given. A command waits for a machine that is away as long as it takes: the ConnectTimeout of ssh \
+     ends at the mux. ssh-config --wait SECONDS writes a limit into the block, and ssh gives 255 past it.",
+    "A BLOCK THAT STARTS ITS MUX: give ssh-config the flags of start, as in podssh mux ssh-config -i KEY -p PORT \
+     HOST. Its block has them behind --start. Then an ssh or an editor that finds no mux starts one, and many at once \
+     start one. That start asks nothing. A password, a passphrase or a new host key needs a podssh mux start by hand. \
+     It ends after --wait SECONDS, or after 60 s with none. Then ssh shows the reason in one line and gives 255. A \
+     mux that podssh mux stop HOST ended stays so until podssh mux start HOST. An automatic start cannot clear the mark. A single-host stop that cannot write it gives 73. Without --start in the block, ssh says \
+     that no mux runs. ssh-config --no-start writes such a block. With --lock-file FILE in the block no mux starts \
+     while FILE is there. Paths are written whole. A URL with a password is refused (64), as is -o SetEnv. A start \
+     passes over each Host block of ssh_config that leads to a mux. So your own block of the same host can stand \
+     below.",
     "The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin and stdout to the mux, which is \
      an SSH server there. No key is asked, as the socket or the pipe lets this user alone in. The key of that \
      server is ssh_host_key beside the locks, made once. The file known_hosts beside it pins that key for the \
      block. Agent and X11 forwarding are refused.",
     "MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. \
      So a command goes out in one round trip in place of two. --ahead N of start sets how many, from 0 to 8. No process starts on the \
-     host for a session with no command. An open session counts for the server's limit, MaxSessions of sshd. At \
+     host for a session with no command. In a home and on Windows, each command beside another first waits for its own SSH ping \
+     reply. A break after an answer can still catch a command in flight. An open session counts for the server's limit, MaxSessions of sshd. At \
      that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
      it waits. A server that opens no session at all is said at once (255). On Unix with no home a command at the \
      limit gets the server's refusal (255), as from OpenSSH's master.",
@@ -171,16 +191,26 @@ pub const MUX: &[&str] = &[
      this ends after 2 quiet minutes.",
     "THE RESULT OF EXEC: --result FILE removes an old FILE before anything is sent, and writes one JSON object to it \
      at the end, under another name first. Each end writes it, a usage error (64) too. A FILE that cannot be written \
-     gives 73, and nothing was sent. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
+     gives 73, and nothing was sent. id is the engine command name (--id or random), else null. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind say why podssh failed. kind is retry (nothing ran, try again), refused (nothing ran, \
      and it will not until something changes), unknown (it was sent and may have run: do not send it again by \
      yourself) or usage. A field with no value is null. With no FILE at the end, the result is unknown and the \
      command may have run. A Unix master that loses the answer to exec gives 255 and kind unknown. The command \
      itself can exit with 69, 75 or 77. Check the result before deciding whether anything ran.",
+    "FIRST JUMP: after -- of add or change, or inside each --fallback, use -J USER@HOP --jump-proxy \
+     exec:PROGRAM --jump-login none --jump-host-key SHA256:HASH. Double quotes group the program and its arguments \
+     inside a fallback. Use any instead of the hash only if the program identifies the carrier. The machine's own \
+     pin still applies. With --share-carrier up to 32 matching ways use separate channels on one connection. \
+     They lose it together and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.",
+    "DIAL ENVIRONMENT: the program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
+     --dial-env name=value literally. Use it only for public values. For --dial-env NAME set NAME before starting \
+     the guard again. For secrets use --dial-env-file FILE with a private absolute path. Each dial reads FILE again, \
+     one literal name=value per line, UTF-8 up to 64 KiB. The home stores only its path. A file or a required \
+     inherited variable suppresses the program's stderr.",
     "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
      PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
-     bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \
+     bounds that wait, else 240 s. Unless suppressed its stderr is shown, and its last line is the reason of a failure. Its exit code \
      75 says to try again; 77 (not allowed) and 78 (a wrong setting) say that something must change first. It ends \
      with its connection and with the mux, also with one that is killed (on Linux and Windows; elsewhere it reads \
      the end of its stdin). The program of a mux has no terminal, and on Windows no window: one that \

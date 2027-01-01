@@ -17,6 +17,13 @@ pub struct SshArgs {
     pub port: Option<String>,
     pub login: Option<String>,
     pub identity_files: Vec<String>,
+    pub jump_login: Option<String>,
+    pub login_method: Option<String>,
+    pub jump_proxy: Option<String>,
+    pub jump_host_key: Option<String>,
+    pub dial_env: Vec<String>,
+    pub dial_env_file: Option<String>,
+    pub share_carrier: bool,
     pub jump: Option<String>,
     pub no_command: bool,
     /// `-t` given this many times.
@@ -107,6 +114,9 @@ pub struct SshArgs {
     /// Not a flag: the caller sets the one host key that is taken, whatever
     /// the options say (a machine of a home of `podssh mux`).
     pub pinned: bool,
+    /// Not a flag: a mux connects, so a `Host` block that leads stock ssh to
+    /// one ([`crate::mux`]) is not for it.
+    pub past_mux: bool,
     /// `--policy FILE`: the algorithm policy that judges the destination's
     /// KEXINIT before any login (T-838), unread.
     pub policy: Option<String>,
@@ -245,77 +255,8 @@ pub struct SshArgs {
 /// The long-only rows that are spellings of `-o NAME=VALUE`.
 pub const OPTION_FLAGS: &[&str] = &["StrictHostKeyChecking", "UserKnownHostsFile", "LogLevel", "ConnectTimeout"];
 
-/// The flags that may be given once, and how to give several values instead.
-/// OpenSSH refuses a second `-J` ("Only a single -J option is permitted") and
-/// a second `-W`. podssh's own relay and trust flags are here too, so that no
-/// relay host or trust store is chosen by its place on the command line.
-pub const ONCE: &[(&str, &str)] = &[
-    ("jump-host", "give the hops as one comma list, as in -J a,b"),
-    ("stdio-forward", "give one HOST:PORT"),
-    ("relay-host", "give the hosts as one comma list"),
-    ("relay-failover", "give one mode"),
-    ("lease-file", "give one file"),
-    ("relay-addr", "give the addresses as one comma list"),
-    ("ca-file", "give one file"),
-    ("forwarder", "give the forwarders as one comma list"),
-    ("shadowsocks", "give one file, with a line for each server"),
-    ("via", "give one proxy"),
-    ("via-auth-file", "give one file"),
-    ("vless", "give one file, with a line for each server"),
-    ("trojan", "give one file, with a line for each server"),
-    ("tuic", "give one file, with a line for each server"),
-    ("hysteria", "give one file, with a line for each server"),
-    ("wstunnel", "give one server"),
-    ("wstunnel-secret-file", "give one file"),
-    ("chisel", "give one server"),
-    ("chisel-auth-file", "give one file"),
-    ("turn", "give one server"),
-    ("turn-auth-file", "give one file"),
-    ("exit", "give one exit"),
-    ("pair-file", "give one file"),
-    ("iroh-key", "give one file"),
-    ("client-key", "give one file"),
-    ("node-key", "give one key"),
-    ("grant", "give one grant: it lets in one session"),
-    ("bearer", "give one signer"),
-    ("host-key-fingerprint", "give the fingerprints as one comma list"),
-    ("policy", "give one file"),
-    ("iroh-relay", "give the relays as one comma list"),
-    ("iroh-ticket", "give one ticket"),
-    ("derp-ticket", "give one ticket"),
-    ("derp-server", "give the servers as one comma list"),
-    ("opentunnel-name", "give one name"),
-    ("pinggy-name", "give one name"),
-    ("tunnel-url", "give one URL"),
-    ("gsr-secret-file", "give one file"),
-    ("carrier", "give one stream"),
-    ("persist-name", "give one name"),
-    ("attach", "give one name"),
-    ("resume-deadline", "give one time"),
-    ("record", "give one file"),
-    ("idle-warn", "give one lead"),
-    ("control-command", "give one command, as OpenSSH asks"),
-    ("snippet", "give one snippet"),
-    ("expect-timeout", "give one time"),
-    ("install", "give one name"),
-    ("uninstall", "give one name"),
-    ("env-file", "give one file"),
-    ("detach-name", "give one name"),
-];
-
-/// The refusal for a flag of [`ONCE`] given more than once, if there is one.
-pub fn repeated(m: &ArgMatches) -> Option<String> {
-    ONCE.iter().find_map(|(id, how)| {
-        let n = m.try_get_many::<String>(id).ok().flatten().map_or(0, |v| v.len());
-        (n > 1).then(|| {
-            let spelling = crate::flags::SSH_FLAGS
-                .iter()
-                .find(|r| r.long == *id)
-                .map_or_else(|| format!("--{id}"), |r| r.spelling());
-            format!("podssh ssh: {spelling} was given {n} times; {how}.\n  Nothing has been attempted.")
-        })
-    })
-}
+mod once;
+pub use once::{repeated, ONCE};
 
 impl SshArgs {
     /// Read the values out of `ssh`'s matches. Only ids the table declares
@@ -377,6 +318,13 @@ impl SshArgs {
             port: one("port"),
             login: one("login-name"),
             identity_files: many("identity-file"),
+            jump_login: one("jump-login"),
+            login_method: one("login-method"),
+            jump_proxy: one("jump-proxy"),
+            jump_host_key: one("jump-host-key"),
+            dial_env: many("dial-env"),
+            dial_env_file: one("dial-env-file"),
+            share_carrier: flag("share-carrier"),
             jump: one("jump-host"),
             no_command: flag("no-remote-command"),
             tty: count("force-tty"),
@@ -426,6 +374,7 @@ impl SshArgs {
             node_key: one("node-key"),
             host_key_fingerprint: one("host-key-fingerprint"),
             pinned: false,
+            past_mux: false,
             policy: one("policy"),
             no_e2e: flag("no-e2e"),
             iroh_relay: one("iroh-relay"),

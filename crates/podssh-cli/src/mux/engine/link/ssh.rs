@@ -6,6 +6,7 @@
 //! live side by side: the server's last words, the forwards of `-R` and how
 //! far the login got are never the other one's.
 
+mod carrier;
 mod failed;
 mod wire;
 
@@ -220,7 +221,13 @@ async fn dial(
     wait_for_node: bool,
 ) -> Result<SshConn, Failed> {
     let started = Instant::now();
+    let mut shared = None;
     let reached = match &resolved.transport {
+        Transport::Exec(program) if program.share => {
+            let (reached, lease) = carrier::open(program, &resolved.options, log, &lines, said, known).await?;
+            shared = Some(lease);
+            reached
+        }
         Transport::Exec(program) => dial_program::dial(program, said.clone())
             .await
             .map(|dialed| Reached::plain(dialed.stream))
@@ -237,17 +244,20 @@ async fn dial(
     };
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
+    if shared.is_some() {
+        options.jump.remove(0);
+        options.jump_options.remove(0);
+    }
     options.direct_road |= reached.direct;
     options.load = podssh_ssh::pace::Load::Shared;
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
     let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
     let link = reached.layer.as_ref().map(transport::Carriage::link);
-    transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
     // silent server.
-    let cut = Cut(wire.clone());
+    let cut = Cut(wire.clone(), reached.layer);
     let hops = podssh_ssh::run::connect_hops(wire.watch(reached.stream), &options, log).await.map_err(|e| {
         let unsaid = vec![podssh_ws::text::said(&e)];
         (failed::login(e, &ends, lines.take()), unsaid)
@@ -256,6 +266,7 @@ async fn dial(
     let inside = inside_options(&options);
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {
+        _shared: shared,
         hops: Arc::new(hops),
         cut: Mutex::new(Some(cut)),
         wire,
@@ -296,6 +307,7 @@ struct Ends {
 /// One connection, each of its hops logged in.
 pub(crate) struct SshConn {
     /// The destination's is the last.
+    _shared: Option<Arc<carrier::Slot>>,
     hops: Arc<Vec<Connection>>,
     /// Dropped with the connection, or with its goodbye: the transport ends
     /// then in any case.
@@ -349,10 +361,11 @@ impl SshConn {
         let (program, target) = (Said::new(false), self.ends.target.clone());
         let ends = Ends { relay: None, proxy: None, program, target };
         let wire = Wire::new();
-        let cut = Cut(wire.clone());
+        let cut = Cut(wire.clone(), None);
         let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
         let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
         Ok(SshConn {
+            _shared: None,
             hops: Arc::new(hops),
             cut: Mutex::new(Some(cut)),
             wire,
