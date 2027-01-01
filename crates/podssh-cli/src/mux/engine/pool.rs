@@ -339,7 +339,7 @@ impl Pool {
                 // from a different channel. No session is held while waiting.
                 tokio::select! {
                     biased;
-                    reply = conn.probe() => if reply.is_err() {
+                    reply = conn.answer() => if reply.is_err() {
                         self.left(&conn, "the connection ended before the answer".into()).await?;
                         continue;
                     },

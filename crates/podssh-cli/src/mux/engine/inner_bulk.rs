@@ -12,8 +12,9 @@ use std::time::Duration;
 use podssh_ssh::Log;
 
 use super::super::link::ssh::SshConn;
+use super::super::link::Conn;
 use super::super::pool::WarmConn;
-use super::{Inner, PER_CONNECTION};
+use super::{Inner, ELSEWHERE, PER_CONNECTION};
 
 /// From this much in each [`SshConn::rate`] on, it is a large upload.
 pub(super) const BULK: u64 = 2 << 20;
@@ -27,13 +28,30 @@ pub(in crate::mux::engine) fn is_windows(ssh: &SshConn) -> bool {
 
 impl WarmConn {
     /// Whether an upload of its own keeps the outer connection, then each of
-    /// `inners`. The bytes of the inner ones go over the outer one too.
+    /// `inners`. The bytes of the inner ones go over the outer one too. With
+    /// no session it is over: the next upload has its place.
     pub(super) fn bulk(&self, inners: &[Arc<Inner>]) -> Vec<bool> {
         if !self.windows {
             return vec![false; 1 + inners.len()];
         }
         let each: Vec<u64> = inners.iter().map(|inner| inner.ssh.0.rate()).collect();
-        heavy(self.ssh.0.rate(), &each)
+        let held = std::iter::once(&self.sessions).chain(inners.iter().map(|i| &i.sessions)).map(|s| s.counts().held);
+        heavy(self.ssh.0.rate(), &each).into_iter().zip(held).map(|(heavy, held)| heavy && held > 0).collect()
+    }
+
+    /// An answer of the server before a command goes out, on the connection
+    /// that the command takes: that of an upload answers behind its bytes. One
+    /// of an inner connection comes over the outer one, and speaks for both.
+    pub(in crate::mux::engine) async fn answer(&self) -> Result<Duration, ()> {
+        let inners = self.inners.up();
+        let bulk = self.bulk(&inners);
+        let light = inners.iter().zip(&bulk[1..]).find(|(_, heavy)| bulk[0] && !**heavy);
+        if let Some((inner, _)) = light {
+            if let Ok(Ok(took)) = tokio::time::timeout(ELSEWHERE, inner.ssh.0.probe()).await {
+                return Ok(took);
+            }
+        }
+        self.probe().await
     }
 
     /// The places for sessions that no command should take, as an upload is
