@@ -30,6 +30,7 @@ pub mod input;
 mod limits;
 pub mod out;
 mod record;
+pub mod watch;
 
 // A host's line without the host that a prefix names already (T-981),
 // for each verb that says a host before its line.
@@ -73,6 +74,7 @@ pub struct EachArgs {
     pub json: bool,
     pub timeout: Option<String>,
     pub host_timeout: Option<String>,
+    pub watch: watch::Settings,
     pub jsonl: bool,
     /// `--interactive` and `--confirm` (T-185), and `--stop-key` (T-322).
     pub interactive: bool,
@@ -103,6 +105,7 @@ impl EachArgs {
             output_dir: one("output-dir"),
             timeout: one("timeout"),
             host_timeout: one("host-timeout"),
+            watch: watch::Settings { interval: one("watch"), hook: one("hook"), disk: one("disk-limit") },
             jsonl: flag("jsonl"),
             json: flag("json"),
             interactive: flag("interactive"),
@@ -126,6 +129,10 @@ pub fn parallel(text: Option<&str>) -> Result<usize, String> {
 /// to `out`, the hosts' lines nowhere (T-484).
 pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut args = args.clone();
+    let watch = match watch::Watch::prepare(&mut args) {
+        Ok(w) => w,
+        Err(e) => return Refusal::usage(e).report("each", err),
+    };
     let bytes = match args.input.prepare(&mut args.ssh, err) {
         Ok(b) => b,
         Err(e) => return Refusal::usage(e).report("each", err),
@@ -213,6 +220,11 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
             return podssh_ssh::EXIT_FAILURE;
         }
     };
+    if let Some(w) = watch {
+        let code = runtime.block_on(Box::pin(watch::run(w, &plans, parallel, limits, args.jsonl, out)));
+        runtime.shutdown_background();
+        return code;
+    }
     // What each host's session did, for the record (T-484).
     let ran: Vec<Mutex<Option<host::Ran>>> = plans.iter().map(|_| Mutex::new(None)).collect();
     // On the heap: the future of each host is large, and Windows gives the

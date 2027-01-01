@@ -2048,6 +2048,13 @@ On Windows the supervisor's end leaves the run; it has no signal to pass.
 
 ## `podssh each`
 
+`--watch SECONDS HOSTS [-- COMMAND]` reuses each login. An unreachable host gives `machine.silent` once,
+recovery `machine.back`, a changed Linux boot id `machine.restarted`. `--disk-limit PERCENT` gives
+`disk.full` on first reaching the threshold for /, including at startup. A change from the previous command
+exit gives `command.changed`. Command output is discarded. Samples have 30 seconds by default, adjustable
+with `--host-timeout`. Stop with Ctrl-C or `--timeout`. `--jsonl` writes each change. Only `--hook PROGRAM`
+starts a local program with event and host as arguments and the JSON in PODSSH_EVENT.
+
 `--host-timeout SECONDS` covers login through session end. `--timeout SECONDS` covers the run including the
 queue. Both accept fractions. Expiry gives 255 and failure `host-timeout` or `timeout` for an active host.
 Queued hosts have null exit. `--jsonl` flushes one host object per line as it ends. As with mux exec, `sent`

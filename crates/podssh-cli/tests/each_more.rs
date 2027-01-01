@@ -132,6 +132,28 @@ fn deadlines() {
 }
 
 #[test]
+fn watch_changes_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(lab) = Lab::new(1) else { return };
+    let host = lab.words(lab.port()).pop().unwrap();
+    let hook = lab.dir.join("hook");
+    std::fs::write(&hook, "#!/bin/sh\nprintf '%s\\n' \"$1\" >> events\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let probe = format!(r#"cd '{}' && echo "$SSH_CONNECTION" >> polls && mkdir once"#, lab.dir.display());
+    let o = client(&lab, "each")
+        .args(["--watch", "0.2", "--jsonl", "--timeout", "3", "--hook", "./hook", &host, &probe])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let event: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(event["event"], "command.changed");
+    let polls = std::fs::read_to_string(lab.dir.join("polls")).unwrap();
+    assert!(polls.lines().count() >= 2);
+    assert!(polls.lines().all(|line| !line.is_empty() && Some(line) == polls.lines().next()));
+    assert_eq!(std::fs::read_to_string(lab.dir.join("events")).unwrap(), "command.changed\n");
+}
+
+#[test]
 fn bounded_or_files() {
     let Some(lab) = Lab::new(1) else { return };
     let host = lab.words(lab.port()).pop().unwrap();

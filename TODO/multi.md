@@ -6507,6 +6507,10 @@ id), `tunnel.up`, `tunnel.down`. It builds on the link state of T-1296.
 
 A kill, a silent link, a restart and a tunnel change each give their one event with the right words, in a test. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+The each watch part reports machine, disk and command changes. The edges test checks transitions and watch_changes_once checks a local hook on OpenSSH. Mux tunnel events remain open.
+
 # T-1311: Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time
 
 **Source:** dot-bridge's needs, 2026-12-25 (the design of the warm mux), no issue
