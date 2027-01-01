@@ -24,6 +24,7 @@ use crate::ssh::transport;
 pub(crate) struct Plan {
     /// The host as the list names it, which each of its lines starts with.
     pub label: String,
+    pub home: Option<String>,
     pub resolved: Resolved,
     pub log: Arc<Log>,
     /// `BatchMode` as `-o` and ssh_config give it, before each turns it on:
@@ -80,7 +81,7 @@ fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, 
         resolved.notes.push("podssh each runs no LocalCommand: the one of ssh_config is not used".to_string());
     }
     let log = Arc::new(Log::new(resolved.options.log_level).with_prefix(format!("{label}: ")));
-    Ok(Plan { label: label.to_string(), resolved, log, batch_mode })
+    Ok(Plan { home: None, label: label.to_string(), resolved, log, batch_mode })
 }
 
 /// Whether the host `label` names its own port: `host:PORT`,
@@ -156,6 +157,9 @@ pub(crate) struct Ran {
 
 /// `user@host:port` of the host of `plan`, as its login goes.
 pub(crate) fn destination(plan: &Plan) -> String {
+    if plan.home.is_some() {
+        return plan.label.clone();
+    }
     let opts = &plan.resolved.options;
     let user = opts.destination.user.as_deref().unwrap_or(&opts.user);
     format!("{user}@{}", podssh_ws::dial::authority(&opts.destination.host, opts.destination.port))
@@ -182,14 +186,27 @@ pub(crate) async fn ran(
     };
     let (sink, pieces) = mpsc::channel(16);
     let mut opts = plan.resolved.options.clone();
-    if let Some(data) = bytes {
-        opts.feed = Some(super::input::feed(data));
-    }
-    opts.output = Some(sink);
+    let progress = std::cell::Cell::new(false);
+    let sent_mux = &progress;
     let log = plan.log.clone();
-    // The options, and with them the sink, go when the session ends: then
-    // the drain has each piece, and ends too.
     let session = async move {
+        #[cfg(any(unix, windows))]
+        if let Some(home) = &plan.home {
+            let Request::Exec(cmd) = &opts.request else { return Ended::Failed("no command".into()) };
+            return match crate::mux::client_exec::machine(home, &plan.label, cmd, bytes, sink, sent_mux).await {
+                Ok(code) => Ended::Status(code),
+                Err(why) => {
+                    log.error(&why);
+                    Ended::Failed(why)
+                }
+            };
+        }
+        if let Some(data) = bytes {
+            opts.feed = Some(super::input::feed(data));
+        }
+        opts.output = Some(sink);
+        // The options, and with them the sink, go when the session ends: then
+        // the drain has each piece, and ends too.
         let reached = match crate::layer_told::claimed(crate::ssh::node_roads::reach_any(&plan.resolved, &log)).await {
             Ok(reached) => reached,
             Err(failure) => {
@@ -237,7 +254,7 @@ pub(crate) async fn ran(
         } else {
             session.await
         };
-        (ended, podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested)
+        (ended, progress.get() || podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested)
     });
     let (((ended, sent), record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
     let kept = drained.unwrap_or_else(|why| {

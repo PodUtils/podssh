@@ -45,8 +45,13 @@ use keys::{Key, Keys};
 /// the process exit code.
 pub fn run(args: &EachArgs, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, why: String| Refusal::usage(why).report("each", err);
-    if args.watch != Default::default() || args.jsonl || args.timeout.is_some() || args.host_timeout.is_some() {
-        return usage(err, "--interactive takes no deadlines or --jsonl".into());
+    if args.source != Default::default()
+        || args.watch != Default::default()
+        || args.jsonl
+        || args.timeout.is_some()
+        || args.host_timeout.is_some()
+    {
+        return usage(err, "--interactive takes no inventory flags, --watch, deadlines or --jsonl".into());
     }
     if args.input != Default::default() {
         return usage(err, "--interactive takes no script or input file".into());

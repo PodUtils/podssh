@@ -9,6 +9,9 @@ use super::{row, FlagKind, FlagRow};
 /// once. The connection rows share their ids with `ssh`'s, so `SshArgs`
 /// reads them from `each`'s matches too; `-p` is the port, as on `ssh`.
 pub const EACH_FLAGS: &[FlagRow] = &[
+    row(None, "hosts-file", Some("FILE"), FlagKind::Supported, "host lists by line, or - for stdin", None),
+    row(None, "all", None, FlagKind::Supported, "all literal Host names of ssh_config or machines of --home", None),
+    row(None, "home", Some("DIR"), FlagKind::Supported, "with --all use the warm machines in this mux home", None),
     row(None, "watch", Some("SECONDS"), FlagKind::Supported, "poll on warm logins and report changes", None),
     row(None, "disk-limit", Some("PERCENT"), FlagKind::Supported, "report root disk usage reaching this percentage", None),
     row(None, "hook", Some("PROGRAM"), FlagKind::Supported, "run PROGRAM locally with the event and host", None),

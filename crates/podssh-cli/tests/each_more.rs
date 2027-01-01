@@ -154,6 +154,98 @@ fn watch_changes_once() {
 }
 
 #[test]
+fn inventories() {
+    let Some(lab) = Lab::new(1) else { return };
+    let host = lab.words(lab.port()).pop().unwrap();
+    let file = lab.dir.join("hosts");
+    std::fs::write(&file, format!("# group\n{host}\n{host}\n")).unwrap();
+    for path in ["hosts", "-"] {
+        let o = client(&lab, "each")
+            .args(["--hosts-file", path, "--json", "--", "printf", "ok"])
+            .stdin(std::fs::File::open(&file).unwrap())
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(r["counts"]["ok"], 1);
+        assert_eq!(r["hosts"][0]["stdout"], "ok");
+    }
+    lab.start();
+    // The client port identifies this SSH connection as well as its endpoints.
+    let probe = r#"printf '%s' "$SSH_CONNECTION""#;
+    let warm = lab.typed(&["exec", "m1", probe], b"");
+    assert!(warm.status.success() && !warm.stdout.is_empty());
+    let mut cmd = Command::new(program());
+    std::fs::write(lab.dir.join("data"), "warm").unwrap();
+    let o = cmd
+        .current_dir(&lab.dir)
+        .args(["each", "--home"])
+        .arg(&lab.home.dir)
+        .args(["--all", "--timeout", "10", "--stdin", "data", "--json", "--", &format!("cat; {probe}")])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(r["hosts"][0]["stdout"].as_str().unwrap().as_bytes(), [b"warm".as_slice(), &warm.stdout].concat());
+}
+
+#[test]
+fn twenty() {
+    let Some(lab) = Lab::new(1) else { return };
+    let host = lab.words(lab.port()).pop().unwrap();
+    let (user, addr) = host.split_once('@').unwrap();
+    let stalled = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let dead = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port();
+    let names = (0..20).map(|i| format!("n{i}")).collect::<Vec<_>>().join(" ");
+    let config = format!(
+        "Host n0\n Port {dead}\nHost n1\n Port {}\nHost {names}\n HostName {addr}\n User {user}\n Port {}\n",
+        stalled.local_addr().unwrap().port(),
+        lab.port()
+    );
+    std::fs::write(lab.dir.join("config"), config).unwrap();
+    std::fs::write(lab.dir.join("input"), b"same\0bytes").unwrap();
+    let o = Command::new(program())
+        .current_dir(&lab.dir)
+        .env("HOME", &lab.dir)
+        .args([
+            "each",
+            "--direct",
+            "-F",
+            "config",
+            "-i",
+            "id",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "UserKnownHostsFile=known",
+            "--all",
+            "--host-timeout",
+            "4",
+            "--timeout",
+            "15",
+            "--stdin",
+            "input",
+            "--json",
+            "--",
+            "cat",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(255), "{}", String::from_utf8_lossy(&o.stderr));
+    let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(r["counts"]["ok"], 18, "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(r["counts"]["failed"], 2);
+    let hosts = r["hosts"].as_array().unwrap();
+    for host in hosts {
+        match host["host"].as_str().unwrap() {
+            "n0" => assert_eq!(host["failure"], "connect"),
+            "n1" => assert_eq!(host["failure"], "host-timeout"),
+            _ => assert_eq!(host["stdout"], "same\0bytes"),
+        }
+    }
+}
+
+#[test]
 fn bounded_or_files() {
     let Some(lab) = Lab::new(1) else { return };
     let host = lab.words(lab.port()).pop().unwrap();

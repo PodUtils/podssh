@@ -146,7 +146,7 @@ async fn carry(
     }
     let mut kept = Some(first);
     loop {
-        match attempt(at, &mut patience, host, &mut input, &mut kept, tell).await {
+        match attempt(at, &mut patience, host, &mut input, &mut kept, tell, None).await {
             Ok(end) => return end,
             Err(_) if matches!(at, Found::Machine(..)) && kept.is_some() && patience.lasts() => {
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -176,6 +176,7 @@ async fn attempt(
     input: &mut Option<mpsc::Receiver<Vec<u8>>>,
     kept: &mut Option<Vec<u8>>,
     tell: &mpsc::Sender<Event>,
+    progress: Option<&std::cell::Cell<bool>>,
 ) -> Result<End, Box<End>> {
     let mut say = |line: String| drop(tell.try_send(Event::Said(line)));
     let stream = match reach(at, host, patience, &mut say).await {
@@ -189,6 +190,10 @@ async fn attempt(
     // what the engine said before decides whether it ran, never a write.
     let unwritten = std::cell::RefCell::new(None);
     let up = async {
+        // A local deadline may win while the engine's acknowledgement is in flight.
+        if let Some(progress) = progress {
+            progress.set(true);
+        }
         if let Err(e) = wr.write_all(&first).await {
             *unwritten.borrow_mut() = Some(e);
             return std::future::pending::<()>().await;
@@ -248,12 +253,18 @@ async fn attempt(
             }
             Ok(Ok(Some((Kind::Sent, _)))) => {
                 sent = true;
+                if let Some(s) = progress {
+                    s.set(true);
+                }
                 **kept.borrow_mut() = None;
                 continue;
             }
             Ok(Ok(Some((Kind::Reply, body)))) if !replied => match frame::parse_reply(&body) {
                 Ok(_) => {
                     (sent, replied) = (true, true);
+                    if let Some(s) = progress {
+                        s.set(true);
+                    }
                     **kept.borrow_mut() = None;
                     continue;
                 }
@@ -319,10 +330,113 @@ fn stdin_reader() -> Option<mpsc::Receiver<Vec<u8>>> {
     std::thread::Builder::new().name("mux-stdin".into()).spawn(reader).ok().map(|_| rx)
 }
 
+/// One request using the same duplex exchange as mux exec. Each supplies
+/// its own streams and never resubmits, even on a lost local connection.
+pub(crate) async fn machine(
+    home: &str,
+    host: &str,
+    command: &str,
+    bytes: Option<&[u8]>,
+    sink: mpsc::Sender<(Vec<u8>, bool)>,
+    sent: &std::cell::Cell<bool>,
+) -> Result<i32, String> {
+    use podssh_ssh::outcome as facts;
+    let args = MuxArgs {
+        home: Some(home.into()),
+        word: Some(host.into()),
+        ssh: crate::ssh::args::SshArgs { destination: Some(host.into()), ..Default::default() },
+        ..Default::default()
+    };
+    let at = find(&args).map_err(|e| e.line)?;
+    if !matches!(at, Found::Machine(..)) {
+        return Err("no such machine in this home".into());
+    }
+    let ask = request(&args, &Op::Exec(Exec { command: command.into(), told: true, pty: None, within: None }));
+    let (tx, mut events) = mpsc::channel(16);
+    let (feed, rx) = mpsc::channel(4);
+    let mut input = Some(rx);
+    let upload = async move {
+        for part in bytes.unwrap_or_default().chunks(CHUNK) {
+            if feed.send(part.to_vec()).await.is_err() {
+                break;
+            }
+        }
+        drop(feed);
+        std::future::pending::<()>().await
+    };
+    let run = async move {
+        let mut kept = Some(frame::encode(Kind::Request, &ask));
+        let mut patience = Patience::new(host, None);
+        let end = tokio::select! {
+            _=upload=>unreachable!(),
+            result=attempt(&at,&mut patience,host,&mut input,&mut kept,&tx,Some(sent))=>result.unwrap_or_else(|e|*e),
+        };
+        let _ = tx.send(Event::Done(end)).await;
+    };
+    let drain = async {
+        while let Some(event) = events.recv().await {
+            let (data, err) = match event {
+                Event::Said(_) => continue,
+                Event::Stdout(d) => (d, false),
+                Event::Stderr(d) => (d, true),
+                Event::Done(end) => {
+                    sent.set(end.sent);
+                    if let Some(why) = end.ended.why {
+                        if why.kind == "refused" {
+                            facts::failure_is("refused");
+                        }
+                        return Err(why.text);
+                    }
+                    let code = end.ended.code;
+                    facts::shared();
+                    if let Some(sig) = end.ended.signal {
+                        facts::signal(&sig, false);
+                        facts::shared_ended("signal");
+                    } else {
+                        facts::status(code as u32);
+                        facts::shared_ended("status");
+                    }
+                    return Ok(code);
+                }
+            };
+            facts::output(data.len(), err);
+            let _ = sink.send((data, err)).await;
+        }
+        Err("mux stream ended".into())
+    };
+    tokio::join!(run, drain).1
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn cancellation_with_an_unanswered_request_is_unknown() {
+        let dir = std::env::temp_dir().join(format!("podssh-mux-pending-{:016x}", rand::random::<u64>()));
+        podssh_relay::cache::private_dir(&dir).unwrap();
+        let path = dir.join("s");
+        let engine = tokio::net::UnixListener::bind(&path).unwrap();
+        let found = Found::At(path.to_str().unwrap().to_owned());
+        let progress = std::cell::Cell::new(false);
+        let mut request = Some(frame::encode(Kind::Request, b"{}"));
+        let (tell, _events) = mpsc::channel(1);
+        let mut patience = Patience::new("machine", None);
+        let mut input = None;
+        let client = attempt(&found, &mut patience, "machine", &mut input, &mut request, &tell, Some(&progress));
+        let received = async {
+            let (mut reader, _) = engine.accept().await.unwrap();
+            let (kind, _) = Frames::default().next(&mut reader).await.unwrap().unwrap();
+            assert_eq!(kind, Kind::Request);
+            assert!(progress.get(), "the engine could already be running the command");
+        };
+        tokio::select! {
+            _ = received => {},
+            _ = client => panic!("the engine has sent no response"),
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// A command that ends with its input unread ran once: the broken write of
     /// that input is no reason to send it again.
@@ -349,7 +463,7 @@ mod tests {
         let mut kept = Some([frame::encode(Kind::Request, b"{}"), vec![0; 3 << 20]].concat());
         let (tell, _events) = mpsc::channel(16);
         let mut patience = Patience::new("box1", None);
-        let end = attempt(&Found::At(path), &mut patience, "box1", &mut None, &mut kept, &tell).await;
+        let end = attempt(&Found::At(path), &mut patience, "box1", &mut None, &mut kept, &tell, None).await;
         let end = end.map_err(|end| end.line).expect("it was sent, and is over");
         assert_eq!((end.ended.code, end.sent, kept.is_none()), (7, true, true), "{:?}", end.line);
         assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1);

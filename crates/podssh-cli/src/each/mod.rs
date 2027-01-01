@@ -30,6 +30,7 @@ pub mod input;
 mod limits;
 pub mod out;
 mod record;
+pub mod source;
 pub mod watch;
 
 // A host's line without the host that a prefix names already (T-981),
@@ -74,6 +75,7 @@ pub struct EachArgs {
     pub json: bool,
     pub timeout: Option<String>,
     pub host_timeout: Option<String>,
+    pub source: source::Source,
     pub watch: watch::Settings,
     pub jsonl: bool,
     /// `--interactive` and `--confirm` (T-185), and `--stop-key` (T-322).
@@ -105,6 +107,7 @@ impl EachArgs {
             output_dir: one("output-dir"),
             timeout: one("timeout"),
             host_timeout: one("host-timeout"),
+            source: source::Source { all: flag("all"), home: one("home"), file: one("hosts-file") },
             watch: watch::Settings { interval: one("watch"), hook: one("hook"), disk: one("disk-limit") },
             jsonl: flag("jsonl"),
             json: flag("json"),
@@ -129,6 +132,10 @@ pub fn parallel(text: Option<&str>) -> Result<usize, String> {
 /// to `out`, the hosts' lines nowhere (T-484).
 pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut args = args.clone();
+    let env = Env::from_process();
+    if let Err(e) = source::select(&mut args, &env) {
+        return Refusal::usage(e).report("each", err);
+    }
     let watch = match watch::Watch::prepare(&mut args) {
         Ok(w) => w,
         Err(e) => return Refusal::usage(e).report("each", err),
@@ -179,7 +186,6 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
     // before anything connects: a bad one fails the run, and nothing has
     // run anywhere. A snippet (T-187) goes through as written, and its
     // values go in for each host.
-    let env = Env::from_process();
     let chosen = match crate::snippets::choose(&args.ssh, &env.settings.snippets) {
         Ok(chosen) => chosen,
         Err(refusal) => return refusal.report("each", err),
@@ -192,7 +198,10 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
     let mut plans = Vec::with_capacity(labels.len());
     for label in &labels {
         match host::plan(label, ssh, &env) {
-            Ok(plan) => plans.push(plan),
+            Ok(mut plan) => {
+                plan.home = args.source.home.clone();
+                plans.push(plan)
+            }
             Err(refusal) => return refusal.report("each", err),
         }
     }

@@ -2048,6 +2048,11 @@ On Windows the supervisor's end leaves the run; it has no signal to pass.
 
 ## `podssh each`
 
+Replace HOSTS with `--hosts-file FILE` (one list per line, blank lines and # comment lines ignored, 1 MiB
+maximum), `--hosts-file -` for stdin, `--all` for literal ssh_config names (optionally `-F CONFIG`), or
+`--home DIR --all` for mux machines. Put `--` before the command. Mux uses the registered login and the
+exchange of mux exec, with no fallback to a new login. Its destination is the machine name.
+
 `--watch SECONDS HOSTS [-- COMMAND]` reuses each login. An unreachable host gives `machine.silent` once,
 recovery `machine.back`, a changed Linux boot id `machine.restarted`. `--disk-limit PERCENT` gives
 `disk.full` on first reaching the threshold for /, including at startup. A change from the previous command

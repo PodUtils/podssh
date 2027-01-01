@@ -106,6 +106,11 @@ impl State {
         events
     }
     async fn sample(&mut self, p: &Plan, limit: Duration) -> Option<(String, u32)> {
+        if p.home.is_some() {
+            let (end, ran) = super::host::ran(p, super::out::Place::Kept, None, None).await;
+            let super::Ended::Status(code) = end else { return None };
+            return Some((String::from_utf8(ran.kept?.stdout.bytes).ok()?, code as u32));
+        }
         if self.handles.last().is_none_or(Connection::is_closed) {
             self.handles = crate::job::far::connect(&p.resolved, &p.log).await?;
         }

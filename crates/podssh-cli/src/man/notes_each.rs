@@ -2,6 +2,7 @@
 //! file stays short.
 
 pub const EACH: &[&str] = &[
+    "--hosts-file FILE takes one host list per line, or - for stdin. --all uses literal Host names (-F CONFIG). --home DIR --all runs on warm mux machines. Omit HOSTS for these options.",
     "--watch SECONDS polls for changes until interrupted or --timeout. --disk-limit PERCENT checks the root filesystem. --hook PROGRAM runs locally with event and host arguments. --jsonl gives one object per change.",
     "--host-timeout SECONDS includes login. --timeout SECONDS covers all hosts. --jsonl flushes one host record at a time. A sent command with kind unknown may still run. Never retry it automatically.",
     "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need python3 and /dev/fd there.",
