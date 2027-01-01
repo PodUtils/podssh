@@ -164,11 +164,11 @@ pub(crate) fn destination(plan: &Plan) -> String {
 /// comes; with `--output-dir`, its status into its status file at the end.
 /// How it ended.
 pub(crate) async fn run(plan: &Plan, place: Place) -> Ended {
-    ran(plan, place).await.0
+    ran(plan, place, None).await.0
 }
 
 /// [`run`], and what the session did.
-pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
+pub(crate) async fn ran(plan: &Plan, place: Place, bytes: Option<&[u8]>) -> (Ended, Ran) {
     let started = Instant::now();
     let status_file = match &place {
         Place::Files(files) => Some(files.status.clone()),
@@ -176,6 +176,9 @@ pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
     };
     let (sink, pieces) = mpsc::channel(16);
     let mut opts = plan.resolved.options.clone();
+    if let Some(data) = bytes {
+        opts.feed = Some(super::input::feed(data));
+    }
     opts.output = Some(sink);
     let log = plan.log.clone();
     // The options, and with them the sink, go when the session ends: then

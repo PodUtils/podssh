@@ -8,6 +8,9 @@ use super::{row, FlagKind, FlagRow};
 /// share their ids with `ssh`'s, so `SshArgs` reads them from `run`'s
 /// matches too; `-p` is the port, as on `ssh`.
 pub const RUN_FLAGS: &[FlagRow] = &[
+    row(None,"script",Some("FILE"),FlagKind::Supported,"send FILE to its #! interpreter or sh, with the remaining arguments",None),
+    row(None,"lf",None,FlagKind::Supported,"convert CRLF in --script to LF",None),
+    row(None,"stdin",Some("FILE"),FlagKind::Supported,"send FILE as standard input",None),
     row(None, "from", Some("DIR"), FlagKind::Supported,
         "the project to copy (default: the working directory); the far directory takes its name", None),
     // What never goes, named where a user looks first (T-475): an ignore

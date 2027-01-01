@@ -3,7 +3,7 @@
 //! before anything connects, so that a bad host fails the run with 64 and
 //! nothing has run anywhere. Then one runtime runs a task for each host,
 //! `--parallel` at once ([`fan`]), each on the road and the SSH client of
-//! `podssh ssh` ([`host`]), with no terminal, no input and no prompt.
+//! `podssh ssh` ([`host`]), with no terminal, no implicit input and no prompt.
 //!
 //! **Each line names its host.** The far output becomes lines that start
 //! with `HOST: ` on stdout and stderr, and podssh's own messages of a host
@@ -26,6 +26,7 @@
 pub mod broadcast;
 pub mod fan;
 mod host;
+pub mod input;
 pub mod out;
 mod record;
 
@@ -61,6 +62,7 @@ pub struct EachArgs {
     /// The connection flags and the command, read as `ssh` reads them:
     /// `each`'s rows share their ids. The destination is each host in turn.
     pub ssh: SshArgs,
+    pub input: input::Files,
     /// `--parallel N`, as typed.
     pub parallel: Option<String>,
     pub fail_fast: bool,
@@ -90,6 +92,7 @@ impl EachArgs {
         let flag = |id: &str| m.try_get_one::<bool>(id).ok().flatten().copied().unwrap_or(false);
         EachArgs {
             hosts: one("hosts"),
+            input: crate::each::input::Files { script: one("script"), stdin: one("stdin"), lf: flag("lf") },
             ssh: SshArgs::from_matches(m),
             parallel: one("parallel"),
             fail_fast: flag("fail-fast"),
@@ -115,6 +118,12 @@ pub fn parallel(text: Option<&str>) -> Result<usize, String> {
 /// Run `podssh each`; the process exit code. With `--json` the record goes
 /// to `out`, the hosts' lines nowhere (T-484).
 pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut args = args.clone();
+    let bytes = match args.input.prepare(&mut args.ssh, err) {
+        Ok(b) => b,
+        Err(e) => return Refusal::usage(e).report("each", err),
+    };
+    let args = &args;
     let usage = |err: &mut dyn Write, why: String| Refusal::usage(why).report("each", err);
     if args.ssh.result_file.as_deref() == Some("-") {
         return usage(err, "--result-file -: stdout carries the hosts' lines; name a file, or give --json".into());
@@ -194,7 +203,14 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
     let ran: Vec<Mutex<Option<host::Ran>>> = plans.iter().map(|_| Mutex::new(None)).collect();
     // On the heap: the future of each host is large, and Windows gives the
     // main thread 1 MiB of stack.
-    let spread = Spread { plans: &plans, ran: &ran, parallel, fail_fast: args.fail_fast, json: args.json };
+    let spread = Spread {
+        bytes: bytes.as_deref(),
+        plans: &plans,
+        ran: &ran,
+        parallel,
+        fail_fast: args.fail_fast,
+        json: args.json,
+    };
     let (ends, mut unwritten) = runtime.block_on(Box::pin(fan_out(spread, files)));
     // A read of a helper thread may still wait; the run is over.
     runtime.shutdown_background();
@@ -283,6 +299,7 @@ fn say_once(plans: &[Plan]) {
 /// What the fan-out takes: the hosts, a place for what each did, and the
 /// flags of the fan-out.
 struct Spread<'a> {
+    bytes: Option<&'a [u8]>,
     plans: &'a [Plan],
     ran: &'a [Mutex<Option<host::Ran>>],
     parallel: usize,
@@ -294,7 +311,7 @@ struct Spread<'a> {
 /// The fan-out, with one writer for the lines of each host: the ends of
 /// the hosts, and the first failure of stdout ([`out::writer`]).
 async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<Ended>, Option<std::io::Error>) {
-    let Spread { plans, ran, parallel, fail_fast, json } = spread;
+    let Spread { bytes, plans, ran, parallel, fail_fast, json } = spread;
     if let Some(first) = plans.first() {
         host::first_token(&first.resolved, &first.log).await;
     }
@@ -308,7 +325,7 @@ async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<End
             None => Place::Lines { label: plans[i].label.clone(), to: to.clone() },
         };
         async move {
-            let (ended, did) = host::ran(&plans[i], place).await;
+            let (ended, did) = host::ran(&plans[i], place, bytes).await;
             *ran[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(did);
             ended
         }

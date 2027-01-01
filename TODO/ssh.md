@@ -9132,6 +9132,10 @@ output limit and no one JSON result with the outputs.
 The same script gives the same bytes on the far side from PowerShell, Git Bash and cmd. A CR LF script warns, and
 `--lf` changes it. A command over its time or output limit ends with a reason in the JSON.
 
+## Done
+
+The each and run part streams scripts and input through the SSH feed. The scripts test in each_more covers the byte boundary on OpenSSH. The separate ssh and Windows work remains open.
+
 # T-1312: A reader that stops on one channel stalls the whole connection (russh client)
 
 **Source:** dot-bridge's needs, 2026-12-25 (found while the warm mux was read, 2026-12-25), no issue

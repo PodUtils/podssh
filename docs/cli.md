@@ -2048,6 +2048,11 @@ On Windows the supervisor's end leaves the run; it has no signal to pass.
 
 ## `podssh each`
 
+Both `each` and `run` take `--script FILE HOST -- ARGS...`. The arguments are literal. The script goes
+unchanged to sh or the interpreter named after #! (words separated by whitespace, reading from -). NUL is
+refused. CRLF warns unless converted with `--lf`. `--stdin FILE` feeds the command on every host. Each file
+may hold 16 MiB. Combining both uses python3 and /dev/fd there to separate the script from stdin.
+
 `podssh each [OPTIONS] HOSTS [--] COMMAND...` runs one command on each host
 of a list (T-183, `crates/podssh-cli/src/each/`). It is a verb of its own:
 `podssh ssh` keeps the command line and the exit codes of OpenSSH for one
@@ -2090,8 +2095,8 @@ host, and a list of hosts changes both.
   process and one runtime, on the road and the SSH client of `ssh`: no
   second client. `--snippet NAME` and `--yes` run a command of the
   settings file on each host (see "Snippets").
-- **No terminal, no input, no question.** Each session has no pty (`-T`)
-  and reads no stdin (`-n`). `BatchMode` is on: an unknown host key
+- **No terminal or prompt.** Each session has no pty (`-T`)
+  and by default reads no stdin (`-n`). `BatchMode` is on: an unknown host key
   refuses its host and gives its fingerprint and
   `-o StrictHostKeyChecking=accept-new`; a password is never asked. The
   keys that `accept-new` records go in one at a time, also within the
@@ -2470,6 +2475,10 @@ exec -it NAME sh` already says in OpenSSH's words.
   podssh.
 
 ## `podssh run`
+
+With `--script FILE` the host receives only the script stream unless `--from DIR` explicitly asks for the
+project copy too. See `podssh each` for input and argument rules. A named far directory must already exist
+without a copy.
 
 `podssh run [OPTIONS] [user@]host[:DIR] [--] COMMAND...` copies a project to
 a host, then runs a command in it, with the command's exit status (T-192,

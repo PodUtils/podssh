@@ -45,6 +45,9 @@ use keys::{Key, Keys};
 /// the process exit code.
 pub fn run(args: &EachArgs, err: &mut dyn Write) -> i32 {
     let usage = |err: &mut dyn Write, why: String| Refusal::usage(why).report("each", err);
+    if args.input != Default::default() {
+        return usage(err, "--interactive takes no script or input file".into());
+    }
     if !args.interactive {
         let why = if args.confirm {
             "--confirm holds the lines of --interactive for a second Enter"

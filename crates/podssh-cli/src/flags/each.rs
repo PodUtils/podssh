@@ -9,6 +9,9 @@ use super::{row, FlagKind, FlagRow};
 /// once. The connection rows share their ids with `ssh`'s, so `SshArgs`
 /// reads them from `each`'s matches too; `-p` is the port, as on `ssh`.
 pub const EACH_FLAGS: &[FlagRow] = &[
+    row(None,"script",Some("FILE"),FlagKind::Supported,"send FILE to its #! interpreter or sh, with the remaining arguments",None),
+    row(None,"lf",None,FlagKind::Supported,"convert CRLF in --script to LF",None),
+    row(None,"stdin",Some("FILE"),FlagKind::Supported,"send FILE as standard input",None),
     row(None, "parallel", Some("N"), FlagKind::Supported,
         "at most N hosts at once, 1 to 64 (default 8)", None),
     row(None, "fail-fast", None, FlagKind::Supported,
