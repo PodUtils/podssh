@@ -199,13 +199,22 @@ pub(in crate::mux) fn unread() -> Refused {
     Refused::new("busy_elsewhere", Kind::Retry, text)
 }
 
+#[path = "gate_rounds.rs"]
+mod rounds;
+
+/// What the registry says: the lock file, and the registry's guard, held by
+/// all that share the read.
+type Shared = Result<(Option<PathBuf>, Option<Arc<dyn Send + Sync>>), Refused>;
+
 pub(in crate::mux) struct Gate {
     path: watch::Sender<Option<PathBuf>>,
     retiring: watch::Sender<bool>,
     retired: Option<Retired>,
     readers: Readers,
-    /// Those of the registry, whose disk may be another.
+    /// Those of the registry, whose disk may be another, and one read for all
+    /// that wait at a moment: after a restart that is each waiting command.
     registry: Readers,
+    rounds: rounds::Rounds<Shared>,
 }
 
 impl Default for Gate {
@@ -216,8 +225,8 @@ impl Default for Gate {
 
 impl Gate {
     pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<Retired>) -> Self {
-        let (readers, registry) = Default::default();
-        Self { path: watch::channel(None).0, retiring, retired, readers, registry }
+        let (readers, registry, rounds) = Default::default();
+        Self { path: watch::channel(None).0, retiring, retired, readers, registry, rounds }
     }
 
     /// The file from now on.
@@ -255,18 +264,17 @@ impl Gate {
             let retired = *role.borrow_and_update();
             let mut set = self.path.subscribe();
             let file = set.borrow_and_update().clone();
-            let until = tokio::time::Instant::now() + LOOK_LIMIT;
             let (path, permission) = if retired {
-                let read = self.retired.clone().ok_or_else(super::places::ending)?;
-                self.registry.read(move || read(), LOOK_LIMIT).await.map_err(|_| unread())??
+                let (path, guard) = self.rounds.ask(|| self.registered()).await?;
+                (path, guard.map(|guard| Box::new(guard) as Box<dyn Send + Sync>))
             } else {
                 (file, None)
             };
             // Keep the registry guard here so a timed-out file reader cannot
             // hold the registry lock for the lifetime of a stalled mount.
             if let Some(path) = path {
-                let left = until.saturating_duration_since(tokio::time::Instant::now());
-                if let Some(why) = self.readers.read(move || read_lock(&path), left).await.map_err(refusal)? {
+                // Its own time: a registry that was slow makes no lock.
+                if let Some(why) = self.readers.read(move || read_lock(&path), LOOK_LIMIT).await.map_err(refusal)? {
                     return Err(refusal(&why));
                 }
             }
@@ -275,6 +283,12 @@ impl Gate {
                 return Ok(permission);
             }
         }
+    }
+
+    async fn registered(&self) -> Shared {
+        let read = self.retired.clone().ok_or_else(super::places::ending)?;
+        let (path, guard) = self.registry.read(move || read(), LOOK_LIMIT).await.map_err(|_| unread())??;
+        Ok((path, guard.map(Arc::from)))
     }
 
     pub(in crate::mux) async fn shuts(&self) -> Refused {
