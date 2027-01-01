@@ -10149,6 +10149,13 @@ A step `relay` of the gate, with the tools, that runs each program of the tests 
 
 `sh scripts/gate.sh relay` in the build image, here and in CI, with the number of its tests; without openssl it fails.
 
+## Done
+
+2027-01-01. The step `relay` of `scripts/gate.sh` runs the 98 programs of the two harnesses that no other step names, and CI takes its jobs from
+the list of steps. In the build image on a Linux host: 489 tests passed, none failed, 37 ignored, 35 min. Its first runs found what the gate had
+missed: no bash and only BusyBox's `cat` in the image, and the relay role's document, which said 15 s where the relay's facts say 60. With `PODSSH_TEST_RELAY`
+set a missing tool fails (`crates/podssh-cli/tests/throughput_harness/cells.rs`).
+
 # T-1454: On Windows a relay that is down for a moment loses the resumable layer for a day
 
 **Source:** the release run of beta.6, 2027-01-01, no issue
