@@ -166,3 +166,38 @@ fn an_unwritable_command_record_refuses_only_its_machine() {
     assert!(ran(&lab).is_empty());
     assert!(lab.typed(&["exec", "-n", "m2", "true"], b"").status.success());
 }
+
+#[test]
+fn a_slow_config_during_recovery_leaves_other_machines_running() {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let Some(lab) = Lab::new(2) else { return };
+    let rt = runtime();
+    let (road, addr) = Line::of(&lab, "m2", &rt);
+    let config = lab.dir.join("config-to-read");
+    std::fs::write(&config, "").unwrap();
+    let mut words = lab.words(addr);
+    let option = words.iter().position(|word| word == "-F").unwrap();
+    words[option + 1] = config.to_str().unwrap().into();
+    lab.put(&["change", "m2"], &words);
+    lab.start();
+
+    std::fs::remove_file(&config).unwrap();
+    assert!(Command::new("mkfifo").arg(&config).status().unwrap().success());
+    std::fs::write(&lab.panic, "m2").unwrap();
+    road.cut.store(true, SeqCst);
+    let writer = wait("the recovering machine is reading its config", LIMIT, || {
+        match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&config) {
+            Ok(file) => Some(file),
+            Err(e) if e.raw_os_error() == Some(libc::ENXIO) || e.kind() == ErrorKind::Interrupted => None,
+            Err(e) => panic!("{e}"),
+        }
+    });
+    let other = lab.typed(&["exec", "-n", "--wait", "3", "m1", "true"], b"");
+    road.cut.store(false, SeqCst);
+    std::fs::remove_file(&config).unwrap();
+    std::fs::write(&config, "").unwrap();
+    drop(writer);
+    assert!(other.status.success(), "a config read stopped the other machine");
+}
