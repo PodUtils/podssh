@@ -1459,3 +1459,5 @@ repository and CI).
 | [T-1450](multi.md) | P2 | S | M10 | defect | open | At a restart on a busy host each waiting command reads the registry for itself |
 | [T-1451](ssh.md) | P2 | S | M10 | defect | open | How long a reply may take is the longest key exchange of the process |
 | [T-1452](ssh.md) | P2 | S | M10 | defect | open | The mux opens no further connection to a Windows server with its usual shell |
+| [T-1453](ssh.md) | P1 | S | M10 | test | open | GitHub's gate passes some 80 programs of the relay's tests without running them |
+| [T-1454](ssh.md) | P3 | S | M10 | defect | open | On Windows a relay that is down for a moment loses the resumable layer for a day |

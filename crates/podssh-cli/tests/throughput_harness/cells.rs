@@ -91,9 +91,14 @@ impl Cell {
     ) -> Result<Cell, Skipped> {
         let name = name.to_string();
         let python = ["python3", "python"].into_iter().find(|p| found(p, &["--version"]));
-        let Some(python) = python else { return Err((name, "no Python here".into())) };
+        // In the gate's step `relay` a missing tool fails (T-1453).
+        let missing = |why: &str| {
+            assert!(std::env::var_os("PODSSH_TEST_RELAY").is_none(), "the relay of a test: {why}");
+            Err((name.clone(), why.into()))
+        };
+        let Some(python) = python else { return missing("no Python here") };
         if !found("openssl", &["version"]) {
-            return Err((name, "no openssl here, to make the stand-in's certificate".into()));
+            return missing("no openssl here, to make the stand-in's certificate");
         }
         let dir = s.home.join("fake-relay");
         if !dir.join("relay.pem").exists() {

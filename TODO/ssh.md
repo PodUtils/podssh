@@ -10097,3 +10097,59 @@ shell left as they are.
 
 The parser with the three answers, and on a Windows with PowerShell as the shell of `sshd`: 20 commands at once run on more than one
 connection.
+
+# T-1453: GitHub's gate passes some 80 programs of the relay's tests without running them
+
+**Source:** the release run of beta.6, 2027-01-01, no issue
+**Category:** test
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tests that start the relay role or its stand-in need Python and openssl. In the step `ssh` of the gate neither is there, each such test
+says that it did not run, and passes; `cargo test` shows nothing of a test that passes. Only the macOS job ran them. A test that expected
+an exit code of an earlier design was red for a day and nobody saw it.
+
+## Premise
+
+- Read: `scripts/gate.sh:328-330` at `8aa2fc738`; the gate's list of tests that did not run named one of them.
+- Measured, 2027-01-01: `relay_serve` on a Linux with both tools failed where GitHub's gate was green.
+
+## Approach
+
+A step `relay` of the gate, with the tools, that runs each program of the tests that uses the harness. There a missing tool is a failure.
+
+## Prove
+
+The step in CI, with the number of its tests; without openssl it fails.
+
+# T-1454: On Windows a relay that is down for a moment loses the resumable layer for a day
+
+**Source:** the release run of beta.6, 2027-01-01, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Windows asks a port that refuses again for a second and more before it says so. The read of a named relay's offer waits 1 s, and one that
+passes its wait is kept as "no offer" for a day. So a refusal counts as silence there, and the sessions of that day do not resume.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/relay_layer.rs:171-179`.
+- Measured: `relay_offer_read` on GitHub's Windows was green at 16:38Z and red at 17:51Z.
+
+## Approach
+
+On Windows end the repeated questions of a connection to a refusing port at once (`TCP_MAXRT` or the initial retransmissions of the
+socket), so that a refusal is one, and let the test hold there too.
+
+## Prove
+
+`cargo test -p podssh-cli --test relay_offer_read` on Windows, with the exception for Windows gone.

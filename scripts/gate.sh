@@ -18,7 +18,7 @@ set -u
 
 # The steps, in the order of a full run. A step that is not in this list runs
 # nowhere: not here, and not in CI.
-STEPS="lint libs record ssh mux ts iroh tor gsr m6 release"
+STEPS="lint libs record ssh mux relay ts iroh tor gsr m6 release"
 
 if [ "$#" -eq 1 ] && [ "$1" = --list ]; then
     for _s in $STEPS; do
@@ -326,7 +326,7 @@ step_ssh() {
         cargo test --locked --no-fail-fast -p podssh-ssh -p podssh-cli
     run "each test of cp -r, and of a new file's mode, ran" sh -c '! grep -E "cp_tree|cp_new_mode" /tmp/gate-notrun'
     # After the tests: with Python there, those of the stand-in relay run too,
-    # about 15 min that the job's limit has no room for.
+    # which have a step of their own (relay).
     run "Python, for the stand-in relay" retry3 apk add --no-cache python3
     run "relay pairing leaves its private TMPDIR empty" python3 crates/podssh-cli/tests/relay_code_role_cleanup.py
 }
@@ -350,6 +350,20 @@ step_mux() {
     run "openssl, for the stand-in relay" retry3 apk add --no-cache openssl
     tests "a removed member's credentials at a node of the net: test" \
         env PODSSH_TEST_SSHD=need cargo test --locked -p podssh-cli --test net_issuer
+}
+
+# The programs of the tests that start podssh's relay role or its stand-in, a
+# Python program with a certificate of openssl's: nodes, nets, the reverse
+# road, doctor at a relay. Without these tools each says that it did not run,
+# and passes; here a missing one fails (PODSSH_TEST_RELAY, T-1453).
+step_relay() {
+    run "Python, openssl and OpenSSH, for the relay role and its stand-in" retry3 apk add --no-cache \
+        python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
+    _names=$(grep -l throughput_harness crates/podssh-cli/tests/*.rs | sed 's#.*/##; s#\.rs$##')
+    # shellcheck disable=SC2046,SC2086  # a list of names
+    tests "nodes, nets and sessions through the relay role and its stand-in: tests" \
+        env PODSSH_TEST_RELAY=need PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli \
+        $(printf -- '--test %s ' $_names)
 }
 
 # The Tailscale adapter (feature `ts`) links the vendored tailscale-rs fork,
