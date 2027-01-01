@@ -7,7 +7,7 @@
 # A job with no tmux has the file kind (plain) in its directory. Its runner
 # (`jobs.sh - plain NAME lead|alone`) runs under nohup, in a session of its
 # own where setsid is there, and is the parent of the job's command: it
-# alone signals it. It writes its PID to pid; the PID of $! stands in
+# signals its group. A stop also checks for marked descendants. It writes its PID to pid; the PID of $! stands in
 # pid.start until it has. A stop is the file stop, which the runner reads;
 # no call signals a PID that it read from a file, as the system may have
 # given that PID to another process since.
@@ -87,14 +87,18 @@ mine() {
 
 # Field 22 is ticks since boot. Drop the full parenthesized name first,
 # since a process name can contain spaces and closing parentheses.
-birth() {
+read_birth() {
     IFS= read -r stat <"/proc/$1/stat" || return 1
     stat=${stat##*) }
-    set -f
     # shellcheck disable=SC2086 # the numeric fields after comm
     set -- $stat
     case ${20:-} in ''|*[!0-9]*) return 1 ;; esac
-    printf '%s' "${20}"
+    phase=$1
+    birth_ticks=${20}
+}
+
+birth() {
+    read_birth "$1" && printf '%s' "$birth_ticks"
 }
 
 # Whether the job of directory $1 runs: with no tmux while its runner does;
@@ -146,10 +150,12 @@ leads() {
 }
 
 start_command() {
+    mark=
+    if [ -f "$d/mark" ]; then IFS= read -r mark <"$d/mark" || exit 1; fi
     if [ -f "$d/stdout" ]; then
-        sh -c "$c" </dev/null >"$d/stdout" 2>"$d/stderr" &
+        PODSSH_JOB=$mark sh -c "$c" </dev/null >"$d/stdout" 2>"$d/stderr" &
     else
-        sh -c "$c" </dev/null >"$d/out" 2>&1 &
+        PODSSH_JOB=$mark sh -c "$c" </dev/null >"$d/out" 2>&1 &
     fi
     kid=$!
     born=$(birth "$kid" 2>/dev/null) && printf '%s\n' "$born" >"$d/child.birth"
@@ -167,7 +173,7 @@ start_command() {
 runplain() {
     d=$q/$1
     IFS= read -r c <"$d/cmd" || exit 1
-    born=$(birth "$$" 2>/dev/null) && printf '%s\n' "$born" >"$d/runner.birth"
+    runner_ticks=$(birth "$$" 2>/dev/null) && printf '%s\n' "$runner_ticks" >"$d/runner.birth"
     printf '%s\n' "$$" >"$d/pid"
     g=
     [ "$2" = lead ] && leads && g=yes
@@ -184,10 +190,14 @@ runplain() {
         trap '' TERM
         while kill -0 "$r" 2>/dev/null && [ -d "$d" ]; do
             sleep 1
+            if [ -n "$runner_ticks" ]; then
+                read_birth "$r" 2>/dev/null && [ "$birth_ticks" = "$runner_ticks" ] && [ "$phase" != Z ] || break
+            fi
             [ -f "$d/stop" ] && kill -USR1 "$r" 2>/dev/null
         done
     ) </dev/null >/dev/null 2>&1 &
     tick=$!
+    tick_ticks=$(birth "$tick" 2>/dev/null)
     n=-1
     while :; do
         asked=
@@ -196,6 +206,9 @@ runplain() {
         [ -n "$asked" ] || break
         # A command that ended as the stop came gets no signal.
         kill -0 "$kid" 2>/dev/null || break
+        if [ -n "$runner_ticks" ]; then
+            read_birth "$kid" 2>/dev/null && [ "$birth_ticks" = "$born" ] && [ "$phase" != Z ] || break
+        fi
         if [ "$n" -lt 0 ]; then
             if [ -n "$g" ]; then
                 trap '' TERM
@@ -208,7 +221,9 @@ runplain() {
         fi
         n=$((n + 1))
     done
-    kill -KILL "$tick" 2>/dev/null
+    if [ -z "$runner_ticks" ] || { read_birth "$tick" 2>/dev/null && [ "$birth_ticks" = "$tick_ticks" ]; }; then
+        kill -KILL "$tick" 2>/dev/null
+    fi
     record_end
     put "$d" status "$s"
     printf 'done\n' >"$d/state"

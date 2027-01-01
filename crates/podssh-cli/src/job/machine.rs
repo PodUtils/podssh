@@ -34,7 +34,12 @@ pub(super) async fn start(
     let kind = if plain { "plain" } else { "tmux" };
     let mode = if request.is_some() || json_output { "reserve" } else { "once" };
     let layout = if split { "split" } else { "combined" };
-    let lines = far::lines(handle, host, &["start", &name, "-", command, kind, mode, layout]).await;
+    let lines = far::lines(
+        handle,
+        host,
+        &["start", &name, "-", command, kind, mode, layout, &format!("{:032x}", rand::random::<u128>())],
+    )
+    .await;
     let first = lines.as_ref().ok().and_then(|lines| lines.first());
     if let Some(line) = first
         && let Some(why) = far::refusal(host, line)

@@ -334,8 +334,11 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
                 let job = jobs.first().ok_or_else(|| format!("{host} has no job {id}"))?;
                 serde_json::json!({"schema": 1, "job": job})
             } else if matches!(action, Action::Activity) {
-                let busy = jobs.iter().any(|job| matches!(job["state"].as_str(), Some("running" | "queued")));
-                serde_json::json!({"schema": 1, "activity": if busy { "busy" } else { "unknown" }})
+                let busy = jobs.iter().any(|job| {
+                    matches!(job["state"].as_str(), Some("running" | "queued"))
+                        || job["processes"]["found"].as_array().is_some_and(|p| !p.is_empty())
+                });
+                serde_json::json!({"schema": 1, "jobs": jobs, "activity": if busy { "busy" } else { "unknown" }})
             } else {
                 serde_json::json!({"schema": 1, "host": host, "jobs": jobs})
             };
@@ -376,18 +379,24 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
         Action::Stop(id, json) => {
             let lines = far::lines(handle, host, &["stop", id.as_str()]).await?;
             let first = first_line(host, &lines)?;
-            let message = stop_said(id, host, first)?;
-            if *json {
+            let processes = lines.get(1).and_then(|row| list::processes(&row.split('\t').skip(1).collect::<Vec<_>>()));
+            let message = stop_said(id, host, first);
+            if !*json {
+                if let Some(info) = processes {
+                    log.info(&format!("processes: {info}"));
+                }
+                log.info(&message?);
+                return Ok(());
+            }
+            {
                 let outcome = first.split_whitespace().next();
                 let result = serde_json::json!({
-                    "schema": 1, "id": id, "outcome": outcome,
+                    "schema": 1, "id": id, "outcome": outcome, "processes": processes,
                     "descendants": if outcome == Some("removed") { "never_started" } else { "unknown" },
                 });
                 writeln!(out, "{result}").map_err(|e| e.to_string())?;
-            } else {
-                log.info(&message);
             }
-            Ok(())
+            message.map(|_| ())
         }
         Action::Submit { .. }
         | Action::Wait { .. }

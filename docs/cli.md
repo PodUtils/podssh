@@ -2556,7 +2556,7 @@ job start --id ID accepts eight hex digits. A private receipt survives stop. A r
 
 job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), ended_s (remote epoch seconds), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. A shell cannot distinguish exit 143 from signal 15. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.
 
-job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. A successful stop does not certify that a detached descendant has ended.
+job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with grep -z, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.
 
 job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.
 
@@ -2610,8 +2610,8 @@ them (T-197; `crates/podssh-cli/src/job/`).
   `nohup sh jobs.sh - plain NAME alone`), with no input and its output to
   the null device, writes its PID to `pid` (`pid.start` holds the PID of
   `$!` until then), starts the command in `sh` as its own child, and
-  waits. **The runner alone signals the command**: `stop` writes the file
-  `stop` and sends no signal; a watcher of the runner's asks it each second
+  waits. **The runner handles its own group**. `stop` writes the file
+  `stop` and checks marked descendants. a watcher of the runner's asks it each second
   (USR1) to look, and the runner sends TERM to its process group (its own
   TERM ignored) where it leads one (`lead`, and `/proc/PID/stat` shows its
   group as its PID), else to the command alone, and KILL to the command
@@ -2620,7 +2620,7 @@ them (T-197; `crates/podssh-cli/src/job/`).
   PID from a file to signal it: T-193's reason to set `nohup` aside is
   gone. `stop` waits 15 s for the status, then removes the directory; a job
   that runs on keeps it (`stuck`, 255), and one whose runner is gone is
-  removed after 5 s (`lost`), as nothing can end its command. A job is
+  removed after 5 s (`lost`), after a check for marked processes. A job is
   `running` while the PID of its runner is alive and, where `/proc` shows
   it, its command line holds `jobs.sh`; else `lost`. `submit --no-tmux`
   starts the queue's runner the same way, `jobs.sh - runner plain`, whose

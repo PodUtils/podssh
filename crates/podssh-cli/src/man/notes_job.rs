@@ -6,7 +6,7 @@ pub const JOB: &[&str] = &[
     "JSON reason / code: accepted / 0, usage / 64, configuration / 78, output / 74, failed / 255, unknown / 255 (inspect the id before retrying).",
     "job start --id ID accepts eight hex digits. A private receipt survives stop. A replay of the same command and runner returns the accepted id, and a different request using that id fails. Preserve the remote request directory for as long as retry is possible. With --json, start returns schema, id, reason, code and replay (true for a previous acceptance). An uncertain send returns unknown and id. Query job status or retry the same id. Recognized JSON calls return reason and code on failure.",
     "job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), ended_s (remote epoch seconds), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. A shell cannot distinguish exit 143 from signal 15. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.",
-    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. A successful stop does not certify that a detached descendant has ended.",
+    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with grep -z, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.",
     "job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.",
     "job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.",
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \
@@ -25,13 +25,12 @@ pub const JOB: &[&str] = &[
      command. ssh --persist says the same.",
     "--no-tmux, the user's choice and never the default, runs a job of start or submit with no tmux. It is for a \
      host that has none and cannot get it: a runner of the far script, under nohup and in a session of its own where \
-     setsid is there, is the parent of the command. stop writes a file that asks the runner, which alone signals its \
+     setsid is there, is the parent of the command. stop writes a file that asks the runner, which signals its \
      own command: TERM to its process group where setsid made it the leader of one (on Linux, as /proc shows it), \
      else to the command alone. KILL follows 10 s later; no call signals a process ID read from a file, which the \
      system may have given to another process. stop waits 15 s for the end, and a job that still runs keeps its \
      directory (255). Such a job ends with the login where systemd's KillUserProcesses is on, as a tmux built \
-     without systemd does; and a stop does not reach a command that puts a process in a group of its own. Nor does \
-     it reach one started in the background where setsid is missing. list, log, wait and fetch work as for a job in \
+     without systemd does; a stop also looks for marked processes outside the group. list, log, wait and fetch work as for a job in \
      tmux; a job whose runner is gone is lost. With --no-tmux, submit starts a runner of the queue in the same way, \
      whose lock is the directory runner.lock.",
     "podssh job list HOST prints a line for each job, in the order of their starts: the ID, the state (queued; \

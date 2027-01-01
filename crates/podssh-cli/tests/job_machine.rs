@@ -85,7 +85,9 @@ fn exercise(shell: &Path) {
     assert_eq!(job["stderr_bytes"], 3);
     assert_eq!(job["bytes"], 6);
     assert!(job["ended_s"].is_number());
-    assert_eq!(json("list", &["--json"])["jobs"][0], *job);
+    let listed = json("list", &["--json"]);
+    assert_eq!(listed["jobs"][0]["id"], id);
+    assert_eq!(listed["jobs"][0]["exit_code"], 7);
     let page = successful(call("log", &[id, "--stderr", "--since", "1", "--limit", "1"]));
     let rows: Vec<Value> = String::from_utf8(page).unwrap().lines().map(|s| serde_json::from_str(s).unwrap()).collect();
     assert_eq!(rows[0]["base64"], "eQ==");
@@ -93,6 +95,36 @@ fn exercise(shell: &Path) {
     assert_eq!(json("stop", &[id, "--json"])["outcome"], "ended");
     assert_eq!(json("start", &start)["replay"], true);
     assert_eq!(fs::read(dir.join("count")).unwrap(), b"run\n");
+
+    if cfg!(target_os = "linux") && on_path("setsid").is_some() {
+        // Both ancestors exit before inspection. Only the environment links this new session.
+        let cmd = "(setsid sh -c 'echo $$ > orphan; exec sleep 60' </dev/null >/dev/null 2>&1 &)";
+        let reply = json("start", &["--json", "--no-tmux", "--", cmd]);
+        let id = reply["id"].as_str().unwrap();
+        successful(call("wait", &[id, "--timeout", "20s"]));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let pid = loop {
+            if let Some(pid) = fs::read_to_string(dir.join("orphan")).ok().and_then(|s| s.trim().parse::<u32>().ok()) {
+                break pid;
+            }
+            assert!(std::time::Instant::now() < until);
+            std::thread::yield_now();
+        };
+        let status = json("status", &[id, "--json"]);
+        let activity = json("activity", &["--json"]);
+        let stop = json("stop", &[id, "--json"]);
+        assert_eq!(activity["activity"], "busy");
+        for value in [&status["job"], &activity["jobs"][0], &stop] {
+            let processes = &value["processes"];
+            assert_eq!(processes["coverage"], "proc");
+            assert_eq!(processes["found"][0]["pid"], pid);
+            assert!(processes["found"][0]["start_ticks"].is_number());
+        }
+        assert_eq!(stop["processes"]["ended"][0], pid);
+        if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
+            assert!(stat.contains(") Z "));
+        }
+    }
 }
 
 #[test]

@@ -19,7 +19,8 @@ detail_row() {
         fi
         printf '\t%s' "$value"
     done
-    printf '\n'
+    inspect_marks
+    marks_row
 }
 
 # A receipt lives beyond stop. mkdir selects one sender, including when

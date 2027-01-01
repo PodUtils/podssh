@@ -232,6 +232,9 @@ start | submit)
         say "failed to make $q/$1"
         exit 0
     }
+    if [ -n "${7:-}" ]; then
+        printf '%s\n' "$7" >"$1/mark" || { say "failed to mark job"; exit 0; }
+    fi
     if [ "$layout" = split ]; then
         : >"$1/stdout" && : >"$1/stderr" || { say "failed to prepare the job logs"; exit 0; }
     fi
@@ -445,18 +448,20 @@ stop)
     # The session of this job only: = asks tmux for that exact name, where
     # a bare name would also match a longer one. What the job was before
     # the stop is said: one that had ended gives its status (T-978).
+    inspect_marks
     was=$(state_of "$d")
     st=$(cat "$d/status" 2>/dev/null)
     w=removed
     if [ "$(kind_of "$d")" = plain ]; then
-        # With no tmux (T-481), no signal from here: the file stop asks the
-        # runner, which alone signals the command, and the status is waited
+        # With no tmux (T-481), the file stop asks the runner to signal
+        # its command before we check for survivors. The status is waited
         # for. A job that still runs then keeps its directory.
         if [ ! -f "$d/status" ]; then
             : >"$d/stop"
             if [ "$(cat "$d/state" 2>/dev/null)" != queued ]; then
                 halt "$d" || {
                     say "stuck $1"
+                    marks_row
                     exit 0
                 }
                 w=lost
@@ -466,6 +471,7 @@ stop)
     elif command -v tmux >/dev/null 2>&1 && tmux kill-session -t "=$(sess "$d")" 2>/dev/null; then
         w=stopped
     fi
+    stop_marks || { say "stuck $1"; marks_row; exit 0; }
     # A session that a job which ended left is no job that was stopped.
     if [ "$was" = done ]; then
         w=ended
@@ -481,6 +487,7 @@ stop)
     else
         say "$w $1"
     fi
+    marks_row
     ;;
 *)
     say "unknown $a"
