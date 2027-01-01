@@ -43,6 +43,9 @@ pub struct Facts {
     /// `podssh health --preflight` says of the login (T-482).
     pub server_version: Option<String>,
     pub method: Option<&'static str>,
+    /// When the program that is the way to the first hop started, and how long
+    /// it took until the server's first byte (#462).
+    pub way: Option<(std::time::Instant, std::time::Duration)>,
 }
 
 impl Facts {
@@ -58,6 +61,7 @@ impl Facts {
             shared: false,
             server_version: None,
             method: None,
+            way: None,
         }
     }
 }
@@ -366,6 +370,22 @@ pub fn logged_in(version: Option<String>, method: &'static str) {
         f.server_version = version;
         f.method = Some(method);
     });
+}
+
+/// The program that is the way to the first hop started at `began`, and the
+/// server's first byte came through it `took` later.
+pub fn way(began: std::time::Instant, took: std::time::Duration) {
+    facts(|f| f.way = Some((began, took)));
+}
+
+/// The line of a login over such a program, once: how long it took in all,
+/// and the program's part, so that a slow one is seen as such.
+pub(crate) fn way_line() -> Option<String> {
+    let mut way = None;
+    facts(|f| way = f.way.take());
+    let (began, took) = way?;
+    let (all, took) = (began.elapsed().as_secs_f32(), took.as_secs_f32());
+    Some(format!("connected in {all:.1} s, of which the proxy took {took:.1} s"))
 }
 
 /// The relay leg's end, as the relay stream recorded it.

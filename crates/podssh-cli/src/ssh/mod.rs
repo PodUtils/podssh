@@ -26,11 +26,14 @@ pub mod config;
 pub mod control;
 // derp:TICKET, and the DERP road of node://NAME (T-379).
 pub mod derp;
-// The hosts that a run dials, checked on each road (T-503).
+// The programs that a file may start (#462).
+pub mod consent;
 pub(crate) mod dial_program;
+// The hosts that a run dials, checked on each road (T-503).
 mod dialed;
 pub mod dump;
 mod exec_proxy;
+mod file_proxy;
 // `--exit NAME`: the road starts at an exit of the user's net (T-431).
 mod elevate;
 pub mod exit_road;
@@ -246,7 +249,7 @@ fn run(args: &SshArgs, tty: Tty, err: &mut dyn Write) -> i32 {
         Err(refusal) => return refusal.report("ssh", err),
     };
     let args = chosen.as_ref().map_or(args, |(args, _)| args);
-    let mut resolved = match resolve::resolve_or_refuse(args, &env) {
+    let mut resolved = match consent::resolve("ssh", args, &env, err) {
         Ok(r) => r,
         Err(refusal) => return refusal.report("ssh", err),
     };

@@ -28,6 +28,7 @@ pub const CONTAINERS_FLAGS: &[FlagRow] = &[
         "read this ssh_config file in place of ~/.ssh/config; none reads no file", None),
     row(Some('J'), "jump-host", Some("HOSTS"), FlagKind::Supported,
         "log in through these hosts first: [user@]host[:port][,...]", None),
+    super::proxy_command::ALLOW,
     row(Some('v'), "verbose", None, FlagKind::Supported,
         "raise log level; repeatable", None),
     row(Some('q'), "quiet", None, FlagKind::Supported,

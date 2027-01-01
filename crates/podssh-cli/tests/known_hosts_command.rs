@@ -196,7 +196,7 @@ fn the_program_decides_as_it_does_for_stock_ssh() {
         let out = login(&k, false, &["-F", "none", "-o", value]);
         assert_eq!(out.status.code(), Some(64), "{value}: {}", text(&out.stderr));
     }
-    // The program of a file is refused; `none` goes past it and asks
+    // The program of a file needs a consent; `none` goes past it and asks
     // nobody, and so does another program of the command line.
     std::fs::write(k.dir.join("known"), &good).unwrap();
     std::fs::write(k.dir.join("lines"), "").unwrap();
@@ -208,11 +208,24 @@ fn the_program_decides_as_it_does_for_stock_ssh() {
     let config = config.display().to_string();
     let out = login(&k, false, &["-F", &config]);
     assert_eq!(out.status.code(), Some(78), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("--allow-proxy-command"), "{}", text(&out.stderr));
     let out = login(&k, false, &["-F", &config, "-o", "KnownHostsCommand=none"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert_eq!(calls(&k), Vec::<String>::new(), "nobody was asked");
     let out = login(&k, false, &["-F", &config, "-o", &value]);
     assert_eq!((out.status.code(), calls(&k).len()), (Some(0), 2), "{}", text(&out.stderr));
+    // With the consent it decides as stock ssh has it from the same file.
+    std::fs::write(k.dir.join("known"), "").unwrap();
+    std::fs::write(k.dir.join("lines"), &good).unwrap();
+    let out = login(&k, false, &["-F", &config, "--allow-proxy-command"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    for (lines, code) in [(&good, 0), (&revoked, 255)] {
+        std::fs::write(k.dir.join("lines"), lines).unwrap();
+        for stock in [true, false] {
+            let out = login(&k, stock, &["-F", &config]);
+            assert_eq!(out.status.code(), Some(code), "stock {stock}: {}", text(&out.stderr));
+        }
+    }
 }
 
 /// The lines of a CA: a host certificate of the CA that the program names is

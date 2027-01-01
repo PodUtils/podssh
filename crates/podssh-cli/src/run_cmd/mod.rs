@@ -38,7 +38,7 @@ use crate::cp::{link, summary, sync, tree};
 use crate::relay_settings::Refusal;
 use crate::secret_file::public_said;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use result::Ran;
 
 /// What is never copied, at any depth: the output of a build, the packages
@@ -254,7 +254,7 @@ fn run_planned(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write, scope: 
     if let Some(port) = plan.far.port {
         ssh.port = Some(port.to_string());
     }
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match crate::ssh::consent::resolve("run", &ssh, &Env::from_process(), err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refused(refusal, err, ran),
     };

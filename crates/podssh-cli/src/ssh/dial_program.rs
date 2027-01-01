@@ -136,6 +136,7 @@ pub(crate) async fn dial_with(
 ) -> Result<Dialed, Failed> {
     let name = name_of(&program.words[0]);
     let failed = |how, what: String, said: &Said| Failed { how, what: format!("{name}: {what}"), said: said.last() };
+    let began = Instant::now();
     let mut leads = false;
     let started = crate::pipe::local::proxy(&program.words, |cmd| {
         // One that this process inherited speaks of another mux.
@@ -176,6 +177,7 @@ pub(crate) async fn dial_with(
     let (how, what) = match tokio::time::timeout(program.limit, came).await {
         Ok(Some(n)) => {
             first.truncate(n);
+            podssh_ssh::outcome::way(began, began.elapsed());
             let carried = Carried { io, _life: life };
             let stream = Prefixed::new(first, carried);
             let stream: Box<dyn Duplex> = match stuck {

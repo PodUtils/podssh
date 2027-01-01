@@ -339,7 +339,7 @@ step_mux() {
         openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng iproute2-ss
     tests "the warm SSH and a home of machines, against OpenSSH: tests" \
         env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test known_hosts_command \
-        --test mux_autostart \
+        --test proxy_consent --test mux_autostart \
         --test mux_end --test mux_engine --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
         --test mux_home_use --test mux_link --test mux_lock --test mux_no_start --test mux_openssh \
         --test mux_terminal --test mux_takeover --test mux_tunnels --test mux_tunnels_held -- --test-threads=1

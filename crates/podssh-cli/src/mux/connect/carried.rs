@@ -158,6 +158,7 @@ mod tests {
             "disable-tty",
             "escape-char",
             "record",
+            "allow-proxy-command",
         ];
         let machines = [
             "drain",

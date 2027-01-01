@@ -9,6 +9,8 @@ use clap::ArgMatches;
 pub struct SshArgs {
     /// `[user@]host`, `host:port` or `ssh://[user@]host[:port]`.
     pub destination: Option<String>,
+    /// `--allow-proxy-command`: a file's `ProxyCommand` may start its program.
+    pub allow_proxy_command: bool,
     /// Internal to a keyed mux master on Unix.
     pub mux_key: Option<String>,
     /// The remote command, one word per argument (joined with spaces, as
@@ -313,6 +315,7 @@ impl SshArgs {
         expect.sort_by_key(|(i, ..)| *i);
         SshArgs {
             destination: one("destination"),
+            allow_proxy_command: flag("allow-proxy-command"),
             mux_key: None,
             command: many("remote-command"),
             port: one("port"),

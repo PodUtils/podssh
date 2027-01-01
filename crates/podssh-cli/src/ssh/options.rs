@@ -47,9 +47,9 @@ pub struct Settings {
     pub strict: Option<StrictHostKeyChecking>,
     pub user_known_hosts: Option<Vec<String>>,
     pub global_known_hosts: Option<Vec<String>>,
-    /// `KnownHostsCommand`, `none` too. A file may give `none` alone, as it
-    /// would else choose a program.
-    pub known_hosts_command: Option<String>,
+    /// `KnownHostsCommand`, `none` too. A program of a file needs a consent
+    /// ([`super::consent`]).
+    pub known_hosts_command: Option<Given>,
     pub batch_mode: Option<bool>,
     pub preferred_auth: Option<Vec<Method>>,
     pub pubkey: Option<bool>,
@@ -73,7 +73,7 @@ pub struct Settings {
     pub permit_local_command: Option<bool>,
     pub proxy_jump: Option<String>,
     /// The first `ProxyCommand` holds, including `none` and the built-in
-    /// proxy. Only the command line can select exec. A later value and a
+    /// proxy. A program of a file needs a consent (#462). A later value and a
     /// later `ProxyJump` are ignored, as in OpenSSH (T-502).
     pub proxy_command: Option<ProxyCommand>,
     /// 4 or 6 from `AddressFamily`; `Some(0)` for `any`.
@@ -270,6 +270,8 @@ impl Settings {
             // The first ProxyCommand holds, as OpenSSH reads the first alone:
             // a later one, as of a `Host *` block, is not read (T-502).
             "proxycommand" if self.proxy_command.is_some() => {}
+            // Nor is one of a file after its ProxyJump, as in OpenSSH.
+            "proxycommand" if self.proxy_jump.is_some() && *place != Place::CommandLine => {}
             "proxycommand" => {
                 self.proxy_command = Some(ProxyCommand::parse(name, value, place)?);
             }
@@ -303,13 +305,7 @@ impl Settings {
             }
             // The first value holds, so one of the command line goes past a file's.
             "knownhostscommand" if self.known_hosts_command.is_some() => {}
-            "knownhostscommand" if *place != Place::CommandLine && !value.eq_ignore_ascii_case("none") => {
-                return Err(format!(
-                    "-o {name}: a file does not choose a program that podssh runs; give -o {name}=... on the command \
-                     line, or -o {name}=none to go on with the file's other settings"
-                ))
-            }
-            "knownhostscommand" => self.known_hosts_command = Some(value.to_string()),
+            "knownhostscommand" => self.known_hosts_command = Some(Given::new("KnownHostsCommand", value, place)),
             "include" | "match" | "host" => {
                 return Err(format!("-o {name}: an ssh_config block keyword, not an option"))
             }

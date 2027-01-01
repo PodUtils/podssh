@@ -9103,6 +9103,12 @@ the refusal holds. No time of the program's part was added to the line of the co
 
 What is left: items 2 and 3 of the Approach.
 
+2026-12-31. Items 2 and 3, for `ProxyCommand` and for `KnownHostsCommand` (T-1351). The record is `allowed-programs`, by host, keyword and exact
+words, and it is the one gate: `--allow-proxy-command` and the answer at a terminal write it, and a run that does not find the words there
+starts nothing (78). OpenSSH's own form works, with `%h %p %r %n %%`, and no shell. `-v` says the program's part of the time.
+`cargo test -p podssh-cli --test proxy_consent` (3) and `--lib consent` passed on Linux.
+Q70 of `docs/decisions.md` keeps a file's `ProxyCommand` refused. It holds with no consent; the operator has to say whether the row changes.
+
 # T-1307: A script or input does not reach the machine unchanged from each shell, with limits and one JSON result
 
 **Source:** dot-bridge's needs, 2026-12-25 (S15), no issue
@@ -9681,7 +9687,7 @@ The same command given to podssh and to OpenSSH's `ssh`: a right key, a wrong on
 
 2026-12-31. `cargo test -p podssh-cli --test known_hosts_command` passed on Linux against OpenSSH 9.6: 36 cases by both programs on one
 command line, with the same end, the same words for the program and the same file after it. podssh is the stricter one with
-`StrictHostKeyChecking=no`, and where the program does not start. A mux asks again at each new login. A file's program is refused until T-1300.
+`StrictHostKeyChecking=no`, and where the program does not start. A mux asks again at each new login. A file's program needs the consent of T-1300.
 
 # T-1375: A line that ends during the login is told as a refused key
 

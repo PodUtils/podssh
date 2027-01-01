@@ -25,7 +25,7 @@ use podssh_ssh::{Connection, Log, Request, RequestTty, EXIT_FAILURE};
 use crate::exitmap::sysexits::{EX_DATAERR, EX_UNAVAILABLE};
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved, Transport};
+use crate::ssh::resolve::{Env, Resolved, Transport};
 use crate::ssh::transport;
 use list::{Listing, Tool};
 
@@ -123,7 +123,7 @@ fn resolved(args: &ContainersArgs, plan: &Plan, env: &Env) -> Result<Resolved, R
     }
     let mut ssh = args.ssh.clone();
     ssh.command = vec![list::command(&plan.tools)];
-    let mut resolved = resolve::resolve_or_refuse(&ssh, env)?;
+    let mut resolved = crate::ssh::consent::resolve("containers", &ssh, env, &mut std::io::stderr())?;
     // A member of the net by its name alone, or a road that ssh_config names.
     if matches!(resolved.transport, Transport::Node { .. } | Transport::Iroh { .. } | Transport::Derp { .. }) {
         return Err(Refusal::usage(NOT_TAKEN));

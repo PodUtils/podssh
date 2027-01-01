@@ -237,7 +237,8 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     let expand = |setting: &str, p: &str| tokens.expand(setting, p);
     // A refusal of a value of a file names its line, with 78.
     let placed = |why: String| super::given::placed(&settings.origins, why);
-    let login = super::login::login(&args.identity_files, &settings, &tokens, env).map_err(placed)?;
+    let login =
+        super::login::login(&args.identity_files, &settings, &tokens, env, args.print_config).map_err(placed)?;
 
     let request = request(args, &settings, remote_command.as_deref())?;
     let request_tty = if matches!(request, Request::StdioForward(_) | Request::Nothing) || args.no_tty {
@@ -290,6 +291,9 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     } else if let Some(super::options::ProxyCommand::Exec(cmd)) = &settings.proxy_command {
         let other = ends.contains(&true) || cloud.is_some() || !jump.is_empty() || family.is_some();
         super::exec_proxy::road(cmd, args, &settings, &tokens, other, &control)?
+    } else if let (Some(super::options::ProxyCommand::File(given)), None) = (&settings.proxy_command, &args.jump) {
+        let other = ends.contains(&true) || cloud.is_some();
+        super::file_proxy::road(given, args, &settings, &tokens, env, other)?
     } else if let Some((_, label, route)) = &node {
         super::node::resolved(&ask(label, route.as_deref()), env, destination.starts_with(super::node::SCHEME))?
     } else if let Some(dest) = &iroh {
@@ -437,10 +441,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         preferred: settings.preferred_auth.as_ref().map(|m| m.iter().map(|m| m.name()).collect::<Vec<_>>().join(",")),
         remote_command,
         proxy_jump: proxy_jump.filter(|j| *j != "none").map(str::to_string),
-        exec_proxy: match &settings.proxy_command {
-            Some(super::options::ProxyCommand::Exec(cmd)) => Some(cmd.clone()),
-            _ => None,
-        },
+        exec_proxy: settings.proxy_command.as_ref().and_then(|given| given.program(args.jump.is_some())),
         home: env.home.clone(),
         identity_agent: agents.shown_identity,
         forward_agent: agents.shown_forward,

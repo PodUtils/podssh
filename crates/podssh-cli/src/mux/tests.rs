@@ -68,6 +68,8 @@ fn a_bad_command_line_is_refused_with_its_reason() {
         (&["exec", "h", ""], "the command is empty"),
         (&["exec", "-e", "ab", "h"], "-e ab: expected"),
         (&["start", "-t", "h"], "-t is for exec"),
+        (&["ssh-config", "--allow-proxy-command", "h"], "--allow-proxy-command is for start"),
+        (&["connect", "--start", "--allow-proxy-command", "h"], "--allow-proxy-command is for start"),
         (&["check", "-T", "h"], "-T is for exec"),
         (&["stop", "--record", "f", "h"], "--record is for exec"),
         (&["exec"], "give the host"),

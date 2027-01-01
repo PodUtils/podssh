@@ -45,7 +45,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              root owns (on Windows, than you, SYSTEM or the Administrators) is refused. So is a file that others \
              can change (on Windows, as its access list says), and so is each file that an Include reads. The file \
              that -F or PODSSH_SSH_CONFIG names is your choice, and is not checked, as OpenSSH does not check \
-             it. Match \
+             it. It is checked where its ProxyCommand starts a program. Match \
              is read as OpenSSH 10.3p1 reads it, but for Match exec and Match localnetwork. These are refused by \
              name, with the file and the line, where they would decide, and run nothing. Each hop of \
              -J reads the blocks of its own name, as OpenSSH's jump host does; it logs in as its user@, its \
@@ -57,9 +57,10 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              -o ProxyCommand='exec:PROGRAM ARG...' runs the named program with its stdin and stdout carrying SSH. \
              Quotes group words. %n, %h and %p each take a whole argument. It requires StrictHostKeyChecking=yes, \
              one UserKnownHostsFile and GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file. \
-             KnownHostsCommand names a program on the command line alone. Commands from files retain their refusals."
+             A program of a file, of ProxyCommand or KnownHostsCommand, needs your consent (allowed-programs below)."
                 .to_string(),
         ),
+        super::allowed::file(),
         (
             vec![if cfg!(windows) { r"%ProgramData%\ssh\ssh_config" } else { "/etc/ssh/ssh_config" }.to_string()],
             "The system's ssh_config, read after the user's, and not when -F or PODSSH_SSH_CONFIG names a \

@@ -30,7 +30,7 @@ use crate::cp::operand::{self, Operand, Remote};
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env};
+use crate::ssh::resolve::Env;
 use result::Tally;
 use run::{Flow, State};
 
@@ -226,7 +226,7 @@ fn sftp_run(
     if let Some(port) = server.port {
         ssh.port = Some(port.to_string());
     }
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match crate::ssh::consent::resolve("sftp", &ssh, &Env::from_process(), err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refused(&refusal, err, tally),
     };

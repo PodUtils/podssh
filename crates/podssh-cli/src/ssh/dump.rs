@@ -215,7 +215,7 @@ pub fn lines(resolved: &Resolved) -> Vec<String> {
     out.extend(noted_after("escapechar", &s.noted));
     if let Some(command) = &s.exec_proxy {
         // A quoted argument can contain a line break. Keep it on the proxy's line.
-        out.push(format!("proxycommand exec:{}", command.replace('\r', "\\r").replace('\n', "\\n")));
+        out.push(format!("proxycommand {}", command.replace('\r', "\\r").replace('\n', "\\n")));
     }
     if let Some(jump) = &s.proxy_jump {
         out.push(format!("proxyjump {jump}"));

@@ -48,7 +48,7 @@ use podssh_ssh::{Connection, Log, EXIT_FAILURE};
 use crate::exitmap::sysexits;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 pub use args::{action, files, id, new_id, now_ms, slots, Action, JobArgs, ID_LEN, MOST_SLOTS, SUBCOMMANDS};
 
 /// The connection to `host`, resolved as `podssh ssh` resolves its
@@ -60,7 +60,7 @@ pub(crate) fn plan(host: &str, args: &SshArgs, env: &Env) -> Result<Resolved, Re
     ssh.no_tty = true;
     ssh.stdin_null = true;
     let named = |r: Refusal| Refusal { message: format!("{host}: {}", r.message), code: r.code };
-    let mut resolved = resolve::resolve_or_refuse(&ssh, env).map_err(named)?;
+    let mut resolved = crate::ssh::consent::resolve("job", &ssh, env, &mut std::io::stderr()).map_err(named)?;
     resolved.options.forward_agent = podssh_ssh::Agent::Off;
     resolved.options.remote_forwards.clear();
     Ok(resolved)

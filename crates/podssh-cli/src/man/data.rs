@@ -232,6 +232,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
 }
 
 // The FILES table lives beside this file, which the EXIT STATUS table fills.
+#[path = "data_allowed.rs"]
+mod allowed;
 #[path = "data_files.rs"]
 mod files_table;
 pub use files_table::files;

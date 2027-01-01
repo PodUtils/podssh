@@ -6,25 +6,21 @@ use super::{ssh, ssh_harness, Home};
 use podssh_cli::ssh::resolve::resolve_or_refuse;
 
 #[test]
-fn config_never_selects_an_exec_road() {
+fn config_selects_no_program_without_a_consent() {
     let home = Home::new("exec-config");
     // With a complete pin policy, a later trust check cannot mask a provenance bug.
-    for value in ["exec:unreachable", "exec:fixture/podssh proxy %h %p", r"exec:fixture\podssh.exe proxy %h %p"] {
+    let mine = std::env::current_exe().unwrap().display().to_string();
+    for value in [&format!("exec:'{mine}'"), &format!("'{mine}' %h %p"), "exec:fixture/podssh proxy %h %p"] {
         let config = home.file("config", &format!("Host other\n ProxyCommand {value}\n"));
-        let args = [
-            "-F",
-            &config,
-            "-o",
-            "StrictHostKeyChecking=yes",
-            "-o",
-            "UserKnownHostsFile=pin",
-            "-o",
-            "GlobalKnownHostsFile=none",
-            "other",
-        ];
+        let mut args = vec!["-F", &config];
+        for option in ["StrictHostKeyChecking=yes", "UserKnownHostsFile=pin", "GlobalKnownHostsFile=none"] {
+            args.extend(["-o", option]);
+        }
+        args.push("other");
         let err = resolve_or_refuse(&ssh(&args), &home.env()).err().unwrap_or_else(|| panic!("accepted {value}"));
         assert_eq!(err.code, 78, "{value}: {}", err.message);
-        assert!(err.message.contains("exec:") && err.message.contains("command line"), "{}", err.message);
+        let why = if value.contains("fixture") { "working directory" } else { "--allow-proxy-command" };
+        assert!(err.message.contains(why) && err.message.contains("ProxyCommand=none"), "{}", err.message);
     }
 }
 

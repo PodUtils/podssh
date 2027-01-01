@@ -84,7 +84,7 @@ use crate::exitmap::sysexits::EX_DATAERR;
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use moving::After;
 use operand::{Operand, Remote};
 use outcome::Outcome;
@@ -372,7 +372,7 @@ fn run_copy(
         if let Some(port) = server.port {
             ssh.port = Some(port.to_string());
         }
-        resolve::resolve_or_refuse(&ssh, &Env::from_process())
+        crate::ssh::consent::resolve(args.verb, &ssh, &Env::from_process(), &mut std::io::stderr())
     };
     let servers: Vec<Remote> = match (&plan.sources[0], &plan.destination) {
         (Operand::Remote(a), Operand::Remote(b)) => vec![a.clone(), b.clone()],

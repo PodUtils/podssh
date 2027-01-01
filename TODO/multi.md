@@ -6853,7 +6853,7 @@ end, also after a cut. Windows' console and Linux.
 
 ## Done
 
-2026-12-31. `cargo test -p podssh-cli --test mux_terminal` passed on Linux: 7 tests, for a mux of a home, a control master and stock `ssh`.
+2027-01-01. `cargo test -p podssh-cli --test mux_terminal` passed on Linux: 8 tests, for a mux of a home, a control master and stock `ssh`.
 Raw mode returned after `~.`, four signals, a killed `sshd` and a killed mux. Each promise failed with its repair taken out.
 Rust's reader of a Windows console takes Ctrl-Z for the end of the input, so `podssh ssh` lost each key after it. podssh reads a raw console itself now.
 Open: `cargo test -p podssh-cli --test console` on a real Windows. It is type-checked only.

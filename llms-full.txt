@@ -2063,6 +2063,9 @@ podssh ssh
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...];
         ssh+tls://[user@]host[:port] is SSH inside TLS.
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -N, --no-remote-command
         run nothing; stay connected until the server closes; a command with it
         is refused (64).
@@ -2567,6 +2570,13 @@ podssh ssh
         allow keyboard-interactive authentication
     KexAlgorithms=LIST
         the key exchanges to offer, in order
+    KnownHostsCommand=PROGRAM [ARGS]|none
+        a program whose stdout is known_hosts lines, which count beside the
+        files; asked at each login, before the handshake and for the key that
+        came. By its whole path, with no shell; it takes the % tokens, and %H,
+        %I, %t, %f and %K. A failure, over 30 s or over 1 MiB ends the login.
+        In a file it needs a consent to its exact words
+        (--allow-proxy-command), else it is refused (exit 78)
     LocalCommand=COMMAND
         with PermitLocalCommand yes: run COMMAND here after the login, as SHELL
         -c COMMAND; it takes the % tokens, and %T
@@ -2651,12 +2661,11 @@ podssh ssh
         refused: arbitrary commands. Use none or podssh proxy %h %p. Only the
         command line accepts exec:PROGRAM with StrictHostKeyChecking=yes, one
         UserKnownHostsFile and GlobalKnownHostsFile=none. The first value
-        holds. A file command that would run a program is refused (exit 78).
-        Use -o ProxyCommand=none to keep the file's other settings
+        holds. A file command that starts a program needs a consent to its
+        exact words (--allow-proxy-command), else it is refused (exit 78). Use
+        -o ProxyCommand=none to keep the file's other settings
     RevokedHostKeys
         refused: mark the keys @revoked in a known_hosts file
-    KnownHostsCommand
-        refused: list the keys in a known_hosts file
     Include
         refused: a keyword of ssh_config files, not an option
     Match
@@ -2946,6 +2955,9 @@ podssh each
         file.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -3130,6 +3142,9 @@ podssh containers
         file.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -3317,6 +3332,9 @@ podssh forward
         file.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -3526,6 +3544,9 @@ podssh run
         file.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -3828,6 +3849,9 @@ podssh job
         file.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -7902,6 +7926,9 @@ podssh cp
         an OpenSSH option, as -o Name=Value; repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -8127,6 +8154,9 @@ podssh scp
         identity file, repeatable; also -oIdentityFile=.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -l, --limit KBITS
         at most KBITS Kbit/s: a token bucket before each request.
     -o, --option NAME=VALUE
@@ -8394,6 +8424,9 @@ podssh sftp
         identity file, repeatable; also -oIdentityFile=.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -l, --limit KBITS
         at most KBITS Kbit/s: a token bucket before each request.
     -o, --option NAME=VALUE
@@ -8677,6 +8710,9 @@ podssh mv
         an OpenSSH option, as -o Name=Value; repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -8879,6 +8915,9 @@ podssh edit
         an OpenSSH option, as -o Name=Value; repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -11500,6 +11539,9 @@ podssh ping
         identity file, repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -F, --config CONFIG
         read this ssh_config file in place of ~/.ssh/config; none reads no
         file.
@@ -11694,6 +11736,9 @@ podssh health
         identity file, repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -F, --config CONFIG
         read this ssh_config file in place of ~/.ssh/config; none reads no
         file.
@@ -11885,6 +11930,9 @@ podssh verify-access
         identity file, repeatable.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -F, --config CONFIG
         read this ssh_config file in place of ~/.ssh/config; none reads no
         file.
@@ -12844,6 +12892,9 @@ podssh mux
         without PODSSH_MUX_MACHINE.
     -J, --jump-host HOSTS
         start: log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -13074,6 +13125,9 @@ podssh session
         no file.
     -J, --jump-host HOSTS
         start: log in through these hosts first: [user@]host[:port][,...].
+    --allow-proxy-command
+        show the program that ProxyCommand or KnownHostsCommand of ssh_config
+        starts for the host, and allow these exact words for it, now and later.
     -v, --verbose
         raise log level; repeatable.
     -q, --quiet
@@ -16124,23 +16178,44 @@ FILES
       you, SYSTEM or the Administrators) is refused. So is a file that others
       can change (on Windows, as its access list says), and so is each file
       that an Include reads. The file that -F or PODSSH_SSH_CONFIG names is
-      your choice, and is not checked, as OpenSSH does not check it. Match is
-      read as OpenSSH 10.3p1 reads it, but for Match exec and Match
-      localnetwork. These are refused by name, with the file and the line,
-      where they would decide, and run nothing. Each hop of -J reads the blocks
-      of its own name, as OpenSSH's jump host does; it logs in as its user@,
-      its User, else the local user. The first ProxyCommand holds, as in
-      OpenSSH: none, or podssh proxy %h %p, on the command line or in an
-      earlier block, goes past a later block's command. So -o ProxyCommand=none
-      goes past a Host * that names a jump host for OpenSSH, and keeps the
-      file's other settings. A later ProxyJump is not read, as OpenSSH does not
-      read it then; a command with no value before it is refused with its file
-      and line (exit 78). On the command line, -o ProxyCommand='exec:PROGRAM
-      ARG...' runs the named program with its stdin and stdout carrying SSH.
-      Quotes group words. %n, %h and %p each take a whole argument. It requires
+      your choice, and is not checked, as OpenSSH does not check it. It is
+      checked where its ProxyCommand starts a program. Match is read as OpenSSH
+      10.3p1 reads it, but for Match exec and Match localnetwork. These are
+      refused by name, with the file and the line, where they would decide, and
+      run nothing. Each hop of -J reads the blocks of its own name, as
+      OpenSSH's jump host does; it logs in as its user@, its User, else the
+      local user. The first ProxyCommand holds, as in OpenSSH: none, or podssh
+      proxy %h %p, on the command line or in an earlier block, goes past a
+      later block's command. So -o ProxyCommand=none goes past a Host * that
+      names a jump host for OpenSSH, and keeps the file's other settings. A
+      later ProxyJump is not read, as OpenSSH does not read it then; a command
+      with no value before it is refused with its file and line (exit 78). On
+      the command line, -o ProxyCommand='exec:PROGRAM ARG...' runs the named
+      program with its stdin and stdout carrying SSH. Quotes group words. %n,
+      %h and %p each take a whole argument. It requires
       StrictHostKeyChecking=yes, one UserKnownHostsFile and
       GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file.
-      KnownHostsCommand and commands from files retain their refusals.
+      A program of a file, of ProxyCommand or KnownHostsCommand, needs your
+      consent (allowed-programs below).
+  $XDG_CONFIG_HOME/podssh/allowed-programs
+      The programs of ProxyCommand and KnownHostsCommand of ssh_config that you
+      allowed (~/.config/podssh with no XDG_CONFIG_HOME; on Windows
+      %APPDATA%\podssh): for each host and keyword the SHA-256 of the exact
+      words, and the words. podssh writes it, mode 0600. A program of a file
+      starts only by an entry here. --allow-proxy-command shows the program and
+      its arguments, makes the entry, and connects. With a terminal podssh
+      asks. Else, and where the words changed since, it is refused (78), and
+      the line says what changed. To take a consent back, remove its entry or
+      the file. A file that others can read, or that does not read, allows
+      nothing (78). The ssh_config file must be yours or root's, and nobody
+      else may change it. podssh starts the program itself, with no shell. Of
+      ProxyCommand, quotes group words, a first ~/ is the home, and %h, %n, %p,
+      %r and %% are replaced in a word. What only a shell can do (; | & < > $ `
+      * and others) is refused: put such a command in a script. So is a host or
+      a user that a shell would read as more than a name. Its program is an
+      absolute path or a name of PATH. It is also the way of the first host of
+      -J and ProxyJump, by the consent of that host. The host key is checked as
+      for each other road. -v says how much of the time the program took.
   /etc/ssh/ssh_config
       The system's ssh_config, read after the user's, and not when -F or
       PODSSH_SSH_CONFIG names a file. A relative Include in it starts from its

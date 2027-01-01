@@ -12,6 +12,9 @@ use tokio::io::AsyncReadExt;
 
 use super::life::{self, Life};
 use super::{Said, LAST};
+use crate::ssh::consent::Asked as Asking;
+use crate::ssh::given::{Given, Place};
+use crate::ssh::resolve::Env;
 use crate::ssh::tokens::Tokens;
 
 /// How long the program may take; the handshake waits for it.
@@ -19,9 +22,41 @@ const LIMIT: Duration = Duration::from_secs(30);
 /// The most that it may write: thousands of keys.
 const MOST: u64 = 1 << 20;
 
+/// The program as the keyword was given: one of a file needs that nobody else
+/// can write the file, and the consent of the user to its exact words.
+pub(in crate::ssh) fn given(
+    given: &Given,
+    tokens: &Tokens,
+    env: &Env,
+    (batch, shown): (bool, bool),
+) -> Result<Command, String> {
+    let command = command(&given.value, tokens)?;
+    if let Place::Line { at, .. } = &given.place {
+        let refuse = |why: String| {
+            format!(
+                "-o KnownHostsCommand={}: {why}; -o KnownHostsCommand=none goes on with the file's other settings",
+                given.value
+            )
+        };
+        if let Some((file, _)) = at.rsplit_once(':') {
+            crate::ssh::config::only_ours(std::path::Path::new(file)).map_err(refuse)?;
+        }
+        let asked = Asking {
+            host: tokens.original.clone(),
+            keyword: "KnownHostsCommand",
+            command: given.value.clone(),
+            at: at.clone(),
+            starts: split(&given.value)?,
+            batch,
+        };
+        env.consents.admit(asked, shown).map_err(refuse)?;
+    }
+    Ok(command)
+}
+
 /// The program of the keyword's value, with the tokens of its connection. A
 /// value that no login could use is refused here, before anything connects.
-pub(in crate::ssh) fn command(value: &str, tokens: &Tokens) -> Result<Command, String> {
+fn command(value: &str, tokens: &Tokens) -> Result<Command, String> {
     let refuse = |why: String| format!("-o KnownHostsCommand={value}: {why}");
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut words = split(value).map_err(refuse)?;
@@ -71,7 +106,11 @@ fn split(value: &str) -> Result<Vec<String>, String> {
         return Err(format!("a quote {quote} that is not closed"));
     }
     words.extend(word);
-    if words.is_empty() { Err("names no program".into()) } else { Ok(words) }
+    if words.is_empty() {
+        Err("names no program".into())
+    } else {
+        Ok(words)
+    }
 }
 
 /// `words` with the tokens of `asked`; the program stands as it was given.
@@ -160,9 +199,15 @@ mod tests {
             (r"C:\dir\keys.exe a", &[r"C:\dir\keys.exe", "a"]), ("a#b # c", &["a#b", "#", "c"]),
         ];
         for (value, want) in rows {
-            assert_eq!(split(value).as_deref(), Ok(&want.iter().map(|w| w.to_string()).collect::<Vec<_>>()[..]), "{value}");
+            assert_eq!(
+                split(value).as_deref(),
+                Ok(&want.iter().map(|w| w.to_string()).collect::<Vec<_>>()[..]),
+                "{value}"
+            );
         }
-        for (value, why) in [("'x", "not closed"), (r#"x "y\""#, "not closed"), ("", "no program"), (" \t", "no program")] {
+        for (value, why) in
+            [("'x", "not closed"), (r#"x "y\""#, "not closed"), ("", "no program"), (" \t", "no program")]
+        {
             assert!(split(value).unwrap_err().contains(why), "{value}");
         }
     }

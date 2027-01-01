@@ -22,7 +22,7 @@ use podssh_ssh::Log;
 use crate::exitmap::sysexits::{EX_TEMPFAIL, EX_UNAVAILABLE};
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use check::Row;
 
 /// The command's name in its lines.
@@ -99,7 +99,8 @@ fn verified(args: &VerifyArgs) -> Result<Vec<Row>, Unlisted> {
     let mut ssh = args.ssh.clone();
     ssh.no_tty = true;
     ssh.stdin_null = true;
-    let resolved = resolve::resolve_or_refuse(&ssh, &Env::from_process()).map_err(refused)?;
+    let resolved = crate::ssh::consent::resolve("verify-access", &ssh, &Env::from_process(), &mut std::io::stderr())
+        .map_err(refused)?;
     if podssh_relay::open::offline() {
         return Err(Unlisted { code: EX_UNAVAILABLE, why: podssh_relay::open::offline_line() });
     }

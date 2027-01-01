@@ -13,7 +13,7 @@ use podssh_ssh::{Hop, Options};
 
 use super::args::SshArgs;
 use super::hop::{host_rule, jump_hop};
-use super::options::Settings;
+use super::options::{ProxyCommand, Settings};
 use super::resolve::{Env, Transport};
 use super::tokens::{jump_token, lower_host, Tokens, USER_REFUSES};
 use crate::relay_settings::Refusal;
@@ -42,6 +42,8 @@ pub(super) enum Tunnel {
     Cloudflare(String),
     Cloud(super::cloud::Road),
     Node(String, Option<String>),
+    /// The program of the hop's own `ProxyCommand` (#462), by the hop's name.
+    Program(String, Box<Transport>),
 }
 
 impl Tunnel {
@@ -51,6 +53,7 @@ impl Tunnel {
             Tunnel::Cloudflare(host) => host.clone(),
             Tunnel::Cloud(road) => road.shown(),
             Tunnel::Node(label, route) => super::node::shown(label, route.as_deref()),
+            Tunnel::Program(host, _) => host.clone(),
         }
     }
 
@@ -58,6 +61,7 @@ impl Tunnel {
     pub(super) fn transport(&self, at: &super::node::Ask<'_>, env: &Env, port: u16) -> Result<Transport, Refusal> {
         match self {
             Tunnel::Cloudflare(_) => Ok(super::cloudflare::transport(at, env)?),
+            Tunnel::Program(_, road) => Ok((**road).clone()),
             Tunnel::Cloud(road) => super::cloud::transport(road, at, env, port),
             // The node's roads reach its TARGET, the first hop's sshd; each
             // later hop is inside that hop's connection.
@@ -80,8 +84,9 @@ fn for_hop(cli: &Settings) -> Settings {
         strict: cli.strict,
         user_known_hosts: cli.user_known_hosts.clone(),
         global_known_hosts: cli.global_known_hosts.clone(),
-        // The program of the command line is for the destination, as in OpenSSH.
-        known_hosts_command: cli.known_hosts_command.clone().filter(|value| value.eq_ignore_ascii_case("none")),
+        // The program of the command line is for the destination, as in OpenSSH;
+        // `none` there stops that of a file for each.
+        known_hosts_command: cli.known_hosts_command.clone().filter(|given| given.value.eq_ignore_ascii_case("none")),
         batch_mode: cli.batch_mode,
         preferred_auth: cli.preferred_auth.clone(),
         pubkey: cli.pubkey,
@@ -197,7 +202,26 @@ impl Chain<'_> {
             if self.hops.len() >= MOST_HOPS {
                 return Err(format!("-J {text}: a chain of more than {MOST_HOPS} jump hosts").into());
             }
+            // The first hop of all may have a program as its way; a later one
+            // is reached inside the hop before it, as OpenSSH gives it a -J,
+            // which beats its file.
+            let program = match &filed.settings.proxy_command {
+                Some(ProxyCommand::File(given)) if self.hops.is_empty() => Some(given.clone()),
+                _ => None,
+            };
+            let settings = program.is_some().then(|| filed.settings.clone());
             let (mut hop, mut options) = self.hop(&target, filed)?;
+            if let (Some(given), Some(settings)) = (program, settings) {
+                let tokens = Tokens {
+                    host: lower_host(&hop.host),
+                    port: hop.port,
+                    remote_user: hop.user.clone().unwrap_or_default(),
+                    ..include_tokens(&target, self.env, &settings)
+                };
+                let other = self.tunnel.is_some() || self.args.exit.is_some();
+                let road = super::file_proxy::road(&given, self.args, &settings, &tokens, self.env, other)?;
+                self.tunnel = Some(Tunnel::Program(target.host.clone(), Box::new(road)));
+            }
             // A VM of a cloud's tunnel is named, and its key kept, as the
             // tunnel names it; uptermd keeps its own name, which its
             // certificate's `@cert-authority` line matches (T-495).
@@ -275,7 +299,12 @@ impl Chain<'_> {
             (None, None) => env.login_user(Some(&target.host))?,
         };
         tokens.remote_user = user.clone();
-        let login = super::login::login(&self.args.identity_files, &settings, &tokens, env)?;
+        let login = super::login::login(&self.args.identity_files, &settings, &tokens, env, self.args.print_config);
+        // The refusal of a program of a file names its line, with 78.
+        let login = login.map_err(|why| match why.starts_with("-o KnownHostsCommand=") {
+            true => super::given::placed(&settings.origins, why),
+            false => why.into(),
+        })?;
         let hop = Hop { user: Some(user.clone()), host, port, tls: target.tls };
         let mut options = Options::new(hop.clone(), user);
         // An `ssh+tls://` hop's TLS takes the run's trust (T-372).

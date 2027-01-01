@@ -17,7 +17,7 @@ use super::fan::Ended;
 use super::out::{self, Kept, Place};
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved, Transport};
+use crate::ssh::resolve::{Env, Resolved, Transport};
 use crate::ssh::transport;
 
 /// One host, resolved before anything connects.
@@ -57,7 +57,7 @@ fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, 
     ssh.no_tty = true;
     ssh.stdin_null = true;
     let named = |r: Refusal| Refusal { message: format!("{label}: {}", r.message), code: r.code };
-    let mut resolved = resolve::resolve_or_refuse(&ssh, env).map_err(named)?;
+    let mut resolved = crate::ssh::consent::resolve("each", &ssh, env, &mut std::io::stderr()).map_err(named)?;
     if shell {
         shell_only(&mut resolved).map_err(named)?;
     } else if !matches!(resolved.options.request, Request::Exec(_)) {

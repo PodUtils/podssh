@@ -375,6 +375,17 @@ pub(crate) fn owner_alone_writes(path: &Path, file: &std::fs::File, _meta: &std:
         .map_err(|why| format!("bad owner or permissions: {why}"))
 }
 
+/// [`owner_alone_writes`] of the file at `path`, for what more than a setting
+/// comes from it: OpenSSH checks no file of `-F`, and nor does the reading.
+pub(in crate::ssh) fn only_ours(path: &Path) -> Result<(), String> {
+    let said = |e: std::io::Error| format!("{}: {}", path.display(), podssh_ws::text::said(&e));
+    let meta = path.metadata().map_err(said)?;
+    // The null device stands for the file on Unix, which reads the metadata
+    // alone: an open of a pipe of the shell (`-F <(...)`) would wait.
+    let file = std::fs::File::open(if cfg!(unix) { Path::new("/dev/null") } else { path }).map_err(said)?;
+    owner_alone_writes(path, &file, &meta)
+}
+
 /// A keyword and its arguments: `Keyword value` or `Keyword=value`.
 pub(crate) fn split(line: &str) -> (&str, &str) {
     let at = line.find(|c: char| c == '=' || c.is_whitespace()).unwrap_or(line.len());

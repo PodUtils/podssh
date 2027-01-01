@@ -21,7 +21,7 @@ use crate::exitmap::sysexits::EX_TEMPFAIL;
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
 use crate::ssh::control::Persist;
-use crate::ssh::resolve::{self, Env, Transport};
+use crate::ssh::resolve::{Env, Transport};
 
 /// What is left of `--wait` when the background run starts, in milliseconds.
 pub(in crate::mux) const LEFT: &str = "PODSSH_MUX_WAIT";
@@ -69,7 +69,7 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     }
     let mut ssh = args.ssh.clone();
     (ssh.no_command, ssh.past_mux) = (true, true);
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match crate::ssh::consent::resolve("mux", &ssh, &Env::from_process(), err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("mux", err),
     };

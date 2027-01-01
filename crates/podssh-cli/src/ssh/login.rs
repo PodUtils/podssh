@@ -26,7 +26,14 @@ pub(super) struct Login {
 
 /// The login of one connection: `cli_files` are the key files of `-i`, tried
 /// before those of `IdentityFile`; with neither, the defaults of the home.
-pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, env: &Env) -> Result<Login, String> {
+/// `shown`: the run is `-G`, which starts nothing.
+pub(super) fn login(
+    cli_files: &[String],
+    settings: &Settings,
+    tokens: &Tokens,
+    env: &Env,
+    shown: bool,
+) -> Result<Login, String> {
     let expand = |setting: &str, p: &str| tokens.expand(setting, p);
     let mut identity_files: Vec<PathBuf> = cli_files
         .iter()
@@ -53,9 +60,12 @@ pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, 
     )?;
     let global_known_hosts =
         known("-o GlobalKnownHostsFile=", &settings.global_known_hosts, default_global_known_hosts())?;
-    let known_hosts_command = settings.known_hosts_command.as_deref().filter(|c| !c.eq_ignore_ascii_case("none"));
-    let known_hosts_command =
-        known_hosts_command.map(|value| super::dial_program::host_keys::command(value, tokens)).transpose()?;
+    let known_hosts_command = settings.known_hosts_command.as_ref();
+    let known_hosts_command = known_hosts_command.filter(|given| !given.value.eq_ignore_ascii_case("none"));
+    let batch = settings.batch_mode == Some(true);
+    let known_hosts_command = known_hosts_command
+        .map(|given| super::dial_program::host_keys::given(given, tokens, env, (batch, shown)))
+        .transpose()?;
     // Why no user file is read: a key accepted then is not recorded (T-028).
     let no_user_known_hosts = match &settings.user_known_hosts {
         Some(files) if files.iter().any(|f| f.eq_ignore_ascii_case("none")) => Some("UserKnownHostsFile is none"),

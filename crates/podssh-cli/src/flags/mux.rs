@@ -88,6 +88,7 @@ pub const MUX_FLAGS: &[FlagRow] = &[
     SHARE_CARRIER,
     row(Some('J'), "jump-host", Some("HOSTS"), FlagKind::Supported,
         "start: log in through these hosts first: [user@]host[:port][,...]", None),
+    super::proxy_command::ALLOW,
     row(Some('v'), "verbose", None, FlagKind::Supported,
         "raise log level; repeatable", None),
     row(Some('q'), "quiet", None, FlagKind::Supported,

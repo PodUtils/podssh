@@ -38,7 +38,7 @@ fn admit(flag: &str, args: &SshArgs, settings: &Settings, other: bool, control: 
     }
     // The lines of a `KnownHostsCommand` pin as those of a file: `none` is then
     // no hole.
-    let asked = settings.known_hosts_command.as_deref().is_some_and(|command| !command.eq_ignore_ascii_case("none"));
+    let asked = settings.known_hosts_command.as_ref().is_some_and(|given| !given.value.eq_ignore_ascii_case("none"));
     let user_pin = matches!(settings.user_known_hosts.as_deref(), Some([file]) if !file.is_empty() && (asked || !file.eq_ignore_ascii_case("none")));
     let no_global = matches!(settings.global_known_hosts.as_deref(), Some([word]) if word.eq_ignore_ascii_case("none"));
     let strict = settings.strict == Some(podssh_ssh::StrictHostKeyChecking::Yes);

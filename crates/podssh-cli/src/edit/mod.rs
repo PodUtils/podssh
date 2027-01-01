@@ -43,7 +43,7 @@ use crate::cp::{digest, resume, transfer};
 use crate::exitmap::Fault;
 use crate::pager::Tty;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use editor::Editor;
 use local::Local;
 
@@ -150,7 +150,7 @@ pub fn run_edit(args: &EditArgs, tty: Tty, err: &mut dyn Write) -> i32 {
     if let Some(port) = remote.port {
         ssh.port = Some(port.to_string());
     }
-    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match crate::ssh::consent::resolve("edit", &ssh, &Env::from_process(), err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("edit", err),
     };

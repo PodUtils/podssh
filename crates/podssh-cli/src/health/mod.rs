@@ -36,7 +36,7 @@ use serde_json::Value;
 use crate::exit_codes::EXIT_USAGE;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 use parse::Facts;
 
 /// The limit on the whole run: the road, the login and the script; the
@@ -125,7 +125,7 @@ pub fn run(args: &HealthArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut ssh = args.ssh.clone();
     ssh.no_tty = true;
     ssh.stdin_null = true;
-    let resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let resolved = match crate::ssh::consent::resolve("health", &ssh, &Env::from_process(), err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("health", err),
     };

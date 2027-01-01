@@ -18,6 +18,7 @@ pub const PING_FLAGS: &[FlagRow] = &[
         "identity file, repeatable", None),
     row(Some('J'), "jump-host", Some("HOSTS"), FlagKind::Supported,
         "log in through these hosts first: [user@]host[:port][,...]", None),
+    super::proxy_command::ALLOW,
     row(Some('F'), "config", Some("CONFIG"), FlagKind::Supported,
         "read this ssh_config file in place of ~/.ssh/config; none reads no file", None),
     row(Some('o'), "option", Some("NAME=VALUE"), FlagKind::Supported,

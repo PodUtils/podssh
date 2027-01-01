@@ -132,7 +132,7 @@ pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
     // With a destination, the run is resolved as `podssh ssh` resolves it.
     let resolved = match &args.ssh.destination {
-        Some(_) => match resolve::resolve_or_refuse(&args.ssh, &Env::from_process()) {
+        Some(_) => match crate::ssh::consent::resolve("ping", &args.ssh, &Env::from_process(), err) {
             Ok(resolved) => Some(resolved),
             Err(refusal) => return refusal.report("ping", err),
         },

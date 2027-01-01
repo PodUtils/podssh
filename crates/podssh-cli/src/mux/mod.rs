@@ -355,6 +355,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         (args.id.is_some(), "--id", &["exec"][..]),
         (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (session.is_some(), session.unwrap_or_default(), &["exec"][..]),
+        (ssh.allow_proxy_command, "--allow-proxy-command", &["start"][..]), // Never in a block that runs later.
         (connection_flags(ssh), "a connection flag", starts),
     ] {
         if given && !takes.contains(&sub.as_str()) {

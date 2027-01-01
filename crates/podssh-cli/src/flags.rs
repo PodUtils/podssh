@@ -129,6 +129,7 @@ pub const SSH_FLAGS: &[FlagRow] = &[
     mux::SHARE_CARRIER,
     row(Some('J'), "jump-host", Some("HOSTS"), FlagKind::Supported,
         "log in through these hosts first: [user@]host[:port][,...]; ssh+tls://[user@]host[:port] is SSH inside TLS", None),
+    proxy_command::ALLOW,
     row(Some('N'), "no-remote-command", None, FlagKind::Supported,
         "run nothing; stay connected until the server closes; a command with it is refused (64)", None),
     row(Some('n'), "stdin-null", None, FlagKind::Supported,
@@ -256,9 +257,7 @@ pub const SSH_FLAGS: &[FlagRow] = &[
     // T-038: -L and -D with no address listen on each address, not loopback.
     row(Some('g'), "gateway-ports", None, FlagKind::Supported,
         "remote hosts may connect to local forwarded ports: -L and -D with no address listen on each address", None),
-    // The Tag that `Match tagged` reads (T-045). `ssh -G` proves it is a Tag
-    // and not a port, and a user who has memorised `-P` must not be taught a
-    // second way to spell it.
+    // The Tag that `Match tagged` reads (T-045), and no port, as `ssh -G` shows.
     row(Some('P'), "tag", Some("TAG"), FlagKind::Supported,
         "the Tag that Match tagged reads, as OpenSSH's -P; not a port, which is -p", None),
     // T-038: a local listener that the user asks for, after a probe of the
@@ -343,6 +342,7 @@ mod opentunnel;
 mod operator;
 mod ping;
 mod pipe;
+mod proxy_command;
 mod play;
 mod policy;
 mod predict;

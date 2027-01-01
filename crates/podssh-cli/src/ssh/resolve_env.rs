@@ -62,6 +62,8 @@ pub struct Env {
     pub system_config: Option<PathBuf>,
     /// podssh's own settings file (T-048); none in the tests.
     pub settings: crate::settings::Defaults,
+    /// The programs that a file may start (#462); none in the tests.
+    pub consents: super::consent::Consents,
 }
 
 impl Env {
@@ -84,6 +86,7 @@ impl Env {
             ssh_config: var("PODSSH_SSH_CONFIG"),
             system_config: Some(super::config::system_file()),
             settings: crate::settings::here().clone(),
+            consents: super::consent::Consents::at(crate::settings::own_dir()),
         }
     }
 

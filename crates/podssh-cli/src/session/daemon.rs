@@ -29,7 +29,7 @@ use crate::pipe::address::Address;
 use crate::pipe::listen::Listener;
 use crate::pipe::pump::{End, Writer};
 use crate::relay_settings::Refusal;
-use crate::ssh::resolve::{self, Env, Resolved};
+use crate::ssh::resolve::{Env, Resolved};
 
 /// A session that ended answers for this long more, so that its last
 /// screen can be read.
@@ -71,7 +71,8 @@ pub(super) struct Plan {
 pub(super) fn plan(args: &SessionArgs) -> Result<Plan, Refusal> {
     crate::pipe::listen::allowed()?;
     crate::pins::apply(args.ssh.relay_addr.as_deref())?;
-    let mut resolved = resolve::resolve_or_refuse(&args.ssh, &Env::from_process())?;
+    let mut resolved =
+        crate::ssh::consent::resolve("session", &args.ssh, &Env::from_process(), &mut std::io::stderr())?;
     if !matches!(resolved.options.request, Request::Shell | Request::Exec(_)) {
         return Err(Refusal::usage(
             "SessionType in ssh_config asks for no shell and no command, and podssh session holds one of them",

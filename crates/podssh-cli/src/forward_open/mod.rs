@@ -33,7 +33,7 @@ use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
-use crate::ssh::resolve::{self, Env, Resolved, Transport};
+use crate::ssh::resolve::{Env, Resolved, Transport};
 use crate::ssh::{local_spec, transport};
 use probe::{Entry, Found};
 
@@ -215,7 +215,7 @@ fn resolved(args: &ForwardArgs, plan: &Plan, env: &Env) -> Result<Resolved, Refu
     let mut ssh = args.ssh.clone();
     ssh.destination = Some(plan.destination.clone());
     ssh.command = vec![probe::command()];
-    let mut resolved = resolve::resolve_or_refuse(&ssh, env)?;
+    let mut resolved = crate::ssh::consent::resolve("forward", &ssh, env, &mut std::io::stderr())?;
     // A member of the net by its name alone, or a road that ssh_config names.
     if matches!(resolved.transport, Transport::Node { .. } | Transport::Iroh { .. } | Transport::Derp { .. }) {
         return Err(Refusal::usage(NOT_TAKEN));

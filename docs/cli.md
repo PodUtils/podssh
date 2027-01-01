@@ -8667,7 +8667,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   OpenSSH. An end that is not the shell's gives 255, `reason_code`
   `interrupted` or `connection_lost`. `--wait` bounds the start of a session
   and not the session. `--record FILE` (a mux of a home, and Windows) keeps
-  what was shown, as in `podssh ssh`; 73 where FILE exists. `podssh ssh`'s
+  what was shown, as in `podssh ssh`; 73 where FILE exists. A raw screen gets
+  no line of the mux: that a machine is silent stands in the window's title,
+  where `podssh ssh` puts its notice (`PODSSH_TITLE_STACK`). `podssh ssh`'s
   local echo, ZMODEM and frames are not there. The variables of `SetEnv` and
   `SendEnv` are not sent, as for each command of a mux.
   A client that is killed ends its command, also one that writes nothing,
@@ -9561,8 +9563,12 @@ nothing did), and why.
   key's type, fingerprint and base64; `NONE` before one came). Another exit
   code than 0, more than 30 s or more than 1 MiB end the login with one line
   that has its last word on stderr; OpenSSH has no limit, and goes on where
-  the program does not start, which podssh does not. `none` asks nobody. In a
-  file only `none` is accepted (else 78), as a file would choose a program. A
+  the program does not start, which podssh does not. `none` asks nobody. The
+  words are split as OpenSSH splits them (`argv_split`). A file's needs the
+  consent of "A program of ssh_config" below, else it is refused (78). With
+  `ProxyCommand=exec:` it may stand in the place of the pin file
+  (`UserKnownHostsFile=none`). A jump host is not asked about, as in OpenSSH:
+  there the `KnownHostsCommand` of its own block of a file counts. A
   mux (`start`, and the words of `mux add`) asks again at each new login: a
   failure and a key that is refused are 77 there. A machine's `--host-key`
   must hold as well.
@@ -9648,8 +9654,9 @@ goes past a later block's command, so `-o ProxyCommand=none` goes past a
 of the file; it holds for each hop of `-J` too. A `ProxyJump` after the
 `ProxyCommand` that holds is not read, as OpenSSH 10.3p1's `parse_jump`
 does not read it then (`readconf.c`); one given before it keeps its hops.
-A command with no value before it is refused with its file and line (78),
-and the refusal names `-o ProxyCommand=none` (Q70); `cp`, `mv`, `scp`,
+A command with no value before it that the user did not allow ("A program
+of ssh_config" below) is refused with its file and line (78), and the refusal
+names `-o ProxyCommand=none` (Q70); `cp`, `mv`, `scp`,
 `sftp` and each verb that reaches a host read it the same way. `Include` is
 read where it stands, with each file that it reads checked as
 `~/.ssh/config` is. A `Match` line starts a block that applies when each of
@@ -10129,10 +10136,9 @@ asks the agent that `SSH_AUTH_SOCK` names before it logs in. An agent that gives
 was restored with the PC, then makes each dial stand still with no word. Give such an `ssh` the option
 `IdentityAgent none` in its own file, or start the home with no `SSH_AUTH_SOCK`.
 
-The first ProxyCommand wins. An effective exec: command in ssh_config
-fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
-Shell commands remain refused, and a file's KnownHostsCommand. The
-exec road takes one plain destination. It refuses jumps, a second explicit
+The first ProxyCommand wins. One of ssh_config needs a consent (below). An
+earlier value such as `-o ProxyCommand=none` skips it. Shell commands remain
+refused. The exec road takes one plain destination. It refuses jumps, a second explicit
 road, an address family and a ControlPath that would attach to a preexisting
 connection.
 
@@ -10262,3 +10268,56 @@ Start it again with `mux start --all`. Live takeover with `mux restart`
 requires a separate supervisor. For a new binary or a change to or from
 solo mode use `mux stop --all` then start again. The default remains
 `--processes one`, one engine plus a separate guard.
+
+## A program of ssh_config
+
+A `ProxyCommand` or a `KnownHostsCommand` of `~/.ssh/config`, of a file that it
+includes, of the system's file or of the file of `-F` can start a program, once
+you allowed it (#462, T-1300, T-1351):
+
+```sh
+podssh ssh --allow-proxy-command build.example
+```
+
+shows the program and its arguments, keeps the consent and connects. After it
+each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
+`run`, `job`, `mux start`, `session start`, `edit`, `containers`, `ping` and
+`health`. Each of them takes the flag.
+
+- **A consent is for one host, one keyword and the exact words.** Its record
+  holds the SHA-256 of them, in `allowed-programs` beside podssh's settings,
+  mode 0600. The record is the only gate: the flag writes it, and a run that
+  does not find the words there starts nothing. `mux add` with the flag among
+  the words of the way records the consent and does not keep the flag.
+  Where the words changed, each command ends with 78 and names the first word
+  that differs; `--allow-proxy-command` allows the new words in place of the
+  old. Another host of the same `Host *` block needs its own.
+- **With no record** podssh asks at a terminal (`[y/N]`). With no terminal, or
+  with `BatchMode yes`, it ends with 78 and names the program.
+- **No shell.** OpenSSH gives the words of `ProxyCommand` to your shell; podssh splits them
+  itself, with single and double quotes, and starts the program. A first `~/`
+  is the home, a first `exec` is passed over, and `%h`, `%n`, `%p`, `%r` and
+  `%%` are replaced inside a word. `;`, `|`, `&`, `<`, `>`, `$`, a backquote,
+  parentheses, `*`, `?`, `[`, `{`, a line break and, but on Windows, a `\` are
+  refused outside single quotes: put such a command in a script and name that.
+- **A name stays a name.** A host or a user that starts with `-`, or that holds
+  a space or a character of a shell, is refused where it would go into the
+  command, as the program may itself be `sh -c '... %h'`.
+- **The program** is an absolute path or a name of `PATH`. A path from the
+  working directory is refused: it would be another file in another directory.
+  On Windows it must be an `.exe` or a `.com`.
+- **The file** must be yours or root's, and nobody else may change it, also the
+  one of `-F`, which is else not checked.
+- **Jump hosts.** The first host of `-J` or `ProxyJump` may have a
+  `ProxyCommand` of its own, with the consent of that host. That of a later
+  host is not read, as OpenSSH does not read it.
+- **`KnownHostsCommand`** runs with no shell in OpenSSH too, and is split and
+  filled as there; its program is a whole path. That of a jump host is asked
+  for that host.
+- The host key is checked as on each other road, by `known_hosts` and
+  `StrictHostKeyChecking`. The strict pin of `exec:` on the command line is not
+  asked for. The end of the program, its limit and its stderr are as in the
+  section above.
+- `-v` says "connected in 2.0 s, of which the proxy took 1.1 s".
+- `-G` shows the command only where it would start. `podssh mcp` gives its
+  clients no way to allow one.

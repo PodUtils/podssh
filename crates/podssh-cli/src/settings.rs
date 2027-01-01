@@ -172,6 +172,14 @@ pub fn locate(places: &Places) -> Result<Option<PathBuf>, String> {
     Ok(config.into_iter().chain(beside).find(|p| std::fs::symlink_metadata(p).is_ok()))
 }
 
+/// podssh's own directory of settings, there or not: `$XDG_CONFIG_HOME/podssh`,
+/// else `~/.config/podssh`, and `%APPDATA%\podssh` on Windows.
+pub fn own_dir() -> Option<PathBuf> {
+    let places = Places::of_process();
+    let home = places.home.filter(|home| !cfg!(windows) && home.is_absolute());
+    places.config_home.or_else(|| home.map(|home| home.join(".config"))).map(|dir| dir.join("podssh"))
+}
+
 /// The settings that this process read last; none before the first read.
 static HERE: Mutex<Option<&'static Defaults>> = Mutex::new(None);
 

@@ -66,8 +66,8 @@ pub const HONOURED: &[Keyword] = &[
     kw("KexAlgorithms", "LIST", "the key exchanges to offer, in order", "-diffie-hellman*"),
     kw("KnownHostsCommand", "PROGRAM [ARGS]|none", "a program whose stdout is known_hosts lines, which count beside the \
         files; asked at each login, before the handshake and for the key that came. By its whole path, with no shell; it \
-        takes the % tokens, and %H, %I, %t, %f and %K. A failure, over 30 s or over 1 MiB ends the login. Command line only: \
-        in a file only none is accepted", "/usr/local/bin/keys %H"),
+        takes the % tokens, and %H, %I, %t, %f and %K. A failure, over 30 s or over 1 MiB ends the login. In a \
+        file it needs a consent to its exact words (--allow-proxy-command), else it is refused (exit 78)", "/usr/local/bin/keys %H"),
     kw("LocalCommand", "COMMAND", "with PermitLocalCommand yes: run COMMAND here after the login, as SHELL -c COMMAND; it \
         takes the % tokens, and %T", "touch /tmp/lc-%h"),
     kw("LocalForward", "[BIND:]PORT HOST:HOSTPORT", "the same as -L, with a space between the two sides; repeatable", "8080 db:5432"),
@@ -142,7 +142,7 @@ pub const IGNORED: &[&str] = &[
 /// Keywords refused by name, and why. `options.rs` gives the same reasons.
 #[rustfmt::skip]
 pub const REFUSED: &[(&str, &str)] = &[
-    ("ProxyCommand", "arbitrary commands. Use none or podssh proxy %h %p. Only the command line accepts exec:PROGRAM with StrictHostKeyChecking=yes, one UserKnownHostsFile and GlobalKnownHostsFile=none. The first value holds. A file command that would run a program is refused (exit 78). Use -o ProxyCommand=none to keep the file's other settings"),
+    ("ProxyCommand", "arbitrary commands. Use none or podssh proxy %h %p. Only the command line accepts exec:PROGRAM with StrictHostKeyChecking=yes, one UserKnownHostsFile and GlobalKnownHostsFile=none. The first value holds. A file command that starts a program needs a consent to its exact words (--allow-proxy-command), else it is refused (exit 78). Use -o ProxyCommand=none to keep the file's other settings"),
     ("RevokedHostKeys", "mark the keys @revoked in a known_hosts file"),
     ("Include", "a keyword of ssh_config files, not an option"),
     ("Match", "a keyword of ssh_config files, not an option"),

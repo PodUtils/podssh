@@ -194,6 +194,9 @@ where
         let heard = channel.heard();
         handles.push(reach.login(heard, connect(channel, hop, i == last, hop_opts, log), log).await?);
     }
+    if let Some(line) = crate::outcome::way_line() {
+        log.verbose(&line);
+    }
     Ok(handles)
 }
 

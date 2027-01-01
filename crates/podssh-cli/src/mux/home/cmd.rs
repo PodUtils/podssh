@@ -64,10 +64,12 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
 }
 
 /// The words of a way, read as `podssh ssh` reads them: a host, no command.
-fn check_way(words: &[String]) -> Done<()> {
+/// `--allow-proxy-command` is done here and does not stay: a process with
+/// nobody at it would allow whatever the file says later.
+fn check_way(mut words: Vec<String>) -> Done<Vec<String>> {
     let shown = words.join(" ");
     let parsed = crate::tree::parse(std::iter::once("ssh".to_string()).chain(words.iter().cloned()));
-    let crate::parsed::Parsed::Command { refused, ssh: Some(ssh), .. } = parsed else {
+    let crate::parsed::Parsed::Command { refused, ssh: Some(mut ssh), .. } = parsed else {
         return Err(Fail::usage(format!("podssh ssh does not take the words {shown:?}")));
     };
     if let Some((flag, instead, why)) = refused.first() {
@@ -78,6 +80,14 @@ fn check_way(words: &[String]) -> Done<()> {
     }
     if !ssh.command.is_empty() {
         return Err(Fail::usage("a machine takes the words of podssh ssh up to the host, and no command"));
+    }
+    check_forwards(&ssh)?;
+    if ssh.allow_proxy_command {
+        use crate::ssh::{consent, resolve::Env};
+        (ssh.no_command, ssh.pinned, ssh.past_mux) = (true, true, true);
+        let allowed = consent::resolve("mux", &ssh, &Env::from_process(), &mut std::io::stderr());
+        allowed.map_err(|refusal| Fail::config(refusal.message))?;
+        words.retain(|word| word != "--allow-proxy-command");
     }
     if ssh.jump_proxy.is_some()
         || ssh.jump_host_key.is_some()
@@ -92,9 +102,8 @@ fn check_way(words: &[String]) -> Done<()> {
         let mut way = *ssh;
         (way.no_command, way.pinned, way.past_mux) = (true, true, true);
         crate::ssh::resolve::resolve(&way, &crate::ssh::resolve::Env::from_process()).map_err(Fail::usage)?;
-        return check_forwards(&way);
     }
-    check_forwards(&ssh)
+    Ok(words)
 }
 
 fn check_forwards(ssh: &crate::ssh::args::SshArgs) -> Done<()> {
@@ -111,11 +120,7 @@ fn fallbacks(given: &[String]) -> Done<Vec<Vec<String>>> {
     if given.len() == 1 && given[0] == "none" {
         return Ok(Vec::new());
     }
-    let ways: Vec<Vec<String>> = given.iter().map(|text| crate::ssh::options::words(text)).collect();
-    for way in &ways {
-        check_way(way)?;
-    }
-    Ok(ways)
+    given.iter().map(|text| check_way(crate::ssh::options::words(text))).collect()
 }
 
 /// `--host-key`: the key's line, or a file that holds it.
@@ -149,7 +154,7 @@ pub async fn add(
     if words.is_empty() {
         return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
     }
-    check_way(&words)?;
+    let words = check_way(words)?;
     let given = flags.host_key.as_deref().ok_or_else(|| {
         Fail::no_key("give the machine's host key with --host-key: podssh takes no key that nobody checked")
     })?;
@@ -190,9 +195,7 @@ pub async fn change(
     words: Vec<String>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
-    if !words.is_empty() {
-        check_way(&words)?;
-    }
+    let words = if words.is_empty() { words } else { check_way(words)? };
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
     let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();

@@ -6,20 +6,34 @@ pub enum ProxyCommand {
     None,
     Builtin(Given),
     Exec(String),
+    /// A program that a file names: it starts only with the consent of
+    /// [`crate::ssh::consent`].
+    File(Given),
 }
 
 impl ProxyCommand {
+    /// The program with its words as given, for `-G`; a file's has no say
+    /// where the command line has a `-J` (`jumps`).
+    pub(crate) fn program(&self, jumps: bool) -> Option<String> {
+        match self {
+            ProxyCommand::Exec(command) => Some(format!("exec:{command}")),
+            ProxyCommand::File(given) if !jumps => Some(given.value.clone()),
+            _ => None,
+        }
+    }
+
     pub(super) fn parse(name: &str, value: &str, place: &Place) -> Result<Self, String> {
-        let parsed = if let Some(command) = value.strip_prefix("exec:") {
-            if *place != Place::CommandLine {
-                return Err(proxy_refused(name, value, false, place));
-            }
+        let parsed = if let (Some(command), Place::CommandLine) = (value.strip_prefix("exec:"), place) {
             ProxyCommand::Exec(command.to_owned())
+        } else if value.starts_with("exec:") {
+            // A program by its words, also where it is a podssh.
+            ProxyCommand::File(Given::new(name, value, place))
         } else if value.eq_ignore_ascii_case("none") {
             ProxyCommand::None
         } else {
             match runs_podssh_proxy(value) {
                 Some(true) => ProxyCommand::Builtin(Given::new(name, value, place)),
+                None if *place != Place::CommandLine => ProxyCommand::File(Given::new(name, value, place)),
                 other => return Err(proxy_refused(name, value, other.is_some(), place)),
             }
         };
