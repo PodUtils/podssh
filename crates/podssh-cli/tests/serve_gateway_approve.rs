@@ -442,7 +442,8 @@ fn a_listening_gateway_names_the_tcp_peer_and_takes_each_preamble_once() {
     }
 
     let (code, out, err) = run(lab.ssh(&lab.tcp(port, None), MACHINE, true, &["echo direct"]), None);
-    assert_eq!(code, Some(0), "{err}");
+    let said = std::fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(code, Some(0), "{err}; the gateway: {said}");
     assert_eq!(String::from_utf8_lossy(&out).trim(), "direct");
     let login = &service.logins()[0];
     assert_eq!((login["lane"].as_str(), login["client"]["ip"].as_str()), (Some("direct"), Some("127.0.0.1")));
