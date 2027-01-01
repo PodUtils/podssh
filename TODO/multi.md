@@ -8275,6 +8275,14 @@ Share one registry read among all commands waiting for the same takeover decisio
 
 Run `cargo test -p podssh-cli --test mux_takeover` under load.
 
+## Done
+
+2027-01-01. All that wait at a moment share one read that began after they asked (`crates/podssh-cli/src/mux/engine/gate_rounds.rs`), and
+the look at the lock file has its own two seconds, so that a slow registry is no lock. `each_waiting_command_of_a_retiring_process_is_answered_in_time`:
+400 commands, 50 ms for each look: all answered with one or two looks; the code of beta.6 refuses the last ones. `mux_takeover` on a Linux with
+five processors under twelve busy loops, 4,000 commands across 20 restarts, three runs each in turns: the slowest command 352, 237 and 282 ms, with beta.6
+202, 435 and 373; no command lost and none twice.
+
 # T-1456: A `mux exec` whose command was sent waits for ever where the mux itself stands still
 
 **Source:** a test of `v1.1.0-beta.6` from the outside, 2027-01-01, no issue

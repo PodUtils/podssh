@@ -79,4 +79,22 @@ mod tests {
         let (gone, answer) = tokio::join!(biased; first, ask());
         assert_eq!((gone.is_err(), answer, begun.load(Ordering::SeqCst)), (true, 7, 2));
     }
+
+    /// A process that gives its machines away while 400 commands wait, on a
+    /// host where each look at the registry takes 50 ms: one by one, eight at
+    /// a time, the last ones would wait past their limit.
+    #[tokio::test]
+    async fn each_waiting_command_of_a_retiring_process_is_answered_in_time() {
+        let looks = Arc::new(AtomicU32::new(0));
+        let count = looks.clone();
+        let retired = move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(50));
+            Ok((None, None))
+        };
+        let gate = super::super::Gate::for_owner(tokio::sync::watch::channel(true).0, Some(Arc::new(retired)));
+        let got = futures_util::future::join_all((0..400).map(|_| gate.permission())).await;
+        assert!(got.iter().all(Result::is_ok), "{} were refused", got.iter().filter(|got| got.is_err()).count());
+        assert!(looks.load(Ordering::SeqCst) <= 2, "{looks:?}");
+    }
 }
