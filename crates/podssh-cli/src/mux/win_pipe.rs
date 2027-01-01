@@ -182,11 +182,16 @@ pub(super) fn all(site: &Site) -> io::Result<Vec<(String, String)>> {
     Ok(found)
 }
 
-/// The pipe of a daemon: the instance that waits for the next client.
+/// How many instances wait for a client. One that finds none free tries again
+/// after a pause, so that a burst of commands took as many pauses as it had
+/// commands for each instance.
+const WAITING: usize = 8;
+
+/// The pipe of a daemon: the instances that wait for the next clients.
 pub(super) struct Listener {
     name: String,
     owner: OwnerOnly,
-    next: Option<NamedPipeServer>,
+    next: Vec<NamedPipeServer>,
     /// No instance is made after `next`.
     last: bool,
 }
@@ -212,7 +217,7 @@ impl Listener {
     pub(super) fn first(name: &str, host: &str) -> Result<Listener, (i32, String)> {
         let made = OwnerOnly::new().and_then(|mut owner| {
             let next = owner.instance(name, true)?;
-            Ok(Listener { name: name.to_string(), owner, next: Some(next), last: false })
+            Ok(Listener { name: name.to_string(), owner, next: vec![next], last: false })
         });
         made.map_err(|e| {
             let why = format!(
@@ -252,10 +257,10 @@ impl Listener {
                 Err(_) => std::thread::sleep(Duration::from_millis(10)),
             }
         };
-        Ok(Listener { name: name.to_string(), owner, next: Some(next), last: false })
+        Ok(Listener { name: name.to_string(), owner, next: vec![next], last: false })
     }
 
-    /// Take the client that the last instance may have, and no other one.
+    /// Take the clients that the last instances may have, and no other ones.
     pub(super) fn last_clients(&mut self) {
         self.last = true;
     }
@@ -263,28 +268,37 @@ impl Listener {
     /// The next client of this user; another user's is closed, and `say`
     /// has the line.
     pub(super) async fn accept(&mut self, say: &mut (dyn FnMut(&str) + Send)) -> io::Result<NamedPipeServer> {
+        let mut gone = 0;
         loop {
-            if self.next.is_none() {
-                if self.last {
-                    return Err(io::ErrorKind::NotConnected.into());
-                }
-                // The last one could not be made: try again.
-                self.next = Some(self.owner.instance(&self.name, false)?);
+            // The next instances at once: a client that comes meanwhile finds
+            // one; those that cannot be made are made at the next accept.
+            let made = self.fill();
+            if self.next.is_empty() {
+                return Err(made.err().unwrap_or_else(|| io::ErrorKind::NotConnected.into()));
             }
-            // The instance stays while the wait goes on: a wait that is
-            // given up loses no client.
-            if let Some(waiting) = self.next.as_ref() {
-                if let Err(e) = waiting.connect().await {
-                    // A client that came and went leaves an instance that
-                    // takes no other one.
-                    self.next = self.another();
+            // An instance stays while the wait goes on: a wait that is given
+            // up loses no client.
+            let (came, at) = {
+                let waits = self.next.iter().map(|server| Box::pin(server.connect()));
+                let (came, at, _) = futures_util::future::select_all(waits).await;
+                (came, at)
+            };
+            let server = self.next.remove(at);
+            match came {
+                Ok(()) => {}
+                // It came and went, and Windows has several errors for that.
+                // Its instance takes no other one. The caller pauses after an
+                // error: a burst of such clients is none.
+                Err(_) if gone < 4 * WAITING => {
+                    gone += 1;
+                    continue;
+                }
+                Err(e) => {
+                    let _ = self.fill();
                     return Err(e);
                 }
             }
-            let Some(server) = self.next.take() else { continue };
-            // The next instance at once: a client that comes meanwhile
-            // finds it; one that cannot be made is made at the next accept.
-            self.next = self.another();
+            let _ = self.fill();
             match pipe_pid(&server).and_then(|pid| same_user(self.owner.user(), pid)) {
                 Ok(true) => return Ok(server),
                 Ok(false) => say("closed a client of another user: this mux is for this user"),
@@ -293,11 +307,12 @@ impl Listener {
         }
     }
 
-    fn another(&mut self) -> Option<NamedPipeServer> {
-        if self.last {
-            return None;
+    /// See that [`WAITING`] instances are there; the first error of one.
+    fn fill(&mut self) -> io::Result<()> {
+        while !self.last && self.next.len() < WAITING {
+            self.next.push(self.owner.instance(&self.name, false)?);
         }
-        self.owner.instance(&self.name, false).ok()
+        Ok(())
     }
 }
 
@@ -368,6 +383,38 @@ fn owned_by(pipe: HANDLE, ours: &[u64]) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// So many clients at one moment each find an instance, before the daemon
+    /// did anything, and each is served; so is one that comes after a client
+    /// that came and went.
+    #[tokio::test]
+    async fn a_burst_of_clients_waits_for_nobody() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let name = format!(r"\\.\pipe\podssh-test-{:032x}", rand::random::<u128>());
+        let mut listener = Listener::first(&name, "test").map_err(|(_, why)| why).unwrap();
+        let daemon = tokio::spawn(async move {
+            let mut served = Vec::new();
+            while let Ok(mut client) = listener.accept(&mut |_| {}).await {
+                let _ = client.write_all(b"x").await;
+                served.push(client);
+            }
+        });
+        let open = || tokio::net::windows::named_pipe::ClientOptions::new().open(&name);
+        // This test has one thread: the daemon does nothing between two opens.
+        for clients in [1, WAITING, WAITING, WAITING] {
+            let opened: Vec<_> = (0..clients).map(|n| open().unwrap_or_else(|e| panic!("client {n}: {e}"))).collect();
+            for mut client in opened {
+                let byte = tokio::time::timeout(Duration::from_secs(5), client.read_u8()).await;
+                assert_eq!(byte.expect("each client is served").unwrap(), b'x');
+            }
+        }
+        for _ in 0..20 {
+            drop((0..WAITING).map_while(|_| open().ok()).collect::<Vec<_>>());
+            let mut client = crate::pipe::unix::named_pipe(&name).await.unwrap();
+            let byte = tokio::time::timeout(Duration::from_secs(5), client.read_u8()).await;
+            assert_eq!((byte.unwrap().unwrap(), daemon.is_finished()), (b'x', false));
+        }
+    }
 
     /// A pipe of the mux is its user's by both signs, also for a client that
     /// may only read; the same process with a pipe that is owned by nobody

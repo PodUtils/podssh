@@ -90,15 +90,17 @@ pub(crate) fn is_named_pipe(path: &str) -> bool {
 }
 
 /// A named pipe's client; a pipe whose instances are all busy is asked
-/// again for 5 s.
+/// again for 5 s, soon at first: its server makes the next one in a moment.
 #[cfg(windows)]
 pub(crate) async fn named_pipe(path: &str) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     use windows_sys::Win32::Foundation::ERROR_PIPE_BUSY;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut pause = std::time::Duration::from_millis(1);
     loop {
         match tokio::net::windows::named_pipe::ClientOptions::new().open(path) {
             Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) && std::time::Instant::now() < deadline => {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(std::time::Duration::from_millis(50));
             }
             opened => return opened,
         }
