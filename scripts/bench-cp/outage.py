@@ -22,22 +22,25 @@ def checkpoint(cache):
     return False
 
 
-def test(lab, work, binary):
+def test(lab, work, binary, lose_one):
     bench.PORT = lab.route["copy"]
     bench.FAR_IP = socket.inet_ntoa((0x7f000001).to_bytes(4, "big"))
     (work / "user").symlink_to(lab.key)
     pin = lab.known.read_text().split(maxsplit=1)[1]
     (work / "known").write_text(f"[{bench.FAR_IP}]:{bench.PORT} {pin}")
     src, dst, cache = (work / leaf for leaf in ("src", "dst", "cache"))
-    bench.big(32 << 20)(src)
+    bench.big((80 if lose_one else 32) << 20)(src)
     dst.mkdir()
     lab.set_all(5)
-    cmd = bench.command("cp:--retry-for 90s -l 32000 --jsonl", {"cp": binary}, work, src, dst, "up", getpass.getuser())
+    options = "cp:--retry-for 90s -l 32000 --jsonl"
+    if lose_one:
+        options += " --parallel 4 --connections 2"
+    cmd = bench.command(options, {"cp": binary}, work, src, dst, "up", getpass.getuser())
     env = clean_env(HOME=work, PODSSH_CACHE_DIR=cache)
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as p:
         try:
             until = time.monotonic() + 40
-            while not checkpoint(cache):
+            while not checkpoint(cache) or (lose_one and lab.tell("stats", "copy")["open"] < 2):
                 if p.poll() is not None or time.monotonic() >= until:
                     raise RuntimeError("no checkpoint")
                 try:
@@ -45,14 +48,18 @@ def test(lab, work, binary):
                 except subprocess.TimeoutExpired:
                     pass
             began = time.monotonic()
-            lab.tell("refuse", "copy", 45)
-            assert lab.tell("cut", "copy")["cut"] > 0
+            if lose_one:
+                assert lab.tell("cut", "copy", "one")["cut"] == 1
+            else:
+                lab.tell("refuse", "copy", 45)
+                assert lab.tell("cut", "copy")["cut"] > 0
             out, _ = p.communicate(timeout=135)
             seconds = time.monotonic() - began
-            assert p.returncode == 0 and seconds >= 45, (p.returncode, seconds)
+            assert p.returncode == 0 and (lose_one or seconds >= 45), (p.returncode, seconds)
             assert bench.digest(src) == bench.digest(dst)
             assert json.loads(out.splitlines()[-1])["event"] == "summary"
-            print(f"45 s outage: recovered and verified in {seconds:.1f} s")
+            failure = "one of two connections cut" if lose_one else "45 s outage"
+            print(f"{failure}: recovered and verified in {seconds:.1f} s")
         finally:
             if p.poll() is None:
                 p.kill()
@@ -64,6 +71,6 @@ if __name__ == "__main__":
         lab = Lab(folder, ["copy"])
         try:
             lab.start()
-            test(lab, Path(folder), Path(sys.argv[1]).resolve())
+            test(lab, Path(folder), Path(sys.argv[1]).resolve(), "--lose-one" in sys.argv[2:])
         finally:
             lab.stop()

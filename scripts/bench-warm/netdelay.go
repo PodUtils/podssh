@@ -259,7 +259,7 @@ func (r *route) all() (out []*link) {
 
 // control: one line, one JSON answer.
 //
-//	set NAME DELAY_MS RATE_MBIT   stats NAME   cut NAME
+//	set NAME DELAY_MS RATE_MBIT   stats NAME   cut NAME [one]
 //	freeze NAME SECONDS [all]     what is open stands still; with `all` new connections too
 //	refuse NAME SECONDS           nothing listens
 //	drop NAME on|off              bytes vanish and no end is told; new connections too
@@ -304,6 +304,9 @@ func control(routes map[string]*route, words []string) (any, error) {
 			reset(l.far)
 			l.mu.Unlock()
 			n++
+			if len(args) == 1 && args[0] == "one" {
+				break
+			}
 		}
 		return map[string]int{"cut": n}, nil
 	case "halfcut":

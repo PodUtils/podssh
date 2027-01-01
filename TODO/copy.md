@@ -6572,6 +6572,14 @@ limit be a time that is a setting.
 A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
 2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.
 
+## Done on the copy branch
+
+A stock OpenSSH server over the rootless forwarder took 63.25 s up and 79.89 s down for 1 GiB at 285 ms.
+The 2,000-file tree took 11.65 s up and 12.01 s down at that delay. The forwarder's loss setting delays reads
+to model retransmission. It does not reproduce TCP congestion control. The comparison runner is
+`scripts/bench-cp/local.py`. The outage runner checks the final digests after 45 s without a connection,
+and with `--lose-one` after one of two active connections ends.
+
 # T-1373: A recursive copy changes the mode of a directory that was there, and from Windows it locks it
 
 **Source:** the first users of the candidate of v1.1.0-beta.4, 2026-12-29, no issue
@@ -6758,3 +6766,32 @@ streams and the retry time.
 
 A copy of a folder between two `sshd` is byte equal with no file of it on this host; a kill and the same command go on at the offset.
 Run with `cargo test -p podssh-cli`.
+
+## Done on the copy branch
+
+The SFTP path streams files and trees between two sessions. The stock-server test uses two daemons,
+kills the client after a checkpoint and compares the restarted tree with the source. The direct path
+belongs to podnet. The shared pieces and resume format belong to podcrates. Existing non-SFTP,
+delta, inplace and special-target file copies retain their staged path.
+
+# T-NEW-CP-1: Describe progress and totals for copy clients
+
+## Problem
+
+A client needs progress from concurrent streams and a final count even when the count exceeds 65,535 files.
+
+## Approach
+
+Extend the JSONL stream with a numeric worker identifier, file and byte counts, rate, resumed bytes
+and a stable error kind. Keep the existing events and exit codes. Put the exit table in the copy manual.
+
+## Prove
+
+Check a real transfer over 4 GiB and a tree past 65,535 files. Check that a resumed copy reports
+the saved bytes, including a short final chunk completed before the first chunk.
+
+## Done
+
+A 4 GiB plus ten-byte sparse file and a tree of 65,537 empty files each went up and down over SFTP.
+The final JSON totals, the tree digests and the sparse allocation passed. The resume-map test caught
+an overcount of the short final chunk before the repair.
