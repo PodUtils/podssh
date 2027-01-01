@@ -2849,6 +2849,7 @@ mod tests {
             config: session.common.config.clone(),
             step: session.step.clone(),
             with_login: None,
+            first_exchange: std::time::Duration::ZERO,
         };
 
         gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)

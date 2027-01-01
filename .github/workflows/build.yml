@@ -101,8 +101,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    # The step ssh's tests take 40 min on a runner; 45 left no room.
-    timeout-minutes: 60
+    # The steps ssh, iroh and relay take 40 min and more on a runner.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

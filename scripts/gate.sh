@@ -359,7 +359,7 @@ step_mux() {
 # missing one fails (PODSSH_TEST_RELAY, PODSSH_TEST_SSHD, T-1453).
 step_relay() {
     run "Python, openssl and OpenSSH, for the relay role and its stand-in" retry3 apk add --no-cache \
-        python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
+        bash python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
     # Each program of these two harnesses that no step names.
     _names=$(grep -lE 'throughput_harness|live_harness' crates/podssh-cli/tests/*.rs | sed 's#.*/##; s#\.rs$##' |
         while read -r _n; do grep -qE -- "--test $_n( |\$)" scripts/gate.sh || echo "$_n"; done)
