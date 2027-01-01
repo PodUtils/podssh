@@ -52,6 +52,8 @@ struct End {
     line: Option<String>,
     /// The command was sent: it may have run.
     sent: bool,
+    /// A signal to this process ended it.
+    killed: bool,
 }
 
 /// Whether an `exec` of a command with these flags has a terminal of its own.
@@ -86,7 +88,7 @@ pub(super) fn exec(args: &MuxArgs, command: Option<&str>, out: &mut dyn Write, e
 impl End {
     fn failed(failed: Failed, sent: bool) -> End {
         let ended = Ended { code: failed.code, signal: None, lost: false, why: Some(failed.why) };
-        End { ended, line: Some(failed.line), sent }
+        End { ended, line: Some(failed.line), sent, killed: false }
     }
 
     /// The end of a session from this side; it was sent. An escape needs no
@@ -98,7 +100,7 @@ impl End {
         };
         let why = Why::new(text, "interrupted", outcome::UNKNOWN);
         let mut end = End::failed(Failed { code: EXIT_FAILURE, line: text.into(), why }, true);
-        end.ended.lost = true;
+        (end.ended.lost, end.killed) = (true, stop == Stop::Signal);
         if stop == Stop::Escape {
             end.line = None;
         }
@@ -161,6 +163,9 @@ fn through(
                 end = unread_for(&nobody_reads, UNREAD_WAIT) => end,
             }
         });
+        if end.killed {
+            term::end_soon();
+        }
         let _ = tell.blocking_send(Event::Done(end));
         // The thread of stdin may still wait on a read.
         runtime.shutdown_background();

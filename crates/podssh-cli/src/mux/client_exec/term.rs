@@ -143,8 +143,8 @@ impl Keys {
     }
 
     /// The session runs. `signals` were caught before the terminal went raw.
-    pub(super) fn began(&mut self, signals: Option<Signals>) {
-        self.signals = signals;
+    pub(super) fn began(&mut self, signals: Signals) {
+        self.signals = Some(signals);
     }
 
     /// The server gave no pty: the terminal keeps its own mode.
@@ -177,6 +177,12 @@ impl Keys {
             size = Self::resized(&mut self.resize) => Ok(size),
             () = signals::next(&mut self.signals) => Err(Stop::Signal),
         }
+    }
+
+    /// Until a signal ends the session.
+    pub(super) async fn signalled(&mut self) -> Stop {
+        signals::next(&mut self.signals).await;
+        Stop::Signal
     }
 }
 

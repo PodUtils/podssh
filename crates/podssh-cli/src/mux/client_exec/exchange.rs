@@ -24,12 +24,14 @@ use podssh_ssh::EXIT_FAILURE;
 /// behind it, and a second try sends it again.
 const AHEAD: usize = 128 * 1024;
 
-/// What the direction from the engine tells the other one.
-enum Turn {
-    /// The session runs.
-    Began(Option<Signals>),
+/// What the direction from the engine tells the other one. Each word has its
+/// own place: both can come before the other direction looks.
+#[derive(Default)]
+struct Turn {
+    /// The session runs, with the signals that end it.
+    began: Cell<Option<Signals>>,
     /// It has no pty.
-    NoPty,
+    no_pty: Cell<bool>,
 }
 
 /// What is known of the command.
@@ -89,7 +91,7 @@ pub(super) async fn exchange(
     let unwritten = RefCell::new(None);
     let known = Known::default();
     let goes = Notify::new();
-    let (turn, turned) = (Cell::new(None), Notify::new());
+    let (turn, turned) = (Turn::default(), Notify::new());
     let (session, local) = (keys.session, keys.local);
     let up = async {
         known.submitted.set(true);
@@ -113,10 +115,11 @@ pub(super) async fn exchange(
                     frame::encode(Kind::Go, &[])
                 }
                 () = turned.notified() => {
-                    match turn.take() {
-                        Some(Turn::Began(signals)) => keys.began(signals),
-                        Some(Turn::NoPty) => keys.no_pty(),
-                        None => {}
+                    if let Some(signals) = turn.began.take() {
+                        keys.began(signals);
+                    }
+                    if turn.no_pty.take() {
+                        keys.no_pty();
                     }
                     continue;
                 }
@@ -150,9 +153,14 @@ pub(super) async fn exchange(
                 all.extend(&frame);
                 ahead += frame.len();
             }
-            if wr.write_all(&frame).await.is_err() {
-                return std::future::pending().await;
+            // A host that takes no more input keeps no signal waiting.
+            tokio::select! {
+                wrote = wr.write_all(&frame) => if wrote.is_ok() {
+                    continue;
+                },
+                stop = keys.signalled() => return stop,
             }
+            return keys.signalled().await;
         }
     };
     tokio::pin!(up);
@@ -170,7 +178,7 @@ pub(super) async fn exchange(
             tokio::select! {
                 biased;
                 got = frames.next(&mut rd) => Ok(got),
-                stop = &mut up => return Ok(stopped(stop)),
+                stop = &mut up => return Ok(End::stopped(stop)),
                 () = tokio::time::sleep_until(patience.next()), if !replied || patience.bounded() => Err(()),
             }
         };
@@ -214,7 +222,7 @@ pub(super) async fn exchange(
                     if session {
                         patience.unbounded();
                     }
-                    turn.set(Some(Turn::Began(local.then(Signals::new))));
+                    turn.began.set(local.then(Signals::new));
                     turned.notify_one();
                     Event::Began
                 }
@@ -227,7 +235,7 @@ pub(super) async fn exchange(
                 Err(_) => return Ok(uncertain(host, at)),
             },
             Ok(Ok(Some((Kind::NoPty, _)))) if replied => {
-                turn.set(Some(Turn::NoPty));
+                turn.no_pty.set(true);
                 turned.notify_one();
                 Event::NoPty
             }
@@ -237,7 +245,7 @@ pub(super) async fn exchange(
                     let line = said.map(|why| why.text.clone());
                     // A server that refused the command ran nothing.
                     let sent = ended.why.as_ref().is_none_or(|why| why.code != "command_refused");
-                    return Ok(End { ended, line, sent });
+                    return Ok(End { ended, line, sent, killed: false });
                 }
                 None => return Ok(uncertain(host, at)),
             },
@@ -261,17 +269,10 @@ pub(super) async fn exchange(
         let telling = tell.send(event);
         tokio::pin!(telling);
         tokio::select! {
-            stop = &mut up => return Ok(stopped(stop)),
+            stop = &mut up => return Ok(End::stopped(stop)),
             result = &mut telling => if result.is_err() { return Ok(uncertain(host, at)); }
         }
     }
-}
-
-fn stopped(stop: Stop) -> End {
-    if stop == Stop::Signal {
-        term::end_soon();
-    }
-    End::stopped(stop)
 }
 
 /// The end of a stream before the command could go.

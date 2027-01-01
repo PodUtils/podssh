@@ -71,6 +71,16 @@ impl Pty {
             .stdin(Stdio::from(slave.try_clone().expect("the pty's other end")))
             .stdout(Stdio::from(slave.try_clone().expect("the pty's other end")))
             .stderr(Stdio::from(slave));
+        // A run of the tests in the background of a shell ignores these two, and
+        // the program would take that over, as from `nohup`.
+        // SAFETY: two calls that are safe between fork and exec.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut command, || {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                libc::signal(libc::SIGQUIT, libc::SIG_DFL);
+                Ok(())
+            });
+        }
         let first = settings_of(&path);
         let child = command.spawn().expect("the program starts");
         // The program holds the other end now: once it ends, a read of the

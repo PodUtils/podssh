@@ -47,10 +47,17 @@ fn restore_saved() {
 }
 
 fn restore(when: libc::c_int) {
-    let saved = SAVED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let saved = *SAVED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(t) = saved {
         // SAFETY: `t` is a termios read by tcgetattr on the same descriptor.
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, &t) };
+        let back = unsafe { libc::tcsetattr(libc::STDIN_FILENO, when, &t) } == 0;
+        if !back {
+            // SAFETY: as above. The wait for the output broke off.
+            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &t) };
+        }
+        // Kept until here: `restore_now` finds it while another thread waits
+        // above for output that nobody takes.
+        SAVED.lock().unwrap_or_else(|e| e.into_inner()).take();
         super::set_raw_active(false);
     }
 }

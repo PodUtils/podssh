@@ -255,3 +255,47 @@ async fn the_answer_comes_soon_behind_the_input_and_loses_none_of_it() {
     assert_eq!((end.sent, end.ended.code, all == want), (true, 3, true));
     assert!((1..256 * 1024).contains(&before), "{before} bytes ahead of the answer");
 }
+
+/// A signal ends a session on a terminal also where the engine says in one
+/// breath that it runs and that it has no pty, and where the host takes no more
+/// input: the signals are caught then, and nothing else would end it.
+#[tokio::test]
+async fn a_signal_ends_a_session_whatever_the_engine_does() {
+    let at = Found::At("mux".into());
+    for round in 0..40 {
+        let full = round % 2 == 1;
+        let (socket, mut peer) = tokio::io::duplex(4096);
+        let (tell, mut events) = mpsc::channel(16);
+        let (typed, keys_in) = mpsc::channel(4);
+        let mut input = Some(keys_in);
+        let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+        let mut keys = Keys::none();
+        (keys.local, keys.session) = (true, true);
+        let mut patience = Patience::new("box1", None);
+        let ask = exchange(Box::new(socket), &at, &mut patience, "box1", &mut input, &mut kept, &mut keys, &tell);
+        let other = async {
+            Frames::default().next(&mut peer).await.unwrap().unwrap();
+            let reply = frame::encode(Kind::Reply, &frame::ok(serde_json::Map::new()));
+            let words = [frame::encode(Kind::Sent, &[]), reply, frame::encode(Kind::NoPty, &[])];
+            peer.write_all(&words.concat()).await.unwrap();
+            while !matches!(events.recv().await.unwrap(), Event::NoPty) {}
+            if full {
+                typed.send(vec![b'x'; 64 * 1024]).await.unwrap();
+                // Its first bytes are here, and the rest waits for ever.
+                peer.read_exact(&mut [0; 64]).await.unwrap();
+            }
+            // SAFETY: the session caught it before it said that it runs.
+            unsafe { libc::raise(libc::SIGTERM) };
+            std::future::pending::<()>().await
+        };
+        let ended = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::select! {
+                end = ask => end,
+                () = other => unreachable!(),
+            }
+        });
+        let end = ended.await.unwrap_or_else(|_| panic!("round {round}: the signal is lost"));
+        let end = end.map_err(|end| end.line).expect("it was sent");
+        assert!(end.killed && end.sent, "round {round}: {:?}", end.line);
+    }
+}
