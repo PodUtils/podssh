@@ -8537,12 +8537,20 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   `direct-tcpip` channel to the server's own address, and a login over it
   with the options of the first, so the same key and the same pinned host
   key. The address comes from `echo $SSH_CONNECTION`, asked once for each
-  machine when two commands first meet. Where the server refuses the forward,
+  machine when two commands first meet; the `sshd` of Windows is asked in the
+  words of `cmd.exe` and PowerShell too (T-1452). Where the server refuses the forward,
   one session carries the bytes, by socat, python3, nc or bash there, and the
   burst leaves it room. A failure is one line, and the next try waits 60 s.
   After a burst each connection keeps up to 8 sessions open. An inner
   connection that does not answer gets no new command. After 2 min with no
   more than the usual demand the unused ones end.
+- **A command beside an upload to Windows** (T-1340,
+  `crates/podssh-cli/src/mux/engine/inner_bulk.rs`): the `sshd` of Windows
+  notices the end of a command late while the same connection brings it a
+  large upload. When an upload passes 8 MiB/s, the engine opens one of the
+  connections above, and new commands go where no upload is; the upload stays
+  where it is. Where no such connection comes, or each is full, a command
+  takes the first one, as before. To other servers nothing changes.
 - **Both ways at once** (#455): each end of the local stream reads on while
   it writes, so a command that writes and reads much at once does not stop
   the stream. So does the control master (`crates/podssh-ssh/src/mux/mpump.rs`).

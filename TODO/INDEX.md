@@ -1457,3 +1457,5 @@ repository and CI).
 | [T-1448](ssh.md) | P2 | M | M10 | feature | done | Share a matching outer login in one mux process |
 | [T-1449](ssh.md) | P2 | S | M10 | measurement | done | Compare a warm command and thirty starts |
 | [T-1450](multi.md) | P2 | S | M10 | defect | open | At a restart on a busy host each waiting command reads the registry for itself |
+| [T-1451](ssh.md) | P2 | S | M10 | defect | open | How long a reply may take is the longest key exchange of the process |
+| [T-1452](ssh.md) | P2 | S | M10 | defect | open | The mux opens no further connection to a Windows server with its usual shell |

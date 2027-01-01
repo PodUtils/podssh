@@ -9547,6 +9547,12 @@ The share of slow connections, with its number, in `docs/STATUS.md`; and a repai
 the command). It is not podssh's end. The mux with `--direct` has it too (12 of 60 over 2 s, a dial program 18 of 60). Only bulk on a
 connection of its own helps; that is the repair to try.
 
+2027-01-01: the repair is right, measured on Windows Server 2022 with the code of beta.6, 100 commands on each connection in turn beside
+one upload. A second connection to the same `sshd`, three rounds: 102 to 109 ms at the median, 363 ms at worst, none over 1 s; on the
+connection of the upload 280 to 286 ms, 39 of 300 over 1 s, 2.4 s at worst. The second connection inside the first, as the mux has them:
+133 ms, 277 ms at worst; on the upload's 411 ms, 21 of 100 over 1 s. With the upload on the inner one it goes at a quarter of its rate:
+so the upload stays and the command moves.
+
 # T-1341: A slow reader of a fast server held three windows of memory
 
 **Source:** CI of the candidate of v1.1.0-beta.4 (`limits.slow_reader`), 2026-12-26, no issue
@@ -10036,3 +10042,58 @@ Check the process count and median warm time below two RTTs.
 ## Done
 
 2027-01-01, 285 ms, Linux, a stock sshd as the carrier: a warm command 298 ms, a plain login 294, stock 294. 100 MB down 27 MB/s, plain 31, stock 7. Up 6.8 MB/s on each. At 50 ms: down 114, 124 and 33 MB/s, up 36 on each. 30 machines are connected after 16.7 s with 4 dials at once and after 8.6 s with 8, over stock ssh after 20.1 and 10.2. On a real Windows podssh itself has 16.5 MiB private in one process, and a warm command takes 358 ms where a plain login takes 357.
+
+# T-1451: How long a reply may take is the longest key exchange of the process
+
+**Source:** the second reader of beta.6, 2027-01-01, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+How long the server may take for the reply to a request is measured by the longest key exchange of the whole process. After one machine on
+a slow road, each other machine of the same process waits as long for a server that gives no answer.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/reply.rs:23-28` at `765c2f526`: `EXCHANGE` only rises.
+
+## Approach
+
+Keep the time at the connection: russh measures its first key exchange, and each channel that a client opens knows it
+(`vendor/patches/russh/0034-first-exchange.patch`).
+
+## Prove
+
+`cargo test -p podssh-ssh --lib reply`: two machines in one process, the slow one first; each has the wait of its own road.
+
+# T-1452: The mux opens no further connection to a Windows server with its usual shell
+
+**Source:** read while T-1340 was repaired, 2027-01-01, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The engine asks the server's own address with `echo $SSH_CONNECTION`. `cmd.exe` and PowerShell, the usual shells of Windows' `sshd`, do not
+put that variable in, so more commands than `MaxSessions` wait for each other there.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/engine/inner.rs:323` at `765c2f526`.
+
+## Approach
+
+Ask a server that calls itself `OpenSSH_for_Windows` in the words of all three kinds of shell, and read the address past the names that a
+shell left as they are.
+
+## Prove
+
+The parser with the three answers, and on a Windows with PowerShell as the shell of `sshd`: 20 commands at once run on more than one
+connection.
