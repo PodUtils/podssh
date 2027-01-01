@@ -41,6 +41,18 @@ impl Write for Kept {
     }
 }
 
+/// An output on a full disk.
+struct Full;
+
+impl Write for Full {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::StorageFull.into())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// An output that takes nothing until the test lets it.
 struct Stuck(std_mpsc::Receiver<()>);
 
@@ -115,6 +127,29 @@ async fn an_output_that_takes_nothing_stops_no_input() {
     flood.abort();
 }
 
+/// A client that leaves ends the stream by its last word and then stdin: it is
+/// the one that left.
+#[tokio::test]
+async fn a_client_whose_last_word_ended_the_stream_is_the_one_that_left() {
+    let (near, far) = tokio::io::duplex(1 << 16);
+    let (stdin, input) = fed();
+    let copy = tokio::spawn(copy(near, input, Kept::default()));
+    drop(far);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    drop(stdin);
+    assert_eq!(ended(copy).await, End::Client);
+}
+
+#[tokio::test]
+async fn an_output_on_a_full_disk_is_no_reader_that_left() {
+    let (near, mut far) = tokio::io::duplex(1 << 16);
+    let (_stdin, input) = fed();
+    let copy = tokio::spawn(copy(near, input, Full));
+    far.write_all(b"a word").await.unwrap();
+    assert_eq!(ended(copy).await, End::Unwritten(io::ErrorKind::StorageFull));
+    assert!(moved());
+}
+
 /// The two threads, with each side's end first.
 #[cfg(unix)]
 mod threads {
@@ -161,5 +196,21 @@ mod threads {
         let (stdin, input) = fed();
         drop(stdin);
         assert_eq!(join(near, input, Kept::default()).unwrap(), End::Client);
+    }
+
+    #[test]
+    fn who_ended_it_is_said_as_it_was() {
+        let (near, far) = UnixStream::pair().unwrap();
+        let (stdin, input) = fed();
+        let copy = spawn(move || join(near, input, Kept::default()).unwrap());
+        drop(far);
+        std::thread::sleep(Duration::from_millis(30));
+        drop(stdin);
+        assert_eq!(copy.join().unwrap(), End::Client);
+
+        let (near, mut far) = UnixStream::pair().unwrap();
+        let (_stdin, input) = fed();
+        far.write_all(b"a word").unwrap();
+        assert_eq!(join(near, input, Full).unwrap(), End::Unwritten(io::ErrorKind::StorageFull));
     }
 }

@@ -8,7 +8,9 @@
 
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -24,6 +26,10 @@ const PIECES: usize = 4;
 /// whoever reads the stderr that ssh gave this process waits for its exit.
 const LINGER: Duration = if cfg!(windows) { Duration::ZERO } else { Duration::from_secs(1) };
 
+/// A client that leaves ends stdin and, by its last word, the stream too, in
+/// either order: for so long the end of the stream waits for that of stdin.
+const LEAVES: Duration = Duration::from_millis(200);
+
 /// Which side ended the copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -31,6 +37,24 @@ pub enum End {
     Client,
     /// The stream ended: the mux closed it.
     Stream,
+    /// stdout took no more, and not because its reader left: a full disk.
+    Unwritten(io::ErrorKind),
+}
+
+/// Whether a byte went either way.
+static MOVED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a byte of stdin was read, or one went to stdout.
+pub fn moved() -> bool {
+    MOVED.load(Ordering::SeqCst)
+}
+
+/// What a write to stdout that failed with `e` ended.
+fn unwritten(e: &io::Error) -> End {
+    match gone(e) {
+        true => End::Client,
+        false => End::Unwritten(e.kind()),
+    }
 }
 
 /// Copy this process's stdin and stdout to `stream`. The thread that reads
@@ -53,8 +77,6 @@ fn join(
     mut output: impl Write,
 ) -> io::Result<End> {
     use std::net::Shutdown;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
 
     let mut to_stream = stream.try_clone()?;
     let client_left = Arc::new(AtomicBool::new(false));
@@ -64,6 +86,7 @@ fn join(
         loop {
             match input.read(&mut piece) {
                 Ok(n @ 1..) => {
+                    MOVED.store(true, Ordering::SeqCst);
                     // The stream takes no more: its end is read below.
                     if to_stream.write_all(&piece[..n]).is_err() {
                         return;
@@ -87,8 +110,9 @@ fn join(
         match from_stream.read(&mut piece) {
             Ok(0) => break,
             Ok(n) => {
-                if output.write_all(&piece[..n]).and_then(|()| output.flush()).is_err() {
-                    end = End::Client;
+                MOVED.store(true, Ordering::SeqCst);
+                if let Err(e) = output.write_all(&piece[..n]).and_then(|()| output.flush()) {
+                    end = unwritten(&e);
                     break;
                 }
             }
@@ -97,8 +121,12 @@ fn join(
             Err(e) => return Err(e),
         }
     }
-    if client_left.load(Ordering::SeqCst) {
-        end = End::Client;
+    let until = Instant::now() + LEAVES;
+    while end == End::Stream && Instant::now() < until {
+        if client_left.load(Ordering::SeqCst) {
+            end = End::Client;
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
     Ok(end)
 }
@@ -138,7 +166,8 @@ where
     W: Write + Send + 'static,
 {
     let (mut from_stream, mut to_stream) = tokio::io::split(stream);
-    let mut input = reader(input)?;
+    let client_left = Arc::new(AtomicBool::new(false));
+    let mut input = reader(input, client_left.clone())?;
     let (output, mut written) = writer(output)?;
     let up = async {
         while let Some(piece) = input.recv().await {
@@ -170,7 +199,7 @@ where
     let end = {
         tokio::pin!(up, down);
         tokio::select! {
-            _ = &mut written => return Ok(End::Client),
+            end = &mut written => return Ok(end.unwrap_or(End::Client)),
             end = &mut down => end,
             sent = &mut up => match sent {
                 // ssh is gone. What the stream still gives is let go to
@@ -188,10 +217,18 @@ where
         }
     };
     drop(output);
-    if end.is_ok() {
-        let _ = written.await;
+    let Ok(mut end) = end else { return end };
+    if let Ok(why @ End::Unwritten(_)) = written.await {
+        return Ok(why);
     }
-    end
+    let until = Instant::now() + LEAVES;
+    while end == End::Stream && Instant::now() < until {
+        if client_left.load(Ordering::SeqCst) {
+            end = End::Client;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    Ok(end)
 }
 
 fn gone(e: &io::Error) -> bool {
@@ -199,17 +236,24 @@ fn gone(e: &io::Error) -> bool {
     matches!(e.kind(), BrokenPipe | ConnectionReset | ConnectionAborted | NotConnected | UnexpectedEof)
 }
 
-/// The pieces of `input`, read on a thread; the channel ends with it.
-fn reader<R: Read + Send + 'static>(mut input: R) -> io::Result<mpsc::Receiver<io::Result<Vec<u8>>>> {
+/// The pieces of `input`, read on a thread; the channel ends with it, and
+/// `ended` says so.
+fn reader<R: Read + Send + 'static>(
+    mut input: R,
+    ended: Arc<AtomicBool>,
+) -> io::Result<mpsc::Receiver<io::Result<Vec<u8>>>> {
     let (tx, rx) = mpsc::channel(PIECES);
     let read = move || {
         let mut piece = vec![0; CHUNK];
         loop {
             let got = match input.read(&mut piece) {
-                Ok(0) => return,
-                Ok(n) => Ok(piece[..n].to_vec()),
+                Ok(0) => return ended.store(true, Ordering::SeqCst),
+                Ok(n) => {
+                    MOVED.store(true, Ordering::SeqCst);
+                    Ok(piece[..n].to_vec())
+                }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) if gone(&e) => return,
+                Err(e) if gone(&e) => return ended.store(true, Ordering::SeqCst),
                 Err(e) => Err(e),
             };
             let failed = got.is_err();
@@ -222,21 +266,24 @@ fn reader<R: Read + Send + 'static>(mut input: R) -> io::Result<mpsc::Receiver<i
     Ok(rx)
 }
 
-/// Where the pieces of `output` go, and what ends once each was written: a
-/// thread that stops at the first write that fails.
+/// Where the pieces of `output` go, and what ends once each was written, or at
+/// the first write that failed, with what that ended: a thread.
 fn writer<W: Write + Send + 'static>(
     mut output: W,
-) -> io::Result<(mpsc::Sender<Vec<u8>>, tokio::sync::oneshot::Receiver<()>)> {
+) -> io::Result<(mpsc::Sender<Vec<u8>>, tokio::sync::oneshot::Receiver<End>)> {
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(PIECES);
     let (done, written) = tokio::sync::oneshot::channel();
     let write = move || {
+        let mut end = End::Client;
         while let Some(piece) = rx.blocking_recv() {
-            if output.write_all(&piece).and_then(|()| output.flush()).is_err() {
+            MOVED.store(true, Ordering::SeqCst);
+            if let Err(e) = output.write_all(&piece).and_then(|()| output.flush()) {
+                end = unwritten(&e);
                 break;
             }
         }
         drop(output);
-        let _ = done.send(());
+        let _ = done.send(end);
     };
     std::thread::Builder::new().name("mux-stdout".into()).spawn(write)?;
     Ok((tx, written))
