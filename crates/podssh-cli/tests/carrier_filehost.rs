@@ -403,7 +403,10 @@ fn a_session_of_ssh_goes_through_the_file_hosts_and_the_broker_with_equal_digest
         assert!(r.strange.is_empty(), "requests that no form explains: {:#?}", r.strange);
         assert_eq!(count(&r.uploads, FIRST), BUSY_AFTER, "the first host until it was busy: {r:#?}");
         assert!(count(&r.busy, FIRST) >= 1, "the first host answered 429: {r:#?}");
-        assert!(count(&r.fetches, FIRST) >= 1, "the first host's pieces read: {r:#?}");
+        // A link that said nothing for 30 s gives its session to the next one,
+        // and leaves its last piece at the host, unread.
+        let moved = err.contains("the session resumed after");
+        assert!(count(&r.fetches, FIRST) >= 1 || moved, "the first host's pieces read: {r:#?}");
         assert_eq!(r.bad_deletes, 0, "each delete with the piece's own token");
         assert_eq!((r.pages, r.missing), (0, 0), "no page for a file, no file twice: {r:#?}");
         if lab.real_ox0 {
