@@ -48,9 +48,14 @@ mod mirror;
 mod moving;
 // mv -r of a directory within one server (T-933).
 mod moving_dir;
+// Further connections for a large file (`--connections`, T-1309).
+pub mod more;
 pub mod operand;
 mod outcome;
+// How long a copy waits for its way after a break (T-1309).
+pub mod patience;
 pub(crate) mod pipe;
+mod pieces;
 pub mod plan;
 pub mod rate;
 mod report;
@@ -125,6 +130,9 @@ pub struct CpArgs {
     /// `--parallel K` of `cp` and `mv`: the files at once and the tasks of
     /// one file (T-141, T-297); with none, [`FILES_AT_ONCE`] files (T-474).
     pub parallel: Option<String>,
+    /// `--connections K` and `--retry-for DURATION` (T-1309).
+    pub connections: Option<String>,
+    pub retry_for: Option<String>,
     /// `--delta` of `cp` and `mv`: only the blocks that changed (T-142).
     pub delta: bool,
     /// `-r`, each `--exclude`, `--exclude-from` and `--dry-run` (T-143).
@@ -195,6 +203,8 @@ impl CpArgs {
             verb,
             sftp_options,
             parallel,
+            connections: many("connections").pop(),
+            retry_for: many("retry-for").pop(),
             delta: flag("delta"),
             recursive: flag("recursive"),
             excludes: many("exclude"),
@@ -356,6 +366,19 @@ fn run_copy(
         Err(why) => return refuse(verb, why, err, did),
     };
     rate::set(limit);
+    // One stream keeps a limit best, and its requests small (T-145).
+    if limit.is_some() && args.parallel.is_none() {
+        plan.shape.tasks = 1;
+    }
+    match more::parse(args.connections.as_deref()) {
+        Ok(count) => more::set(count),
+        Err(why) => return refuse(verb, why, err, did),
+    }
+    let wait = args.retry_for.as_deref().map(|t| crate::non_interactive::parse_duration("--retry-for", t)).transpose();
+    match wait {
+        Ok(wait) => patience::set(Some(wait.unwrap_or(patience::DEFAULT))),
+        Err(refusal) => return refused(verb, &refusal, err, did),
+    }
     plan.tree = match tree_of(args) {
         Ok(tree) => tree,
         Err(why) => return refuse_as(verb, why, err, did),

@@ -82,7 +82,9 @@ pub(crate) async fn up(
     // The files go several at once, as `cp -r` sends them with no
     // `--parallel` (T-474).
     let small = super::small::MOST;
-    let shape = Shape { files: FILES_AT_ONCE, small, keep: Keep { times: true, ..Keep::default() }, ..Shape::default() };
+    let tasks = super::pipe::TASKS;
+    super::patience::set(Some(super::patience::DEFAULT));
+    let shape = Shape { files: FILES_AT_ONCE, tasks, small, keep: Keep { times: true, ..Keep::default() }, ..Shape::default() };
     let (source, dest) = (Operand::Local(local.to_string()), Operand::Remote(far.clone()));
     let mut conn = Conn::Again { link, resolved, journal: Default::default() };
     tree_copy::copy(&mut conn, &source, &dest, false, tree, log, shape, false, &mut outcome).await;

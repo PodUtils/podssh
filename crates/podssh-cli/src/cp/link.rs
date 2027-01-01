@@ -47,6 +47,8 @@ pub struct Meter {
     /// The bits that the server gives a new file, as the connection's copies
     /// learned them (T-1387).
     pub new_files: super::bits::NewFiles,
+    /// The further connections of a large file (T-1309).
+    pub(super) more: Option<Arc<super::more::More>>,
 }
 
 impl Meter {
@@ -59,7 +61,7 @@ impl Meter {
     pub fn lasting(relay: Option<RelayStatus>, age: Option<std::time::Duration>) -> Meter {
         let budget = byte_budget(std::env::var(SESSION_BUDGET_ENV).ok().as_deref());
         let until = age.map(|age| std::time::Instant::now() + age);
-        Meter { relay, budget, until, new_files: Default::default() }
+        Meter { relay, budget, until, new_files: Default::default(), more: None }
     }
 
     /// Whether the relay carries the session: its tasks then share its room.
@@ -240,7 +242,8 @@ pub async fn open(resolved: &Resolved, log: &Arc<Log>, exec: bool) -> Result<Opt
             return Err(Failed::new(Fault::RelayUnreachable, format!("{host}: {e}")));
         }
     };
-    Ok(Some(Link { handles, road, meter: meter(resolved, relay), layer }))
+    let meter = Meter { more: super::more::of(resolved, log), ..meter(resolved, relay) };
+    Ok(Some(Link { handles, road, meter, layer }))
 }
 
 /// The meter of a session of `resolved`'s road: a tunnel of EICE ends at

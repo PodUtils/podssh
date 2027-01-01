@@ -4,8 +4,8 @@
 //! own session among them; each keeps its own record and side file (T-136).
 //! A break ends the files in flight where they are, and the next connection
 //! goes on with each from its record, as `session::attempts` goes on with
-//! one: at most [`TRIES`] connections in a row with no new byte, the relay
-//! opener's backoff between them. A file of more than one chunk waits, and
+//! one: for the time of [`Patience`] with no new byte, the relay
+//! opener's backoff between the tries. A file of more than one chunk waits, and
 //! goes after the others, alone, so that no more than K sessions share the
 //! connection: in chunks with `--parallel` (T-141), else in one stream with
 //! the whole room of the session. The answers keep the order of the files.
@@ -26,7 +26,8 @@ use super::journal::Journal;
 use super::link::{self, Link, Meter, Road};
 use super::operand::Operand;
 use super::pipe::Shape;
-use super::resume::{self, Before, Progress, TRIES};
+use super::patience::{Patience, Try};
+use super::resume::{self, Before, Progress};
 use super::session::{attempts_naming, named, shown, Answer};
 use super::transfer::{Cause, Failed};
 use super::{earlier, small};
@@ -154,20 +155,22 @@ pub(super) async fn files(
     let mut answers: Vec<Option<Answer>> = files.iter().map(|_| None).collect();
     let mut large = Vec::new();
     let mut waiting: Vec<Slot> = (0..files.len()).map(Slot::new).collect();
-    let (mut tries, mut looked) = (0u32, false);
+    let (mut patience, mut looked) = (Patience::new(), false);
     while !waiting.is_empty() {
         let current = match link.take() {
             Some(current) => current,
             None => match link::connect(resolved, log).await {
                 Ok(current) => current,
                 // The network, not an answer: try again, within the limit.
-                Err(f) if f.fault == Fault::RelayUnreachable && tries < TRIES => {
-                    tries += 1;
-                    pause(waiting.len(), &f.message, tries, log).await;
-                    continue;
-                }
                 // Each file that waits names its part, as one file's does.
-                Err(f) => {
+                Err(mut f) => {
+                    if f.fault == Fault::RelayUnreachable {
+                        if let Some(next) = patience.next() {
+                            pause(waiting.len(), &f.message, next, log).await;
+                            continue;
+                        }
+                        f = patience.over(f);
+                    }
                     for slot in waiting.drain(..) {
                         answers[slot.at] = Some(Err(named(f.clone(), slot.progress.as_ref(), true)));
                     }
@@ -206,22 +209,20 @@ pub(super) async fn files(
         // one that moved no byte still counts as an attempt.
         let spent = why.cause == Cause::Spent;
         if moved {
-            tries = 0;
+            patience.moved();
         }
-        if !(spent && moved) {
-            tries += 1;
+        if spent && moved {
+            log.verbose(&format!("{} files: {}; a new one goes on with them", waiting.len(), why.message));
+            continue;
         }
-        if tries > TRIES {
+        let Some(next) = patience.next() else {
+            let why = patience.over(why);
             for slot in waiting.drain(..) {
                 answers[slot.at] = Some(Err(named(why.clone(), slot.progress.as_ref(), true)));
             }
             break;
-        }
-        if spent {
-            log.verbose(&format!("{} files: {}; a new one goes on with them", waiting.len(), why.message));
-        } else {
-            pause(waiting.len(), &why.message, tries, log).await;
-        }
+        };
+        pause(waiting.len(), &why.message, next, log).await;
     }
     // The files of more than one chunk, alone: in chunks with --parallel
     // (T-141), else in one stream; and each file after a connection by exec.
@@ -261,10 +262,9 @@ async fn both(link: &Link, waiting: Vec<Slot>, run: &Run<'_>, shape: Shape) -> E
 }
 
 /// Say why the files wait, then wait the relay opener's backoff.
-async fn pause(files: usize, why: &str, tries: u32, log: &Log) {
-    let wait = podssh_relay::open::backoff(tries);
-    log.info(&format!("{files} files: {why}; a new connection in {:.1} s ({tries} of {TRIES})", wait.as_secs_f64()));
-    tokio::time::sleep(wait).await;
+async fn pause(files: usize, why: &str, next: Try, log: &Log) {
+    log.info(&format!("{files} files: {why}; a new connection in {:.1} s ({})", next.pause.as_secs_f64(), next.said));
+    tokio::time::sleep(next.pause).await;
 }
 
 /// The files of `waiting` over `link`, K at once: the connection's own SFTP

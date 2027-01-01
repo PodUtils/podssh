@@ -21,9 +21,10 @@ use podssh_ssh::sftp::{FileAttributes, Limits, OpenFlags, Pipeline, Reads, Sftp,
 use podssh_ssh::Connection;
 
 use super::gauge::Gauge;
-use super::link::Meter;
+use super::link::{self, Link, Meter};
+use super::more::More;
 use super::resume::Progress;
-use super::transfer::{self, Failed, Side};
+use super::transfer::{self, Cause, Failed, Side};
 use crate::exitmap::Fault;
 
 /// The bytes of each chunk.
@@ -52,10 +53,11 @@ pub fn share(pipe: Pipeline, tasks: usize, relay: bool) -> Pipeline {
 /// the file's gauge, which each task feeds (T-472).
 struct Shared<'a> {
     queue: Mutex<VecDeque<(u64, u64)>>,
+    /// Why a task ended early whose chunk another task takes.
+    lost: Mutex<Option<Failed>>,
     stop: Mutex<Option<Failed>>,
     progress: Mutex<&'a mut Progress>,
     size: u64,
-    meter: &'a Meter,
     bar: Mutex<Gauge>,
 }
 
@@ -63,15 +65,16 @@ impl<'a> Shared<'a> {
     /// The chunks of `size` that `progress` does not hold yet, and the tasks
     /// for them: as many as asked, one for each chunk at most. `name` is the
     /// source, as its progress line names it.
-    fn new(name: &str, size: u64, tasks: usize, progress: &'a mut Progress, meter: &'a Meter) -> (Shared<'a>, usize) {
+    fn new(name: &str, size: u64, tasks: usize, progress: &'a mut Progress) -> (Shared<'a>, usize) {
         progress.begin_chunks(CHUNK);
         let todo: VecDeque<(u64, u64)> =
             plan(size, CHUNK).into_iter().filter(|(at, _)| !progress.has_chunk(*at)).collect();
         let tasks = tasks.clamp(1, MOST_TASKS).min(todo.len().max(1));
         // The chunks that an earlier attempt brought count as done.
         let bar = Mutex::new(Gauge::new(name, size, size - todo.iter().map(|(_, len)| len).sum::<u64>()));
-        let (queue, stop, progress) = (Mutex::new(todo), Mutex::new(None), Mutex::new(progress));
-        (Shared { queue, stop, progress, size, meter, bar }, tasks)
+        let (queue, lost) = (Mutex::new(todo), Mutex::new(None));
+        let (stop, progress) = (Mutex::new(None), Mutex::new(progress));
+        (Shared { queue, lost, stop, progress, size, bar }, tasks)
     }
 
     /// `n` more bytes of a chunk are there.
@@ -81,13 +84,13 @@ impl<'a> Shared<'a> {
 
     /// The next chunk, while no task has failed and the relay session may
     /// carry it whole, with the room of the tasks' requests more.
-    fn take(&self) -> Option<(u64, u64)> {
+    fn take(&self, meter: &Meter) -> Option<(u64, u64)> {
         if self.stop.lock().unwrap().is_some() {
             return None;
         }
         let mut queue = self.queue.lock().unwrap();
         let (at, len) = *queue.front()?;
-        if let Some(spent) = self.meter.spent(len + u64::from(RELAY_ROOM)) {
+        if let Some(spent) = meter.spent(len + u64::from(RELAY_ROOM)) {
             drop(queue);
             self.fail(spent);
             return None;
@@ -105,12 +108,25 @@ impl<'a> Shared<'a> {
         self.progress.lock().unwrap().finish_chunk(at, CHUNK, self.size);
     }
 
-    /// Each task has ended: the first failure, or none.
-    fn end(self) -> Result<(), Failed> {
-        match self.stop.into_inner().unwrap() {
-            Some(failed) => Err(failed),
-            None => Ok(()),
+    /// A task whose session did not open or broke ends, and its chunk waits
+    /// for another: a server takes only so many sessions on a connection (10
+    /// with OpenSSH's), and one of two connections can die.
+    fn lose(&self, chunk: Option<(u64, u64)>, failed: Failed) {
+        if failed.cause != Cause::Broke {
+            return self.fail(failed);
         }
+        if let Some(chunk) = chunk {
+            self.queue.lock().unwrap().push_front(chunk);
+        }
+        self.lost.lock().unwrap().get_or_insert(failed);
+    }
+
+    /// Each task has ended: the first failure; or why chunks are left that no
+    /// task was there to take.
+    fn end(self) -> Result<(), Failed> {
+        let left = !self.queue.into_inner().unwrap().is_empty();
+        let lost = self.lost.into_inner().unwrap().filter(|_| left);
+        self.stop.into_inner().unwrap().or(lost).map_or(Ok(()), Err)
     }
 }
 
@@ -146,6 +162,23 @@ pub(super) fn read_at(file: &std::fs::File, at: u64, buf: &mut [u8]) -> std::io:
     Ok(done)
 }
 
+/// The connections to make besides the copy's own (`more`).
+fn further(meter: &Meter) -> impl Iterator<Item = &More> {
+    let more = meter.more.as_deref();
+    more.into_iter().flat_map(|more| std::iter::repeat_n(more, more.count))
+}
+
+/// One more connection; the copy goes on without one that does not come.
+async fn another(more: &More) -> Option<Link> {
+    match Box::pin(link::connect(&more.resolved, &more.log)).await {
+        Ok(link) => Some(link),
+        Err(failed) => {
+            more.log.verbose(&format!("one connection fewer: {}", failed.message));
+            None
+        }
+    }
+}
+
 /// Copy the chunks of `source` on the server into the local `temp`, with
 /// `tasks` tasks, each with its own SFTP session on `handle`.
 #[allow(clippy::too_many_arguments)]
@@ -164,13 +197,23 @@ pub async fn down(
         .write(true)
         .open(temp)
         .map_err(|e| Failed::new(Fault::CantCreate, format!("{shown}: {e}")))?;
-    let (shared, tasks) = Shared::new(source, size, tasks, progress, meter);
-    let each = (0..tasks).map(|_| down_task(handle, source, &local, &shown, &shared, pipe));
-    futures_util::future::join_all(each).await;
+    let (shared, tasks) = Shared::new(source, size, tasks, progress);
+    let on = |handle, meter| {
+        let each = (0..tasks).map(|_| down_task(handle, source, &local, &shown, &shared, pipe, meter));
+        futures_util::future::join_all(each)
+    };
+    let further = further(meter).map(|more| async {
+        if let Some(link) = another(more).await {
+            on(link.handle(), &link.meter).await;
+            link.close().await;
+        }
+    });
+    tokio::join!(on(handle, meter), futures_util::future::join_all(further));
     shared.end()
 }
 
 /// One task of [`down`]: chunks in turn, until none is left or one fails.
+#[allow(clippy::too_many_arguments)]
 async fn down_task(
     handle: &Connection,
     source: &str,
@@ -178,17 +221,18 @@ async fn down_task(
     shown: &str,
     shared: &Shared<'_>,
     pipe: Pipeline,
+    meter: &Meter,
 ) {
     // Its share of the room of the copy's session, which the road gave (T-662).
     let sftp = match Sftp::open(handle, Limits { in_flight: pipe.in_flight, ..Limits::default() }).await {
         Ok(sftp) => sftp,
-        Err(e) => return shared.fail(transfer::from_sftp(e, Side::Source)),
+        Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Source)),
     };
     let file = match sftp.open_file(source, OpenFlags::READ, FileAttributes::default()).await {
         Ok(file) => file,
-        Err(e) => return shared.fail(transfer::from_sftp(e, Side::Source)),
+        Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Source)),
     };
-    while let Some((at, len)) = shared.take() {
+    while let Some((at, len)) = shared.take(meter) {
         let end = at + len;
         let mut reads = Reads::new(&sftp, &file, at, pipe);
         let mut pos = at;
@@ -216,7 +260,7 @@ async fn down_task(
         match copied {
             Ok(()) => shared.done(at),
             Err(failed) => {
-                shared.fail(failed);
+                shared.lose(Some((at, len)), failed);
                 break;
             }
         }
@@ -241,13 +285,23 @@ pub async fn up(
 ) -> Result<(), Failed> {
     let shown = source.display().to_string();
     let local = std::fs::File::open(source).map_err(|e| Failed::new(Fault::NoInput, format!("{shown}: {e}")))?;
-    let (shared, tasks) = Shared::new(&shown, size, tasks, progress, meter);
-    let each = (0..tasks).map(|_| up_task(handle, &local, &shown, target, temp, &shared, pipe));
-    futures_util::future::join_all(each).await;
+    let (shared, tasks) = Shared::new(&shown, size, tasks, progress);
+    let on = |handle, meter| {
+        let each = (0..tasks).map(|_| up_task(handle, &local, &shown, target, temp, &shared, pipe, meter));
+        futures_util::future::join_all(each)
+    };
+    let further = further(meter).map(|more| async {
+        if let Some(link) = another(more).await {
+            on(link.handle(), &link.meter).await;
+            link.close().await;
+        }
+    });
+    tokio::join!(on(handle, meter), futures_util::future::join_all(further));
     shared.end()
 }
 
 /// One task of [`up`]: chunks in turn, until none is left or one fails.
+#[allow(clippy::too_many_arguments)]
 async fn up_task(
     handle: &Connection,
     local: &std::fs::File,
@@ -256,17 +310,18 @@ async fn up_task(
     temp: &str,
     shared: &Shared<'_>,
     pipe: Pipeline,
+    meter: &Meter,
 ) {
     // Its share of the room of the copy's session, which the road gave (T-662).
     let sftp = match Sftp::open(handle, Limits { in_flight: pipe.in_flight, ..Limits::default() }).await {
         Ok(sftp) => sftp,
-        Err(e) => return shared.fail(transfer::from_sftp(e, Side::Destination)),
+        Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Destination)),
     };
     let file = match sftp.open_file(temp, OpenFlags::WRITE, FileAttributes::default()).await {
         Ok(file) => file,
-        Err(e) => return shared.fail(transfer::from_sftp(e, Side::Destination)),
+        Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Destination)),
     };
-    while let Some((at, len)) = shared.take() {
+    while let Some((at, len)) = shared.take(meter) {
         let mut writes = Writes::new(&sftp, &file, at, pipe);
         let mut buf = vec![0u8; writes.block() as usize];
         let mut pos = at;
@@ -291,7 +346,7 @@ async fn up_task(
             Ok(()) => shared.done(at),
             Err(failed) => {
                 let _ = writes.finish().await;
-                shared.fail(failed);
+                shared.lose(Some((at, len)), failed);
                 break;
             }
         }
