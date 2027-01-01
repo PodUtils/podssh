@@ -6186,7 +6186,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
   (`crates/podssh-cli/src/cp/mod.rs:385`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:405`).
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:406`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP

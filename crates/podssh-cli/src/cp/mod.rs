@@ -402,6 +402,7 @@ fn run_copy(
             let _ = writeln!(err, "podssh {verb}: interrupted{by}{kept}");
             (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{by}{kept}")));
             runtime.shutdown_background();
+            gauge::interrupted(out, code);
             return code;
         }
     };
@@ -414,7 +415,11 @@ fn run_copy(
     if let Some((_, failed)) = &outcome.failed {
         (did.failure, did.error) = (Some(result::class(failed, &scope.record().facts)), Some(failed.message.clone()));
     }
-    report(&outcome, jsonl, out, &log, took)
+    let code = report(&outcome, jsonl, out, &log, took);
+    if timed_out {
+        gauge::interrupted(out, code);
+    }
+    code
 }
 
 /// Run each copy of the plan; `after` says what becomes of each source.

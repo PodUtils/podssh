@@ -260,7 +260,7 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     std::fs::write(home.join("f.bin"), &data).unwrap();
     let cache = home.join("cache");
     // 40000 Kbit/s: 5 MB/s, 6 s in all.
-    let mut first = cp(&home, port, &["-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None);
+    let mut first = cp(&home, port, &["--jsonl", "-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None);
     let mut child = first.env("PODSSH_CACHE_DIR", &cache).spawn().unwrap();
     // The interruption comes once the side file holds an offset past 0 (its
     // step is 4 MiB), so that the next run goes on from there, however slow
@@ -277,6 +277,13 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(130), "{err}");
     assert!(err.contains("interrupted; the partial copy stays at"), "{err}");
+    let lines = String::from_utf8(out.stdout).unwrap();
+    let last: serde_json::Value = serde_json::from_str(lines.lines().last().unwrap()).unwrap();
+    assert_eq!(
+        (last["event"].as_str(), last["partial"].as_bool(), last["code"].as_i64()),
+        (Some("summary"), Some(true), Some(130))
+    );
+    assert!(last["run_bytes"].as_u64().unwrap() > 0);
     let partial = std::fs::read_dir(&home)
         .unwrap()
         .filter_map(Result::ok)

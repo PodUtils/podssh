@@ -2741,13 +2741,13 @@ The edit distance alone suggests `doctor` for `example.org` and `cp` for
 
 ## `podssh cp`
 
-With `PODSSH_MUX_HOME` set, a bare registered machine name or alias in
-`cp`, `run`, `job`, `each` or `sftp` uses the home’s connection. The client
-checks the local server against the home’s known hosts file and requests
-no credentials. A user, port or connection option on the command line
-keeps the ordinary login. A single regular file over 8 MiB in `cp` can
-use a separate login on the registered primary route with its pinned key.
-A lost command reply gives no license to repeat the command.
+With `PODSSH_MUX_HOME` set, `cp`, `run`, `job`, `each` and `sftp` use the
+home’s connection for a bare registered machine name or alias. The client checks
+the home’s known hosts file and requests no credentials. A user, port or connection
+option keeps the ordinary login. Files over 8 MiB can use a separate login on the
+registered primary route with its pinned key. Large streamed copies between registered
+machines also use separate logins. A submitted command whose reply is lost has an
+unknown outcome. The client never submits that command a second time.
 
 `podssh cp SRC... DST` copies files between this host and a server over
 SFTP (`crates/podssh-ssh/src/sftp/`), or by exec when the server has no
@@ -3083,8 +3083,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   rate, `files` (copied, renamed and unchanged) and separate counts.
   Treat names as JSON strings, including escaped line breaks. Read byte
   and file counts as 64-bit integers. An `error` has a stable `kind`
-  and numeric `code`. A signal, an overall timeout or a failure before
-  the copy begins can end the stream without a summary.
+  and numeric `code`. A handled signal or overall timeout gives a summary with `partial: true`,
+  its exit code, and the progress totals known at cancellation. A forced kill can end the stream at any event.
 - **The summary** (T-472). At its end a run of `cp` or `mv`, and the copy
   of `podssh run`, says on one line at the default level what it did:
   `3 copied (3.1 MiB), 2 unchanged, 1 skipped, 1 failed, in 12.0 s (264.5

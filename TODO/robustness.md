@@ -5918,7 +5918,7 @@ Read at `25d667a`:
 
 1. `crate::output` gains two hooks (`crates/podssh-cli/src/output.rs:30`, `crates/podssh-cli/src/output.rs:42`):
    `aside`, a failed write to stdout beside the checked writer (cp's progress objects,
-   `crates/podssh-cli/src/cp/gauge.rs:306`), which `deliver` counts as the answer's own; and `instead`, the words that
+   `crates/podssh-cli/src/cp/gauge.rs:323`), which `deliver` counts as the answer's own; and `instead`, the words that
    replace `deliver`'s plain line, for a command that did something lasting. Thread-local: each command and its
    current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
    stays no failure, wherever it was seen.

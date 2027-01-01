@@ -194,6 +194,23 @@ fn with_run<T>(f: impl FnOnce(&mut Run) -> T) -> Option<T> {
     run.as_mut().map(f)
 }
 
+/// A handled cancellation drops the copy future and its list of verified files.
+pub(super) fn interrupted(out: &mut dyn Write, code: i32) {
+    if mode() != Mode::Json {
+        return;
+    }
+    if let Some(summary) = with_run(|run| {
+        let took = run.started.elapsed();
+        serde_json::json!({
+            "event": "summary", "partial": true, "code": code,
+            "run_bytes": run.sent, "files": run.ended, "total_files": run.count(),
+            "rate": rate(run.sent, took), "seconds": took.as_secs_f64()
+        })
+    }) {
+        let _ = writeln!(out, "{summary}");
+    }
+}
+
 /// A new run of the same mode: each command of `podssh sftp` (`get`, `put`)
 /// is a run of its own, so that its line counts its own files and bytes,
 /// not those of the commands before it (T-828).
