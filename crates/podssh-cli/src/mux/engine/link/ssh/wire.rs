@@ -155,4 +155,36 @@ mod tests {
             assert_eq!(peer.read(&mut [0]).await.unwrap(), 0, "the road still holds its socket");
         }
     }
+
+    /// Exercise the real layer on a live link. The node must see CLOSE
+    /// before the carriage drops the link, even when the login failed.
+    #[tokio::test(start_paused = true)]
+    async fn the_mux_cut_sends_close_to_the_keeper() {
+        use podssh_relay::session::{client, far, keep::Keeper, Ask, End, OsEntropy, Role, Settings};
+        let settings = Settings::default();
+        let (link, node) = tokio::io::duplex(4096);
+        let (target, mut peer) = tokio::io::duplex(16);
+        let serving = tokio::spawn(async move {
+            let keeper = Keeper::new(settings.resume_deadline);
+            let accepted = far::accept(node, Role::NODE, settings, &keeper.sessions, &mut OsEntropy).await.unwrap();
+            let ended = keeper.run_new(accepted, target).await;
+            assert!(matches!(ended.end, End::Closed(ref why) if why.is_empty()), "{ended:?}");
+            assert_eq!(keeper.kept(), 0);
+        });
+        let client = client::start(link, Ask::New, settings, &mut OsEntropy).await.unwrap();
+        let (near, app) = tokio::io::duplex(16);
+        let road = Carriage::spawn(async move {
+            crate::layered::roads::run(client, app, |_| std::future::pending(), |_| {}).await;
+        });
+        let wire = Wire::new();
+        let mut login = wire.watch(near);
+        let cut = Cut(wire, Some(road));
+        login.write_u8(1).await.unwrap();
+        assert_eq!(peer.read_u8().await.unwrap(), 1);
+        drop(cut);
+        assert!(login.read_u8().await.is_err());
+        drop(login);
+        tokio::time::timeout(CARRIAGE_WAIT, serving).await.unwrap().unwrap();
+        assert_eq!(peer.read(&mut [0]).await.unwrap(), 0);
+    }
 }
