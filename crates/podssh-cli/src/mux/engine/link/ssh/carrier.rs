@@ -93,7 +93,7 @@ pub(super) async fn open(
         .get_or_try_init(|| async {
             let dial = dial_program::dial_with(&slot.key.program, said.clone(), env).await.map_err(failure)?;
             let wire = Wire::new();
-            let cut = Cut(wire.clone());
+            let cut = Cut(wire.clone(), None);
             let mut outer = hop.clone();
             outer.load = podssh_ssh::pace::Load::Shared;
             outer.window_cap = window::cap(podssh_ssh::pace::Road::Program);
