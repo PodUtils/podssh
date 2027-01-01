@@ -371,7 +371,11 @@ async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<End
     let mut files = files;
     let stream_only = lines.is_some() && !retain;
     let output = std::cell::RefCell::new((lines, None));
+    let file_error = std::cell::Cell::new(None);
     let emit = |i: usize, end: &Ended, did: Option<&host::Ran>| {
+        if let Some(why) = did.and_then(|ran| ran.output_error.as_ref()) {
+            file_error.set(Some(std::io::Error::other(format!("{}: {why}", plans[i].label))));
+        }
         let mut state = output.borrow_mut();
         let (Some(to), failure) = &mut *state else { return };
         if failure.is_some() {
@@ -407,7 +411,7 @@ async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<End
             emit(i, end, None);
         }
     }
-    let unwritten = writer.await.ok().flatten().or(output.into_inner().1);
+    let unwritten = writer.await.ok().flatten().or(output.into_inner().1).or(file_error.into_inner());
     (ends, unwritten)
 }
 

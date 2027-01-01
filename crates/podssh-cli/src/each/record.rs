@@ -128,6 +128,7 @@ mod tests {
     fn ran(facts: Facts, kept: Option<Kept>) -> Ran {
         Ran {
             sent: false,
+            output_error: None,
             record: Record { stdin: 0, stdout: 4, stderr: 5, facts },
             took: Duration::from_millis(12),
             kept,

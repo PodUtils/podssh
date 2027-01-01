@@ -46,4 +46,9 @@ fn output_is_private_and_previous_results_survive() {
     assert_eq!(run("echo ran").status.code(), Some(73));
     assert!(!files[0].exists());
     assert_eq!(fs::read(&files[2]).unwrap(), b"previous");
+    fs::remove_file(&files[2]).unwrap();
+    let collision = format!("printf previous > '{}'", files[2].display());
+    let result = run(&collision);
+    assert_eq!(result.status.code(), Some(74));
+    assert_eq!(fs::read(&files[2]).unwrap(), b"previous");
 }

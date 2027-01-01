@@ -150,6 +150,7 @@ fn shell_only(resolved: &mut Resolved) -> Result<(), Refusal> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ran {
     pub sent: bool,
+    pub output_error: Option<String>,
     pub record: Record,
     pub took: Duration,
     pub kept: Option<Kept>,
@@ -262,16 +263,16 @@ pub(crate) async fn ran(
         (ended, progress.get() || podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested)
     });
     let (((ended, sent), record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
-    let kept = drained.unwrap_or_else(|why| {
-        plan.log.error(&why);
-        None
-    });
-    if let (Some(path), Some(code)) = (status_file, ended.code()) {
-        if let Err(why) = out::status(&path, code).await {
-            plan.log.error(&why);
-        }
+    let (kept, mut output_error) = match drained {
+        Ok(kept) => (kept, None),
+        Err(why) => (None, Some(why)),
+    };
+    if let (Some(path), Some(code)) = (status_file, ended.code())
+        && let Err(why) = out::status(&path, code).await
+    {
+        output_error.get_or_insert(why);
     }
-    (ended, Ran { sent, record, took: started.elapsed(), kept })
+    (ended, Ran { sent, output_error, record, took: started.elapsed(), kept })
 }
 
 /// A relay token before the fan-out, so that the hosts read the one that the
