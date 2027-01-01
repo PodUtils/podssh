@@ -1,6 +1,6 @@
 #![cfg(target_os = "linux")]
 #[allow(dead_code)]
-#[path = "../../../.work/mux-read2/line.rs"]
+#[path = "mux_end/line.rs"]
 mod line;
 mod mux_home_kit;
 
@@ -25,7 +25,7 @@ fn switches(pid: i32) -> u64 {
 fn measure() {
     let lab = mux_home_kit::Lab::new(1).unwrap();
     let rt = mux_home_kit::runtime();
-    let (road, _) = line::Line::of(&lab, "m1", &rt);
+    let (road, _) = line::Line::with_delay(&lab, "m1", &rt, std::time::Duration::from_millis(35));
     lab.start();
     road.slow.store(true, std::sync::atomic::Ordering::SeqCst);
     let mut samples = Vec::new();
