@@ -15,13 +15,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench-warm"))
 from lab import Lab, clean_env
 
 
-def run(args, work, lab):
+def prepare(work, lab):
+    """Pin the throwaway server at the forwarder for all three clients."""
     bench.PORT = lab.route["copy"]
     bench.FAR_IP = socket.inet_ntoa((0x7f000001).to_bytes(4, "big"))
     (work / "user").symlink_to(lab.key)
     pin = lab.known.read_text().split(maxsplit=1)[1]
     (work / "known").write_text(f"[{bench.FAR_IP}]:{bench.PORT} {pin}")
+
+
+def run(args, work, lab):
+    prepare(work, lab)
     programs = {"cp": str(args.binary.resolve())}
+    if args.before:
+        programs["before"] = str(args.before.resolve())
     for kind in args.kind.split(","):
         src = work / kind
         (bench.big(args.size << 20) if kind == "big" else bench.many(2000, 40))(src)
@@ -51,6 +58,7 @@ def run(args, work, lab):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("binary", type=Path)
+    p.add_argument("--before", type=Path, help="earlier binary, selected by before in --tools")
     p.add_argument("--kind", default="big,small")
     p.add_argument("--net", default="285:0,50:0,1:0,285:1,50:1,1:1")
     p.add_argument("--size", type=int, default=1024)
