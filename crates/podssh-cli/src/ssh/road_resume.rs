@@ -142,7 +142,7 @@ impl Roads<'_> {
                 return (start, going);
             }
             if self.a_last(*kind) {
-                (start, within_sweep(&self.carried, going))
+                (start, swept(&self.carried, going))
             } else {
                 (start, going)
             }
@@ -301,11 +301,23 @@ async fn resumed<'r>(
             lock(carried).swept_at(Instant::now());
             say("no road of the session's own answers: the last fallbacks are tried too");
         }
-        raced((list, kinds)).await
+        raced((stagger(list), kinds)).await
     };
     // The road that carried the session waits for a whole try of the own ones,
     // so that one that is back takes the session, also a slow one.
     attempt(own, late, at, if each { OWN_AHEAD } else { RESUME_ATTEMPT }, last).await
+}
+
+/// A dial can finish without a greeting. Give the next fallback a
+/// turn then, but keep the open link in the race until it speaks or
+/// its own greeting times out. Only the winner sends a resume.
+fn stagger(mut list: Vec<(Start, Going<'_>)>) -> Vec<(Start, Going<'_>)> {
+    for (start, _) in list.iter_mut().skip(1) {
+        if matches!(start, Start::WhenAllFailed) {
+            *start = Start::After(LAST_ATTEMPT);
+        }
+    }
+    list
 }
 
 /// The race of `own(late)` alone until `at`; from then on a fresh race of
@@ -357,7 +369,7 @@ async fn attempt<'r>(
 
 /// `going`, a last fallback, when it starts within [`SWEEP`] of the first
 /// last fallback of the race; else a true line, and nothing sent.
-fn within_sweep<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
+fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
     Box::pin(async move {
         let now = Instant::now();
         let first = *lock(carried).sweep.get_or_insert(now);
@@ -368,22 +380,6 @@ fn within_sweep<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> 
             ));
         }
         going.await
-    })
-}
-
-/// An open socket need not have a node behind it. Give its first byte
-/// its own wait, leaving the next fallback a turn in this sweep.
-fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
-    Box::pin(async move {
-        let link = within_sweep(carried, going).await?;
-        let greeted = tokio::time::timeout(LAST_ATTEMPT, client::greeted(link))
-            .await
-            .map_err(|_| format!("no greeting in {} s", LAST_ATTEMPT.as_secs()))?
-            .map_err(|e| podssh_ws::text::said(&e))?;
-        if let Some(why) = greeted.unheard() {
-            return Err(why.to_string());
-        }
-        Ok(Road::Greeted(Box::new(greeted.rewound())))
     })
 }
 
