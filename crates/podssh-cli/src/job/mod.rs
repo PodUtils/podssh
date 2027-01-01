@@ -21,7 +21,7 @@
 //! go to files of a private directory, so that they outlive the job too.
 //!
 //! **With `--no-tmux`, the user's choice** (T-481), a runner under nohup
-//! holds the job: it is the command's parent, and alone signals it, when a
+//! holds the job: it is the command's parent, and signals its group, when a
 //! file of `stop` asks; no call signals a process ID read from a file.
 //!
 //! **Exit codes are those of `podssh ssh`**: 64 a usage error and 78 a
@@ -35,6 +35,7 @@ pub mod events;
 pub mod far;
 pub mod fetch;
 pub mod follow;
+pub mod launch;
 pub mod list;
 mod machine;
 pub mod notify;
@@ -319,8 +320,8 @@ pub(crate) fn unexpected(host: &str, line: &str) -> String {
 /// One call on one connection: `start`, `list`, `log` or `stop`.
 async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &mut dyn Write) -> Result<(), String> {
     match action {
-        Action::Start { command, plain, request_id, json, split } => {
-            machine::start(handle, host, command, (*plain, *split), request_id.as_deref(), *json, out).await
+        Action::Start { command, plain, request_id, json, options } => {
+            machine::start(handle, host, command, (*plain, options), request_id.as_deref(), *json, out).await
         }
         Action::List { json: true } | Action::Activity | Action::Status(_) => {
             let id = match action {
@@ -364,7 +365,8 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             }
         }
         Action::Log(id, stream, None, _) => {
-            match far::stream(handle, host, &["log", id.as_str(), stream], "out", out, false, &mut None).await? {
+            let mut sink = follow::Sink::new(out, false);
+            match far::stream(handle, host, &["log", id.as_str(), stream], "out", &mut sink, false, &mut None).await? {
                 far::Streamed::Out => Ok(()),
                 far::Streamed::Other(line) => {
                     if let Some(why) = far::refusal(host, &line) {

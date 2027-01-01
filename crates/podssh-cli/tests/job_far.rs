@@ -23,6 +23,8 @@
 #![cfg(unix)]
 
 mod cleanup;
+#[path = "job_harness/heartbeat.rs"]
+mod heartbeat;
 mod job_harness;
 mod ssh_harness;
 

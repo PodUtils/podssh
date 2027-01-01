@@ -21,7 +21,7 @@ shift 2 || exit 64
 case $0 in
 */*) cd "${0%/*}" || exit 1 ;;
 esac
-q=$(pwd)
+q=$PWD
 [ "$m" = - ] || printf '%s\n' "$m"
 
 say() {
@@ -170,7 +170,7 @@ runner_up() {
     alive podssh-runner && return 0
     held && return 0
     if [ "$1" = plain ]; then
-        away sh "$q/jobs.sh" - runner plain
+        away "$(command -v setsid 2>/dev/null)" sh "$q/jobs.sh" - runner plain
     else
         quotable && command -v tmux >/dev/null 2>&1 &&
             tmux new-session -d -s podssh-runner "exec sh '$q/jobs.sh' - runner" </dev/null 2>/dev/null
@@ -227,17 +227,15 @@ start | submit)
         }
     fi
     layout=${6:-combined}
+    script=${8:-}
+    cap=${9:-}
+    [ -z "$cap" ] || rotation_tools
     reserve_start "$1" "$2" "$3" "$kind" "${5:-once}"
     mkdir "$1" || {
         say "failed to make $q/$1"
         exit 0
     }
-    if [ -n "${7:-}" ]; then
-        printf '%s\n' "$7" >"$1/mark" || { say "failed to mark job"; exit 0; }
-    fi
-    if [ "$layout" = split ]; then
-        : >"$1/stdout" && : >"$1/stderr" || { say "failed to prepare the job logs"; exit 0; }
-    fi
+    prepare_launch "$1" "$7" || { say "failed to prepare launch"; exit 0; }
     printf '%s\n' "$3" >"$1/cmd" || {
         rm -rf "$1"
         say "failed to write $q/$1/cmd"
@@ -272,6 +270,7 @@ job)
     start_command
     wait "$kid"
     s=$?
+    finish_logs
     record_time ended
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"
@@ -354,12 +353,12 @@ page | log)
         check_offset "$3"
         if [ -n "${4:-}" ]; then
             need head
-            say out
-            [ ! -f "$file" ] || tail -c "+$(($3 + 1))" "$file" | head -c "$4"
+            say "out $offset"
+            [ ! -f "$file" ] || tail -c "+$((offset - base + 1))" "$file" | head -c "$4"
             exit $?
         fi
-        say out
-        [ ! -f "$file" ] || tail -c "+$(($3 + 1))" "$file"
+        say "out $offset"
+        [ ! -f "$file" ] || tail -c "+$((offset - base + 1))" "$file"
         exit $?
     fi
     if [ -f "$file" ]; then
@@ -387,7 +386,7 @@ follow)
     n=$2
     if [ "$n" = end ]; then
         n=0
-        [ -f "$file" ] && n=$(size "$file")
+        [ -f "$file" ] && n=$((base + $(size "$file")))
     fi
     case $n in
     '' | *[!0-9]*)
@@ -396,10 +395,16 @@ follow)
         ;;
     esac
     check_offset "$n"
-    say "out $n"
+    say "out $offset"
+    n=$((offset - base))
+    if [ -f "$d/cap" ]; then
+        tail -c "+$((n + 1))" "$file" || exit 1
+        [ -f "$d/status" ] || sleep 1
+        exit 0
+    fi
     p=$d/follow.$$
     t=0
-    while [ "$t" -lt 20 ]; do
+    while [ "$t" -lt "${4:-20}" ]; do
         ended=
         [ -f "$d/status" ] && ended=yes
         g=0

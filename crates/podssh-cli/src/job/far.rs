@@ -8,6 +8,7 @@
 //! there. The answer comes after a random marker, so that text which a login
 //! prints first is never read as an answer.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ use crate::ssh::resolve::Resolved;
 /// The far script: the functions of the jobs with no tmux (T-481), then the
 /// rest and each action, as one file on the host.
 pub const SCRIPT: &str = concat!(
+    include_str!("rotation.sh"),
     include_str!("processes.sh"),
     include_str!("metadata.sh"),
     include_str!("far_notmux.sh"),
@@ -144,7 +146,7 @@ pub(crate) async fn stream(
     host: &str,
     words: &[&str],
     head: &str,
-    out: &mut dyn std::io::Write,
+    out: &mut super::follow::Sink<'_>,
     gone_ends: bool,
     words_after: &mut Option<String>,
 ) -> Result<Streamed, String> {
@@ -165,7 +167,12 @@ pub(crate) async fn stream(
                 line = None;
                 match said.strip_prefix(head) {
                     Some("") => *words_after = Some(String::new()),
-                    Some(after) if after.starts_with(' ') => *words_after = Some(after[1..].to_string()),
+                    Some(after) if after.starts_with(' ') => {
+                        if let Ok(at) = after[1..].parse() {
+                            out.advance(at)?;
+                        }
+                        *words_after = Some(after[1..].to_string());
+                    }
                     _ => other = Some(said),
                 }
                 rest

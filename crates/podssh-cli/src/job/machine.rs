@@ -24,7 +24,7 @@ pub(super) async fn start(
     handle: &Connection,
     host: &str,
     command: &str,
-    (plain, split): (bool, bool),
+    (plain, options): (bool, &launch::Options),
     request: Option<&str>,
     json_output: bool,
     out: &mut dyn Write,
@@ -33,11 +33,22 @@ pub(super) async fn start(
     let name = list::dir_name(now_ms(), &id);
     let kind = if plain { "plain" } else { "tmux" };
     let mode = if request.is_some() || json_output { "reserve" } else { "once" };
-    let layout = if split { "split" } else { "combined" };
+    let layout = if options.split { "split" } else { "combined" };
     let lines = far::lines(
         handle,
         host,
-        &["start", &name, "-", command, kind, mode, layout, &format!("{:032x}", rand::random::<u128>())],
+        &[
+            "start",
+            &name,
+            "-",
+            command,
+            kind,
+            mode,
+            layout,
+            &format!("{:032x}", rand::random::<u128>()),
+            &options.script,
+            &options.limit,
+        ],
     )
     .await;
     let first = lines.as_ref().ok().and_then(|lines| lines.first());

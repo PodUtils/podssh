@@ -2,13 +2,13 @@
 //! file stays short.
 
 pub const JOB: &[&str] = &[
-    "job log --since OFFSET --limit BYTES bounds a single read. Continue with next from its cursor record.",
+    "job start --log-max BYTES rotates two parts per stream using a pipe. lost_bytes counts evicted bytes across streams. A cursor behind the retained log gets a gap record with lost_bytes and next. job log --follow --jsonl gives heartbeat records while the job runs. job log --since OFFSET --limit BYTES bounds a single read. Continue with next from its cursor record.",
     "JSON reason / code: accepted / 0, usage / 64, configuration / 78, output / 74, failed / 255, unknown / 255 (inspect the id before retrying).",
     "job start --id ID accepts eight hex digits. A private receipt survives stop. A replay of the same command and runner returns the accepted id, and a different request using that id fails. Preserve the remote request directory for as long as retry is possible. With --json, start returns schema, id, reason, code and replay (true for a previous acceptance). An uncertain send returns unknown and id. Query job status or retry the same id. Recognized JSON calls return reason and code on failure.",
     "job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), started_s and ended_s (remote epoch seconds at launch and finish), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. Above 128 the shell wait status can be ambiguous. signal is then maybe and exit_code is null. For example both exit 143 and signal 15 give status 143. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.",
-    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with grep -z, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.",
+    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with a grep that supports NUL-delimited records, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.",
     "job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.",
-    "job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.",
+    "job start takes a single command string for sh or a program with literal arguments. Use --argv for a single program or --shell to join words for sh. --cwd selects the directory and --env accepts a name and value joined by an equals sign and can be repeated. Request receipts keep these values, so avoid secrets. job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.",
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \
      and prints the ID on stdout: 8 hex digits. When stdout cannot take it, start and submit exit 74; the line names \
      the job, its ID and its host. The job runs on after the connection ends. The command runs in sh, \
@@ -89,10 +89,13 @@ pub const JOB: &[&str] = &[
      a file of the host cannot be read.",
 ];
 
-/// The variable of the hook's URL, in ENVIRONMENT (T-1186).
+/// Variables read or set by job commands.
 pub(super) const VARIABLES: &[(&[&str], &str)] = &[(
     &["PODSSH_NOTIFY_URL"],
     "The URL that podssh job events posts each blocked event to, with --status-protocol. Unset or blank: no hook. \
       It is no argv, so other users of the host cannot see it. --notify-url and --notify-url-file win over it. \
       A bad URL gives 78 and the line names this variable alone.",
+), (
+    &["PODSSH_JOB"],
+    "A random mark set by the remote runner and inherited by job processes. On Linux the runner uses it to find descendants after they leave their original process group.",
 )];

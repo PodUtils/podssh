@@ -67,6 +67,10 @@ fn a_bad_command_line_is_64_before_anything_connects() {
         (&["job", "wait", "a,b", "abcd1234"][..], "gives 2 hosts"),
         // T-481: --no-tmux goes with the two that start a job.
         (&["job", "--no-tmux", "list", "web1"][..], "--no-tmux goes with podssh job start or submit"),
+        (&["job", "start", "web1", "--log-max", "0", "--", "true"][..], "--log-max"),
+        (&["job", "start", "web1", "--env", "PODSSH_JOB=x", "--", "true"][..], "--env"),
+        (&["job", "start", "web1", "--env", "X;bad=a", "--", "true"][..], "--env"),
+        (&["job", "start", "web1", "--argv", "--shell", "--", "true"][..], "choose"),
         // T-485: the flags of log --follow.
         (&["job", "--follow", "stop", "web1", "abcd1234"][..], "--follow goes with podssh job log"),
         (&["job", "--from-end", "log", "web1", "abcd1234"][..], "--from-end goes with podssh job log --follow"),

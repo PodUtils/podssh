@@ -59,6 +59,18 @@ impl<'a> Sink<'a> {
         Ok(())
     }
 
+    pub fn advance(&mut self, at: u64) -> io::Result<()> {
+        if let Some(next) = self.cursor {
+            if at > next {
+                self.event(&json!({"schema":1, "event":"gap", "lost_bytes":at-next, "next":at}))?;
+                self.cursor = Some(at);
+            } else if at < next {
+                return Err(io::Error::other("log cursor went backwards"));
+            }
+        }
+        Ok(())
+    }
+
     pub fn checkpoint(&mut self) -> io::Result<()> {
         self.event(&json!({"schema": 1, "event": "cursor", "next": self.cursor}))
     }
@@ -208,7 +220,7 @@ async fn watch(
         let from = place.from.map_or_else(|| "end".to_string(), |n| n.to_string());
         let mut start = None;
         sink.came = 0;
-        let words = ["follow", id, from.as_str(), place.stream];
+        let words = ["follow", id, from.as_str(), place.stream, if sink.jsonl { "1" } else { "20" }];
         let called = far::stream(handle, host, &words, "out", &mut *sink, true, &mut start).await;
         if sink.gone {
             return Some(gone(sink, host, id, log));
@@ -257,6 +269,13 @@ async fn watch(
             return Some(EXIT_FAILURE);
         };
         place.state = Some(state.clone());
+        if sink.jsonl
+            && !matches!(state.as_str(), "done" | "lost")
+            && let Err(error) = sink.event(&json!({"event":"heartbeat","id":id,"state":state}))
+        {
+            log.error(&error.to_string());
+            return Some(crate::exitmap::sysexits::EX_IOERR);
+        }
         match (state.as_str(), status) {
             // The status can come just after a call's last read of the
             // output, with the job's last bytes: one more call, which begins

@@ -22,6 +22,17 @@ fn on_path(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join(name)).find(|p| p.is_file())
 }
 
+fn recorded_pid(path: &Path) -> u32 {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if let Some(pid) = fs::read_to_string(path).ok().and_then(|s| s.trim().parse::<u32>().ok()) {
+            return pid;
+        }
+        assert!(std::time::Instant::now() < until);
+        std::thread::yield_now();
+    }
+}
+
 fn exercise(shell: &Path) {
     let dir = std::env::temp_dir().join(format!("job-machine-{:016x}", rand::random::<u64>()));
     fs::create_dir(&dir).unwrap();
@@ -84,6 +95,9 @@ fn exercise(shell: &Path) {
     assert_eq!(job["stdout_bytes"], 3);
     assert_eq!(job["stderr_bytes"], 3);
     assert_eq!(job["bytes"], 6);
+    let mut combined = start.to_vec();
+    combined.remove(0);
+    assert_eq!(call("start", &combined).status.code(), Some(255));
     assert!(job["started_s"].as_u64().unwrap() <= job["ended_s"].as_u64().unwrap());
     assert!(job["signal"].is_null());
     let listed = json("list", &["--json"]);
@@ -97,6 +111,52 @@ fn exercise(shell: &Path) {
     assert_eq!(json("start", &start)["replay"], true);
     assert_eq!(fs::read(dir.join("count")).unwrap(), b"run\n");
 
+    fs::create_dir(dir.join("job dir")).unwrap();
+    let literal = [
+        "--json",
+        "--no-tmux",
+        "--cwd",
+        "job dir",
+        "--env",
+        "A=first",
+        "--env",
+        "B=second",
+        "--",
+        "sh",
+        "-c",
+        r#"printf '%s' "$A:$B:$1:$2" > result"#,
+        "sh",
+        "",
+        "a ' $B; *\n\\n\n",
+    ];
+    let run = json("start", &literal);
+    let run_id = run["id"].as_str().unwrap();
+    successful(call("wait", &[run_id, "--timeout", "20s"]));
+    let store = dir.join(".podssh/jobs");
+    let folder = fs::read_dir(&store)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().ends_with(run_id))
+        .unwrap();
+    assert!(folder.join("out").is_file());
+    for file in ["stdout", "stderr", "o.pipe", "e.pipe", "out.pipe"] {
+        assert!(!folder.join(file).exists());
+    }
+    assert_eq!(fs::read(dir.join("job dir/result")).unwrap(), b"first:second::a ' $B; *\n\\n\n");
+    successful(call("stop", &[run_id]));
+    let run = json("start", &["--json", "--no-tmux", "--log-max", "6", "--", "printf 1234567890"]);
+    let run_id = run["id"].as_str().unwrap();
+    successful(call("wait", &[run_id, "--timeout", "20s"]));
+    let status = json("status", &[run_id, "--json"]);
+    assert_eq!(status["job"]["lost_bytes"], 6);
+    assert_eq!(successful(call("log", &[run_id])), b"7890");
+    let page = successful(call("log", &[run_id, "--since", "0", "--limit", "2"]));
+    let rows: Vec<Value> = String::from_utf8(page).unwrap().lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+    assert_eq!(rows[0]["lost_bytes"], 6);
+    assert_eq!(rows[1]["at"], 6);
+    assert_eq!(rows.last().unwrap()["next"], 8);
+    successful(call("stop", &[run_id]));
     for (cmd, code) in [("exit 143", 143), ("kill -TERM $$", 143), ("exit 128", 128)] {
         let reply = json("start", &["--json", "--no-tmux", "--", cmd]);
         let id = reply["id"].as_str().unwrap();
@@ -119,14 +179,7 @@ fn exercise(shell: &Path) {
         let reply = json("start", &["--json", "--no-tmux", "--", cmd]);
         let id = reply["id"].as_str().unwrap();
         successful(call("wait", &[id, "--timeout", "20s"]));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let pid = loop {
-            if let Some(pid) = fs::read_to_string(dir.join("orphan")).ok().and_then(|s| s.trim().parse::<u32>().ok()) {
-                break pid;
-            }
-            assert!(std::time::Instant::now() < until);
-            std::thread::yield_now();
-        };
+        let pid = recorded_pid(&dir.join("orphan"));
         let status = json("status", &[id, "--json"]);
         let activity = json("activity", &["--json"]);
         let stop = json("stop", &[id, "--json"]);
@@ -141,6 +194,14 @@ fn exercise(shell: &Path) {
         if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
             assert!(stat.contains(") Z "));
         }
+
+        // An orphan can keep the rotation pipe open after the direct child exits.
+        let command = "(setsid sh -c 'echo $$ > pipe-writer; exec sleep 60' </dev/null &)";
+        let reply = json("start", &["--json", "--no-tmux", "--log-max", "1024", "--", command]);
+        let id = reply["id"].as_str().unwrap();
+        let pid = recorded_pid(&dir.join("pipe-writer"));
+        let stop = json("stop", &[id, "--json"]);
+        assert!(stop["processes"]["ended"].as_array().unwrap().contains(&Value::from(pid)));
     }
 }
 

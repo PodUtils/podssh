@@ -41,6 +41,11 @@ pub struct JobArgs {
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
     pub since: Option<String>,
     pub limit: Option<String>,
+    pub argv: bool,
+    pub shell: bool,
+    pub env: Vec<String>,
+    pub cwd: Option<String>,
+    pub log_max: Option<String>,
     pub split: bool,
     pub request_id: Option<String>,
     pub stdout: bool,
@@ -81,6 +86,11 @@ impl JobArgs {
             no_tmux: flag("no-tmux"),
             since: one("since"),
             limit: one("limit"),
+            argv: flag("argv"),
+            shell: flag("shell"),
+            env: m.get_many::<String>("env").into_iter().flatten().cloned().collect(),
+            cwd: one("cwd"),
+            log_max: one("log-max"),
             split: flag("split"),
             request_id: one("id"),
             stdout: flag("stdout"),
@@ -100,10 +110,9 @@ impl JobArgs {
 /// What a command line of `job` asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Start the command now: its words joined with spaces, as OpenSSH
-    /// joins them, for sh on the host; `plain` with `--no-tmux` (T-481).
+    /// Start the command now, keeping literal arguments in options; `plain` with `--no-tmux` (T-481).
     Start {
-        split: bool,
+        options: super::launch::Options,
         request_id: Option<String>,
         json: bool,
         command: String,
@@ -245,6 +254,11 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
+        (args.argv, "--argv", &["start"][..]),
+        (args.shell, "--shell", &["start"][..]),
+        (!args.env.is_empty(), "--env", &["start"][..]),
+        (args.cwd.is_some(), "--cwd", &["start"][..]),
+        (args.log_max.is_some(), "--log-max", &["start"][..]),
         (args.split, "--split", &["start"][..]),
         (args.request_id.is_some(), "--id", &["start"][..]),
         (args.json, "--json", &["list", "start", "stop", "status", "activity"][..]),
@@ -298,8 +312,14 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
     let (words, plain) = (args.words.as_slice(), args.no_tmux);
     match (sub, words) {
         ("start", _) => Ok(Action::Start {
-            split: args.split,
-            command: command(sub, words, args.dashed)?,
+            command: if (args.argv || (!args.shell && words.len() > 1)) && words.iter().any(|w| w.contains('\n')) {
+                // Only the display row is single-line. The runner gets the original words.
+                let display = words.iter().map(|w| w.replace('\n', "\\n")).collect::<Vec<_>>();
+                command(sub, &display, args.dashed)?
+            } else {
+                command(sub, words, args.dashed)?
+            },
+            options: super::launch::options(args)?,
             plain,
             json: args.json,
             request_id: args.request_id.as_deref().map(id).transpose()?,

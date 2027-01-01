@@ -210,6 +210,17 @@ impl Far {
     /// `podssh job SUB HOST WORDS...` with each line of its stdout and the
     /// time it came, within `limit`: (exit code, the lines, stderr).
     pub fn job_lines(&self, sub: &str, words: &[&str], limit: Duration) -> (i32, Vec<(Instant, String)>, String) {
+        self.job_lines_with(sub, words, limit, |_| {})
+    }
+
+    /// Observe each line while the client still has its connection.
+    pub fn job_lines_with(
+        &self,
+        sub: &str,
+        words: &[&str],
+        limit: Duration,
+        mut on_line: impl FnMut(&str) + Send + 'static,
+    ) -> (i32, Vec<(Instant, String)>, String) {
         use std::io::{BufRead, Read};
         let host = self.host();
         let mut args = vec![sub, host.as_str()];
@@ -220,6 +231,7 @@ impl Far {
             let mut seen = Vec::new();
             for line in std::io::BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
+                on_line(&line);
                 seen.push((Instant::now(), line));
             }
             seen

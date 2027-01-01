@@ -120,11 +120,14 @@ runs() {
 # own where setsid is there, so that a server which ends the call's process
 # group at its end ends none of them.
 away() {
-    if command -v setsid >/dev/null 2>&1; then
-        nohup setsid "$@" </dev/null >/dev/null 2>&1 &
-    else
-        nohup "$@" </dev/null >/dev/null 2>&1 &
-    fi
+    session_tool=$1
+    shift
+    case $session_tool in
+    '') nohup "$@" </dev/null >/dev/null 2>&1 & ;;
+    */*) nohup setsid "$@" </dev/null >/dev/null 2>&1 & ;;
+    # A standalone shell can run an applet that an external nohup cannot find.
+    *) nohup sh -c 'exec setsid "$@"' sh "$@" </dev/null >/dev/null 2>&1 & ;;
+    esac
 }
 
 # Start the job of directory $1 with no tmux: its runner, told whether
@@ -133,8 +136,9 @@ loose() {
     printf 'plain\n' >"$1/kind" || return 1
     printf 'running\n' >"$1/state" || return 1
     lw=alone
-    command -v setsid >/dev/null 2>&1 && lw=lead
-    away sh "$q/jobs.sh" - plain "$1" "$lw"
+    session_tool=$(command -v setsid 2>/dev/null)
+    [ -z "$session_tool" ] || lw=lead
+    away "$session_tool" sh "$q/jobs.sh" - plain "$1" "$lw"
     printf '%s\n' "$!" >"$1/pid.start" || : # The runner may already have executed the command.
 }
 
@@ -153,13 +157,15 @@ start_command() {
     record_time started
     mark=
     if [ -f "$d/mark" ]; then IFS= read -r mark <"$d/mark" || exit 1; fi
-    if [ -f "$d/stdout" ]; then
-        PODSSH_JOB=$mark sh -c "$c" </dev/null >"$d/stdout" 2>"$d/stderr" &
+    prepare_output
+    if [ -n "$errors" ]; then
+        run_child </dev/null >"$output" 2>"$errors" &
     else
-        PODSSH_JOB=$mark sh -c "$c" </dev/null >"$d/out" 2>&1 &
+        run_child </dev/null >"$output" 2>&1 &
     fi
     kid=$!
-    born=$(birth "$kid" 2>/dev/null) && printf '%s\n' "$born" >"$d/child.birth"
+    born=
+    read_birth "$kid" 2>/dev/null && born=$birth_ticks && printf '%s\n' "$born" >"$d/child.birth"
     printf '%s\n' "$kid" >"$d/child.pid"
 }
 
@@ -174,7 +180,8 @@ start_command() {
 runplain() {
     d=$q/$1
     IFS= read -r c <"$d/cmd" || exit 1
-    runner_ticks=$(birth "$$" 2>/dev/null) && printf '%s\n' "$runner_ticks" >"$d/runner.birth"
+    runner_ticks=
+    read_birth "$$" 2>/dev/null && runner_ticks=$birth_ticks && printf '%s\n' "$runner_ticks" >"$d/runner.birth"
     printf '%s\n' "$$" >"$d/pid"
     g=
     [ "$2" = lead ] && leads && g=yes
@@ -198,7 +205,8 @@ runplain() {
         done
     ) </dev/null >/dev/null 2>&1 &
     tick=$!
-    tick_ticks=$(birth "$tick" 2>/dev/null)
+    tick_ticks=
+    read_birth "$tick" 2>/dev/null && tick_ticks=$birth_ticks
     n=-1
     while :; do
         asked=
@@ -225,6 +233,7 @@ runplain() {
     if [ -z "$runner_ticks" ] || { read_birth "$tick" 2>/dev/null && [ "$birth_ticks" = "$tick_ticks" ]; }; then
         kill -KILL "$tick" 2>/dev/null
     fi
+    finish_logs
     record_time ended
     put "$d" status "$s"
     printf 'done\n' >"$d/state"
@@ -234,6 +243,8 @@ runplain() {
 # stop is asked: 15 s while its runner runs, 5 s while none does (it is
 # lost, and nothing can end its command); 1 when it still runs at the end.
 halt() {
+    # An escaped writer can hold a rotation pipe open after the direct child exits.
+    if [ -f "$1/cap" ]; then stop_marks || return 1; fi
     n=0
     while [ ! -f "$1/status" ]; do
         if runs "$1"; then
