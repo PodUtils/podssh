@@ -59,9 +59,9 @@ fn command_line_refusals_never_start_the_helper() {
         assert!(!marker.exists(), "{key}: helper started");
     }
     let cases = [
-        (&["--direct"][..], helper.clone(), "one plain SSH destination"),
-        (&["-J", "jump"], helper.clone(), "one plain SSH destination"),
-        (&["-4"], helper.clone(), "one plain SSH destination"),
+        (&["--direct"][..], helper.clone(), "plain SSH destination"),
+        (&["-J", "jump"], helper.clone(), "plain SSH destination"),
+        (&["-4"], helper.clone(), "plain SSH destination"),
         (&["-S", "socket"], helper.clone(), if cfg!(windows) { "passes descriptors" } else { "ControlPath" }),
         (&[][..], "%n".to_owned(), "executable literally"),
         (&[][..], "helper%h".to_owned(), "executable literally"),

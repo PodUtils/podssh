@@ -177,15 +177,15 @@ impl Consents {
         let sha256 = digest(&file, &asked.host, asked.keyword, &asked.command);
         let (host, keyword, command) = (asked.host.clone(), asked.keyword.to_string(), asked.command.clone());
         record.allowed.push(Entry { file, host, keyword, sha256, command });
-        let text = serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?;
+        let text = serde_json::to_vec_pretty(&record).map_err(|e| podssh_ws::text::said(&e))?;
         podssh_relay::cache::replace_private(path, &text, 0o600, false).map(|_| ()).map_err(said)
     }
 }
 
 fn read(path: &Path) -> Result<Record, String> {
     let text = podssh_relay::cache::read_private_up_to(path, MOST)?;
-    let record: Record =
-        serde_json::from_str(&text).map_err(|e| format!("{} is no record of podssh: {e}", path.display()))?;
+    let record: Record = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is no record of podssh: {}", path.display(), podssh_ws::text::said(&e)))?;
     match record.schema {
         1 => Ok(record),
         other => Err(format!("{} is of version {other}, which this podssh does not know", path.display())),

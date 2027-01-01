@@ -142,7 +142,11 @@ async fn run(words: &[String], quiet: bool) -> Result<Vec<u8>, String> {
     let hearing = life.stderr().map(|errors| tokio::spawn(said.clone().hear(errors)));
     let mut lines = Vec::new();
     let work = async {
-        (&mut stdout).take(MOST + 1).read_to_end(&mut lines).await.map_err(|e| format!("broke: {e}"))?;
+        (&mut stdout)
+            .take(MOST + 1)
+            .read_to_end(&mut lines)
+            .await
+            .map_err(|e| format!("broke: {}", podssh_ws::text::said(&e)))?;
         if lines.len() as u64 > MOST {
             return Err(format!("wrote more than {} KiB", MOST >> 10));
         }
