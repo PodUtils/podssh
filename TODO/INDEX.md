@@ -1461,3 +1461,4 @@ repository and CI).
 | [T-1452](ssh.md) | P2 | S | M10 | defect | open | The mux opens no further connection to a Windows server with its usual shell |
 | [T-1453](ssh.md) | P1 | S | M10 | test | open | GitHub's gate passes some 80 programs of the relay's tests without running them |
 | [T-1454](ssh.md) | P3 | S | M10 | defect | open | On Windows a relay that is down for a moment loses the resumable layer for a day |
+| [T-1455](ssh.md) | P2 | S | M10 | defect | open | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |

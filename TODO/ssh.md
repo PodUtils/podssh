@@ -9553,6 +9553,19 @@ connection of the upload 280 to 286 ms, 39 of 300 over 1 s, 2.4 s at worst. The 
 133 ms, 277 ms at worst; on the upload's 411 ms, 21 of 100 over 1 s. With the upload on the inner one it goes at a quarter of its rate:
 so the upload stays and the command moves.
 
+## Done
+
+2027-01-01. Beside an upload of more than 8 MiB/s to a server that calls itself `OpenSSH_for_Windows` the engine has one more connection
+inside the first, and new commands go there (`crates/podssh-cli/src/mux/engine/inner_bulk.rs`); the upload stays where it is, and keeps its
+mark for 5 s, as it can stand still. The ping before a command goes the same way. Where no such connection comes, or all are full, a
+command takes the first one. To other servers nothing changes.
+Windows Server 2022, the code of beta.6 and this one in turns, 3 rounds of 60 commands beside an upload of 400 MB after the other: p95 279 ms
+against 915, over 1 s none against 6, the worst 605 ms against 1,649; an upload alone 108 MB/s against 102, two at once 52 each against 57 (67 against 62
+in an earlier round). In 600 commands more, 3 took over 1 s, the worst 1.7 s: they went out in the moment in which the next upload began on
+their connection, which nobody can know.
+Tests: `mux_inner::a_command_beside_an_upload_to_windows_has_a_connection_of_its_own` (an sshd with that name, and one without),
+`inner_bulk`, `wire::rate_tests`.
+
 # T-1341: A slow reader of a fast server held three windows of memory
 
 **Source:** CI of the candidate of v1.1.0-beta.4 (`limits.slow_reader`), 2026-12-26, no issue
@@ -10070,6 +10083,11 @@ Keep the time at the connection: russh measures its first key exchange, and each
 
 `cargo test -p podssh-ssh --lib reply`: two machines in one process, the slow one first; each has the wait of its own road.
 
+## Done
+
+2027-01-01. `Channel::first_exchange` of the vendored russh (`0034-first-exchange.patch`); the wait for a reply reads it. The test
+`reply::tests::a_slow_machine_gives_its_wait_to_no_other_one`: 795 of 795 of `podssh-ssh` passed on Linux.
+
 # T-1452: The mux opens no further connection to a Windows server with its usual shell
 
 **Source:** read while T-1340 was repaired, 2027-01-01, no issue
@@ -10097,6 +10115,11 @@ shell left as they are.
 
 The parser with the three answers, and on a Windows with PowerShell as the shell of `sshd`: 20 commands at once run on more than one
 connection.
+
+## Done
+
+2027-01-01, Windows Server 2025 with PowerShell as the shell of `sshd` and its `MaxSessions` of 10, 14 commands of 6 s at once, two
+rounds: 10.2 and 10.5 s, and 16.1 and 16.3 s with the code of beta.6, whose log says "the server names no address of its own".
 
 # T-1453: GitHub's gate passes some 80 programs of the relay's tests without running them
 
@@ -10153,3 +10176,34 @@ socket), so that a refusal is one, and let the test hold there too.
 ## Prove
 
 `cargo test -p podssh-cli --test relay_offer_read` on Windows, with the exception for Windows gone.
+
+# T-1455: On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns
+
+**Source:** the known limits of `v1.1.0-beta.5` and `v1.1.0-beta.6`, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A client of a mux on Windows that finds the one waiting instance of its pipe taken sleeps 50 ms and tries again, for 5 s. In a burst of
+commands most wait, and on a busy host one can be refused with `sent` false.
+
+## Premise
+
+- Measured, 2027-01-01, Windows Server 2025, 50 bursts of 8 clients that open the pipe with no pause, `v1.1.0-beta.6`: the second to eighth
+  client found no instance in 48 to 50 of the 50, at the pipe of a mux, at that of a home and at its guard's.
+
+## Approach
+
+Eight instances wait, and a client that finds none tries again after 1, 2, 4 and at most 50 ms.
+
+## Prove
+
+The same bursts: no client without an instance; and `win_pipe::tests::a_burst_of_clients_waits_for_nobody` on Windows.
+
+## Done
+
+2027-01-01. The same bursts on the same machine: 0 of 50 for each client at each of the three pipes (`crates/podssh-cli/src/mux/win_pipe.rs`).
