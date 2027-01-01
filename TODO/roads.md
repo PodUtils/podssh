@@ -9958,7 +9958,7 @@ Read at `2042200`:
 - No code of podssh speaks STUN (searched); the TURN road would bring a STUN codec (T-621, its step 2).
 - The measured sandbox refuses UDP: `docs/target-environment.md:23` says "EPERM", so there the line is
   unknown.
-- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:147` for `UdpSocket`),
+- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:148` for `UdpSocket`),
   which `scripts/check-repo.py:289` reads.
 
 ## Approach
@@ -11557,7 +11557,7 @@ connection held ahead in the process and its renewal, and typed errors for 64, 6
 Also, from the gap list of ToolKit's wrappers (2026-12-31): the headers and a cookie come from a command, the relay dials lazily
 (`?dial=lazy`), a redirect is refused, a proxy with a CA of its own works, and a keepalive goes while a send is blocked. The same road
 as a `ProxyCommand` form `wss:URL` with header files serves a portal that is not podportal, so that no helper process runs for each
-machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:69`).
+machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:71`).
 
 ## Prove
 

@@ -10126,18 +10126,52 @@ its existing connection.
 Select `--jump-login none` for the first jump or `--login-method none`
 for the destination. Each sends only the SSH none request, even after
 a successful key login on a previous connection. Refusal ends that login.
-No agent is contacted or forwarded for it. Other hops keep their methods.
+No key, agent or password is offered for it. Other hops keep their methods.
 
 ### A program to the first jump
 
-Give `-J USER@HOP --jump-proxy 'exec:PROGRAM ARGS' --jump-login none
---jump-host-key SHA256:HASH` to ssh or mux start. The same words go after
-`--` of mux add or change and inside each quoted `--fallback`. Each way
-stands alone. The program uses the first hop's %n, %h and %p. Its login
-uses no credential. Give `--jump-host-key any` only when the transport
-itself identifies the carrier. This accepts an unknown or changed carrier.
-The final host still needs the strict exec pin file above or the machine
-key of mux add. An implicit earlier jump is refused.
+A dial program can carry SSH to a first server (the carrier), behind which
+the machine itself has its SSH server on the loopback. podssh then does both
+logins itself, with no stock ssh, no shell and no file for each machine:
+
+```
+podssh mux add --home DIR NAME --host-key KEYFILE.pub -- -F none -J USER@HOP \
+  --jump-proxy "exec:'C:\Program Files\Dial\dial.exe' tunnel --id ID" \
+  --jump-login none --jump-host-key any --dial-env NAME=VALUE \
+  -i C:/keys/id -p 2222 user@127.0.0.1
+podssh mux start --home DIR --all --processes solo --wait 120
+```
+
+- `USER@HOP` is the user at the carrier and a name for it. The name goes
+  into messages, and to the program as `%h`, `%n` and `%p`. It is not looked up.
+- `exec:` is followed by the program and its arguments, split by the quotes
+  `"` and `'` alone. A backslash stays as it is. Name the program itself, not
+  a script or a `.cmd`.
+- `user@127.0.0.1` and `-p` name the machine as the carrier sees it. `-i` and
+  `--host-key` are for it alone. Nothing of the carrier's rules holds for it.
+- `--jump-login none` and `--jump-host-key` are both needed. Give
+  `SHA256:HASH`, the carrier's fingerprint. Give `any` only where the program
+  itself makes sure which host it reaches: it takes an unknown or changed
+  carrier, and records nothing. A carrier that answers in the place of the
+  machine is refused, as it does not have the machine's key.
+
+`podssh ssh` and `mux start` with a handle take the same words. There is no
+home then, so the machine's key comes from a file: give
+`-o StrictHostKeyChecking=yes -o UserKnownHostsFile=FILE
+-o GlobalKnownHostsFile=none`. podssh writes nothing into it. The words also
+go into a `--fallback`, which stands alone: each way has its own carrier, key
+rule and environment. An implicit earlier jump is refused.
+
+In a mux:
+
+- The carrier is kept in use: a question goes out after 15 s with no byte of
+  it, also where the machine behind it says nothing.
+- A line that stands still is a pause. A command waits up to 5 minutes for a
+  silent connection beside another one that answers, and up to
+  `--silent-limit` (10 minutes by default) in all. It is lost when the program
+  ends, or closes its output: then the answer is that it may still run.
+- 8 logins at most are under way at one carrier. A usual sshd drops some from
+  the eleventh on.
 
 ### Environment of a dial program
 
@@ -10150,25 +10184,33 @@ Set it before starting the guard, including after a restart. An already
 running guard does not see changes in the caller's shell.
 
 For secrets give `--dial-env-file ABSOLUTE_PATH`. Make this file private
-to the account. Each dial reads it again after the command line settings.
-Use UTF-8, up to 64 KiB, one literal NAME=VALUE per line. Later entries
-win. Only the path is saved. Restore the file before restarting. With
-a file or a required inherited variable, the program's stderr is discarded
-to keep private values out of diagnostics. Its exit status still counts.
+to the account: one that others can read is refused. Each dial reads it
+again after the command line settings. Use UTF-8, up to 64 KiB, one literal
+NAME=VALUE per line. Later entries win. Only the path is saved. Restore the
+file before restarting. With a file or a required inherited variable, the
+program's stderr is discarded to keep private values out of diagnostics. Its
+exit status still counts.
 
 On Windows the jump program starts detached with three redirected handles
-and no console. Use a native program that works with pipes alone. Existing
+and no console. Use a native program that works with pipes alone. A console
+program that it starts by itself would get a window of its own. Existing
 destination ProxyCommands retain their hidden console.
 
-For machines in one mux process add `--share-carrier` to each participating
-way after `--`. Up to 32 simultaneous destination connections can share
-a login with the same expanded program, environment, first hop, pin and
-handshake settings. The shared program gets no PODSSH_MUX_MACHINE. More
-connections start another carrier. One break affects all channels on it.
-Each machine reconnects independently. Commands are never replayed by
-the carrier. Leave this off when the dialer depends on the machine name.
+### One carrier for several machines
 
-Quote the entire program with double quotes **inside** the fallback string.
+Where several servers are behind one carrier, as a container and a guest in
+it, add `--share-carrier` to the way of each. Ways with the same program,
+arguments, environment, first hop, key rule and handshake settings then share
+one login at the carrier, up to 32 connections. So the second machine saves
+that login. Each machine keeps its own key, user and host key, and a fault of
+one is nothing to the others. The end of the carrier ends each connection on
+it, and each comes back by itself over one new carrier. A carrier that stands
+still takes no new login. The program gets no PODSSH_MUX_MACHINE: leave the
+flag off where it needs that.
+
+Only double quotes group the words of a fallback string, also a path with
+spaces after `-i`. Quote the entire program with them **inside** the string,
+and a program path with spaces inside that with `'`.
 For example, pass `--fallback '-J USER@HOP --jump-proxy "exec:PROGRAM ARGS" --jump-login none --jump-host-key any -i KEY USER@TARGET'`
 before the primary way's `--`. Give paths that are valid from the mux home.
 

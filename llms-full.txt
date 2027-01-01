@@ -12333,11 +12333,26 @@ podssh mux
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
   line, as in podssh ssh. A reader that went away, as head does, is no failure:
-  the command's status stays. -t asks for a pty, on Unix only. With a mux of a
-  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS bounds the
-  wait for the result and blocked output. Expiry before submission gives 75.
-  After submission an uncertain result gives 255, kind unknown. With no such
-  option it waits as long as it takes.
+  the command's status stays. With a mux of a home and on Windows, --wait
+  SECONDS or -o ConnectTimeout=SECONDS bounds the wait for the result and
+  blocked output. Expiry before submission gives 75. After submission an
+  uncertain result gives 255, kind unknown. With no such option it waits as
+  long as it takes.
+
+  A TERMINAL: podssh mux exec HOST, with no command, opens the login shell of
+  HOST through the mux. It has a pty where stdin is a terminal. -t asks for a
+  pty for a command too. With no terminal here -t gets none and says so, and
+  -tt gets one all the same. -T asks for none. An empty command, as from a
+  variable with nothing in it, is refused (64). While the session runs the
+  terminal is raw: Ctrl-C and each other key go to HOST, and so does each
+  change of the window's size. At the start of a line ~. ends the session, ~?
+  lists the escapes and ~~ sends one ~. -e CHAR takes another character, and -e
+  none takes none. The terminal is put back at each end: the end of the shell,
+  ~., a lost connection, the end of the mux, and SIGTERM, SIGHUP, SIGINT or
+  SIGQUIT. Only SIGKILL leaves it raw, as with ssh. An end that is not the
+  shell's gives 255. --wait bounds the start of such a session, and not the
+  session. --record FILE keeps what it shows, for podssh play; it needs a mux
+  of a home, or Windows.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
@@ -12441,7 +12456,8 @@ podssh mux
   spellings separate even when Windows ignores case. Its access list lets this
   user alone open it, and no client of another host is taken; the mux closes a
   client of another user, and a client gives no command to a pipe of another
-  user (77). exec carries the bytes of the command over the pipe, with no pty.
+  user (77). exec carries the bytes of the command and of a terminal over the
+  pipe.
 
   A HOME: with --home DIR, or PODSSH_MUX_HOME, each subcommand speaks of the
   muxes of the installation at DIR, and of no others. start makes DIR when it
@@ -12453,8 +12469,7 @@ podssh mux
   has the logs of its muxes, mux-PID.log; a start removes those of a mux that
   ended which are older than 7 days. DIR/cache has accepted-keys.txt and
   kex-first.txt of its logins (see FILES). OpenSSH's ssh -S does not work with
-  it, and -t of exec is refused. With no mux of HOST there, the exit code is 69
-  in place of 255.
+  it. With no mux of HOST there, the exit code is 69 in place of 255.
 
   STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of
   ssh_config on stdout. It is for a mux of a home, and for each mux on Windows.
@@ -12524,21 +12539,29 @@ podssh mux
   exec gives 255 and kind unknown. The command itself can exit with 69, 75 or
   77. Check the result before deciding whether anything ran.
 
-  FIRST JUMP: after -- of add or change, or inside each --fallback, use -J
-  USER@HOP --jump-proxy exec:PROGRAM --jump-login none --jump-host-key
-  SHA256:HASH. Double quotes group the program and its arguments inside a
-  fallback. Use any instead of the hash only if the program identifies the
-  carrier. The machine's own pin still applies. With --share-carrier up to 32
-  matching ways use separate channels on one connection. They lose it together
-  and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.
+  FIRST JUMP: a program leads to a carrier, and the machine's own server is
+  behind it. After -- of add or change, or inside each --fallback, use -J
+  USER@HOP --jump-proxy 'exec:PROGRAM ARGS' --jump-login none --jump-host-key
+  SHA256:HASH -p PORT USER@127.0.0.1. Use any instead of the hash only if the
+  program identifies the carrier. The machine's own pin and key apply to the
+  machine alone. Inside a fallback double quotes group the program and its
+  arguments. The carrier is asked after 15 s with no byte. A line that stands
+  still is a pause while the program lives: a command waits 5 minutes beside
+  another connection that answers. At one carrier 8 logins are under way at
+  most.
+
+  ONE CARRIER FOR SEVERAL: with --share-carrier up to 32 matching ways use
+  separate channels on one connection. A fault of one machine is nothing to the
+  others. They lose the carrier together and reconnect by themselves. Their
+  program receives no PODSSH_MUX_MACHINE.
 
   DIAL ENVIRONMENT: the program inherits its parent's environment except for
   PODSSH_MUX_MACHINE. A home saves --dial-env name=value literally. Use it only
   for public values. For --dial-env NAME set NAME before starting the guard
-  again. For secrets use --dial-env-file FILE with a private absolute path.
-  Each dial reads FILE again, one literal name=value per line, UTF-8 up to 64
-  KiB. The home stores only its path. A file or a required inherited variable
-  suppresses the program's stderr.
+  again. For secrets use --dial-env-file FILE with an absolute path. One that
+  others can read is refused. Each dial reads FILE again, one literal
+  name=value per line, UTF-8 up to 64 KiB. The home stores only its path. A
+  file or a required inherited variable suppresses the program's stderr.
 
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
@@ -12757,8 +12780,17 @@ podssh mux
         [bind_address:]port:host:hostport, as podssh ssh -R; a mux of a home
         asks for it again after each break, and until its port is free.
     -t, --force-tty
-        exec: ask for a pty for the command (on Unix; a mux on Windows carries
-        no pty).
+        exec: ask for a pty for the command where stdin is a terminal; twice
+        (-tt) also where it is none. The login shell of an exec with no command
+        has one by itself.
+    -T, --disable-tty
+        exec: ask for no pty, also for the login shell.
+    -e, --escape-char CHAR
+        exec: the escape character of a session with a pty, or none (default
+        ~): ~. ends the session, ~? lists the escapes.
+    --record FILE
+        exec, of a home or on Windows: keep what the session shows, with its
+        timing, in FILE, which podssh play shows again; never over a file.
     -n, --stdin-null
         exec: no stdin: the command reads the null device.
     -p, --port PORT

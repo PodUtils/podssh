@@ -32,7 +32,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
   stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:139-171`).
   Two hosts cannot be told apart.
 - Read: a host-key prompt waits for the user
-  (`crates/podssh-ssh/src/hostkey.rs:209-260`); N prompts at once cannot
+  (`crates/podssh-ssh/src/hostkey.rs:213-264`); N prompts at once cannot
   work. `known_hosts` is appended under a lock since T-029
   (`crates/podssh-ssh/src/known_hosts.rs:349-426`).
 - Read: with no cached token, each session mints one
@@ -7390,7 +7390,7 @@ A way of a node is away. A mux waits for the relay, and a plain `podssh ssh` to 
 ## Premise
 
 - Measured, 2026-12-29, by a user: the mux waited 154 s, `podssh ssh` changed roads after 30 s.
-- Read: the mux dials with `node_roads::reach_any` (`crates/podssh-cli/src/mux/engine/link/ssh.rs:214`). The cause is not known.
+- Read: the mux dials with `node_roads::reach_any` (`crates/podssh-cli/src/mux/engine/link/ssh.rs:218`). The cause is not known.
 
 ## Approach
 

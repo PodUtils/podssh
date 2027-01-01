@@ -22,6 +22,9 @@ Python 3 with its standard library, and Go for the delayed way (`netdelay`, buil
 - fastssh runs with `--home DIR/fastssh` and `--command netdelay pipe ...`; podssh main has no such way yet and goes `--direct`. The memory
   of such helpers has a row of its own.
 
+- `jump.py PODSSH JUMP_TEST [COUNT [ROUNDS]]` compares a jump over a dial program, with a carrier for each machine and with a shared one,
+  with stock `ssh -W`: the start of COUNT machines, a warm command, the processes and the memory. Its head says what JUMP_TEST is.
+
 | Line | What |
 |---|---|
 | `warm` | `true` with the program's own client; three repeats, and the JSON has the p50 of each |

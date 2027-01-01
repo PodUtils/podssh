@@ -74,4 +74,4 @@ def body(lab, report):
 
 
 if __name__ == "__main__":
-    main("t22_agent", body, 300)
+    main("t25_agent", body, 300)

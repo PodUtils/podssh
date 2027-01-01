@@ -122,6 +122,10 @@ fn jump_exec_checks_both_keys_and_never_offers_the_target_key_to_none() {
     let ok = run("user@hop", &pin, &[]);
     assert_eq!(ok.stdout, b"once\n");
     assert!(ok.status.success());
+    let any = run("user@hop", "any", &[]);
+    assert_eq!((any.stdout.as_slice(), any.stderr.as_slice()), (&b"once\n"[..], &b""[..]), "any says nothing");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), format!("alias {}\n", lab.key(&lab.dir)));
+    assert!(!lab.dir.join(".ssh").exists(), "no key of the carrier is recorded");
     // The harness accepts any public key for key-* but refuses none.
     for rejected in [
         run("key-user@hop", &pin, &[]),

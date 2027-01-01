@@ -532,10 +532,10 @@ Read:
   (`crates/podssh-ssh/src/handler.rs`, line 99 at `33c9a31`). The comment at
   lines 96-98 there says that OpenSSH falls back the
   same way when no CA line matches; podssh never looks for a CA line.
-- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:190-194`
-  (`yes`), `crates/podssh-ssh/src/hostkey.rs:200-204` (BatchMode),
-  `crates/podssh-ssh/src/hostkey.rs:232-240` (no terminal). `accept-new`
-  records the plain key (`crates/podssh-ssh/src/hostkey.rs:199`). GitHub #29
+- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:194-198`
+  (`yes`), `crates/podssh-ssh/src/hostkey.rs:204-208` (BatchMode),
+  `crates/podssh-ssh/src/hostkey.rs:236-244` (no terminal). `accept-new`
+  records the plain key (`crates/podssh-ssh/src/hostkey.rs:203`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
 - `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
@@ -682,7 +682,7 @@ Read:
   (`crates/podssh-ssh/src/known_hosts.rs`, lines 100-105 at `bc59415`). A key recorded in an
   unreadable file never makes a key "changed".
 - The lookup runs before `record`, so a changed or revoked key in a readable
-  file is still refused (`crates/podssh-ssh/src/hostkey.rs:69-147`).
+  file is still refused (`crates/podssh-ssh/src/hostkey.rs:73-151`).
 - `podssh doctor` fails when the default file cannot be written
   (`crates/podssh-cli/src/doctor/host.rs:84-111`).
 
@@ -694,7 +694,7 @@ Not measured here: each case needs a server.
    `crates/podssh-ssh/src/known_hosts.rs:163-219`), tell a
    missing file (NotFound) from a file that cannot be read (another error,
    or not a regular file). Give the unreadable files to the policy.
-2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:69-147`), refuse an
+2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:73-151`), refuse an
    unknown key under `accept-new` and `no` when a user file exists and cannot
    be read: podssh cannot verify. Name the file, the error, and the remedy
    (`-o UserKnownHostsFile=FILE`, or the fingerprint of T-031).
@@ -793,7 +793,7 @@ recorded, and later each is accepted as known.
 ## Premise
 
 Read: the check reads the files, then `record` appends; nothing between them
-sees another process (`crates/podssh-ssh/src/hostkey.rs:69-147`,
+sees another process (`crates/podssh-ssh/src/hostkey.rs:73-151`,
 `crates/podssh-ssh/src/hostkey.rs`, lines 190-202 at `b657023`). `append`
 opens the file for appending and writes one line
 (`crates/podssh-ssh/src/known_hosts.rs`, lines 281-314 at `b657023`),
@@ -813,7 +813,7 @@ measured: a race needs two processes; the test below makes it certain.
 2. Under the lock, read the file again and look the name up. The same key:
    write nothing. Another key of the same type: return a new result, and let
    `record` refuse with the changed-key message
-   (`crates/podssh-ssh/src/hostkey.rs:363-387`). Else append.
+   (`crates/podssh-ssh/src/hostkey.rs:371-395`). Else append.
 3. Hold the lock only for the read and the write, never across a prompt.
 4. When the file system refuses locks, append as today, with a verbose note
    (a fallback that says so, `AGENTS.md:478`).
@@ -992,7 +992,7 @@ and no other.
 ## Premise
 
 - Read: the host-key question accepts a typed fingerprint
-  (`crates/podssh-ssh/src/hostkey.rs:224-248`), and an `SSH_ASKPASS` program
+  (`crates/podssh-ssh/src/hostkey.rs:228-252`), and an `SSH_ASKPASS` program
   can answer it (`crates/podssh-ssh/src/prompt.rs:50-73`). A script then
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
@@ -1007,13 +1007,13 @@ and no other.
 
 1. Add the long flag `--host-key-fingerprint SHA256:B64[,SHA256:B64...]` to
    `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:116-311`), and to `ONCE`
-   (`crates/podssh-cli/src/ssh/args.rs:255-307`). Refuse a malformed value with
+   (`crates/podssh-cli/src/ssh/args/once.rs:7-64`). Refuse a malformed value with
    exit 64 before anything connects.
 2. Carry it in `Options` (`crates/podssh-ssh/src/options.rs:195-349`) and
-   `Policy` (`crates/podssh-ssh/src/hostkey.rs:23-46`), for the destination
+   `Policy` (`crates/podssh-ssh/src/hostkey.rs:27-50`), for the destination
    only, as `HostKeyAlias` (`crates/podssh-ssh/src/run.rs:322-328`).
 3. In `Policy::check`, refuse a revoked key and a changed key first, as today
-   (`crates/podssh-ssh/src/hostkey.rs:133-136`). Then accept a key whose SHA-256
+   (`crates/podssh-ssh/src/hostkey.rs:137-140`). Then accept a key whose SHA-256
    fingerprint (`crates/podssh-ssh/src/known_hosts.rs:442-445`) is in the
    list, and record nothing. Refuse any other key, also under `accept-new`
    and `no`, with the fingerprint seen and the ones expected.
@@ -2596,7 +2596,7 @@ the agent's error, as now; the test fails.
 
 2026-10-11. When the agent fails to sign, the signer keeps the reason and gives russh a signature
 that each server decodes and none verifies, of the key's own kind: Ed25519 64 bytes of zero, RSA
-zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:48-106`); an
+zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:52-110`); an
 empty one, the first try, made russh's server close the session, as it cannot decode it. The login
 says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:269`).
 - `cargo test -p podssh-ssh --lib -- agent_sign`: 1 passed, on Windows: for an Ed25519, an ECDSA
@@ -9814,7 +9814,7 @@ A line of `ProxyCommand` that works in OpenSSH fails in podssh, so a user writes
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:69` allows `%n`, `%h` and `%p` only as a whole argument, and no `%r`.
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:71` allows `%n`, `%h` and `%p` only as a whole argument, and no `%r`.
 - Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:42` also asks for strict settings of the host key.
 
 ## Approach
@@ -9841,7 +9841,7 @@ The first jump needs its own dial program and trust settings.
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:95-103`. The carrier reads its program from the jump options.
+- Read: `crates/podssh-cli/src/ssh/exec_proxy.rs:97-107`. The carrier reads its program from the jump options.
 
 ## Approach
 
@@ -9853,6 +9853,10 @@ self-contained and preserves the refusal of file ProxyCommands.
 Run jump_exec_requires_two_trust_choices and carry SSH through a test hop.
 
 `cargo test -p podssh-cli --lib jump_exec_requires_two_trust_choices`
+
+## Done
+
+2027-01-01. A carrier that answers in the place of the machine, a wrong pin and a wrong key are refused. A line that stood still for 30 s and for 180 s cost a pause on a real Windows, with a command and an upload of 24 MiB. Not tried: the real program of dot_bridge.
 
 # T-1445: Ask for only the none login
 
@@ -9882,6 +9886,10 @@ Run jump_none_is_scoped and try a server that requires a key.
 
 `cargo test -p podssh-cli --lib jump_none_is_scoped`
 
+## Done
+
+2027-01-01. An agent that took the question and never answered held each login for ever, also one with `-i`. Now one line says so, and the key file goes on after 5 s. A login with `none` opens no agent, seen on Linux and on a real Windows.
+
 # T-1446: Set the dial environment
 
 **Source:** the jump work in `ad6a538e5`
@@ -9897,7 +9905,7 @@ A dial program needs settings that can change between starts, including private 
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/ssh/dial_program/tests.rs:183`. The test checks a fresh environment at each start.
+- Read: `crates/podssh-cli/src/ssh/dial_program/tests.rs:207`. The test checks a fresh environment at each start.
 
 ## Approach
 
@@ -9909,6 +9917,10 @@ Reread secrets at spawn. Inheritance already applies at pipe/local.rs.
 Run exec_environment_is_read_again_and_private.
 
 `cargo test -p podssh-cli --lib exec_environment_is_read_again_and_private`
+
+## Done
+
+2027-01-01. The value of the file is in no file of the home, no status, no line and no command line. A file that others can read is refused, and each refusal names the flag, the file and the line, never a value.
 
 # T-1447: Run a Windows jump without a console
 
@@ -9937,6 +9949,10 @@ keep CREATE_NO_WINDOW for old commands that may need console APIs.
 On Windows, set `JUMP_TEST` to the jump_exec test executable and run
 `python scripts/windows-mux/t21_jump.py target/debug/podssh.exe`.
 
+## Done
+
+2027-01-01. 30 machines are 31 processes, with no console host and no window. A console program that the dial program starts by itself would get a window: the manual says so.
+
 # T-1448: Share a matching outer login in one mux process
 
 **Source:** the jump work in `ad6a538e5`
@@ -9964,6 +9980,10 @@ of carriers and a separate channel for each of up to 32 target logins.
 Run jump_shared_and_fallback_recover with a killed program.
 
 `cargo test -p podssh-cli --test jump_exec jump_shared_and_fallback_recover`
+
+## Done
+
+2027-01-01. Two servers with keys, users and pins of their own stand on one carrier, and the end of one is nothing to the other. After the end of the carrier both are back over one new one.
 
 # T-1449: Compare a warm command and thirty starts
 
@@ -9994,3 +10014,7 @@ Set `PODSSH` to the binary and `JUMP_TEST` to the jump_exec test executable.
 Check the process count and median warm time below two RTTs.
 
 `python3 scripts/bench-warm/jump.py "$PODSSH" "$JUMP_TEST" 30 3`
+
+## Done
+
+2027-01-01, 285 ms, Linux, a stock sshd as the carrier: a warm command 298 ms, a plain login 294, stock 294. 100 MB down 27 MB/s, plain 31, stock 7. Up 6.8 MB/s on each. At 50 ms: down 114, 124 and 33 MB/s, up 36 on each. 30 machines are connected after 16.7 s with 4 dials at once and after 8.6 s with 8, over stock ssh after 20.1 and 10.2. On a real Windows podssh itself has 16.5 MiB private in one process, and a warm command takes 358 ms where a plain login takes 357.
