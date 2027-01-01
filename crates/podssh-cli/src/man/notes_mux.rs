@@ -197,7 +197,8 @@ pub const MUX: &[&str] = &[
      connection goes through the relay or the proxy. The mux reads the server's address once, with echo \
      $SSH_CONNECTION in a session. A server that forwards nothing gets one session for each that copies the bytes, \
      with socat, python3, nc or bash of the host. After a busy time up to 8 sessions stay open on each. All of \
-     this ends after 2 quiet minutes.",
+     this ends after 2 quiet minutes. To a Windows server an upload of more than 8 MiB/s opens one such connection \
+     too, and the commands beside it go there: that sshd sees their end late on the connection of the upload.",
     "THE RESULT OF EXEC: --result FILE removes an old FILE before anything is sent, and writes one JSON object to it \
      at the end, under another name first. Each end writes it, a usage error (64) too. A FILE that cannot be written \
      gives 73, and nothing was sent. id is the engine command name (--id or random), else null. sent says whether the command was sent: false is that surely nothing ran. exit_code or \

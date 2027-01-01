@@ -72,10 +72,12 @@ impl Wire {
     fn turned(&self, more: usize) -> u64 {
         let slot = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
         let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        let (at, before) = (out.at, { out.turn(slot); out.before });
+        let turns = out.at != slot;
+        out.turn(slot);
         out.now += more as u64;
+        let before = out.before;
         drop(out);
-        if at != slot {
+        if turns {
             self.went.send_replace(before);
         }
         before

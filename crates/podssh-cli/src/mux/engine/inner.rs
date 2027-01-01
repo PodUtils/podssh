@@ -193,6 +193,8 @@ fn wanted(demand: usize, most: usize) -> usize {
 }
 
 type Got = (Channel<Msg>, Place<Russh<Ssh>>, Option<Used>);
+/// The sessions of a connection, and that one where it is an inner one.
+type Way<'a> = (&'a Sessions<Russh<Ssh>>, Option<&'a Arc<Inner>>);
 
 impl WarmConn {
     /// Close the sessions that wait open, and open no more; those that were
@@ -217,7 +219,7 @@ impl WarmConn {
             let inners = self.inners.up();
             let outer = self.has_room().then_some((&self.sessions, None));
             let all = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
-            let mut ways: Vec<(&Sessions<Russh<Ssh>>, Option<&Arc<Inner>>)> = all.collect();
+            let mut ways: Vec<Way> = all.collect();
             // Beside an upload only where none is, while there is room.
             let bulk = self.bulk(&inners);
             let light = |inner: Option<&Arc<Inner>>| {
