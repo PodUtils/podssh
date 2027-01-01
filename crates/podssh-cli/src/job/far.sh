@@ -1,5 +1,5 @@
 # The far side of `podssh job` (T-193, T-197). podssh sends this POSIX sh
-# script with each call and keeps it as ~/.podssh/jobs/jobs.sh, where tmux
+# script with each call and keeps it as ~/.podssh/jobs/v2.jobs.sh, where tmux
 # runs it for each job and for the runner of the queue: nothing of podssh
 # runs on the host but this file, under sh, with tmux and the tools that it
 # probes. Each job is a directory beside it, named MILLIS-ID (the time of
@@ -10,10 +10,10 @@
 # runner lets run at once. A job with no tmux (T-481) is far_notmux.sh's,
 # which comes before this file in the script.
 #
-# sh jobs.sh MARKER ACTION ARG...: MARKER on a line, then the answer, which
+# sh v2.jobs.sh MARKER ACTION ARG...: MARKER on a line, then the answer, which
 # crates/podssh-cli/src/job/far.rs reads. A MARKER of - prints none: tmux
-# runs `jobs.sh - job NAME` for a job, and `jobs.sh - runner` for the queue;
-# nohup runs `jobs.sh - plain NAME lead|alone` and `jobs.sh - runner plain`.
+# runs `v2.jobs.sh - job NAME` for a job, and `v2.jobs.sh - runner` for the queue;
+# nohup runs `v2.jobs.sh - plain NAME lead|alone` and `v2.jobs.sh - runner plain`.
 
 m=$1
 a=$2
@@ -139,7 +139,7 @@ intmux() {
         return 1
     fi
     printf 'running\n' >"$1/state" &&
-        tmux new-session -d -s "$(sess "$1")" "exec sh '$q/jobs.sh' - job '$1'" </dev/null
+        tmux new-session -d -s "$(sess "$1")" "exec sh '$q/v2.jobs.sh' - job '$1'" </dev/null
 }
 
 # Start the job of directory $1 as its kind asks: in tmux, or with no tmux.
@@ -170,10 +170,10 @@ runner_up() {
     alive podssh-runner && return 0
     held && return 0
     if [ "$1" = plain ]; then
-        away "$(command -v setsid 2>/dev/null)" sh "$q/jobs.sh" - runner plain
+        away "$(command -v setsid 2>/dev/null)" sh "$q/v2.jobs.sh" - runner plain
     else
         quotable && command -v tmux >/dev/null 2>&1 &&
-            tmux new-session -d -s podssh-runner "exec sh '$q/jobs.sh' - runner" </dev/null 2>/dev/null
+            tmux new-session -d -s podssh-runner "exec sh '$q/v2.jobs.sh' - runner" </dev/null 2>/dev/null
     fi
     return 0
 }

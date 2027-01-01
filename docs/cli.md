@@ -2574,7 +2574,7 @@ them (T-197; `crates/podssh-cli/src/job/`).
   `crates/podssh-cli/src/job/far_notmux.sh` and then
   `crates/podssh-cli/src/job/far.sh`, as one file. Each call sends it on the stdin of
   `sh -c 'INSTALL' sh MARKER ACTION ARG...`, and the host keeps it as
-  `~/.podssh/jobs/jobs.sh`, mode 0600 in a directory of mode 0700: a new
+  `~/.podssh/jobs/v2.jobs.sh`, mode 0600 in a directory of mode 0700: a new
   name, then a rename, so that a reader never reads half of it. The login
   shell, POSIX or not, only starts `sh`, and each word is one quoted word,
   as for the copy by exec of `cp`. The answer comes after a random marker,
@@ -2606,8 +2606,8 @@ them (T-197; `crates/podssh-cli/src/job/`).
 - **`--no-tmux`, the user's choice, never the default** (T-481), for a host
   that has no tmux and cannot get it: `start` and `submit` run the job
   with no tmux. The job's directory gets `kind` (`plain`); its runner,
-  `nohup setsid sh jobs.sh - plain NAME lead` (with no `setsid` on `PATH`,
-  `nohup sh jobs.sh - plain NAME alone`), with no input and its output to
+  `nohup setsid sh v2.jobs.sh - plain NAME lead` (with no `setsid` on `PATH`,
+  `nohup sh v2.jobs.sh - plain NAME alone`), with no input and its output to
   the null device, writes its PID to `pid` (`pid.start` holds the PID of
   `$!` until then), starts the command in `sh` as its own child, and
   waits. **The runner handles its own group**. `stop` writes the file
@@ -2622,8 +2622,8 @@ them (T-197; `crates/podssh-cli/src/job/`).
   that runs on keeps it (`stuck`, 255), and one whose runner is gone is
   removed after 5 s (`lost`), after a check for marked processes. A job is
   `running` while the PID of its runner is alive and, where `/proc` shows
-  it, its command line holds `jobs.sh`; else `lost`. `submit --no-tmux`
-  starts the queue's runner the same way, `jobs.sh - runner plain`, whose
+  it, its command line holds `v2.jobs.sh`; else `lost`. `submit --no-tmux`
+  starts the queue's runner the same way, `v2.jobs.sh - runner plain`, whose
   lock is the directory `runner.lock` (made by `mkdir`, with the runner's
   PID; a lock whose runner is gone is taken over); a runner of either kind
   starts no runner of the other, and starts each job as its kind asks.

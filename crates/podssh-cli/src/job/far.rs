@@ -4,7 +4,7 @@
 //! stdin. The login shell,
 //! POSIX or not, only starts `sh`, and each word is one quoted word, as for
 //! the copy by exec of `cp`. [`INSTALL`] keeps the script as
-//! `~/.podssh/jobs/jobs.sh`, which tmux runs for each job, and runs it
+//! `~/.podssh/jobs/v2.jobs.sh`, which tmux runs for each job, and runs it
 //! there. The answer comes after a random marker, so that text which a login
 //! prints first is never read as an answer.
 
@@ -31,11 +31,11 @@ pub const SCRIPT: &str = concat!(
 );
 
 /// What the login shell starts: the script from stdin into a new name, then
-/// a rename onto `jobs.sh`, so that a runner of tmux that reads the old file
+/// a rename onto `v2.jobs.sh`, so that a runner of tmux that reads the old file
 /// reads it whole; then the script, in its directory. `umask 077` gives the
 /// directories mode 0700 and the files 0600.
 pub const INSTALL: &str = "umask 077; d=\"$HOME/.podssh/jobs\"; mkdir -p \"$d\" && cd \"$d\" && \
-                           cat >\".jobs.$$\" && mv -f \".jobs.$$\" jobs.sh && exec sh ./jobs.sh \"$@\" </dev/null";
+                           cat >\".v2.jobs.$$\" && mv -f \".v2.jobs.$$\" v2.jobs.sh && exec sh ./v2.jobs.sh \"$@\" </dev/null";
 
 /// The longest wait for each step of a call: the channel, the script, each
 /// piece of the answer.

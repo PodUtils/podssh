@@ -17,7 +17,7 @@ pub const JOB: &[&str] = &[
      with --direct, or as a node: node://[user@]NAME or a name of the net, whose TARGET has sh (an sshd, or podssh \
      serve), or the node of an iroh: or derp: ticket.",
     "Nothing of podssh runs on the host but a POSIX sh script, which each call sends and keeps as \
-     ~/.podssh/jobs/jobs.sh. Each job is a directory beside it, of mode 0700, with its command, its state, its \
+     ~/.podssh/jobs/v2.jobs.sh. Each job is a directory beside it, of mode 0700, with its command, its state, its \
      output and its exit status. tmux is probed, never assumed: with no tmux on PATH, start and submit exit 255, \
      name it, and start nothing. The refusal names the command that would install it, from the first package manager \
      on the host's PATH. It looks for apk, apt-get, dnf, yum, zypper, pacman, brew or pkg. The command has sudo \

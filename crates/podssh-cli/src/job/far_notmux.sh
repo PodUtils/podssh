@@ -1,11 +1,11 @@
 # The far side of `podssh job`, first part (T-481): what can install a
 # missing tmux, and the jobs with no tmux that `--no-tmux` asks for. podssh
 # sends this file, then far.sh, as one script, which the host keeps as
-# ~/.podssh/jobs/jobs.sh; here are functions only, which the actions of
+# ~/.podssh/jobs/v2.jobs.sh; here are functions only, which the actions of
 # far.sh call.
 #
 # A job with no tmux has the file kind (plain) in its directory. Its runner
-# (`jobs.sh - plain NAME lead|alone`) runs under nohup, in a session of its
+# (`v2.jobs.sh - plain NAME lead|alone`) runs under nohup, in a session of its
 # own where setsid is there, and is the parent of the job's command: it
 # signals its group. A stop also checks for marked descendants. It writes its PID to pid; the PID of $! stands in
 # pid.start until it has. A stop is the file stop, which the runner reads;
@@ -138,7 +138,7 @@ loose() {
     lw=alone
     session_tool=$(command -v setsid 2>/dev/null)
     [ -z "$session_tool" ] || lw=lead
-    away "$session_tool" sh "$q/jobs.sh" - plain "$1" "$lw"
+    away "$session_tool" sh "$q/v2.jobs.sh" - plain "$1" "$lw"
     printf '%s\n' "$!" >"$1/pid.start" || : # The runner may already have executed the command.
 }
 

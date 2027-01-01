@@ -143,11 +143,15 @@ fn with_no_tmux_start_exits_255_names_tmux_and_starts_nothing() {
     let jobs = far.home.join(".podssh/jobs");
     let names: Vec<String> =
         std::fs::read_dir(&jobs).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["jobs.sh"], "no job was made");
+    assert_eq!(names, ["v2.jobs.sh"], "no job was made");
+    // An older client installs its dispatcher here. Its waiting runners still need it.
+    let legacy = jobs.join("jobs.sh");
+    std::fs::write(&legacy, b"legacy").unwrap();
     let mode = std::fs::metadata(&jobs).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o700, "the jobs' directory is the user's alone");
     let (code, out, err) = far.job("list", &[]);
     assert_eq!((code, out.as_str()), (0, ""), "{err}");
+    assert_eq!(std::fs::read(legacy).unwrap(), b"legacy");
     let (code, _, err) = far.job("log", &["00000000"]);
     assert_eq!(code, 255, "{err}");
     assert!(err.contains("has no job 00000000"), "{err}");
