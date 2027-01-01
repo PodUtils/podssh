@@ -129,6 +129,8 @@ fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
             let block = vec![7; 1 << 20];
             while !stop.load(Ordering::SeqCst) {
                 input.write_all(&block).unwrap();
+                // Enough, and the processors stay free for the other tests.
+                std::thread::sleep(Duration::from_millis(20));
             }
         });
         match apart {

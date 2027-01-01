@@ -12,10 +12,11 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// The bytes that go out are counted in pieces of this long, and the last of
-/// them are kept: a server still works on an upload after its last byte went.
+/// The bytes that go out are counted in pieces of this long, and those of the
+/// last 5 s are kept: an upload can stand still for a moment, and a server
+/// still works on it after its last byte went.
 const SLOT: Duration = Duration::from_millis(250);
-const SLOTS: u64 = 5;
+const SLOTS: u64 = 21;
 /// From this much in one piece on, it is a large upload: 8 MiB/s.
 pub(crate) const BULK: u64 = 2 << 20;
 
@@ -80,7 +81,7 @@ impl Wire {
         most
     }
 
-    /// The most bytes that went out in one [`SLOT`] of the last second.
+    /// The most bytes that went out in one [`SLOT`] of the last 5 s.
     pub(super) fn rate(&self) -> u64 {
         self.went(0)
     }
@@ -267,19 +268,19 @@ mod tests {
 mod rate_tests {
     use super::*;
 
-    /// A large upload counts from its first megabytes on, and for a second
-    /// after its last; a long quiet time leaves nothing of it.
+    /// A large upload counts from its first megabytes on, and for 5 s after
+    /// its last; a long quiet time leaves nothing of it.
     #[test]
-    fn the_most_of_the_last_second_counts() {
+    fn the_most_of_the_last_seconds_counts() {
         let mut out = Out::default();
         for (at, more, most) in [
             (0, 10, 10),
             (0, 30, 40),
             (1, 5, 40),
-            (4, 0, 40),
-            (5, 0, 5),
-            (6, 0, 0),
-            (7, 9, 9),
+            (SLOTS - 1, 0, 40),
+            (SLOTS, 0, 5),
+            (SLOTS + 1, 0, 0),
+            (SLOTS + 2, 9, 9),
             (4_000_000_000, 1, 1),
             // A clock that two readers ask at once can seem to go back.
             (3_999_999_999, 2, 3),

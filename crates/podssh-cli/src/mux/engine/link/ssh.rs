@@ -370,7 +370,7 @@ impl SshConn {
         })
     }
 
-    /// The most bytes that went out in a quarter of the last second.
+    /// The most bytes that went out in a quarter of a second of the last 5 s.
     pub(crate) fn rate(&self) -> u64 {
         self.wire.rate()
     }
