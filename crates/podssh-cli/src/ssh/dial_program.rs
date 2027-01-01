@@ -10,6 +10,7 @@
 //! It ends with its connection, and with podssh, however that ends ([`life`]).
 
 mod environment;
+pub(super) mod host_keys;
 mod life;
 #[cfg(all(test, unix))]
 mod tests;

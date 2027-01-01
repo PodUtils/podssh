@@ -95,7 +95,7 @@ pub const NOTED_PLACES: &[(&str, &str, Option<&str>)] = &[
 #[rustfmt::skip]
 pub const WHEN_GIVEN: &[&str] = &[
     "certificatefile", "challengeresponseauthentication", "controlpath", "dynamicforward", "hostkeyalias",
-    "identityagent", "identityfile", "ignoreunknown", "localcommand", "localforward", "preferredauthentications",
+    "identityagent", "identityfile", "ignoreunknown", "knownhostscommand", "localcommand", "localforward", "preferredauthentications",
     "proxycommand", "proxyjump",
     "pubkeyacceptedkeytypes", "remotecommand", "remoteforward", "sendenv", "setenv", "tag",
 ];
@@ -169,6 +169,9 @@ pub fn lines(resolved: &Resolved) -> Vec<String> {
     }
     out.push(listed(o, Kind::Pubkey));
     out.push(format!("xauthlocation {}", s.x11.xauth.as_deref().unwrap_or("xauth")));
+    if let Some(command) = &o.known_hosts_command {
+        out.push(format!("knownhostscommand {}", command.given().replace(['\r', '\n'], " ")));
+    }
     if let Some(tag) = &s.tag {
         out.push(format!("tag {tag}"));
     }

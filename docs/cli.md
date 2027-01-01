@@ -9548,6 +9548,24 @@ nothing did), and why.
   (`HOME` is not set, `UserKnownHostsFile none`, or the write failed) holds
   for this connection only, and podssh says so: the next run cannot tell a
   changed key from a new one. `UserKnownHostsFile /dev/null` reads as empty.
+- `-o KnownHostsCommand='PROGRAM ARG...'` names a program whose stdout is
+  known_hosts lines (`crates/podssh-cli/src/ssh/dial_program/host_keys.rs`).
+  They count beside the files, as in OpenSSH: a `@revoked` key is refused
+  first, then a key that any line has is known, then another key of its type
+  is a changed one; hashed names and `@cert-authority` too. It is asked at
+  each login of the destination, before the handshake
+  (`%I` is `ORDER`) and for the key that came (`HOSTNAME`). Off port 22 it must
+  give lines for `[HOST]:PORT`: the bare host is read from files alone, as in
+  OpenSSH. PROGRAM is a whole path, and runs with no shell and no stdin. Each argument takes the tokens of
+  a key file and `%H` (the name looked up), `%I`, `%t`, `%f` and `%K` (the
+  key's type, fingerprint and base64; `NONE` before one came). Another exit
+  code than 0, more than 30 s or more than 1 MiB end the login with one line
+  that has its last word on stderr; OpenSSH has no limit, and goes on where
+  the program does not start, which podssh does not. `none` asks nobody. In a
+  file only `none` is accepted (else 78), as a file would choose a program. A
+  mux (`start`, and the words of `mux add`) asks again at each new login: a
+  failure and a key that is refused are 77 there. A machine's `--host-key`
+  must hold as well.
 - Two runs that meet a new host at once record its key once (T-029): the
   first user file is locked for the write, and read again under the lock. A
   second key of the type that another run recorded meanwhile is refused as
@@ -10113,7 +10131,7 @@ was restored with the PC, then makes each dial stand still with no word. Give su
 
 The first ProxyCommand wins. An effective exec: command in ssh_config
 fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
-Unrestricted shell commands and KnownHostsCommand remain refused. The
+Shell commands remain refused, and a file's KnownHostsCommand. The
 exec road takes one plain destination. It refuses jumps, a second explicit
 road, an address family and a ControlPath that would attach to a preexisting
 connection.

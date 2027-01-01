@@ -247,6 +247,8 @@ pub struct Options {
     pub no_user_known_hosts: Option<&'static str>,
     /// `GlobalKnownHostsFile`: read only.
     pub global_known_hosts: Vec<PathBuf>,
+    /// `KnownHostsCommand`: the program whose lines count beside the files.
+    pub known_hosts_command: Option<crate::hostkey::Command>,
     /// `BatchMode`: never prompt.
     pub batch_mode: bool,
     /// `PreferredAuthentications`, with methods turned off by
@@ -408,6 +410,7 @@ impl Options {
             strict_host_key_checking: StrictHostKeyChecking::Ask,
             user_known_hosts: Vec::new(),
             no_user_known_hosts: None,
+            known_hosts_command: None,
             global_known_hosts: Vec::new(),
             batch_mode: false,
             methods: vec![Method::PublicKey, Method::KeyboardInteractive, Method::Password],

@@ -136,6 +136,7 @@ fn accept_new(user: &std::path::Path) -> Policy {
         pin: None,
         fingerprints: Vec::new(),
         direct_road: false,
+        program: Default::default(),
     }
 }
 
@@ -331,6 +332,7 @@ fn strict(user: &std::path::Path) -> Policy {
         pin: None,
         fingerprints: Vec::new(),
         direct_road: false,
+        program: Default::default(),
     }
 }
 

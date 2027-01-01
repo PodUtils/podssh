@@ -36,11 +36,14 @@ fn admit(flag: &str, args: &SshArgs, settings: &Settings, other: bool, control: 
     if control.path.is_some() && (control.mode != Mode::Yes || control.command.is_some()) {
         return Err(format!("{flag} cannot use a preexisting ControlPath; use mux start for this lease").into());
     }
-    let user_pin = matches!(settings.user_known_hosts.as_deref(), Some([file]) if !file.is_empty() && !file.eq_ignore_ascii_case("none"));
+    // The lines of a `KnownHostsCommand` pin as those of a file: `none` is then
+    // no hole.
+    let asked = settings.known_hosts_command.as_deref().is_some_and(|command| !command.eq_ignore_ascii_case("none"));
+    let user_pin = matches!(settings.user_known_hosts.as_deref(), Some([file]) if !file.is_empty() && (asked || !file.eq_ignore_ascii_case("none")));
     let no_global = matches!(settings.global_known_hosts.as_deref(), Some([word]) if word.eq_ignore_ascii_case("none"));
     let strict = settings.strict == Some(podssh_ssh::StrictHostKeyChecking::Yes);
     if !args.pinned && (!user_pin || !no_global || !strict || args.host_key_fingerprint.is_some()) {
-        return Err(format!("{flag} requires StrictHostKeyChecking=yes, one UserKnownHostsFile, GlobalKnownHostsFile=none and no fingerprint override").into());
+        return Err(format!("{flag} requires StrictHostKeyChecking=yes, one UserKnownHostsFile (none with a KnownHostsCommand), GlobalKnownHostsFile=none and no fingerprint override").into());
     }
     Ok(())
 }

@@ -64,6 +64,9 @@ impl Binding {
                 hash.update(serde_json::to_vec(&route).map_err(|_| Refusal::config("cannot encode the jump"))?);
             }
         }
+        if let Some(command) = &opts.known_hosts_command {
+            hash.update(command.given());
+        }
         if strict {
             hash.update(podssh_ssh::hostkey::Pin::snapshot(opts).map_err(Refusal::config)?);
         }

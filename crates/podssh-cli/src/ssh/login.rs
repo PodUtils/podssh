@@ -19,6 +19,7 @@ pub(super) struct Login {
     user_known_hosts: Vec<PathBuf>,
     no_user_known_hosts: Option<&'static str>,
     global_known_hosts: Vec<PathBuf>,
+    known_hosts_command: Option<podssh_ssh::hostkey::Command>,
     methods: Vec<Method>,
     publickey_off: Option<String>,
 }
@@ -52,6 +53,9 @@ pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, 
     )?;
     let global_known_hosts =
         known("-o GlobalKnownHostsFile=", &settings.global_known_hosts, default_global_known_hosts())?;
+    let known_hosts_command = settings.known_hosts_command.as_deref().filter(|c| !c.eq_ignore_ascii_case("none"));
+    let known_hosts_command =
+        known_hosts_command.map(|value| super::dial_program::host_keys::command(value, tokens)).transpose()?;
     // Why no user file is read: a key accepted then is not recorded (T-028).
     let no_user_known_hosts = match &settings.user_known_hosts {
         Some(files) if files.iter().any(|f| f.eq_ignore_ascii_case("none")) => Some("UserKnownHostsFile is none"),
@@ -80,6 +84,7 @@ pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, 
         user_known_hosts,
         no_user_known_hosts,
         global_known_hosts,
+        known_hosts_command,
         methods,
         publickey_off,
     })
@@ -96,6 +101,7 @@ impl Login {
         options.user_known_hosts = self.user_known_hosts;
         options.no_user_known_hosts = self.no_user_known_hosts;
         options.global_known_hosts = self.global_known_hosts;
+        options.known_hosts_command = self.known_hosts_command;
         options.batch_mode = settings.batch_mode.unwrap_or(false);
         options.methods = self.methods;
         options.publickey_off = self.publickey_off;

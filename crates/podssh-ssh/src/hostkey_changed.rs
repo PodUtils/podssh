@@ -27,6 +27,10 @@ pub(crate) fn changed_message(
     line: usize,
     direct_road: bool,
 ) -> String {
+    let repair = match crate::hostkey::command::is_told(path) {
+        true => "If the change is expected, the program must give the new key.".to_string(),
+        false => format!("If the change is expected, delete line {line} of that file and connect again."),
+    };
     format!(
         "the host key for '{name}' has changed.\n\
          @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
@@ -38,7 +42,7 @@ pub(crate) fn changed_message(
          It is also possible that the host key has just been changed.\n\
          The {kind} key sent by '{name}' is {fp}.\n\
          The key recorded at {}:{line} is {}.\n\
-         If the change is expected, delete line {line} of that file and connect again.\n\
+         {repair}\n\
          Host key verification failed.",
         middle(direct_road),
         path.display(),

@@ -80,6 +80,8 @@ fn for_hop(cli: &Settings) -> Settings {
         strict: cli.strict,
         user_known_hosts: cli.user_known_hosts.clone(),
         global_known_hosts: cli.global_known_hosts.clone(),
+        // The program of the command line is for the destination, as in OpenSSH.
+        known_hosts_command: cli.known_hosts_command.clone().filter(|value| value.eq_ignore_ascii_case("none")),
         batch_mode: cli.batch_mode,
         preferred_auth: cli.preferred_auth.clone(),
         pubkey: cli.pubkey,

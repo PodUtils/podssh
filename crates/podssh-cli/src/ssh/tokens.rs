@@ -83,6 +83,13 @@ impl Tokens {
         self.replace("LocalCommand ", value, &[], &[('T', "NONE")], false)
     }
 
+    /// An argument of `KnownHostsCommand`, with its `own` tokens (`%H`, `%I`,
+    /// `%t`, `%f`, `%K`), and `${NAME}`.
+    pub fn known_hosts_command(&self, value: &str, own: &[(char, &str)]) -> Result<String, String> {
+        let filled = self.replace("-o KnownHostsCommand=", value, &[], own, true);
+        filled.map_err(|why| if why.ends_with(TOKENS) { format!("{why}, and %f, %H, %I, %K and %t") } else { why })
+    }
+
     /// The tokens, the `extra` tokens of one keyword, and with `variables`
     /// each `${NAME}` too, in one pass as OpenSSH makes it: a variable's
     /// value takes no token. A variable that is not set is refused, as

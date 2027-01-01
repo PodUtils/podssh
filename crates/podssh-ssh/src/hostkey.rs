@@ -47,9 +47,13 @@ pub struct Policy {
     /// The direct road carries the connection, with no relay in the path:
     /// the warning of a changed key names no relay then (T-1132).
     pub direct_road: bool,
+    /// `KnownHostsCommand`, and what it said for this login.
+    pub program: command::Program,
 }
 
+pub mod command;
 mod pin;
+pub use command::Command;
 pub use pin::Pin;
 
 /// What a server offered as its host key: a plain key, or a certificate
@@ -430,6 +434,7 @@ mod tests {
             pin: None,
             fingerprints: vec![fingerprint(&a)],
             direct_road: false,
+            program: Default::default(),
         };
         let log = Log::new(LogLevel::Quiet);
         for strict in [StrictHostKeyChecking::AcceptNew, StrictHostKeyChecking::No, StrictHostKeyChecking::Yes] {

@@ -9667,9 +9667,21 @@ podssh refuses the keyword with 64. A `Host` block that asks a program for the p
 
 Take it from the command line as `ProxyCommand=exec:` is taken, with OpenSSH's tokens, no shell and a limit of time. In a file it needs the consent of T-1300.
 
+## Decision
+
+- A program that does not start ends the login. OpenSSH goes on with the files alone where the program is not there, and then no key is revoked.
+- 30 s and 1 MiB are the limits of one call. OpenSSH has none.
+- With `ProxyCommand=exec:` the program can stand in the place of the one pin file: `UserKnownHostsFile=none`.
+
 ## Prove
 
 The same command given to podssh and to OpenSSH's `ssh`: a right key, a wrong one, a revoked one, a program that fails.
+
+## Done
+
+2026-12-31. `cargo test -p podssh-cli --test known_hosts_command` passed on Linux against OpenSSH 9.6: 36 cases by both programs on one
+command line, with the same end, the same words for the program and the same file after it. podssh is the stricter one with
+`StrictHostKeyChecking=no`, and where the program does not start. A mux asks again at each new login. A file's program is refused until T-1300.
 
 # T-1375: A line that ends during the login is told as a refused key
 

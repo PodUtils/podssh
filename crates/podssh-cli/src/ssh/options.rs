@@ -47,6 +47,9 @@ pub struct Settings {
     pub strict: Option<StrictHostKeyChecking>,
     pub user_known_hosts: Option<Vec<String>>,
     pub global_known_hosts: Option<Vec<String>>,
+    /// `KnownHostsCommand`, `none` too. A file may give `none` alone, as it
+    /// would else choose a program.
+    pub known_hosts_command: Option<String>,
     pub batch_mode: Option<bool>,
     pub preferred_auth: Option<Vec<Method>>,
     pub pubkey: Option<bool>,
@@ -295,11 +298,18 @@ impl Settings {
             "forkafterauthentication" => {
                 set(&mut self.fork_after_authentication, yes_no(value).ok_or_else(|| bad("expected yes or no"))?)
             }
-            "revokedhostkeys" | "knownhostscommand" => {
+            "revokedhostkeys" => {
+                return Err(format!("-o {name}: not supported; mark keys @revoked in a known_hosts file instead"))
+            }
+            // The first value holds, so one of the command line goes past a file's.
+            "knownhostscommand" if self.known_hosts_command.is_some() => {}
+            "knownhostscommand" if *place != Place::CommandLine && !value.eq_ignore_ascii_case("none") => {
                 return Err(format!(
-                    "-o {name}: not supported; mark keys @revoked, or list them, in a known_hosts file instead"
+                    "-o {name}: a file does not choose a program that podssh runs; give -o {name}=... on the command \
+                     line, or -o {name}=none to go on with the file's other settings"
                 ))
             }
+            "knownhostscommand" => self.known_hosts_command = Some(value.to_string()),
             "include" | "match" | "host" => {
                 return Err(format!("-o {name}: an ssh_config block keyword, not an option"))
             }
@@ -379,6 +389,7 @@ impl Settings {
             strict: self.strict.or(file.strict),
             user_known_hosts: self.user_known_hosts.or(file.user_known_hosts),
             global_known_hosts: self.global_known_hosts.or(file.global_known_hosts),
+            known_hosts_command: self.known_hosts_command.or(file.known_hosts_command),
             batch_mode: self.batch_mode.or(file.batch_mode),
             preferred_auth: self.preferred_auth.or(file.preferred_auth),
             pubkey: self.pubkey.or(file.pubkey),
@@ -433,6 +444,7 @@ impl Settings {
         Settings {
             ignore_unknown: self.ignore_unknown.clone(),
             proxy_command: self.proxy_command.clone(),
+            known_hosts_command: self.known_hosts_command.clone(),
             algorithms: self.algorithms.clone(),
             ..Settings::default()
         }

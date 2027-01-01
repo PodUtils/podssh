@@ -364,18 +364,8 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let user = hop.user.clone().unwrap_or_else(|| opts.user.clone());
-    let policy = Policy {
-        name: hop_key_name(hop, is_destination, opts),
-        strict: opts.strict_host_key_checking,
-        user_files: opts.user_known_hosts.clone(),
-        no_user_file: opts.no_user_known_hosts,
-        global_files: opts.global_known_hosts.clone(),
-        batch_mode: opts.batch_mode,
-        pin: if is_destination { opts.host_key_pin.clone() } else { None },
-        fingerprints: opts.host_key_fingerprints.clone(),
-        // A jump hop is reached over the same road as the first hop.
-        direct_road: opts.direct_road,
-    };
+    let mut policy = Policy::of(hop_key_name(hop, is_destination, opts), is_destination, opts);
+    policy.ask_program(None).await.map_err(HopError::HostKey)?;
     let size = crate::pace::packet::Size::new(opts.load);
     let mut config = client_config(opts, &policy);
     config.packet_size_now = Some(size.shared());

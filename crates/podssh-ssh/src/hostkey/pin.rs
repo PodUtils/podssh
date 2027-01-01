@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use russh::keys::ssh_key::PublicKey;
 use sha2::{Digest, Sha256};
 
+use super::command::Program;
 use super::Policy;
 use crate::known_hosts::{self, Entry, Lookup, Unreadable};
 use crate::options::Options;
@@ -74,7 +75,32 @@ impl Pin {
 }
 
 impl Policy {
+    /// The policy of one login, by the options of its hop.
+    pub(crate) fn of(name: String, is_destination: bool, opts: &crate::options::Options) -> Policy {
+        Policy {
+            name,
+            strict: opts.strict_host_key_checking,
+            user_files: opts.user_known_hosts.clone(),
+            no_user_file: opts.no_user_known_hosts,
+            global_files: opts.global_known_hosts.clone(),
+            batch_mode: opts.batch_mode,
+            pin: if is_destination { opts.host_key_pin.clone() } else { None },
+            fingerprints: opts.host_key_fingerprints.clone(),
+            // A jump hop is reached over the same road as the first hop.
+            direct_road: opts.direct_road,
+            program: Program::of(opts),
+        }
+    }
+
+    /// The entries of `name`: of the files, or of the snapshot in their place,
+    /// then of the program, as OpenSSH puts them.
     fn scan(&self, name: &str) -> (Vec<Entry>, Vec<Unreadable>) {
+        let (mut entries, unreadable) = self.recorded(name);
+        entries.extend_from_slice(self.told_of(name));
+        (entries, unreadable)
+    }
+
+    fn recorded(&self, name: &str) -> (Vec<Entry>, Vec<Unreadable>) {
         if let Some(snapshot) = self.pin.as_ref().and_then(|p| p.snapshot.as_ref()) {
             let entries = if name == snapshot.name {
                 snapshot.entries.clone()

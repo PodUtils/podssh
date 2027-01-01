@@ -57,7 +57,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              -o ProxyCommand='exec:PROGRAM ARG...' runs the named program with its stdin and stdout carrying SSH. \
              Quotes group words. %n, %h and %p each take a whole argument. It requires StrictHostKeyChecking=yes, \
              one UserKnownHostsFile and GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file. \
-             KnownHostsCommand and commands from files retain their refusals."
+             KnownHostsCommand names a program on the command line alone. Commands from files retain their refusals."
                 .to_string(),
         ),
         (

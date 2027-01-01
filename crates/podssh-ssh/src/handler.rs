@@ -199,9 +199,14 @@ impl Handler for Client {
                 self.log.verbose(&verdict.line());
             }
         }
+        let mut policy = Policy::clone(&self.policy);
+        if let Err(why) = policy.ask_program(Some(key)).await {
+            *self.refusal.lock().unwrap_or_else(|e| e.into_inner()) = Some(why);
+            return Ok(false);
+        }
         // RequiredRSASize and CASignatureAlgorithms end the connection
         // before any question, as in OpenSSH (T-505).
-        if let Some(why) = self.limits.refuses(key, || self.policy.entries(&self.policy.name), &self.policy.name) {
+        if let Some(why) = self.limits.refuses(key, || policy.entries(&policy.name), &policy.name) {
             *self.refusal.lock().unwrap_or_else(|e| e.into_inner()) = Some(why);
             return Ok(false);
         }
@@ -212,7 +217,7 @@ impl Handler for Client {
             PublicKeyOrCertificate::Certificate(cert) => Offer::Certificate(Box::new(cert.clone())),
             plain => Offer::Key(plain.public_key()),
         };
-        let (policy, log, record) = (self.policy.clone(), self.log.clone(), self.record.clone());
+        let (log, record) = (self.log.clone(), self.record.clone());
         // The check may wait for the user; keep it off the runtime's thread so
         // the relay's keepalive frames are still read meanwhile. Its question
         // is marked on the handshake, whose limit leaves its time out.
