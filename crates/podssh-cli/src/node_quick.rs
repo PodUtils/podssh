@@ -285,7 +285,7 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let tunnel = match asked {
         Ok(tunnel) => tunnel,
         // A refusal for now past the budget: a later run can work (75).
-        Err(api::Failed::ForNow(why)) => {
+        Err(api::Failed::ForNow(why, _)) => {
             return Refusal { message: why, code: sysexits::EX_TEMPFAIL }.report("node", err)
         }
         Err(api::Failed::Refused(why)) => {
@@ -391,7 +391,7 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let ready = Box::new(move || {
         let _ = registered.send(());
     });
-    let told = crate::node_health::tunnel_say(say.clone());
+    let told = crate::node_health::tunnel_say(say.clone(), None);
     let keep = Keep { connector, visit, roads, say: told, ready, connections: CONNECTIONS };
     let keeping = keep::keep(keep, stopped);
     tokio::pin!(keeping);

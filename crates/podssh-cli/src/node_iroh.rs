@@ -32,10 +32,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::node_health::start::{starting, Start};
+use crate::node_health::{DERP, IROH, PAIR};
+use crate::node_iroh_health::Finder;
 use iroh::{PublicKey, RelayUrl};
 use pod_iroh::keys::{self, Place};
 use pod_iroh::ticket;
-use pod_iroh::version::Offline;
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::{Route, Routes};
 use podssh_relay::reverse::{self, Handler, Layered, NodeConfig, Wire};
@@ -50,11 +52,8 @@ use crate::relay_settings::Refusal;
 
 /// Bound on each dial of TARGET, under the node's 10 s to open a session.
 const DIAL_LIMIT: Duration = Duration::from_secs(8);
-/// How long the node may take to have a home relay: with none, no client
-/// can reach it.
-const ONLINE_LIMIT: Duration = Duration::from_secs(30);
 /// How long the endpoint may take to close when the node stops.
-const CLOSE_LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
 /// Run the node; returns the process exit code.
 pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
@@ -90,6 +89,7 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
 
 /// Each check of a node of both roads that needs no network, done.
 pub(crate) struct Ready {
+    verbose: bool,
     pub label: String,
     pub place: Place,
     pub allow: Option<PathBuf>,
@@ -148,6 +148,7 @@ fn prepare(args: &NodeArgs) -> Result<(Ready, Vec<Route>), Refusal> {
         ca_file: args.ca_file.as_deref(),
         e2e: !args.no_e2e,
     })?;
+    ready.verbose = args.verbose;
     ready.derp = derp;
     Ok((ready, targets))
 }
@@ -172,6 +173,7 @@ pub(crate) fn ready(flags: Flags<'_>) -> Result<Ready, Refusal> {
     crate::pairs::online()?;
     let trust = crate::pairs::trust(flags.ca_file);
     Ok(Ready {
+        verbose: false,
         label: flags.label.to_string(),
         place: flags.place,
         allow: flags.allow,
@@ -244,7 +246,7 @@ where
     F: Future<Output = Result<A, String>> + Send + 'static,
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Ready { label, place, allow, relays, trust, pair, e2e, pkarr, derp } = ready;
+    let Ready { verbose, label, place, allow, relays, trust, pair, e2e, pkarr, derp } = ready;
     let Roads { verb, serving, after, handler, open: target, routes } = roads;
     // The pair's road needs these after the iroh road has taken its own.
     let (label_text, trust_pair) = (label.clone(), trust.clone());
@@ -264,56 +266,18 @@ where
     let exit = crate::node_exit::dial(me);
     let (door, grant) = crate::net::admit::doors(allow.clone(), me, derp.is_some());
     let routes = routes.map(|r| Routes { grant, exit, ..r });
-    // The first relay of the list that answers `/ping` is the home relay,
-    // and the ticket names it for the run (T-165).
-    let (home, missed) = pod_iroh::relays::home(&relays, &trust, &way).await;
-    for why in &missed {
-        let _ = writeln!(err, "podssh {verb}: {label}: an iroh relay did not answer: {why}");
-    }
-    // The question of a refused version (T-348) goes as the endpoint goes.
-    let (asked, asked_trust, asked_way) = (home.clone(), trust.clone(), way);
-    let mut options = match crate::iroh_way::options() {
+    let mut options = match crate::iroh_way::node_options() {
         Ok(options) => options,
         Err(why) => return Refusal::config(why).report(verb, err),
     };
-    options.relays = home;
-    options.trust = trust;
+    // Each setting that the iroh road cannot use ends the node now, not once
+    // another road serves (T-1377).
+    options.trust = trust.clone();
+    if let Err(refusal) = crate::node_health::start::check_trust(&trust) {
+        return refusal.report(verb, err);
+    }
     options.secret = Some(key.secret.clone());
     options.accepts = true;
-    let (endpoint, udp) = match Box::pin(pod_iroh::endpoint::open(&options)).await {
-        Ok(opened) => {
-            // Which answer the road took of this host's UDP, once a run, as a
-            // node has no -v (T-359), and an arm of QUIC not iroh's (T-665).
-            for line in std::iter::once(opened.udp.to_string()).chain(opened.quic_lines()) {
-                let _ = writeln!(err, "podssh {verb}: {label}: {line}");
-            }
-            (opened.endpoint, opened.udp.keeps_udp())
-        }
-        Err(e) => return Refusal::config(podssh_ws::text::said(&e)).report(verb, err),
-    };
-    // A home relay that refuses this build's iroh ends the wait at once; a
-    // relay that never became the home relay is asked at the limit.
-    let remedy = crate::iroh_way::REMEDY;
-    let came = pod_iroh::version::online(&endpoint, ONLINE_LIMIT, &asked_trust, &asked_way, remedy).await;
-    let refused = match &came {
-        Ok(()) => None,
-        Err(Offline::Refused(notice)) => Some(notice.clone()),
-        Err(Offline::TimedOut) => pod_iroh::version::refusal(&asked, &asked_trust, &asked_way, remedy).await,
-    };
-    let relay = if came.is_ok() { ticket::home_relay(&endpoint) } else { None };
-    let Some(relay) = relay else {
-        let relays: Vec<String> = relays.iter().map(ToString::to_string).collect();
-        let message = refused.unwrap_or_else(|| {
-            format!(
-                "no iroh relay answered within {} s ({}); podssh doctor checks the way to them",
-                ONLINE_LIMIT.as_secs(),
-                relays.join(", ")
-            )
-        });
-        let refusal = Refusal { message, code: Fault::RelayUnreachable.code() };
-        let _ = tokio::time::timeout(CLOSE_LIMIT, endpoint.close()).await;
-        return refusal.report(verb, err);
-    };
     let fingerprint = keys::fingerprint(&key.public());
     let kept = match (&key.path, key.made) {
         (None, _) => "a key for this run only: the ticket lasts as long as the run".to_string(),
@@ -326,10 +290,12 @@ where
             pair.relay.host,
             crate::pairs::utc(pair.expires_ms)
         ),
+        Err(why) if derp.is_some() => format!("the iroh road ({why})"),
         Err(why) => format!("the iroh road alone ({why})"),
     };
     let roads = if derp.is_some() { format!("{roads}, with the DERP road") } else { roads };
-    let _ = writeln!(err, "podssh {verb}: {label}: {serving} over {roads}{after}");
+    let _ = writeln!(err, "podssh {verb}: {label}: {}", starting(&serving, &roads));
+    let serving = Box::new(move || format!("{serving} over {roads}{after}"));
     let _ = writeln!(
         err,
         "podssh {verb}: {label}: key {fingerprint}, the node iroh:{} ({kept})",
@@ -338,11 +304,9 @@ where
     if let Some(note) = key.path.as_deref().and_then(podssh_relay::cache::kept_note) {
         let _ = writeln!(err, "podssh {verb}: {label}: {note}");
     }
-    let _ = writeln!(err, "podssh {verb}: {label}: ticket {}", ticket::of(&endpoint, &relay));
-    // The endpoint is up with its home relay: a detached node goes on (T-380).
-    crate::detach::ready("node");
-    // Each road's health for `podssh status`, a node's alone (T-1075).
-    let _health = crate::node_iroh_health::start(upgrades, &label, &endpoint, udp);
+    if upgrades {
+        crate::node_health::keep(&label);
+    }
     // With no --allow, a net's members are the whole door (T-941).
     let member = crate::net::admit::line(&me);
     if allow.is_some() || member.is_none() {
@@ -371,18 +335,15 @@ where
             None
         }
     };
-    // A client needs the new ticket when the home relay changes.
-    let follow = tokio::spawn(ticket::follow(endpoint.clone(), Some(relay), {
-        let say = say.clone();
-        move |ticket| say(format!("the home relay changed; the ticket is now {ticket}"))
-    }));
     // A client with an older ticket finds the home relay in the record,
     // which the node keeps at the server of pkarr (T-350), and a client with
     // the node's key alone each road (T-445); it stops as the node ends.
     let line = |words: String| {
         let _ = writeln!(err, "podssh {verb}: {label}: {words}");
     };
-    let (_record, tell) = crate::node_record::keep(&endpoint, pkarr, &asked_trust, &asked_way, say.clone(), line);
+    let (_record, tell) = crate::node_record::alone(pkarr, &key.identity, &trust, Arc::new(say.clone()), line);
+    let start = Start::new(Arc::new(say.clone()), &[(PAIR, pair.is_ok()), (DERP, derp.is_some()), (IROH, true)])
+        .with_serving(serving);
     let gate = Arc::new(admission::Gate::new(allow, me, e2e, say.clone()));
     let admit = {
         let gate = gate.clone();
@@ -423,34 +384,70 @@ where
     // does not come online leaves the others.
     let derp_road = {
         let (open, keeper, channel, say) = (open.clone(), keeper.clone(), channel.clone(), say.clone());
-        let (trust, stopped, keeps) = (asked_trust.clone(), stopped.clone(), crate::node_serve::keeps());
+        let (trust, stopped, keeps) = (trust.clone(), stopped.clone(), crate::node_serve::keeps());
+        let (start, label, tell) = (start.clone(), label.clone(), tell.clone());
         async move {
             let (Some(servers), Some(channel)) = (derp, channel) else { return };
-            let said: podssh_relay::derp::Say = Arc::new(say.clone());
-            let road = match crate::node_derp::online(&channel.identity, &servers, &trust, said).await {
-                Ok(road) => road,
-                Err(refusal) => return crate::node_iroh_health::derp_ended(&say, &refusal.message),
+            let said: podssh_relay::derp::Say = Arc::new(say);
+            let run = async {
+                let road = crate::node_derp_roads::acquire(&label, &channel, &servers, &trust, &said, &start).await;
+                road.telling(tell).serve(crate::node_derp_roads::derp_layer(keeps), budget, open, keeper).await;
             };
-            say(format!("home {}, the first DERP server whose probe answered", road.home()));
-            say(format!("ticket {}", road.ticket));
-            // The record names the DERP home now, and again when it moves.
-            let road = road.telling(tell);
             tokio::select! {
-                () = Box::pin(road.serve(crate::node_derp_roads::derp_layer(keeps), budget, open, keeper)) => {}
+                () = Box::pin(run) => {}
                 () = until_stopped(stopped) => {}
             }
         }
     };
     let iroh_road = async {
-        let (door, keeper) = (podssh_relay::e2e::door(), keeper.clone());
-        tokio::select! {
-            () = Box::pin(pod_iroh::far::serve_kept(endpoint.clone(), settings, budget, open, admit, keeper, door)) => {}
-            () = until_stopped(stopped.clone()) => {}
+        let mut pause = crate::node_health::start::Pause::default();
+        let said: crate::node_record::Say = Arc::new(say.clone());
+        let mut finder = Finder { options, relays, way, say: &said, verbose, later: false, udp_said: false };
+        loop {
+            let home = tokio::select! {
+                home = Box::pin(finder.round()) => home,
+                () = until_stopped(stopped.clone()) => return,
+            };
+            match home {
+                Ok((endpoint, relay, udp)) => {
+                    let since = tokio::time::Instant::now();
+                    start.serves(IROH);
+                    say(format!("ticket {}", ticket::of(&endpoint, &relay)));
+                    start.change(IROH, true, &format!("online at the iroh relay {relay}"));
+                    tell.relay(relay.clone());
+                    let watch = crate::node_iroh_health::follow(&endpoint, relay, udp, &start, &tell, &said);
+                    // The door of this process and the gate, whichever round it is (T-1319).
+                    let (door, open, admit) = (podssh_relay::e2e::door(), open.clone(), admit.clone());
+                    let (node, keeper) = (endpoint.clone(), keeper.clone());
+                    let serve = pod_iroh::far::serve_kept(node, settings, budget, open, admit, keeper, door);
+                    let stop = tokio::select! {
+                        () = Box::pin(watch) => false,
+                        () = Box::pin(serve) => false,
+                        () = until_stopped(stopped.clone()) => true,
+                    };
+                    let _ = tokio::time::timeout(CLOSE_LIMIT, endpoint.close()).await;
+                    if stop {
+                        return;
+                    }
+                    if since.elapsed() >= crate::node_health::start::STOOD {
+                        pause = Default::default();
+                    }
+                    start.failed(IROH, Fault::RelayUnreachable.code(), "the iroh endpoint closed");
+                }
+                Err(e) => match e.code == Fault::Config.code() {
+                    true => start.invalid(IROH, e),
+                    false => start.failed(IROH, e.code, &e.message),
+                },
+            }
+            tokio::select! {
+                () = start.wait(&mut pause, Duration::ZERO) => {}
+                () = until_stopped(stopped.clone()) => return,
+            }
         }
     };
     let pair_road = async {
         let Ok((pair, stored)) = pair else { return };
-        let say_pair = crate::node_iroh_health::pair_say(upgrades, &label_text, Arc::new(say.clone()));
+        let say_pair = start.pair_lines(&label_text, upgrades);
         let proxy = ProxyChoice::FromEnvironment;
         let said: crate::node_expiry::Say = Arc::new(say.clone());
         let (repair, expiry) = crate::node_expiry::watch(&label_text, &pair, stored, said, &trust_pair);
@@ -468,25 +465,21 @@ where
         };
         let piped = crate::channel::Piped { inner: Arc::new(handler), channel: channel.clone(), routes };
         let layered = Layered::with_keeper(piped, crate::node_serve::layer(), budget, keeper.clone());
-        let until = || until_stopped(stopped.clone()); // serve NAME's reload cycles it (T-1076)
-        let exit = Box::pin(crate::serve_cycle::pair_runs(&mut config, Arc::new(layered), until)).await;
+        let exit = Box::pin(start.pair(&label_text, &mut config, Arc::new(layered), stopped.clone())).await;
         expiry.abort();
-        if let Some((_, why)) = crate::node::ended(&label_text, exit) {
-            crate::node_iroh_health::pair_ended(&say, &why);
-        }
+        start.pair_ended(&label_text, exit);
     };
     // Until the caller's end, or until each road ended by itself.
     let both = async { tokio::join!(iroh_road, pair_road, derp_road) };
     tokio::pin!(both);
     tokio::select! {
+        refusal = start.refusal() => return refusal.report(verb, err),
         _ = &mut both => {}
         () = until => {
             let _ = stop.send(true);
             both.await;
         }
     }
-    follow.abort();
-    let _ = tokio::time::timeout(CLOSE_LIMIT, endpoint.close()).await;
     // At an upgrade the node goes on in the binary after, which says so.
     if !crate::node_upgrade::upgrading() {
         say("stopped".into());

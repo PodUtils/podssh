@@ -8982,7 +8982,7 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:425` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:439` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6390` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6451` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same

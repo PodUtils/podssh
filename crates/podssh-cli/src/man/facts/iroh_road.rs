@@ -66,7 +66,8 @@ fn relays() -> Block {
         format!(
             "The iroh road (podssh node --iroh, podssh ssh iroh:TICKET) has relays of its own: {}, or those of \
              --iroh-relay or {}, the flag first. podssh asks /ping of each, in order, through the proxy, {} s \
-             at most each, and the first that answers is the home relay; a node's ticket names it. A client \
+             at most each. A node's ticket names its home relay: the first one that answers and also takes the \
+             node's session. One that refuses it is passed over, with a line. A client \
              asks the relay of the ticket first. When none answers, iroh probes them all and takes the one \
              that answers fastest.",
             relays::default_urls().join(", "),

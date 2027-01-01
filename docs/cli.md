@@ -5546,6 +5546,67 @@ commands. The rules behind them:
   session for its deadline; a line says so too, and the client still does
   not resume. `ssh` and the copies refuse the flag with a destination that
   is no node (64), and so does a `pipe` with no side of a node.
+- **A node starts with the roads that answer** (T-1377). `node` and
+  `serve NAME` start their roads together: the pair's, `--derp`, `--iroh`,
+  and serve's tunnel. The line `starting ...` comes first, and names the
+  roads that the node tries. The first road that stands readies the node,
+  and only then the line `serving ...` comes: a client can reach the node
+  from there on, and a start that no road carries never says it. One line
+  `ready:` then names each road, `online`, `connecting` or `ended`, with a
+  reason for each that is down. A script waits for `serving`, for `ready:`
+  or for a line `online ...`. A node of its pair's road alone says `serving`
+  as it starts, before its line `online`, and waits for that road for as
+  long as it runs.
+  Online means that the relay registered the node. The door is the same on
+  each road, whenever it comes up: it is read at each login.
+- **A road that is down is tried again** by itself, first after 1 to 2 s,
+  then twice as long each time, to 150 to 300 s, with a new draw for each
+  road and round. While no road stands, it waits 45 s at most. A failed
+  login at a DERP server waits 150 s at least. The pair's road keeps its own
+  pace, 45 s at most, but for a relay that refuses it for load (429, or 503
+  for a minute): that one is left alone for 60 to 120 s, or until a reload
+  gives the road another pair. One keeper holds the sessions of all, so a
+  session goes on over a road that came up later. A road gives one line at
+  its first failure or its loss (`derp lost: ...`) and its own line `online
+  ...` when it stands. Its tries say nothing; `last_failure` of `podssh
+  status` has the last reason, also once the road stands again.
+- **A node ends at its start** only when the first attempt of each road
+  failed: `no road came online`, with each reason, and 69, also when the
+  pair was refused, so that a supervisor tries the other roads again. A
+  first attempt is 30 s for the pair, one sweep of the list for DERP, and
+  one round of its relays for iroh. For the tunnel it is the request to the
+  API, then 25 s for the edge. A temporary refusal of the API for a tunnel
+  alone gives 75. In `v1.1.0-beta.5`, `serve NAME` with a pair and
+  `--tunnel-token-file` waited for its pair's relay for ever at such a
+  start; it needs a supervisor now, as each other node of several roads
+  does. A flag that cannot be used gives 64. A setting that the iroh road
+  cannot use gives 78: a CA file that does not read, or a proxy that no
+  relay of its list goes with. After the first registration the node stays,
+  also when it loses all of its roads; so does a node that an upgrade in
+  place started. A pair that was stopped, expired or refused ends its own
+  road, with one line. A pair that another node holds (`409`) is tried
+  again.
+- **Three ends of a start have another exit code** than in
+  `v1.1.0-beta.5`, each 69 now, for a supervisor or a unit file that reads
+  75 or 78. A proxy whose name does not resolve, on the iroh road: 78 before.
+  A tunnel that the API refuses for now, beside another road: 75 before
+  (still 75 for a tunnel alone). A tunnel of `serve` that never reached the
+  edge, or that the edge refused beside a pair that was refused too: 0
+  before.
+- **The last fallbacks** (transit and croc) start once the pair and DERP had
+  their first attempt. They have 30 s for a session, which readies the node.
+  Neither is in the line `ready:` or in `podssh status` as a road that is
+  down. **A final refusal of the edge** ends the tunnel's road. With that
+  road alone serve exits 0, and a new start reads the token's file again. A
+  `Retry-After` of the API is kept whole; a wait that the edge asks for is
+  kept to 5 minutes.
+- **The iroh road's relays.** The node takes the first relay of the list that
+  answers `/ping` and takes the upgrade. One that refuses the upgrade (401,
+  403, 404, or the version) is passed over. One whose upgrade did not tell
+  is dialed after those, the fastest ping first. Then the relays with no
+  `/ping` are tried in one endpoint. The first round says each relay that it
+  passes over. A fallback that the proxy setting rules out is said with
+  `node -v` alone.
 - **`node --iroh` needs no pair** (T-163, a build with the feature
   `iroh`). Its key is the node's key of each road (`--iroh-key` and
   `--iroh-ephemeral` are `--key` and `--ephemeral-key` by their earlier
