@@ -9876,7 +9876,7 @@ keep CREATE_NO_WINDOW for old commands that may need console APIs.
 
 ## Prove
 
-Cross-check the tests and run scripts/windows-mux/t11_jump.py on Windows.
+Cross-check the tests and run scripts/windows-mux/t21_jump.py on Windows.
 
 # T-1448: Share a matching outer login in one mux process
 
