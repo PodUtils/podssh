@@ -48,7 +48,15 @@ impl Patience {
     pub(in crate::mux) fn new(host: &str, within: Option<Duration>) -> Patience {
         let now = Instant::now();
         let end = within.map(|within| now + within.min(MOST) + GRACE);
-        Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end, first_end: end }
+        Patience {
+            host: host.to_string(),
+            began: now,
+            heard: now,
+            line: now + SAY_FIRST,
+            limit: STILL,
+            end,
+            first_end: end,
+        }
     }
 
     pub(in crate::mux) fn for_exec(host: &str, within: Option<Duration>) -> Self {
