@@ -68,6 +68,8 @@ pub(crate) struct State {
     pub waiting_reason: Option<String>,
     pub reason_code: Option<&'static str>,
     pub dial_exit_code: Option<i32>,
+    /// Since when a dial runs that hangs: nothing came up for some seconds.
+    pub hangs_since: Option<SystemTime>,
     pub retry_at: Option<SystemTime>,
     /// 0 is the first way, each other a fallback.
     pub way: usize,
@@ -92,6 +94,11 @@ impl State {
         matches!(self.phase, Phase::Up | Phase::Silent)
     }
 
+    /// There was no connection yet.
+    pub(crate) fn is_first(&self) -> bool {
+        self.generation == 0 && self.drops == 0 && self.connections == 0
+    }
+
     /// Why new work waits at `now`, in words.
     pub(crate) fn why(&self, now: SystemTime) -> String {
         let reason = self.waiting_reason.as_deref();
@@ -99,10 +106,15 @@ impl State {
         match self.phase {
             Phase::Up => "the connection is checked".to_string(),
             Phase::Connecting if self.reason_code == Some("dial_queued") => reason.unwrap_or("connecting").to_string(),
-            Phase::Connecting => match reason {
-                Some(reason) => format!("connecting (try {}); last problem: {reason}", self.failed_tries + 1),
-                None => "connecting".to_string(),
-            },
+            Phase::Connecting => {
+                let hangs = self.hangs_since.map(|at| format!(", no answer for {} s", since(at))).unwrap_or_default();
+                match reason {
+                    Some(reason) => {
+                        format!("connecting (try {}{hangs}); last problem: {reason}", self.failed_tries + 1)
+                    }
+                    None => format!("connecting{hangs}"),
+                }
+            }
             Phase::Silent => {
                 let silent = self.silent_since.map(since).unwrap_or_default();
                 format!("no answer for {silent} s: {}", reason.unwrap_or_default())

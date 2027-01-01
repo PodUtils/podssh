@@ -3,7 +3,7 @@
 
 use std::io::{Error, ErrorKind};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
@@ -16,6 +16,8 @@ pub(super) struct Wire {
     started: Instant,
     /// The last byte, in milliseconds from the start.
     heard: AtomicU64,
+    /// A byte came.
+    answered: AtomicBool,
     /// The reader and the writer that wait, or `None` once it is cut.
     waiting: Mutex<Option<[Option<Waker>; 2]>>,
     ended: watch::Sender<bool>,
@@ -26,6 +28,7 @@ impl Wire {
         Arc::new(Wire {
             started: Instant::now(),
             heard: AtomicU64::new(0),
+            answered: AtomicBool::new(false),
             waiting: Mutex::new(Some([None, None])),
             ended: watch::channel(false).0,
         })
@@ -37,6 +40,18 @@ impl Wire {
 
     pub(super) fn last_heard(&self) -> Instant {
         self.started + Duration::from_millis(self.heard.load(Ordering::Relaxed))
+    }
+
+    /// Resolves with `limit` once no byte came for so long from the start on;
+    /// never once one came, or with no limit.
+    pub(super) async fn unanswered(&self, limit: Option<Duration>) -> Duration {
+        if let Some(limit) = limit {
+            tokio::time::sleep_until(self.started + limit).await;
+            if !self.answered.load(Ordering::Relaxed) {
+                return limit;
+            }
+        }
+        std::future::pending().await
     }
 
     /// Resolves once nothing reads or writes the stream any more.
@@ -99,6 +114,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
         if buf.filled().len() > before {
             let now = u64::try_from(self.wire.started.elapsed().as_millis()).unwrap_or(u64::MAX);
             self.wire.heard.store(now, Ordering::Relaxed);
+            self.wire.answered.store(true, Ordering::Relaxed);
         }
         polled
     }

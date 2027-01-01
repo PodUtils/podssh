@@ -84,7 +84,10 @@ impl<D: Dialer> Actor<D> {
                 };
                 (Some("machine_silent"), Some(format!("the machine does not answer{tried}{full}")))
             }
-            _ if queued => (Some("dial_queued"), Some("other machines of this home connect now".to_string())),
+            _ if queued => {
+                let last = failure.map(|f| format!("; last problem: {}", f.text)).unwrap_or_default();
+                (Some("dial_queued"), Some(format!("other machines of this home connect now{last}")))
+            }
             Phase::Down if self.full() => {
                 let text = format!("{} connections with the old settings still have work", self.held.len());
                 (Some("sessions_full"), Some(text))
@@ -105,6 +108,7 @@ impl<D: Dialer> Actor<D> {
             waiting_reason: reason,
             reason_code: code,
             dial_exit_code: failure.and_then(|f| f.exit_code).filter(|_| phase != Phase::Up),
+            hangs_since: None,
             retry_at: None,
             way: chosen.map_or(self.dial.as_ref().map_or(self.pace.way(), |d| d.way), |h| h.way),
             dial_ms: took.dial.map(ms),
@@ -117,7 +121,16 @@ impl<D: Dialer> Actor<D> {
             ended: self.ended,
             retiring: self.retiring,
         };
-        State { retry_at: self.at(retry_at, now), ..state }
+        let hangs = self.hangs(now).filter(|_| phase != Phase::Up);
+        State { retry_at: self.at(retry_at, now), hangs_since: hangs.and_then(|at| self.hung_at(at, now)), ..state }
+    }
+
+    /// The start of a dial on the wall clock, the same each time.
+    fn hung_at(&mut self, began: Instant, now: Instant) -> Option<SystemTime> {
+        if self.hung.is_none_or(|(of, _)| of != began) {
+            self.hung = (self.settings.wall)().checked_sub(now - began).map(|at| (began, at));
+        }
+        self.hung.map(|(_, at)| at)
     }
 
     /// `next` on the wall clock, read once for each time that is planned, so

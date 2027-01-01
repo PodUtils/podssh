@@ -10,13 +10,12 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
+use super::dialing::{Dial, Step, Wish};
 use super::held::{Event, Held};
-use super::pace::{End, Pace};
+use super::pace::Pace;
 use super::state::{Ended, State};
-use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offered, Settings, Slots, Ticket, Took};
+use super::{Ask, Conn, DialFailed, Dialer, Hurry, Kind, Offered, Settings, Slots};
 
-/// The code of a login that the SSH server did not take.
-pub(super) const LOGIN_REFUSED: &str = "login_refused";
 /// Two connections at most: the one for new work, and one that finishes.
 const MOST: usize = 2;
 /// One that waits for its road takes no place of the two, or nobody would dial
@@ -38,37 +37,10 @@ const APART: Duration = Duration::from_secs(10);
 /// How long the end of the link waits for the ends of its connections.
 const GOODBYES: Duration = Duration::from_secs(1);
 
-/// What a dial is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Wish {
-    /// A connection for new work.
-    Serve,
-    /// The first way again, while a fallback serves.
-    Back,
-}
-
-/// The one dial: first the place to dial in, then the try itself. The link's
-/// task polls it, so a dial that is dropped has ended before another starts.
-struct Dial<C> {
-    wish: Wish,
-    way: usize,
-    step: Step<C>,
-}
-
-enum Step<C> {
-    Queued(BoxFuture<'static, Ticket>),
-    Runs { since: Instant, try_: BoxFuture<'static, Result<C, DialFailed>> },
-}
-
-enum Stepped<C> {
-    Slot(Ticket),
-    Done { since: Instant, result: Result<C, DialFailed> },
-}
-
 pub(super) struct Actor<D: Dialer> {
-    dialer: Arc<D>,
-    settings: Settings,
-    slots: Arc<dyn Slots>,
+    pub(super) dialer: Arc<D>,
+    pub(super) settings: Settings,
+    pub(super) slots: Arc<dyn Slots>,
     state_out: watch::Sender<State>,
     offer_out: watch::Sender<Offered<D::Conn>>,
     /// The generation of the connection on offer.
@@ -77,26 +49,31 @@ pub(super) struct Actor<D: Dialer> {
     changes: u64,
     /// The wishes heard so far.
     wants: u64,
-    held: Vec<Held<D::Conn>>,
-    dial: Option<Dial<D::Conn>>,
-    pace: Pace,
+    pub(super) held: Vec<Held<D::Conn>>,
+    pub(super) dial: Option<Dial<D::Conn>>,
+    pub(super) hurry: Hurry,
+    pub(super) pace: Pace,
     /// The key files of the last login that was refused.
-    keys: u64,
+    pub(super) keys: u64,
     /// The connection for new work.
     chosen: Option<u64>,
-    generation: u64,
-    replaced: Option<Instant>,
+    pub(super) generation: u64,
+    pub(super) replaced: Option<Instant>,
+    /// The dials in a row that nobody answered.
+    pub(super) unanswered: u32,
     retiring: bool,
     /// The last trouble: what a wait names.
-    failure: Option<DialFailed>,
+    pub(super) failure: Option<DialFailed>,
     retry_at: Option<(Instant, SystemTime)>,
+    /// The dial that hangs, and its start on the wall clock.
+    hung: Option<(Instant, SystemTime)>,
     drops: u64,
     /// The last connections that ended beside another one, [`ALL`] at most,
     /// and how many did.
     ends: Vec<Ended>,
     ended: usize,
-    failed_tries: u32,
-    events: mpsc::UnboundedSender<Event>,
+    pub(super) failed_tries: u32,
+    pub(super) events: mpsc::UnboundedSender<Event>,
     happened: mpsc::UnboundedReceiver<Event>,
 }
 
@@ -107,6 +84,7 @@ impl<D: Dialer> Actor<D> {
         slots: Arc<dyn Slots>,
         state_out: watch::Sender<State>,
         offer_out: watch::Sender<Offered<D::Conn>>,
+        hurry: Hurry,
     ) -> Self {
         let (events, happened) = mpsc::unbounded_channel();
         let pace = Pace::new(dialer.ways(), settings.seed, Instant::now());
@@ -121,14 +99,17 @@ impl<D: Dialer> Actor<D> {
             wants: 0,
             held: Vec::new(),
             dial: None,
+            hurry,
             pace,
             keys: 0,
             chosen: None,
             generation: 0,
             replaced: None,
+            unanswered: 0,
             retiring: false,
             failure: None,
             retry_at: None,
+            hung: None,
             drops: 0,
             ends: Vec::new(),
             ended: 0,
@@ -173,18 +154,6 @@ impl<D: Dialer> Actor<D> {
         let _ = tokio::time::timeout(GOODBYES, goodbyes).await;
     }
 
-    /// The next step of the dial; never, with none.
-    async fn dialing(dial: &mut Option<Dial<D::Conn>>) -> Stepped<D::Conn> {
-        match dial {
-            None => std::future::pending().await,
-            Some(Dial { step: Step::Queued(slot), .. }) => Stepped::Slot(slot.await),
-            Some(Dial { step: Step::Runs { since, try_ }, .. }) => {
-                let result = try_.await;
-                Stepped::Done { since: *since, result }
-            }
-        }
-    }
-
     fn asked(&mut self, ask: Ask<D>) {
         let now = Instant::now();
         match ask {
@@ -194,7 +163,7 @@ impl<D: Dialer> Actor<D> {
                 self.pace = Pace::new(dialer.ways(), self.settings.seed ^ self.generation, now);
                 self.dialer = Arc::new(dialer);
                 self.failure = None;
-                self.failed_tries = 0;
+                (self.failed_tries, self.unanswered) = (0, 0);
                 self.replaced = None;
                 for held in &mut self.held {
                     held.stale = true;
@@ -269,70 +238,6 @@ impl<D: Dialer> Actor<D> {
             self.record(held.generation, held.work(), why);
         }
         held.end();
-    }
-
-    fn stepped(&mut self, stepped: Stepped<D::Conn>) {
-        let now = Instant::now();
-        let Some(Dial { wish, way, .. }) = self.dial.take() else { return };
-        match stepped {
-            Stepped::Slot(ticket) => {
-                let try_ = self.try_(way, ticket);
-                self.dial = Some(Dial { wish, way, step: Step::Runs { since: now, try_ } });
-            }
-            Stepped::Done { since, result: Ok(conn) } => self.connected(conn, way, now - since),
-            Stepped::Done { result: Err(_), .. } if wish == Wish::Back => self.pace.back_failed(now),
-            Stepped::Done { result: Err(failed), .. } => {
-                self.failed_tries += 1;
-                let end = match (failed.kind, failed.code) {
-                    (Kind::Refused, LOGIN_REFUSED) => End::Login,
-                    (Kind::Refused, _) => End::Refused,
-                    _ => End::Failed,
-                };
-                self.pace.dial_failed(end, now);
-                if end == End::Login {
-                    self.keys = self.dialer.keys();
-                }
-                self.failure = Some(failed);
-            }
-        }
-    }
-
-    /// The try over `way`, within the limit; its place is given back at its
-    /// end.
-    fn try_(&self, way: usize, ticket: Ticket) -> BoxFuture<'static, Result<D::Conn, DialFailed>> {
-        let (dialer, limit) = (self.dialer.clone(), self.settings.dial_limit);
-        Box::pin(async move {
-            let dialed = dialer.dial(way);
-            let result = if limit.is_zero() {
-                dialed.await
-            } else {
-                tokio::time::timeout(limit, dialed).await.unwrap_or_else(|_| {
-                    Err(DialFailed {
-                        code: "dial_timeout",
-                        kind: Kind::Retry,
-                        text: format!("no connection within {} s", limit.as_secs()),
-                        exit_code: None,
-                    })
-                })
-            };
-            drop(ticket);
-            result
-        })
-    }
-
-    fn connected(&mut self, conn: D::Conn, way: usize, whole: Duration) {
-        let now = Instant::now();
-        self.generation += 1;
-        if self.held.iter().any(|h| !h.stale) {
-            self.replaced = Some(now);
-        }
-        let took = conn.took();
-        let took = Took { dial: took.dial.or(Some(whole)), login: took.login };
-        let since = (self.settings.wall)();
-        self.held.push(Held::new(conn, self.generation, way, took, since, self.events.clone()));
-        self.pace.connected(way, now);
-        self.failed_tries = 0;
-        self.failure = None;
     }
 
     /// Every decision that a moment asks for.
@@ -459,13 +364,6 @@ impl<D: Dialer> Actor<D> {
         self.settings.once && self.generation > 0
     }
 
-    fn start(&mut self, wish: Wish) {
-        let way = if wish == Wish::Back { 0 } else { self.pace.way() };
-        let slots = self.slots.clone();
-        let slot = Box::pin(async move { slots.take().await });
-        self.dial = Some(Dial { wish, way, step: Step::Queued(slot) });
-    }
-
     /// When the next step is due.
     fn next(&self, now: Instant) -> Instant {
         // A connection that is not the one for new work leaves once idle.
@@ -483,7 +381,8 @@ impl<D: Dialer> Actor<D> {
         };
         let tick = now + tick;
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
-        let times = looks.chain([self.pace.next()]).chain(self.pace.back());
+        let times =
+            looks.chain([self.pace.next()]).chain(self.pace.back()).chain(self.dial.as_ref().and_then(Dial::hangs_at));
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))
     }
 }

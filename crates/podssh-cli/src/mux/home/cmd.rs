@@ -27,6 +27,16 @@ fn time(flag: &str, text: &str) -> Done<u64> {
     }
 }
 
+/// `--dials`: a number, or `auto` for none.
+fn dials(text: &str) -> Done<Option<u32>> {
+    let most = super::slots::GIVEN_MOST;
+    match text.parse().ok().filter(|n| (1..=most).contains(n)) {
+        None if text == "auto" => Ok(None),
+        None => Err(Fail::usage(format!("--dials {text}: a number of machines from 1 to {most}, or auto"))),
+        some => Ok(some),
+    }
+}
+
 /// The settings that a mux of one host has too.
 pub struct More {
     pub ahead: Option<u32>,
@@ -41,6 +51,10 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
     }
     if let Some(text) = &flags.dial_limit {
         settings.dial_limit_s = time("--dial-limit", text)?;
+    }
+    if let Some(text) = &flags.answer_limit {
+        settings.answer_given = true;
+        settings.answer_limit_s = time("--answer-limit", text)?;
     }
     settings.spares = more.ahead.unwrap_or(settings.spares);
     if let Some(text) = &more.lock_file {
@@ -182,6 +196,7 @@ pub async fn change(
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
     let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();
+    let nothing = nothing && flags.answer_limit.is_none();
     let nothing = nothing && more.lock_file.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
@@ -256,6 +271,9 @@ pub async fn start(
             return Err(Fail::busy("stop --all before changing to or from --processes solo"));
         }
         registry.processes = requested;
+        if let Some(text) = &flags.dials {
+            registry.dials = dials(text)?;
+        }
         Ok(registry.clone())
     })?;
     match name {
@@ -344,6 +362,12 @@ pub async fn status(home: &Home, only: Option<&str>, said: &mut Said<'_>) -> Don
             (true, None) => said.note("no guard runs just now; the machines start one"),
             _ => {}
         }
+        let (waiting, hanging) = (state.commands_waiting, state.dials_hanging);
+        if waiting > 0 || hanging > 0 {
+            said.note(&format!(
+                "commands that wait for a connection: {waiting}; dials with no answer for over 10 s: {hanging}"
+            ));
+        }
     }
     Ok(if running { 0 } else { EX_UNAVAILABLE })
 }
@@ -357,13 +381,15 @@ fn line(m: &MachineStatus) -> String {
         (m.retiring, "an older process ends its commands"),
         (m.way.as_deref() == Some("fallback"), "over a fallback way"),
     ];
+    let hangs = m.dial_hangs_since.as_ref().map(|since| format!("the dial has no answer since {since}"));
     let locked = m.lock_reason.as_ref().map(|why| format!("locked: {why}"));
     let more = more.into_iter().filter(|(is, _)| *is).map(|(_, text)| text.to_string());
     let waits = m.waits_for_road.iter().map(|w| {
         let since = w.since.as_deref().unwrap_or("-");
         crate::mux::engine::told::waits(w.connection, since, w.until.as_deref(), w.commands as usize)
     });
-    let notes: Vec<String> = locked.into_iter().chain(m.waiting_reason.clone()).chain(waits).chain(more).collect();
+    let notes: Vec<String> =
+        locked.into_iter().chain(hangs).chain(m.waiting_reason.clone()).chain(waits).chain(more).collect();
     format!("{}\t{}\t{since}\t{trip}\t{}", m.name, m.state, notes.join("; ")).trim_end().to_string()
 }
 

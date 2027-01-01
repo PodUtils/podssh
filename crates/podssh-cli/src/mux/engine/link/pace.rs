@@ -197,7 +197,9 @@ impl Pace {
     }
 
     /// The dial for new work failed over the present way.
-    pub(super) fn dial_failed(&mut self, end: End, now: Instant) {
+    /// `silent`: nobody answered on it, and each such try takes long, so the
+    /// next way is for the next one.
+    pub(super) fn dial_failed(&mut self, end: End, silent: bool, now: Instant) {
         self.failed(now);
         self.ended = Some(now);
         let way = &mut self.ways[self.way];
@@ -209,7 +211,7 @@ impl Pace {
         };
         way.logins = if end == End::Login { way.logins + 1 } else { 0 };
         way.refused_until = wait.map(|wait| now + self.jitter.on(wait));
-        if wait.is_some() || way.fails >= TURN {
+        if wait.is_some() || silent || way.fails >= TURN {
             way.fails = 0;
             self.turn(now);
         }
@@ -308,9 +310,9 @@ mod tests {
             let start = Instant::now();
             let mut pace = Pace::new(1, 1, start);
             // A trouble of an hour, so that the pause is long.
-            pace.dial_failed(End::Failed, start);
+            pace.dial_failed(End::Failed, false, start);
             let last = start + Duration::from_secs(3600);
-            pace.dial_failed(end, last);
+            pace.dial_failed(end, false, last);
             let now = last + Duration::from_secs(since);
             pace.wanted(sure, now);
             assert_eq!(pace.refused(now), due.is_none(), "{since} s, {end:?}, sure {sure}");

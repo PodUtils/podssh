@@ -438,7 +438,7 @@ async fn packets_dropped_for_45_s_lose_no_command() {
 async fn two_connections_to_one_destination_keep_their_words_apart() {
     let Some(box1) = Box1::start("") else { return };
     let dialer = SshDialer::new(vec![box1.resolved("user", |_| {})]);
-    let (one, two) = (dialer.dial(0).await.unwrap(), dialer.dial(0).await.unwrap());
+    let (one, two) = (dialer.dial(0, None).await.unwrap(), dialer.dial(0, None).await.unwrap());
     let table = async |conn: &SshConn| conn.scope().run(async { podssh_ssh::remote::destination() }).await.unwrap();
     assert!(!Arc::ptr_eq(&table(&one).await, &table(&two).await), "each has its own forwards");
     let (one, two) = (Arc::new(one), Arc::new(two));

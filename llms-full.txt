@@ -12593,8 +12593,25 @@ podssh mux
   flag into its block. A name that no machine has gives 78. --fallback WORDS is
   a further way. After three failures of a way the next one is tried. While a
   further way serves, the first is tried again after 2 minutes, then ever less
-  often, up to 30 minutes. status says first or fallback. A home dials four
-  machines at a time.
+  often, up to 30 minutes. status says first or fallback.
+
+  A home connects several machines at a time. To one SSH server it opens four
+  connections at once at most, as an sshd drops the logins beyond its
+  MaxStartups. Through one program of ProxyCommand, or one relay, it begins
+  with four. Each login that works makes room for two more, up to 32, and each
+  failure halves that. A machine that a command waits for goes first. podssh
+  mux start --all --dials N sets the number for the home, and auto takes it
+  back. Toward one server four stay the most.
+
+  A DIAL THAT HANGS: one try has 30 s for the first byte of an SSH server, or
+  what --answer-limit TIME of add and change says. Then podssh ends the program
+  of the way, and the reason is that no SSH server answered. The next way or
+  the next try follows. Where no limit was given, each such try gets twice the
+  time of the one before, up to --dial-limit. A dial holds the others up for
+  its first second, and after 10 s with no answer not at all. At most 16
+  programs hang beside the 32 that may run. An exec or connect that waits says
+  on stderr for how long, and why the last try failed. podssh mux status says
+  how many commands wait and how many dials hang.
 
   podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L
   and -D the local ones. It is there again after each break and each start.
@@ -12843,6 +12860,9 @@ podssh mux
         start --all: one engine for all machines (default), or each in its own.
         Solo runs without a separate supervisor or live takeover. The home
         keeps the choice.
+    --dials N
+        start --all: connect this many machines of the home at once, 1 to 64;
+        auto (the default): as many as goes well; the home keeps it.
     --host-key KEY
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
@@ -12852,6 +12872,10 @@ podssh mux
     --dial-limit TIME
         add and change: how long one try to reach the machine may take (default
         4m; 0: no limit).
+    --answer-limit TIME
+        add and change: how long one try may have no answer of an SSH server
+        (default 30s, twice as long after each such try; 0: no limit but
+        --dial-limit).
     --fallback WORDS
         add and change: the words of podssh ssh for a further way to the
         machine, as one argument; repeatable; none: no further way.

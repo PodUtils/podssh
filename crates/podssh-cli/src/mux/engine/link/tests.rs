@@ -203,14 +203,14 @@ async fn a_wait_says_why_after_1500_ms_then_every_5_s_and_ends_at_its_deadline()
     assert_eq!((late.code, late.kind), ("dial_refused", Kind::Retry));
     let said = rig.said.lock().unwrap().clone();
     let begins: Vec<&str> = said.iter().filter_map(|s| s.split(": ").next()).collect();
-    assert_eq!(begins, ["waiting for box1, 1 s", "waiting for box1, 6 s", "waiting for box1, 11 s"]);
+    assert_eq!(begins, [1, 6, 11].map(|s| format!("waiting for the first connection of box1, {s} s")));
     assert!(said.iter().all(|s| s.contains("dial_refused over way 0")), "{said:?}");
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_wait_for_a_place_is_said_and_the_place_is_held_for_the_whole_dial() {
     let slots = places(1);
-    let other = slots.take().await;
+    let other = slots.take(Toward::default(), Hurry::default()).await;
     let rig = Rig::with(Machine::new(vec![Plan::Up(secs(20))]), slots.clone(), |_| {});
     tokio::time::sleep(secs(30)).await;
     let state = rig.state();

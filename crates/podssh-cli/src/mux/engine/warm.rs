@@ -17,7 +17,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use super::link::ssh::SshDialer;
-use super::link::{BoxFuture, Link, Settings, Slots, State, Ticket};
+use super::link::{BoxFuture, Hurry, Link, Settings, Slots, State, Ticket, Toward};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
 use super::sent::Sent;
@@ -26,13 +26,14 @@ use super::tunnels::{answer, Bind, Tunnels};
 use super::{exec, gate, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
+use crate::ssh::dial_program;
 use crate::ssh::resolve::{Resolved, Transport};
 
 /// No other machine to share the dials with: a mux with no home.
 pub(in crate::mux) struct Alone;
 
 impl Slots for Alone {
-    fn take(&self) -> BoxFuture<'_, Ticket> {
+    fn take(&self, _: Toward, _: Hurry) -> BoxFuture<'_, Ticket> {
         Box::pin(async { Box::new(()) as Ticket })
     }
 }
@@ -74,11 +75,14 @@ fn pin(ways: &[Resolved]) -> Option<String> {
 }
 
 /// The program of a way ends a little before the limit of the whole dial, so
-/// that its last line is in the reason.
+/// that its last line is in the reason. One with no limit in its words gets
+/// that of an answer at each dial, where there is one.
 fn within(mut ways: Vec<Resolved>, settings: &Settings) -> Vec<Resolved> {
     for way in &mut ways {
         if let (Transport::Exec(program), false) = (&mut way.transport, settings.dial_limit.is_zero()) {
-            program.limit = program.limit.min(settings.dial_limit.mul_f64(0.98));
+            if program.limit != dial_program::LIMIT || settings.answer_limit.is_zero() {
+                program.limit = program.limit.min(settings.dial_limit.mul_f64(0.98));
+            }
         }
     }
     ways

@@ -63,9 +63,12 @@ pub struct HomeFlags {
     pub host_key: Option<String>,
     pub silent_limit: Option<String>,
     pub dial_limit: Option<String>,
+    pub answer_limit: Option<String>,
     pub fallbacks: Vec<String>,
     pub aliases: Vec<String>,
     pub processes: Option<String>,
+    /// `--dials N` of `start`.
+    pub dials: Option<String>,
     /// `--drain SECONDS` of `remove` and `stop`.
     pub drain: Option<String>,
 }
@@ -80,9 +83,11 @@ impl HomeFlags {
             host_key: one("host-key"),
             silent_limit: one("silent-limit"),
             dial_limit: one("dial-limit"),
+            answer_limit: one("answer-limit"),
             fallbacks: many("fallback"),
             aliases: many("alias"),
             processes: one("processes"),
+            dials: one("dials"),
             drain: one("drain"),
         }
     }
@@ -192,6 +197,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),
+        (flags.answer_limit.is_some(), "--answer-limit", entry),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", entry),
         (args.lock_file.is_some(), "--lock-file", entry),
         (args.result.is_some(), "--result", &["exec"]),
@@ -199,6 +205,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (!flags.aliases.is_empty(), "--alias", entry),
         (flags.all, "--all", &["start", "stop", "restart"]),
         (flags.processes.is_some(), "--processes", &["start"]),
+        (flags.dials.is_some(), "--dials", &["start"]),
         (forwards.iter().any(|f| !f.is_empty()), "-R, -L and -D", &["tunnel"]),
         (args.wait.is_some() || args.bad_wait.is_some(), "--wait", &["start", "stop"]),
         (flags.drain.is_some(), "--drain", &["remove", "stop"]),

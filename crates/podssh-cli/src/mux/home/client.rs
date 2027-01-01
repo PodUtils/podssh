@@ -309,7 +309,7 @@ pub struct Took {
 }
 
 /// Replace the guard and each process of the machines by this program; the
-/// dial places of the home keep it to four new connections at a time.
+/// dial places of the home ([`super::slots`]) bound the new connections.
 pub async fn restart(home: &Home, registry: &Registry) -> Done<Vec<Took>> {
     let asked_ms = place::now_ms();
     if registry.processes == super::registry::Processes::Solo {

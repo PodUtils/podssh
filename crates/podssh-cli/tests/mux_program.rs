@@ -181,11 +181,9 @@ fn a_program_that_never_answers_ends_at_the_limit() {
     let first = k.mux(&words.iter().map(String::as_str).collect::<Vec<_>>()).spawn().unwrap();
     until("two tries failed", || row(&k)["failed_tries"].as_u64() >= Some(2));
     let now = row(&k);
-    assert_eq!(
-        (&now["waiting_reason"], &now["reason_code"]),
-        (&"still dialing".into(), &"dial_timeout".into()),
-        "{now}"
-    );
+    let why = now["waiting_reason"].as_str().unwrap_or_default();
+    assert!(why.contains("no SSH server answered") && why.ends_with("within 1 s: still dialing"), "{now}");
+    assert_eq!(now["reason_code"], "dial_timeout", "{now}");
     assert_eq!(now["dial_exit_code"], serde_json::Value::Null, "{now}");
     let all = pids(&k);
     assert!(all.iter().filter(|pid| lives(**pid)).count() <= 1, "one dial at a time: {all:?}");

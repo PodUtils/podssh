@@ -53,7 +53,7 @@ fn the_commands_answer_as_the_contract_says() {
     assert_eq!((&machine["state"], &machine["reason_code"]), (&"down".into(), &"not_running".into()));
     for field in "name state connected since silent_since round_trip_ms drops failed_tries waiting_reason reason_code \
                   dial_exit_code retry_at way way_name sessions_open sessions_waiting connections silent_limit_s \
-                  dial_limit_s host_key version pid retiring taking_over"
+                  dial_limit_s answer_limit_s dial_hangs_since host_key version pid retiring taking_over"
         .split_whitespace()
     {
         assert!(machine.contains_key(field), "{field}");

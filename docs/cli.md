@@ -8858,8 +8858,22 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   of that `ssh` waits for a machine that is away (255 then). It also bounds local IPC setup and a blocked stream write, and `ssh-config --wait SECONDS` writes it into the
   block: the `ConnectTimeout` of `ssh` ends at the mux and bounds no such wait.
 - **Ways and dials.** After three failures of a way the next `--fallback` is tried; the first way is tried again
-  after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. Four file locks in DIR
-  (`dial-1.lock` to `dial-4.lock`) keep it to four dials at once in a home.
+  after 2 minutes, doubled up to 30. `way_name` in the status is `first` or `fallback N`. A home connects
+  several machines at once: four at most toward one SSH server (an sshd drops logins beyond its `MaxStartups`), and through
+  one `exec:` program or one relay four to begin with, two more after each login that worked, up to 32, and half after a
+  failure. A machine that a command waits for goes first, and does not wait for that room to grow. `mux start --all --dials N`
+  (1 to 64) sets the number of the home in `registry.json`, `--dials auto` takes it back; toward one server four stay the
+  most. File locks in `DIR/run/dials` count for the processes of one home.
+- **A dial that hangs** (`crates/podssh-cli/src/mux/engine/link/dialing.rs`) holds nobody up. Its place through a helper
+  is for the first second, the start of the program. After 10 s with no connection it gives up each place, so that four
+  programs that stand still do not keep a home from its other machines. At most 16 such programs run beside the 32
+  (or `--dials N`) dials of a process; beyond that one keeps its place. Who waited first is dialed first, so a machine that hangs
+  again and again comes after each other one.
+  The first byte of an SSH server must come within 30 s on each road, or within `--answer-limit TIME` of `mux add` and
+  `mux change` (0: only `--dial-limit`). Then the dial ends, and its program with it. `waiting_reason` says that no SSH server answered, and
+  within how long. The next way has its turn at once. Where nobody gave the limit, each such try gets twice the time of the one
+  before, up to `--dial-limit`, as a helper may make its machine first. A `ConnectTimeout` in the words of a way says it for its program.
+  The status has `dial_hangs_since` and `answer_limit_s` for a machine, and `commands_waiting` and `dials_hanging` for the home.
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
@@ -10090,6 +10104,12 @@ helper of a mux has no terminal, as the mux starts it again at any time: one
 that needs a person ends with 77 or 78 and says so in its last line. On Windows
 no helper has a console window.
 The helper of a mux reads the mux's name in `PODSSH_MUX_MACHINE`.
+
+CAUTION: The helper has the environment of podssh, and the one of a mux that of the program which started the
+mux or its home, for as long as it runs: `SSH_AUTH_SOCK`, `PATH`, proxies and each other variable. Where the helper is stock `ssh`, it
+asks the agent that `SSH_AUTH_SOCK` names before it logs in. An agent that gives no answer, as one of a session that ended or
+was restored with the PC, then makes each dial stand still with no word. Give such an `ssh` the option
+`IdentityAgent none` in its own file, or start the home with no `SSH_AUTH_SOCK`.
 
 The first ProxyCommand wins. An effective exec: command in ssh_config
 fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.

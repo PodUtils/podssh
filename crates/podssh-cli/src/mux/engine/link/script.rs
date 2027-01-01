@@ -9,7 +9,10 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{watch, Semaphore};
 use tokio::time::Instant;
 
-use super::{Away, BoxFuture, Conn, DialFailed, Dialer, Kind, Link, Refused, Say, Settings, Slots, State, Ticket};
+use super::{
+    Away, BoxFuture, Conn, DialFailed, Dialer, Hurry, Kind, Link, Place, Refused, Say, Settings, Slots, State, Ticket,
+    Toward,
+};
 
 pub(super) const fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
@@ -106,7 +109,7 @@ pub(super) struct Script {
 impl Dialer for Script {
     type Conn = Wired;
 
-    fn dial(&self, way: usize) -> BoxFuture<'_, Result<Wired, DialFailed>> {
+    fn dial(&self, way: usize, answer: Option<Duration>) -> BoxFuture<'_, Result<Wired, DialFailed>> {
         Box::pin(async move {
             let machine = &*self.machine;
             let now = machine.dialing.fetch_add(1, SeqCst) + 1;
@@ -118,7 +121,12 @@ impl Dialer for Script {
                 facts.next.pop_front().unwrap_or_else(|| facts.usual[way].clone())
             };
             match plan {
-                Plan::Hangs => std::future::pending().await,
+                Plan::Hangs => {
+                    let Some(limit) = answer else { return std::future::pending().await };
+                    tokio::time::sleep(limit).await;
+                    let text = format!("no SSH server answered within {} s", limit.as_secs());
+                    Err(DialFailed { code: super::NO_ANSWER, kind: Kind::Retry, text, exit_code: None })
+                }
                 Plan::Fails(after, kind, code) => {
                     tokio::time::sleep(after).await;
                     let exit_code = Some(if kind == Kind::Retry { 75 } else { 77 });
@@ -327,11 +335,13 @@ impl Conn for Wired {
     }
 }
 
+impl Place for tokio::sync::OwnedSemaphorePermit {}
+
 /// The four places of a home, as a semaphore.
 pub(super) struct Places(pub Arc<Semaphore>);
 
 impl Slots for Places {
-    fn take(&self) -> BoxFuture<'_, Ticket> {
+    fn take(&self, _: Toward, _: Hurry) -> BoxFuture<'_, Ticket> {
         Box::pin(async { Box::new(self.0.clone().acquire_owned().await.unwrap()) as Ticket })
     }
 }

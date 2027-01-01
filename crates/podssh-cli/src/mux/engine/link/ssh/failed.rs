@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use podssh_ssh::run::{failure_lines, HopError};
 
-use super::super::actor::LOGIN_REFUSED;
+use super::super::dialing::LOGIN_REFUSED;
+use super::super::NO_ANSWER;
 use super::super::{DialFailed, Kind};
 use super::Ends;
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_USAGE};
@@ -45,9 +46,15 @@ pub(super) fn program(not: &dial_program::Failed, known: bool) -> DialFailed {
         How::Ended(Some(EX_CONFIG)) => ("config_bad", Kind::Refused),
         How::NotStarted if !known => ("config_bad", Kind::Refused),
         How::Ended(_) | How::NotStarted => ("dial_failed", Kind::Retry),
-        How::Silent => ("dial_timeout", Kind::Retry),
+        // The last line of a program that hangs may be an old one.
+        How::Silent => return failed(NO_ANSWER, Kind::Retry, not.line()),
     };
     DialFailed { exit_code: not.exit(), ..failed(code, kind, not.reason()) }
+}
+
+/// The road is there, and no byte of a server came on it.
+pub(super) fn unanswered(limit: Duration) -> DialFailed {
+    failed(NO_ANSWER, Kind::Retry, format!("no SSH server answered within {} s", limit.as_secs()))
 }
 
 /// The road to the first hop failed; `heard` are the error lines of its try.

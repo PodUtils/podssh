@@ -118,7 +118,7 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     let ssh_key = ssh_key.ok();
     let slots: Arc<dyn engine::link::Slots> = match &site {
         Site::Own => Arc::new(engine::warm::Alone),
-        Site::Home(home) => Arc::new(super::super::home::slots::Slots::of(home.dir())),
+        Site::Home(home) => Arc::new(super::super::home::slots::Slots::alone(home.dir())),
     };
     let kept = match &site {
         Site::Home(home) => Some(super::super::home::deleted::Kept::of(home.dir())),

@@ -113,7 +113,7 @@ impl New<'_> {
     /// nobody up. An old process that died gives its lock at once.
     async fn ready(&self) -> Done<Option<FileLock>> {
         let longest = self.registry.machines.iter().map(|m| m.settings.dial_limit_s).max().unwrap_or(0);
-        // The dials, four at a time.
+        // The dials, four at a time at the least.
         let turns = 1 + self.registry.machines.len() as u64 / super::slots::MOST as u64;
         let limit = if longest == 0 { 240 } else { longest };
         let until = Instant::now() + Duration::from_secs(limit.saturating_mul(turns).clamp(60, 1800));

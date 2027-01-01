@@ -21,8 +21,8 @@ use super::log::Log;
 use super::pending::Records;
 use super::place::Home;
 use super::registry::{Machine, Registry, Settings as KeptSettings, Tunnel};
-use super::slots::{pause, Slots};
-use crate::mux::engine::link::{self, BoxFuture, Phase, Settings, Ticket};
+use super::slots::{pause, Dials};
+use crate::mux::engine::link::{self, BoxFuture, Hurry, Phase, Settings, Ticket, Toward};
 use crate::mux::engine::sent::{Left, Sent};
 use crate::mux::engine::told::Teller;
 use crate::mux::engine::warm::Warm;
@@ -88,6 +88,8 @@ pub struct Machines {
     log: Log,
     /// The key of the SSH server for stock `ssh`; none closes such a client.
     ssh_key: Option<PrivateKey>,
+    /// The places that the machines dial in.
+    dials: Arc<Dials>,
     /// This process has the name, and so the ports of the tunnels.
     pub(super) retiring: tokio::sync::watch::Sender<bool>,
     has_ports: AtomicBool,
@@ -100,17 +102,17 @@ pub struct Machines {
 
 /// The dial places of the home, for one machine's link.
 struct Places {
-    slots: Slots,
+    dials: Arc<Dials>,
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
     name: String,
 }
 
 impl link::Slots for Places {
-    fn take(&self) -> BoxFuture<'_, Ticket> {
+    fn take(&self, toward: Toward, hurry: Hurry) -> BoxFuture<'_, Ticket> {
         Box::pin(async {
             #[cfg(debug_assertions)]
             planted(&self.name);
-            Box::new(self.slots.take(|| {}).await) as Ticket
+            Box::new(self.dials.take(toward, hurry).await) as Ticket
         })
     }
 }
@@ -158,6 +160,8 @@ fn ways(machine: &Machine) -> Ways {
 fn settings(machine: &Machine) -> Settings {
     let mut settings = Settings::new(&machine.name);
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
+    settings.answer_limit = Duration::from_secs(machine.settings.answer_limit_s);
+    settings.answer_given = machine.settings.answer_given;
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
     settings.silent_given =
         machine.settings.silent_given || machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
@@ -198,6 +202,7 @@ impl Machines {
             only: only.map(String::from),
             log: log.clone(),
             ssh_key: ssh_key.ok(),
+            dials: Dials::of(&home.dir, None),
             retiring: tokio::sync::watch::channel(false).0,
             has_ports: AtomicBool::new(false),
             all: Mutex::default(),
@@ -219,6 +224,7 @@ impl Machines {
     /// machines. One that is asked for as it is, is not touched.
     pub async fn set(self: &Arc<Self>, registry: &Registry) {
         let turn = self.turn.lock().await;
+        self.dials.give(registry.dials);
         let mine: Vec<Machine> = registry.machines.iter().filter(|m| self.mine(m)).cloned().collect();
         let new = |m: &&Machine| {
             let stays = |s: &Served| s.draining > 0 || s.machine == **m && s.warm.is_ok() && !s.sent.is_shut();
@@ -315,7 +321,7 @@ impl Machines {
     }
 
     fn warm(&self, machine: &Machine, ways: Vec<Resolved>, sent: Arc<Sent>) -> Arc<Warm> {
-        let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
+        let slots = Arc::new(Places { dials: self.dials.clone(), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
         let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, sent, log);
         warm.lock_by(machine.settings.lock_file.clone().map(Into::into));

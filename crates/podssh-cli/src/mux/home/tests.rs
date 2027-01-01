@@ -7,7 +7,6 @@ use std::time::Duration;
 #[cfg(unix)]
 use super::place::Who;
 use super::place::{key, Home};
-use super::slots::{Slots, MOST};
 
 /// An empty directory of this test.
 pub fn scratch(name: &str) -> PathBuf {
@@ -54,23 +53,6 @@ fn an_address_is_short_and_of_one_home() {
     // Another spelling of one directory is the same home.
     assert_eq!(Home::open(&base.join("m/.."), false).unwrap(), near);
     let _ = std::fs::remove_dir_all(&base);
-}
-
-/// Four tickets and no fifth; the fifth waits, says so once, and gets the
-/// first place that is given back.
-#[tokio::test]
-async fn four_dials_at_once_and_the_fifth_waits() {
-    let dir = scratch("slots");
-    let slots = Slots::of(&Home::open(&dir, true).unwrap().dir);
-    let mut held: Vec<_> = (0..MOST).map(|_| slots.try_take().expect("a free place")).collect();
-    assert!(slots.try_take().is_none());
-    let mut queued = 0;
-    let mut waiting = Box::pin(slots.take(|| queued += 1));
-    assert!(tokio::time::timeout(Duration::from_millis(200), &mut waiting).await.is_err());
-    held.pop();
-    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("the place that was given back");
-    assert_eq!(queued, 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A guard spawned before stop may first get CPU after stop has returned.

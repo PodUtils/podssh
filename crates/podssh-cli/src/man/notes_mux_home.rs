@@ -39,7 +39,18 @@ const HOME: &[&str] = &[
      --no-start writes the flag into its block. A name that no machine has gives 78. \
      --fallback WORDS is a further way. After three failures of a way the next one is tried. While a further \
      way serves, the first is tried again after 2 minutes, then ever less often, up to 30 minutes. status says \
-     first or fallback. A home dials four machines at a time.",
+     first or fallback.",
+    "A home connects several machines at a time. To one SSH server it opens four connections at once at most, as an \
+     sshd drops the logins beyond its MaxStartups. Through one program of ProxyCommand, or one relay, it begins with \
+     four. Each login that works makes room for two more, up to 32, and each failure halves that. A machine that a \
+     command waits for goes first. podssh mux start --all --dials N sets the number for the home, and auto takes it \
+     back. Toward one server four stay the most.",
+    "A DIAL THAT HANGS: one try has 30 s for the first byte of an SSH server, or what --answer-limit TIME of add and change \
+     says. Then podssh ends the program of the way, and the reason is that no SSH server answered. The next way or the next try follows. Where no limit was \
+     given, each such try gets twice the time of the one before, up to --dial-limit. A dial holds the others up for its \
+     first second, and after 10 s with no answer not at all. At most 16 programs hang beside the 32 that may run. \
+     An exec or connect that waits says on stderr for how long, and why the last try failed. podssh mux status says how \
+     many commands wait and how many dials hang.",
     "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
      again after each break and each start. podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and \
      returns once the port is free. podssh mux tunnel list [NAME] shows each of them. podssh mux \

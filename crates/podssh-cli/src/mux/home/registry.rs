@@ -31,6 +31,10 @@ pub struct Settings {
     pub silent_given: bool,
     /// How long one try to reach it may take.
     pub dial_limit_s: u64,
+    /// How long a try may have no answer of an SSH server.
+    pub answer_limit_s: u64,
+    /// It was given: then it stays, else it grows with each such try.
+    pub answer_given: bool,
     /// Sessions that are opened ahead.
     pub spares: u32,
     /// While this file is there, the machine takes no new work.
@@ -46,6 +50,8 @@ impl Default for Settings {
             silent_limit_s: 600,
             silent_given: false,
             dial_limit_s: 240,
+            answer_limit_s: 30,
+            answer_given: false,
             spares: 3,
             lock_file: None,
             other: Other::new(),
@@ -116,6 +122,9 @@ pub struct Registry {
     /// `one` process for all machines, or `each` one of its own.
     #[serde(default)]
     pub processes: Processes,
+    /// How many machines are dialed at once; none: as many as goes well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dials: Option<u32>,
     #[serde(default)]
     pub machines: Vec<Machine>,
     #[serde(default)]
@@ -129,6 +138,7 @@ impl Default for Registry {
         Registry {
             schema: SCHEMA,
             processes: Processes::One,
+            dials: None,
             machines: Vec::new(),
             tunnels: Vec::new(),
             other: Other::new(),

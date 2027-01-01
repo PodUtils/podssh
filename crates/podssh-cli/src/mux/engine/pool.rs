@@ -31,7 +31,7 @@ use self::answered::Commands;
 use super::gate::Gate;
 use super::inner::{Far, Inners};
 use super::link::ssh::{SshConn, SshDialer, Work};
-use super::link::{self, Away, Conn, DialFailed, Dialer, Link, Took};
+use super::link::{self, Away, Conn, DialFailed, Dialer, Link, Took, Toward};
 use super::places::{Held, Stream};
 use super::sent::Sent;
 use super::tunnels::side::Side;
@@ -141,9 +141,9 @@ pub(super) struct Warmer {
 impl Dialer for Warmer {
     type Conn = WarmConn;
 
-    fn dial(&self, way: usize) -> BoxFuture<'_, Result<WarmConn, DialFailed>> {
+    fn dial(&self, way: usize, answer: Option<Duration>) -> BoxFuture<'_, Result<WarmConn, DialFailed>> {
         Box::pin(async move {
-            let ssh = Ssh(Arc::new(self.ssh.dial(way).await?));
+            let ssh = Ssh(Arc::new(self.ssh.dial(way, answer).await?));
             let (sessions, opener) = Sessions::new(Russh(ssh.clone()), self.ahead);
             tokio::spawn(opener);
             let inners = Inners::new(self.far.clone(), self.ahead);
@@ -158,6 +158,10 @@ impl Dialer for Warmer {
 
     fn keys(&self) -> u64 {
         self.ssh.keys()
+    }
+
+    fn toward(&self, way: usize) -> Toward {
+        self.ssh.toward(way)
     }
 }
 

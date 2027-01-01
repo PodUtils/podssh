@@ -47,6 +47,7 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "waiting_reason": state.waiting_reason,
         "reason_code": state.reason_code,
         "dial_exit_code": state.dial_exit_code,
+        "dial_hangs_since": time(state.hangs_since),
         "retry_at": time(state.retry_at),
         "way": if state.way == 0 { "first" } else { "fallback" },
         "way_name": if state.way == 0 { "first".into() } else { format!("fallback {}", state.way) },
@@ -56,6 +57,7 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "waits_for_road": waits.collect::<Vec<_>>(),
         "silent_limit_s": seconds(facts.settings.silent_limit),
         "dial_limit_s": seconds(facts.settings.dial_limit),
+        "answer_limit_s": seconds(facts.settings.answer_limit),
         "host_key": facts.host_key,
         "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
@@ -89,7 +91,7 @@ mod tests {
             "name", "state", "connected", "since", "silent_since", "round_trip_ms", "drops", "failed_tries",
             "waiting_reason", "reason_code", "dial_exit_code", "retry_at", "way", "way_name", "sessions_open",
             "sessions_waiting", "connections", "silent_limit_s", "dial_limit_s", "host_key", "version", "pid",
-            "dial_ms", "login_ms", "retiring", "taking_over", "waits_for_road", "lock_file", "locked", "lock_reason",
+            "dial_hangs_since", "answer_limit_s", "dial_ms", "login_ms", "retiring", "taking_over", "waits_for_road", "lock_file", "locked", "lock_reason",
         ];
         for field in fields {
             assert!(empty.contains_key(field), "{field}");

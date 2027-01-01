@@ -25,11 +25,15 @@
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.
 
 mod actor;
+mod dialing;
 mod held;
 mod pace;
+mod place;
 pub(crate) mod ssh;
 mod state;
 
+#[cfg(test)]
+mod hung_tests;
 #[cfg(test)]
 mod random_tests;
 #[cfg(test)]
@@ -52,6 +56,7 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
+pub(crate) use place::{Hurry, Place, Slots, Ticket, Toward};
 #[cfg(test)]
 pub(crate) use state::Ended;
 pub(crate) use state::{Phase, State, Waits};
@@ -71,6 +76,9 @@ pub(crate) enum Kind {
     /// It will not work until somebody changes something.
     Refused,
 }
+
+/// The code of a dial that no machine answered.
+pub(crate) const NO_ANSWER: &str = "dial_timeout";
 
 /// Why no connection was given. `code` is a word of the contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,12 +110,18 @@ pub(crate) trait Dialer: Send + Sync + 'static {
     type Conn: Conn;
 
     /// One try over way `way` (0 is the first, each other a fallback), to the
-    /// end of the login. Dropping the future gives the try up.
-    fn dial(&self, way: usize) -> BoxFuture<'_, Result<Self::Conn, DialFailed>>;
+    /// end of the login; within `answer` the first byte of the machine must
+    /// come, else it ends with [`NO_ANSWER`]. Dropping the future gives it up.
+    fn dial(&self, way: usize, answer: Option<Duration>) -> BoxFuture<'_, Result<Self::Conn, DialFailed>>;
 
     /// How many ways there are, one at least.
     fn ways(&self) -> usize {
         1
+    }
+
+    /// What a dial over way `way` loads.
+    fn toward(&self, _way: usize) -> Toward {
+        Toward::default()
     }
 
     /// The state of the files that the logins read their keys from: another
@@ -158,20 +172,16 @@ pub(crate) trait Conn: Send + Sync + 'static {
     }
 }
 
-/// A place to dial in; it is given back when dropped.
-pub(crate) type Ticket = Box<dyn Send>;
-
-/// The dials that a home does at once.
-pub(crate) trait Slots: Send + Sync + 'static {
-    fn take(&self) -> BoxFuture<'_, Ticket>;
-}
-
 /// The settings of one machine. A limit of zero is no limit.
 #[derive(Clone)]
 pub(crate) struct Settings {
     /// The machine's name, for the lines of a wait.
     pub name: String,
     pub dial_limit: Duration,
+    /// How long a dial may have no byte of the machine. Where nobody `given` it,
+    /// each dial in a row that ends by it doubles it for the next one.
+    pub answer_limit: Duration,
+    pub answer_given: bool,
     /// How long a connection may give no answer before it is ended.
     pub silent_limit: Duration,
     /// The user said how long: then it ends one that waits for its road too.
@@ -192,6 +202,8 @@ impl Settings {
         Settings {
             name: name.into(),
             dial_limit: Duration::from_secs(240),
+            answer_limit: Duration::ZERO,
+            answer_given: false,
             silent_limit: Duration::from_secs(600),
             silent_given: false,
             gone_after: Duration::from_secs(30),
@@ -253,6 +265,7 @@ pub(crate) struct Link<D: Dialer> {
     /// The wishes for a connection: a refusal from before one is no answer
     /// to it.
     wants: AtomicU64,
+    hurry: Hurry,
 }
 
 impl<D: Dialer> Link<D> {
@@ -262,8 +275,9 @@ impl<D: Dialer> Link<D> {
         let (state_out, state) = watch::channel(State::default());
         let (offer_out, offer) = watch::channel(Offered { offer: Offer::Wait, changes: 0, wants: 0 });
         let (name, wall) = (settings.name.clone(), settings.wall.clone());
-        tokio::spawn(actor::Actor::new(dialer, settings, slots, state_out, offer_out).run(asked));
-        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0), wants: AtomicU64::new(0) }
+        let hurry = Hurry::default();
+        tokio::spawn(actor::Actor::new(dialer, settings, slots, state_out, offer_out, hurry.clone()).run(asked));
+        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0), wants: AtomicU64::new(0), hurry }
     }
 
     /// The connection for NEW work, waited for. `say` gets the reason of the
@@ -284,7 +298,7 @@ impl<D: Dialer> Link<D> {
 
     async fn waited(&self, sure: bool, deadline: Option<Instant>, say: Say) -> Result<Arc<D::Conn>, Refused> {
         let started = Instant::now();
-        let mut want = None;
+        let (mut want, mut _hurried) = (None, None);
         let mut next_line = started + SAY_FIRST;
         let mut offer = self.offer.clone();
         loop {
@@ -307,6 +321,8 @@ impl<D: Dialer> Link<D> {
                 return Err(self.late(started));
             }
             if want.is_none() {
+                // Before the wish: who hears it sees that somebody waits.
+                _hurried = (!sure).then(|| self.hurry.one());
                 want = Some(self.wants.fetch_add(1, Ordering::SeqCst) + 1);
                 self.ask(Ask::Want { sure });
             }
@@ -347,7 +363,8 @@ impl<D: Dialer> Link<D> {
     }
 
     fn waits(&self, started: Instant) -> String {
-        format!("waiting for {}, {} s: {}", self.name, started.elapsed().as_secs(), self.why())
+        let first = if self.state.borrow().is_first() { "the first connection of " } else { "" };
+        format!("waiting for {first}{}, {} s: {}", self.name, started.elapsed().as_secs(), self.why())
     }
 
     fn why(&self) -> String {

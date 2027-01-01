@@ -32,6 +32,8 @@ pub struct MachineStatus {
     pub waiting_reason: Option<String>,
     pub reason_code: Option<String>,
     pub dial_exit_code: Option<i32>,
+    /// Since when a dial runs that has had no answer for some seconds.
+    pub dial_hangs_since: Option<String>,
     pub retry_at: Option<String>,
     /// `first` or `fallback`.
     pub way: Option<String>,
@@ -43,6 +45,7 @@ pub struct MachineStatus {
     pub waits_for_road: Vec<RoadWait>,
     pub silent_limit_s: u64,
     pub dial_limit_s: u64,
+    pub answer_limit_s: u64,
     pub host_key: Option<String>,
     pub version: Option<String>,
     pub pid: Option<u32>,
@@ -106,6 +109,7 @@ impl MachineStatus {
             state: "down".into(),
             silent_limit_s: machine.settings.silent_limit_s,
             dial_limit_s: machine.settings.dial_limit_s,
+            answer_limit_s: machine.settings.answer_limit_s,
             host_key: machine.fingerprint(),
             lock_file: machine.settings.lock_file.clone(),
             locked: lock_reason.is_some(),
@@ -149,6 +153,9 @@ pub struct HomeStatus {
     pub pid: Option<u32>,
     pub since: Option<String>,
     pub home: String,
+    /// The commands that wait, on all machines, and the dials that hang.
+    pub commands_waiting: u64,
+    pub dials_hanging: u64,
     pub machines: Vec<MachineStatus>,
 }
 
@@ -229,6 +236,8 @@ pub async fn collect(home: &Home, registry: &Registry) -> HomeStatus {
         pid: guard.as_ref().and_then(|g| u32::try_from(wire::number(g, "pid")).ok()).filter(|p| *p > 0),
         since: text("since"),
         home: home.dir.display().to_string(),
+        commands_waiting: machines.iter().map(|machine| machine.sessions_waiting).sum(),
+        dials_hanging: machines.iter().filter(|machine| machine.dial_hangs_since.is_some()).count() as u64,
         machines,
     }
 }
