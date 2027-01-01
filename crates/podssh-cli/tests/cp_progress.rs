@@ -125,6 +125,15 @@ fn a_limited_copy_takes_its_time_and_its_line_goes_to_stderr_only() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(text.contains(r#""event":"progress""#) && text.contains(r#""event":"done""#), "{text}");
+    let events: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let progress = events.iter().find(|e| e["event"] == "progress").unwrap();
+    assert!(progress["rate"].as_u64().unwrap() > 0);
+    assert!(progress["stream"].as_u64().unwrap() > 0);
+    assert_eq!(progress["files"], 0);
+    let end = events.last().unwrap();
+    assert_eq!(end["event"], "summary");
+    assert_eq!(end["files"], 1);
+    assert!(end["rate"].as_u64().unwrap() > 0);
     // A limit of 0 is refused.
     let out = cp(&home, port, &["-l", "0", "f.bin", "u@127.0.0.1:x"], None).output().unwrap();
     assert_eq!(out.status.code(), Some(64));

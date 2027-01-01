@@ -83,6 +83,7 @@ async fn chunks(a: &Sftp, b: &Sftp, file: &File<'_>, shared: &Shared<'_>, pipe: 
     };
     // The session that may carry less says whether one more chunk goes.
     let meter = if meters[0].left() <= meters[1].left() { meters[0] } else { meters[1] };
+    let stream = crate::cp::gauge::stream_id();
     while let Some((at, len)) = shared.take(meter) {
         let end = at + len;
         let mut reads = Reads::new(a, &read, at, pipe);
@@ -109,7 +110,7 @@ async fn chunks(a: &Sftp, b: &Sftp, file: &File<'_>, shared: &Shared<'_>, pipe: 
                 if sent.is_err() {
                     break;
                 }
-                shared.moved(part.len() as u64);
+                shared.moved(stream, part.len() as u64);
             }
             if let Err(e) = sent {
                 break Err(transfer::write_failed(file.target, e));

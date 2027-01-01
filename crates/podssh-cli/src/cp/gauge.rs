@@ -77,7 +77,7 @@ pub fn bytes(n: u64) -> String {
 }
 
 /// Bytes a second, of `n` bytes in `took`.
-fn rate(n: u64, took: Duration) -> u64 {
+pub(super) fn rate(n: u64, took: Duration) -> u64 {
     let secs = took.as_secs_f64();
     if secs > 0.0 {
         (n as f64 / secs) as u64
@@ -216,8 +216,16 @@ pub fn passed() {
     with_run(|run| run.ended += 1);
 }
 
+/// Local identifiers have no host, user or path component.
+pub(super) fn stream_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// The progress of one copy, which feeds the run's.
 pub struct Gauge {
+    stream: u64,
     name: String,
     total: u64,
     /// The bytes that an earlier attempt brought: they count as done, not in
@@ -234,7 +242,16 @@ impl Gauge {
     /// The copy of `name`, `total` bytes, `from` of them already there.
     pub fn new(name: &str, total: u64, from: u64) -> Gauge {
         with_run(|run| run.open(name));
-        Gauge { name: name.to_string(), total, from, done: from, started: Instant::now(), drawn: None, ended: false }
+        Gauge {
+            stream: stream_id(),
+            name: name.to_string(),
+            total,
+            from,
+            done: from,
+            started: Instant::now(),
+            drawn: None,
+            ended: false,
+        }
     }
 
     /// `done` bytes are there: drawn when it is time.
@@ -243,14 +260,15 @@ impl Gauge {
         self.done = done;
         match mode() {
             Mode::Off => {}
-            Mode::Json => self.json(),
+            Mode::Json => self.json(moved),
             mode => self.run_draw(mode, moved),
         }
     }
 
     /// `n` more bytes are there, as each chunk of a copy in chunks moves its
     /// own.
-    pub fn add(&mut self, n: u64) {
+    pub fn add_on(&mut self, stream: u64, n: u64) {
+        self.stream = stream;
         self.set(self.done + n);
     }
 
@@ -286,18 +304,29 @@ impl Gauge {
         let _ = err.flush();
     }
 
-    /// This file's `progress` object, a second after the start and each
-    /// second then, so a copy quicker than that gives its `done` alone.
-    fn json(&mut self) {
-        let since = self.drawn.unwrap_or(self.started);
-        if since.elapsed() < Duration::from_secs(1) {
+    /// Short files also give a heartbeat when their tree takes seconds.
+    fn json(&mut self, moved: u64) {
+        let due = self.drawn.unwrap_or(self.started).elapsed() >= Duration::from_secs(1);
+        let Some(Some((files, count, bytes))) = with_run(|run| {
+            run.sent = run.sent.saturating_add(moved);
+            if !due && run.drawn.unwrap_or(run.started).elapsed() < Duration::from_secs(1) {
+                return None;
+            }
+            run.drawn = Some(Instant::now());
+            Some((run.ended, run.count(), run.sent))
+        }) else {
             return;
-        }
+        };
         self.drawn = Some(Instant::now());
         let object = serde_json::json!({
             "event": "progress",
             "source": self.name,
-            "bytes": self.done,
+            "bytes": self.done.min(self.total),
+            "files": files,
+            "total_files": count,
+            "run_bytes": bytes,
+            "stream": self.stream,
+            "rate": rate(self.done.saturating_sub(self.from), self.started.elapsed()),
             "total": self.total,
             "seconds": (self.started.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         });

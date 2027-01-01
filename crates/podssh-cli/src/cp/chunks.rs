@@ -78,8 +78,8 @@ impl<'a> Shared<'a> {
     }
 
     /// `n` more bytes of a chunk are there.
-    fn moved(&self, n: u64) {
-        self.bar.lock().unwrap().add(n);
+    fn moved(&self, stream: u64, n: u64) {
+        self.bar.lock().unwrap().add_on(stream, n);
     }
 
     /// The next chunk, while no task has failed and the relay session may
@@ -233,6 +233,7 @@ async fn down_task(
         Ok(file) => file,
         Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Source)),
     };
+    let stream = crate::cp::gauge::stream_id();
     while let Some((at, len)) = shared.take(meter) {
         let end = at + len;
         let mut reads = Reads::new(&sftp, &file, at, pipe);
@@ -250,7 +251,7 @@ async fn down_task(
                         break Err(Failed::new(Fault::CantCreate, format!("{shown}: {e}")));
                     }
                     pos += take as u64;
-                    shared.moved(take as u64);
+                    shared.moved(stream, take as u64);
                 }
                 // Shorter than its size at the start: it changed.
                 Ok(None) => break Err(transfer::changed(source)),
@@ -324,6 +325,7 @@ async fn up_task(
         Ok(file) => file,
         Err(e) => return shared.lose(None, transfer::from_sftp(e, Side::Destination)),
     };
+    let stream = crate::cp::gauge::stream_id();
     while let Some((at, len)) = shared.take(meter) {
         let mut writes = Writes::new(&sftp, &file, at, pipe);
         let mut buf = vec![0u8; writes.block() as usize];
@@ -343,7 +345,7 @@ async fn up_task(
                 break Err(transfer::write_failed(target, e));
             }
             pos += want as u64;
-            shared.moved(want as u64);
+            shared.moved(stream, want as u64);
         };
         match copied {
             Ok(()) => shared.done(at),

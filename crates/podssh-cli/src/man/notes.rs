@@ -127,7 +127,7 @@ const CP: &[&str] = &[
     "At its end a run of podssh cp or mv says on one line what it did: the files copied and their bytes; those that \
      the server renamed, with no byte moved; those that podssh run left as they were; those skipped; the paths that an exclude left out (each named at -v with its \
      pattern); those that failed; how long it took and its rate; also after a failure, before its error. -q silences \
-     it, and --jsonl gives a summary object in its place. On a terminal one line shows the progress of the run: the \
+     it, and --jsonl gives a summary object in its place. Progress gives the stream number, files, bytes and rate in bytes per second. On a terminal one line shows the progress of the run: the \
      file in flight, and with several files their count. Where stderr is no terminal, a plain line comes each 10 s \
      once the run has passed 10 s, with no carriage return; PODSSH_PROGRESS=off and -q silence it.",
     "Several sources go into a directory that is there. A destination that is a file, or is missing, is said once, \
@@ -161,7 +161,7 @@ const CP: &[&str] = &[
      none of them slower. Where the files are more than that, up to 3 sessions more do the same. Each other file has an SFTP session of its own, 4 at once. A file of more than 8 MiB \
      goes after them, alone, as 4 chunks at once; one with holes, or with -l, goes in one stream. --parallel K sets \
      both counts to K and gives each small file a session too, and --parallel 1 copies one at a time. \
-     Direct cp without --parallel uses up to four connections from 256 MiB, otherwise one. --connections K takes up to K connections for each large file, each with a login of its own: one connection \
+     Direct cp without --parallel uses up to four connections from 256 MiB if SFTP setup took at least 400 ms. Otherwise it uses one. --connections K takes up to K connections for each large file, each with a login of its own: one connection \
      carries no more than its window in a round trip, and each lost packet halves that. The copy goes on without a \
      connection that does not come or that dies. Each larger file \
      keeps its own side file, so after a broken connection each goes on where it was. The report keeps the order of \
