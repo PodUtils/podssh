@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8259`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8311`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -902,9 +902,9 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:919-922`). A host key is recorded under the target
-host, never the relay's name (`SECURITY.md:288-298`); `HostKeyAlias` exists
+host, never the relay's name (`SECURITY.md:292-302`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:397`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8255-8259`).
+`podssh proxy` sysexits (`docs/cli.md:8307-8311`).
 
 ## Approach
 
@@ -1769,8 +1769,8 @@ The command line: the targets at `crates/podssh-cli/src/node.rs:254-288`,
 `NAME/ROUTE` at `crates/podssh-cli/src/node.rs:290-301`, the dial of each
 target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
 `crates/podssh-cli/src/node.rs:301-309`; the channel's glue at
-`crates/podssh-cli/src/channel.rs:319-328` and
-`crates/podssh-cli/src/channel.rs:368-389`; `node://NAME/ROUTE` at
+`crates/podssh-cli/src/channel.rs:324-333` and
+`crates/podssh-cli/src/channel.rs:373-394`; `node://NAME/ROUTE` at
 `crates/podssh-cli/src/ssh/node.rs:35-66`, and `iroh:TICKET/ROUTE` at
 `crates/podssh-cli/src/ssh/iroh.rs:60-81`. The manual's notes of `node`
 and `operator`, the file of `--allow`, `docs/cli.md` and
@@ -5575,7 +5575,7 @@ seed as a public key, and mints a grant for a key that nobody holds.
    and its other words, one line out for each line in, before the crate reads it; `read`, `parse`, `admits` and
    `grants` read through it; `key_name` reads an argument (OpenSSH's line with a comment, or one word); `FORMS` names
    the forms for each refusal; `bad_lines_said` says the bad lines with the forms.
-2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:323`, and the grants' door),
+2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:328`, and the grants' door),
    the iroh road's door (`crates/podssh-cli/src/node_iroh_door.rs`), the relay role's list of a file or a URL, the
    code's allowlist (`crates/podssh-cli/src/relay_code.rs`), `--temporary`, `--node-key` and `net add`.
 3. `--grant-to FILE`: a file of 64 hex digits alone is refused (78) as podssh's private key file, with the
@@ -5800,8 +5800,8 @@ node says "no client may connect over the iroh road", though the net's members m
 
 - Read: `admit` (`crates/podssh-cli/src/net/admit.rs`) refuses a key that is no member when the node is one and has
   no `--allow` (`Verdict::Refused` with `allow` none is `Err`); a net of `--net-url` whose copy is too old refuses each
-  key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:365`).
-- Read: `node` (`crates/podssh-cli/src/channel.rs:250`) said `who_may` before the net's line in each case; the iroh
+  key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:358`).
+- Read: `node` (`crates/podssh-cli/src/channel.rs:255`) said `who_may` before the net's line in each case; the iroh
   node did the same (`crates/podssh-cli/src/node_iroh.rs:311`).
 
 ## Approach
@@ -6020,7 +6020,7 @@ with `routes=`.
 ## Premise
 
 - Read: the node's admission let each key of the file in for the TARGET with no route (`allow::admits`, any line of
-  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:324`); a grant's issuer
+  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:329`); a grant's issuer
   likewise (`crates/podssh-cli/src/grants.rs:176`).
 - Read: `pod-identity` merges each line of one key into one entry (routes and `routes=*`), which keeps no mark of a
   line with no `routes=` (PodUtils/podcrates:crates/pod-identity/src/allow.rs, `parse_with`).
@@ -6572,7 +6572,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 
 ## Premise
 
-- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:324`);
+- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:329`);
   `grant_of` read FILE again for each session by `allow::grants` (`crates/podssh-relay/src/identity/allow.rs:119`),
   which keeps the bad lines out with no line. The iroh road's `admits` (`crates/podssh-cli/src/node_iroh_door.rs`)
   read it so too.
@@ -6582,7 +6582,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 1. `allow_said` (`crates/podssh-cli/src/allow_said.rs`): the set of lines that are not keys, last said for each file.
    `marked` keeps the start's set as said; `seen` gives a line, "FILE: lines [N] are not keys (...)", in
    `bad_lines_said`'s words, when a re-read finds another set that is not empty, once for that set.
-2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:321`) and says that line on
+2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:326`) and says that line on
    stderr, prefixed `podssh node:`, before the grant; the iroh road's `admits` says it on its log.
 3. The start's `who_may` of each road marks its set, so the first session does not say it again.
 4. The note of the pair names both.

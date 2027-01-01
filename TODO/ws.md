@@ -4754,7 +4754,7 @@ podssh says the lines in its own words, where it already maps `pod-relay`'s (`cr
    403) before the relay saw it". The same words for a request of the HTTP road ("the HTTP road's request"), and for
    a note of `pod-relay` as it comes, so that a shown note and the end agree (T-1126). Lost: an excerpt of a page of
    HTML (its title), which would still be the proxy's words in a line of podssh's.
-3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:50`): the forwarders' fallback
+3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:51`): the forwarders' fallback
    (`crates/podssh-cli/src/forwarder/fallback.rs:90`), `pipe`'s gateway status
    (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:494`).
    The layer's lines of a link take podssh's words too (`crates/podssh-relay/src/forward_layer.rs:10`).

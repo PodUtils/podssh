@@ -13159,7 +13159,7 @@ Read at `2042200`:
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:47`), read again for each session
   (`PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:102-106`); the doors are made in
   `crates/podssh-cli/src/net/admit.rs:150`, `crates/podssh-cli/src/net/admit.rs:340` and
-  `crates/podssh-cli/src/channel.rs:288`.
+  `crates/podssh-cli/src/channel.rs:293`.
 - The verdict: a grant decides first (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:162` says "A grant decides
   alone"), and else the door (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:174`).
 - The issue reads the grant's arm as a way past the door that widens a credential. It is not: the grant's
@@ -13767,7 +13767,7 @@ that a person copies (`net join`, `net invite`).
 
 - Read: the node takes its door from `--allow FILE` or from the net held on its host
   (`crates/podssh-cli/src/flags/node.rs:152`, `crates/podssh-cli/src/node_members.rs:1-10`,
-  `crates/podssh-cli/src/net/store.rs:72`).
+  `crates/podssh-cli/src/net/store.rs:74`).
 - Read: `store::take(signed, owner, now)` verifies a document against its owner's key and its end
   (`crates/podssh-cli/src/net/store.rs:305`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
 - Read: the relay role reads a list from a file or an `https://` URL with `--list-ttl` and `--list-stale`
