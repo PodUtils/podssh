@@ -6126,7 +6126,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 ## Approach
 
 1. `Roads::race` learns whether it is a resume, and the kind of the road that carries the session (the kind that
-   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:426`). On a resume of a session that is on a configured
+   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:420`). On a resume of a session that is on a configured
    road (the pair's, a ticket the user gave, a record's road, a relay member of the net, a tunnel the user named),
    the race holds the roads of that kind and the user's other configured roads. It leaves out the transit relay,
    croc, the Piping Server road when the user did not ask for it, Pinggy and each road of
