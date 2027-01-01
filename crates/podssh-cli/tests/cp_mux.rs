@@ -153,11 +153,19 @@ fn a_large_download_leaves_the_warm_login_available() {
 
 #[test]
 fn a_lost_command_is_unknown_and_runs_once() {
+    for verb in ["run", "each"] {
+        lose_reply(verb);
+    }
+}
+
+fn lose_reply(verb: &str) {
     use mux_home_kit::wait;
     use std::process::Stdio;
     use std::time::Duration;
 
-    let Some(lab) = Lab::with_server(1, "Subsystem sftp internal-sftp\n") else { return };
+    let Some(lab) = Lab::with_server(1, "Subsystem sftp internal-sftp\nSetEnv COPY_TEST_DIR={test_dir}\n") else {
+        return;
+    };
     lab.start();
     let src = lab.dir.join("src");
     let project = lab.dir.join("project");
@@ -168,22 +176,19 @@ fn a_lost_command_is_unknown_and_runs_once() {
     let keep = std::fs::OpenOptions::new().read(true).write(true).open(&gate).unwrap();
     let mux = lab.pid(podssh_cli::mux::home::place::Who::All);
     let mut cmd = Command::new(program());
-    cmd.args([
-        "run",
-        "--from",
-        "src",
-        &format!("m1:{}", project.display()),
-        "--",
-        "exec 3< ../gate; printf x >> count; cat <&3",
-    ])
-    .current_dir(&lab.dir)
-    .env("HOME", &lab.dir)
-    .env("PODSSH_MUX_HOME", &lab.home.dir)
-    .env("PODSSH_OFFLINE", "1")
-    .env("PODSSH_TIMEOUT", "40s")
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::piped());
+    let effect = "exec 3< ../gate; printf x >> count; cat <&3";
+    match verb {
+        "run" => cmd.args(["run", "--from", "src", &format!("m1:{}", project.display()), "--", effect]),
+        _ => cmd.args(["each", "m1", "--", &format!("cd \"$COPY_TEST_DIR/project\" && {{ {effect}; }}")]),
+    };
+    cmd.current_dir(&lab.dir)
+        .env("HOME", &lab.dir)
+        .env("PODSSH_MUX_HOME", &lab.home.dir)
+        .env("PODSSH_OFFLINE", "1")
+        .env("PODSSH_TIMEOUT", "40s")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     let count = project.join("count");
     wait("remote command started", Duration::from_secs(30), || {
