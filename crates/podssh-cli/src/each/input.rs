@@ -22,21 +22,19 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-// Read exactly the script prefix, leaving original stdin at the next byte.
-// An anonymous file also works for interpreters which seek in their source.
-const SPLIT: &str = r#"import os,sys,tempfile
-f=tempfile.TemporaryFile()
-n=int(sys.argv[1])
-while n:
- b=os.read(0,min(n,65536))
- if not b: sys.exit(255)
- f.write(b)
- n-=len(b)
-f.seek(0)
-os.set_inheritable(f.fileno(),True)
-a=sys.argv[3:]
-a[int(sys.argv[2])]='/dev/fd/'+str(f.fileno())
-os.execvp(a[0],a)"#;
+// Open independent readers before unlinking. The last line commits the upload:
+// an early EOF must never run a prefix of a script or supply partial input.
+const RECEIVE: &str = r#"set -eu
+umask 077
+d=$(mktemp -d) || exit 1
+trap 'rm -rf "$d"' EXIT
+exec 3>"$d/c" 4>"$d/s" 5>"$d/i" 6<"$d/c" 7<"$d/s" 8<"$d/i"
+rm -rf "$d"
+trap - EXIT
+head -c "$1" >&3 && head -c "$2" >&4 && head -c "$3" >&5 || exit 1
+IFS= read -r end && [ "$end" = END ] || { echo 'incomplete script upload' >&2; exit 1; }
+exec 3>&- 4>&- 5>&-
+exec sh -s <&6"#;
 
 // A shell reading a script on stdin needs -s when it also gets arguments.
 fn shell(words: &[String]) -> bool {
@@ -96,22 +94,45 @@ impl Files {
         } else {
             words.push("sh".into());
         }
-        if let Some(bytes) = stdin {
-            let index = words.len();
-            words.push(String::new());
-            words.splice(
-                ..0,
-                ["python3".into(), "-c".into(), SPLIT.into(), script.len().to_string(), index.to_string()],
-            );
-            script.extend(bytes);
+        let separate = stdin.is_some();
+        if separate {
+            words.push("/dev/fd/7".into());
         } else if shell(&words) {
             words.extend(["-s".into(), "--".into()]);
         } else {
             words.push("-".into());
         }
         words.append(&mut ssh.command);
-        ssh.command = words.into_iter().map(|w| format!("'{}'", w.replace('\'', r"'\''"))).collect();
-        Ok(Some(script))
+        let quoted: Vec<_> = words.iter().map(|w| format!("'{}'", w.replace('\'', r"'\''"))).collect();
+        if !separate {
+            // The shell parses the closing brace before running either side of the pipe.
+            let mut upload = b"{ printf '%s' '".to_vec();
+            for byte in script {
+                if byte == b'\'' {
+                    upload.extend(br"'\''");
+                } else {
+                    upload.push(byte);
+                }
+            }
+            upload.extend(format!("' | {}; }}", quoted.join(" ")).bytes());
+            ssh.command = vec!["sh -s".into()];
+            return Ok(Some(upload));
+        }
+        let invoke = format!("exec {} <&8 6<&- 8<&-\n", quoted.join(" "));
+        let input = stdin.unwrap_or_default();
+        ssh.command = vec![format!(
+            "sh -c '{}' sh {} {} {}",
+            RECEIVE.replace('\'', r"'\''"),
+            invoke.len(),
+            script.len(),
+            input.len()
+        )];
+        let mut upload = Vec::with_capacity(invoke.len() + script.len() + input.len() + 4);
+        upload.extend(invoke.bytes());
+        upload.extend(script);
+        upload.extend(input);
+        upload.extend(b"END\n");
+        Ok(Some(upload))
     }
 }
 pub fn feed(bytes: &[u8]) -> Feed {

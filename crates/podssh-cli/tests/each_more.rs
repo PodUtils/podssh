@@ -271,3 +271,49 @@ fn bounded_or_files() {
         }
     }
 }
+
+#[test]
+fn script_upload_is_complete_before_execution() {
+    use podssh_cli::{each::input::Files, ssh::args::SshArgs};
+    use std::io::Write;
+    use std::process::Stdio;
+    let dir = std::env::temp_dir().join(format!("script-{}", rand::random::<u64>()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("source");
+    std::fs::write(&path, "echo called >> count\nprintf %s \"$1\"").unwrap();
+    let tools = dir.join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    for tool in ["sh", "mktemp", "head", "rm"] {
+        std::os::unix::fs::symlink(format!("/bin/{tool}"), tools.join(tool)).unwrap();
+    }
+    let input = dir.join("data");
+    std::fs::write(&input, b"binary\0input").unwrap();
+    for stdin in [None, Some(input.to_str().unwrap().to_string())] {
+        let files = Files { script: Some(path.to_str().unwrap().into()), stdin, lf: false };
+        let mut ssh = SshArgs { command: vec!["private-value".into()], ..Default::default() };
+        let bytes = files.prepare(&mut ssh, &mut Vec::new()).unwrap().unwrap();
+        let command = ssh.command.join(" ");
+        for (i, n) in [bytes.len() - 1, bytes.len()].into_iter().enumerate() {
+            let mut child = Command::new("/bin/sh")
+                .args(["-c", &command])
+                .current_dir(&dir)
+                .env("PATH", &tools)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(&bytes[..n]).unwrap();
+            let out = child.wait_with_output().unwrap();
+            assert_eq!(dir.join("count").exists(), i == 1, "a short upload executed");
+            assert_eq!(out.status.success(), i == 1);
+            if i == 1 {
+                assert_eq!(out.stdout, b"private-value");
+                assert_eq!(std::fs::read(dir.join("count")).unwrap(), b"called\n");
+                std::fs::remove_file(dir.join("count")).unwrap();
+            }
+        }
+        assert!(!command.contains("private-value"));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

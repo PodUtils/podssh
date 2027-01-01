@@ -2,7 +2,7 @@
 //! file stays short.
 
 pub const RUN: &[&str] = &[
-    "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need python3 and /dev/fd there.",
+    "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need sh, mktemp -d, rm, head -c and /dev/fd there.",
     "podssh run HOST -- COMMAND copies the project here (the working directory, or --from DIR) to the host. It then \
      runs the command in its far directory, on the same connection, and exits with the command's status. The far \
      directory is DIR of HOST:DIR, under the home directory when it is relative; with none, ~/.podssh/run/NAME, NAME \
