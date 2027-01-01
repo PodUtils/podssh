@@ -42,6 +42,9 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
     if let Some(text) = &flags.dial_limit {
         settings.dial_limit_s = time("--dial-limit", text)?;
     }
+    if let Some(text) = flags.valid_until.as_deref() {
+        settings.valid_until = mux::given::valid_until(text).map_err(Fail::usage)?;
+    }
     settings.spares = more.ahead.unwrap_or(settings.spares);
     if let Some(text) = &more.lock_file {
         settings.lock_file = mux::given::lock_file(text).map_err(Fail::usage)?;
@@ -182,7 +185,7 @@ pub async fn change(
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
     let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();
-    let nothing = nothing && more.lock_file.is_none();
+    let nothing = nothing && more.lock_file.is_none() && flags.valid_until.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
     }

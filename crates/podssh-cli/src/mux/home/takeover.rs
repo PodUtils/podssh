@@ -201,7 +201,8 @@ impl New<'_> {
         if !wire::yes(&answer) {
             return Err(Fail::busy(format!("the old process does not retire: {}", answer["error"])));
         }
-        if answer["checks_registry"] != true {
+        let ends = self.registry.machines.iter().any(|machine| machine.settings.valid_until.is_some());
+        if answer["checks_registry"] != true || ends && answer["checks_expiry"] != true {
             return Err(Fail::busy(
                 "the old process cannot check the current lock for existing clients; stop its machines before updating",
             ));
@@ -259,7 +260,9 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
     host.machines.retiring.send_replace(true);
     host.set_lock(None);
     crash_at("old:released");
-    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true, "checks_registry": true})).await;
+    let answer = json!({"ok": true, "pid": std::process::id(), "drains": true, "checks_registry": true,
+        "checks_expiry": true});
+    talk.reply(&answer).await;
     crash_at("old:answered");
     let said = timeout(TAKEN, talk.next(Kind::Request)).await;
     let taken = matches!(&said, Ok(Ok(Some(v))) if v["op"] == "taken");

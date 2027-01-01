@@ -33,6 +33,8 @@ mod state;
 #[cfg(test)]
 mod random_tests;
 #[cfg(test)]
+mod rest_tests;
+#[cfg(test)]
 mod script;
 #[cfg(test)]
 mod silence_tests;
@@ -45,13 +47,14 @@ mod way_tests;
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
+pub(crate) use actor::Using;
 #[cfg(test)]
 pub(crate) use state::Ended;
 pub(crate) use state::{Phase, State, Waits};
@@ -172,6 +175,11 @@ pub(crate) struct Settings {
     /// The machine's name, for the lines of a wait.
     pub name: String,
     pub dial_limit: Duration,
+    /// How long a connection that nobody uses stays; then none is made before
+    /// somebody wants one.
+    pub idle_limit: Duration,
+    /// From this second since 1970 on, by `wall`, it makes no connection.
+    pub valid_until: Option<i64>,
     /// How long a connection may give no answer before it is ended.
     pub silent_limit: Duration,
     /// The user said how long: then it ends one that waits for its road too.
@@ -192,6 +200,8 @@ impl Settings {
         Settings {
             name: name.into(),
             dial_limit: Duration::from_secs(240),
+            idle_limit: Duration::ZERO,
+            valid_until: None,
             silent_limit: Duration::from_secs(600),
             silent_given: false,
             gone_after: Duration::from_secs(30),
@@ -216,6 +226,7 @@ enum Ask<D> {
         drop_now: bool,
     },
     Set(Settings),
+    Stands(bool),
     #[cfg_attr(not(test), allow(dead_code))]
     Kick,
     /// Somebody waits for a connection ([`Pace::wanted`](pace::Pace::wanted)).
@@ -253,6 +264,8 @@ pub(crate) struct Link<D: Dialer> {
     /// The wishes for a connection: a refusal from before one is no answer
     /// to it.
     wants: AtomicU64,
+    /// The [`Using`] that live.
+    users: Arc<AtomicUsize>,
 }
 
 impl<D: Dialer> Link<D> {
@@ -262,8 +275,9 @@ impl<D: Dialer> Link<D> {
         let (state_out, state) = watch::channel(State::default());
         let (offer_out, offer) = watch::channel(Offered { offer: Offer::Wait, changes: 0, wants: 0 });
         let (name, wall) = (settings.name.clone(), settings.wall.clone());
-        tokio::spawn(actor::Actor::new(dialer, settings, slots, state_out, offer_out).run(asked));
-        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0), wants: AtomicU64::new(0) }
+        let users = Arc::<AtomicUsize>::default();
+        tokio::spawn(actor::Actor::new(dialer, settings, slots, state_out, offer_out, users.clone()).run(asked));
+        Link { name, wall, asks, state, offer, changes: AtomicU64::new(0), wants: AtomicU64::new(0), users }
     }
 
     /// The connection for NEW work, waited for. `say` gets the reason of the
@@ -284,7 +298,7 @@ impl<D: Dialer> Link<D> {
 
     async fn waited(&self, sure: bool, deadline: Option<Instant>, say: Say) -> Result<Arc<D::Conn>, Refused> {
         let started = Instant::now();
-        let mut want = None;
+        let (mut want, mut _waits) = (None, None);
         let mut next_line = started + SAY_FIRST;
         let mut offer = self.offer.clone();
         loop {
@@ -307,6 +321,7 @@ impl<D: Dialer> Link<D> {
                 return Err(self.late(started));
             }
             if want.is_none() {
+                _waits = Some(self.using());
                 want = Some(self.wants.fetch_add(1, Ordering::SeqCst) + 1);
                 self.ask(Ask::Want { sure });
             }
@@ -381,6 +396,16 @@ impl<D: Dialer> Link<D> {
     /// Other limits from now on, for the connections that exist too.
     pub(crate) fn set(&self, settings: Settings) {
         self.ask(Ask::Set(settings));
+    }
+
+    /// Somebody uses it as long as this lives, also with no work on it.
+    pub(crate) fn using(&self) -> Using {
+        Using::one_more(&self.users)
+    }
+
+    /// Whether a standing tunnel wants the connection.
+    pub(crate) fn stands(&self, yes: bool) {
+        self.ask(Ask::Stands(yes));
     }
 
     /// Try now what waits for its time.

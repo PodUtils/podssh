@@ -241,7 +241,7 @@ impl Reported {
         let Some(state) = state else { return Reported { word: "running".into(), pid, trouble: None, locked } };
         let code = match (state, text("reason_code")) {
             ("refused", Some("config_bad")) => EX_CONFIG,
-            ("refused", _) => EX_NOPERM,
+            ("refused" | "expired", _) => EX_NOPERM,
             _ => EX_TEMPFAIL,
         };
         let why = text("waiting_reason").map_or_else(String::new, |why| format!(": {why}"));

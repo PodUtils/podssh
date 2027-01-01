@@ -223,9 +223,10 @@ impl Warm {
         self.pool.link.change(warmer, drop_now);
     }
 
-    /// The lock file from now on ([`gate`]): the connection stays as it is.
-    pub(in crate::mux) fn lock_by(&self, file: Option<PathBuf>) {
-        self.pool.gate.set(file);
+    /// The lock file from now on ([`gate`]), and the second since 1970 from
+    /// which nothing new goes out: the connection stays as it is.
+    pub(in crate::mux) fn keep_to(&self, file: Option<PathBuf>, end: Option<i64>) {
+        self.pool.gate.set(file, end);
     }
 
     /// This host's network changed, or it slept ([`Link::woke`]): one

@@ -8,9 +8,11 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::answer::Fail;
 use super::place::{Home, Who};
 use super::registry::{Machine, Registry, Tunnel};
 use super::wire;
+use crate::mux::engine::gate::EXPIRED;
 
 /// How long a process has for its answer; the rest of the second is for
 /// the start of this one and for what it writes.
@@ -21,7 +23,8 @@ pub const LIMIT: Duration = Duration::from_millis(600);
 #[serde(default)]
 pub struct MachineStatus {
     pub name: String,
-    /// `connecting`, `up`, `silent`, `down`, `refused` or `no_answer`.
+    /// `connecting`, `up`, `silent`, `down`, `refused`, `idle`, `expired` or
+    /// `no_answer`.
     pub state: String,
     pub connected: bool,
     pub since: Option<String>,
@@ -61,6 +64,8 @@ pub struct MachineStatus {
     pub lock_file: Option<String>,
     pub locked: bool,
     pub lock_reason: Option<String>,
+    /// When nothing new goes to it any more.
+    pub valid_until: Option<String>,
 }
 
 /// A connection that waits for its road.
@@ -107,6 +112,7 @@ impl MachineStatus {
             silent_limit_s: machine.settings.silent_limit_s,
             dial_limit_s: machine.settings.dial_limit_s,
             host_key: machine.fingerprint(),
+            valid_until: machine.settings.valid_until.map(crate::mux::given::utc),
             lock_file: machine.settings.lock_file.clone(),
             locked: lock_reason.is_some(),
             lock_reason,
@@ -220,7 +226,15 @@ pub async fn collect(home: &Home, registry: &Registry) -> HomeStatus {
         (true, asked.ok().filter(wire::yes).or_else(|| home.read_record(Who::Guard)))
     };
     let ((held, guard), answers) = tokio::join!(guard, answers(home, registry, "status"));
-    let row = |m: &Machine| machine(home, registry, m, about(&answers, &m.name));
+    let row = |m: &Machine| {
+        let mut row = machine(home, registry, m, about(&answers, &m.name));
+        // Also where nothing runs, or the clock was just set.
+        if let Err(why) = Fail::in_time(m.settings.valid_until) {
+            (row.state, row.connected, row.retry_at) = (EXPIRED.into(), false, None);
+            (row.reason_code, row.waiting_reason) = (Some(EXPIRED.into()), Some(why.text));
+        }
+        row
+    };
     let machines: Vec<MachineStatus> = registry.machines.iter().map(row).collect();
     let text = |field: &str| guard.as_ref().and_then(|g| g.get(field)?.as_str().map(String::from));
     HomeStatus {

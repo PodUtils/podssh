@@ -33,6 +33,9 @@ pub struct Settings {
     pub dial_limit_s: u64,
     /// Sessions that are opened ahead.
     pub spares: u32,
+    /// From this second since 1970 on nothing new goes to the machine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<i64>,
     /// While this file is there, the machine takes no new work.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_file: Option<String>,
@@ -47,6 +50,7 @@ impl Default for Settings {
             silent_given: false,
             dial_limit_s: 240,
             spares: 3,
+            valid_until: None,
             lock_file: None,
             other: Other::new(),
         }

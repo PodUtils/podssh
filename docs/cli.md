@@ -8817,8 +8817,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   flag it goes to the next process. While the guard runs, it starts a killed process again, and a command that comes
   then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. No `exec`
   starts a mux of one host, with or without the flag.
-- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--lock-file
-  FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
+- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME]
+  [--valid-until TIME] [--ahead N] [--lock-file FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old
   connection at once, and a command that waits uses the new one. `mux remove NAME` ends its connection and
   drops the tunnels ("The end of a machine" below). No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
@@ -8842,6 +8842,13 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
+- **The end of its time** (T-1428, `crates/podssh-cli/src/mux/engine/gate.rs`, `engine/link/rest.rs`): `mux add` and
+  `mux change` take `--valid-until TIME`, whole seconds since 1970 or `YYYY-MM-DDTHH:MM:SSZ`, `none` for no end. From
+  TIME on, by the clock of this host, nothing new goes to the machine: 77, `reason_code` `expired`, `sent` false. The
+  clock is read where the lock file is, last with nothing between it and the request, so neither a sleep of the host
+  nor a timer that is late lets a command out. What runs may end; then the connection closes and nothing dials. The
+  entry stays, `expired` in the status, until `change` gives it more time or `remove`. A TIME of the past is taken.
+  The clock alone counts: one that is set back before TIME makes the machine valid again.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.

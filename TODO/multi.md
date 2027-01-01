@@ -8022,6 +8022,13 @@ command (69, `sent` false) and closes the sessions ahead. This goes beside T-134
 
 A test with a paused clock: a command before the time runs, one after it is not sent. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `--valid-until TIME` of `mux add` and `mux change`. It gives 77 and `expired`, beside `locked`, and not 69: the home
+runs. It is looked at with the lock file, last before the request, by the clock of the host. `--valid-cmd` was not built: a
+program that knows more than a time writes the lock file (T-1349). `cargo test -p podssh-cli --test mux_until` and the `rest_tests` of the
+link prove it, with a sleep, a clock that jumps, and a machine that is gone with its time.
+
 # T-1429: An exec road cannot say which way it took, at which phase it failed, and whether to try again
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue

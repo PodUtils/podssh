@@ -96,7 +96,9 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         // Again and again: a guard that was killed just now can still look
         // alive at the first look.
         if Instant::now() >= look {
-            // A locked machine is no reason to start its home and dial it.
+            // A machine whose time is over, or that is locked, is no reason to
+            // start its home and dial it.
+            Fail::in_time(entry.settings.valid_until)?;
             if let Some(why) = entry.locked().filter(|_| !home.held(Who::Guard)) {
                 return Err(Fail::locked(&why));
             }
@@ -245,6 +247,15 @@ pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
     let units = registry.units(home);
     let running = units.iter().map(|unit| Who::of(unit.as_deref())).filter(|who| home.held(*who));
     let asks = futures_util::future::join_all(running.map(|who| wire::ask(home, who, &reload, ASK))).await;
+    let has_end = registry
+        .machines
+        .iter()
+        .any(|m| m.settings.valid_until.is_some());
+    if has_end && asks.iter().any(|a| !a.as_ref().is_ok_and(|a| a["machine_policy"] == true)) {
+        let text = "the change is kept, and a process that runs did not say that it knows the end of a machine: \
+                    podssh mux restart puts this podssh in its place";
+        return Err(Fail::busy(text));
+    }
     let told = asks.iter().all(|a| a.as_ref().is_ok_and(wire::yes));
     if !told {
         return Err(Fail::busy("the change is kept, and a process of the home did not take it yet"));

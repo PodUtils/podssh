@@ -118,6 +118,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start --all: one engine for all machines (default), or each in its own. Solo runs without a separate supervisor or live takeover. The home keeps the choice", None),
     row(None, "host-key", Some("KEY"), FlagKind::Supported,
         "add and change: the one host key that is taken from the machine: a public key's line, or a file that holds it", None),
+    row(None, "valid-until", Some("TIME"), FlagKind::Supported,
+        "add and change: from TIME on nothing new goes to the machine (77), and its connection ends with what runs; seconds since 1970, or as 2027-01-02T03:04:05Z; none: no end", None),
     row(None, "silent-limit", Some("TIME"), FlagKind::Supported,
         "add and change: how long a silent machine keeps its commands (default 10m, longer while a session waits for its road, 0 for ever)", None),
     row(None, "dial-limit", Some("TIME"), FlagKind::Supported,

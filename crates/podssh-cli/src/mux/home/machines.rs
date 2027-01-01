@@ -158,6 +158,7 @@ fn ways(machine: &Machine) -> Ways {
 fn settings(machine: &Machine) -> Settings {
     let mut settings = Settings::new(&machine.name);
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
+    settings.valid_until = machine.settings.valid_until;
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
     settings.silent_given =
         machine.settings.silent_given || machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
@@ -169,7 +170,7 @@ fn settings(machine: &Machine) -> Settings {
 fn change(warm: &Warm, old: &Machine, new: &Machine, ways: Vec<Resolved>) {
     let other = old.host_key != new.host_key || old.args != new.args;
     let ahead = new.settings.spares as usize;
-    warm.lock_by(new.settings.lock_file.clone().map(Into::into));
+    warm.keep_to(new.settings.lock_file.clone().map(Into::into), new.settings.valid_until);
     if other || old.fallbacks != new.fallbacks || old.settings.spares != new.settings.spares {
         warm.change(ways, settings(new), ahead, other);
     } else {
@@ -318,7 +319,7 @@ impl Machines {
         let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
         let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, sent, log);
-        warm.lock_by(machine.settings.lock_file.clone().map(Into::into));
+        warm.keep_to(machine.settings.lock_file.clone().map(Into::into), machine.settings.valid_until);
         if let Some(key) = &self.ssh_key {
             warm.serve_ssh(key.clone());
         }
@@ -411,7 +412,7 @@ impl Machines {
             Err(_) => Reach::Refused,
             Ok(warm) => match warm.state().phase {
                 Phase::Up => Reach::Up,
-                Phase::Refused => Reach::Refused,
+                Phase::Refused | Phase::Expired => Reach::Refused,
                 _ => Reach::Away,
             },
         };

@@ -113,7 +113,8 @@ impl Host {
         match Registry::load(&self.home) {
             Ok(registry) => {
                 self.machines.set(&registry).await;
-                json!({"ok": true})
+                // A process without these words keeps no end of a machine.
+                json!({"ok": true, "machine_policy": true})
             }
             Err(fail) => wire::no(fail.code, &fail.text),
         }

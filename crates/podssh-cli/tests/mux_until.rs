@@ -1,0 +1,90 @@
+//! A machine of a home whose time ends (`--valid-until`), and one that nobody
+//! uses (`--idle-limit`), on a stock sshd.
+#![cfg(target_os = "linux")]
+
+mod mux_ends_kit;
+mod mux_home_kit;
+
+use std::time::{Duration, Instant};
+
+use mux_ends_kit::{by_program, exec, last_pid, lines, now, why, Held, SOON};
+use mux_home_kit::{alive, wait, Lab};
+
+/// A command before the end runs on after it, one after it is not sent, and
+/// the connection and its program go with the last command. `change` gives
+/// more time, and the machine is there again.
+#[test]
+fn nothing_new_goes_out_after_the_end_and_what_runs_goes_on() {
+    let Some(lab) = Lab::new(2) else { return };
+    let pids = by_program(&lab, "m1");
+    lab.start();
+    let mut held = Held::new(&lab, "held");
+    let command = held.command(5);
+    std::thread::scope(|scope| {
+        let runs = scope.spawn(|| exec(&lab, &["m1", &command]));
+        held.has_begun(1);
+        let end = (now() + 2).to_string();
+        lab.good(&["change", "m1", "--valid-until", &end]);
+        wait("the end", SOON, || (lab.machine("m1")["state"] == "expired").then_some(()));
+        let row = lab.machine("m1");
+        assert_eq!((&row["connections"], &row["connected"]), (&1.into(), &false.into()), "{row}");
+        assert!(row["valid_until"].as_str().is_some_and(|at| at.ends_with('Z')), "{row}");
+        for _ in 0..3 {
+            assert_eq!(why(&exec(&lab, &["m1", &command])), (77, false, "expired"));
+        }
+        let (code, check) = lab.ask(&["check", "m1"]);
+        assert_eq!((code, &check["reason_code"]), (77, &"expired".into()), "{check}");
+        let (code, tunnel) = lab.ask(&["tunnel", "add", "m1", "-D", "1"]);
+        assert_eq!((code, &tunnel["reason_code"]), (77, &"expired".into()), "{tunnel}");
+        assert_eq!(exec(&lab, &["m2", "exit 3"]).0, 3, "another machine has its own time");
+        held.let_go();
+        assert_eq!(runs.join().unwrap().0, 5);
+    });
+    wait("the connection and its program end", SOON, || {
+        (lab.machine("m1")["connections"] == 0 && !alive(last_pid(&pids))).then_some(())
+    });
+    assert_eq!((held.runs(), lines(&pids)), (1, 1), "no command ran after the end, and nothing was dialed");
+    lab.good(&["change", "m1", "--valid-until", "none"]);
+    assert_eq!(exec(&lab, &["m1", "exit 4"]).0, 4);
+    assert_eq!(lines(&pids), 2);
+}
+
+/// A command that waits for its machine as the time ends hears the end, and
+/// never runs, also once the machine is there.
+#[test]
+fn a_command_that_waits_at_the_end_is_not_sent() {
+    let Some(lab) = Lab::new(1) else { return };
+    let (gate, ran) = (Held::new(&lab, "dial"), lab.dir.join("ran"));
+    lab.put(&["change", "m1"], &lab.program_way("blocked", &gate.command(75)));
+    lab.good(&["start", "--all"]);
+    let command = format!("echo ran >> '{}'", ran.display());
+    std::thread::scope(|scope| {
+        let waits = scope.spawn(|| exec(&lab, &["m1", &command]));
+        wait("it waits", SOON, || (lab.machine("m1")["sessions_waiting"] == 1).then_some(()));
+        lab.good(&["change", "m1", "--valid-until", &(now() + 1).to_string()]);
+        assert_eq!(why(&waits.join().unwrap()), (77, false, "expired"));
+    });
+    lab.put(&["change", "m1", "--valid-until", "none"], &lab.words(lab.port()));
+    assert_eq!(exec(&lab, &["m1", "true"]).0, 0);
+    assert_eq!(lines(&ran), 0);
+}
+
+/// A time of the past is taken. With nothing running it starts nothing.
+#[test]
+fn a_time_of_the_past_is_an_end() {
+    let Some(lab) = Lab::new(0) else { return };
+    let target = std::net::Ipv4Addr::LOCALHOST.to_string();
+    let words = ["--", "--direct", &target];
+    let add = |name: &str, end: &str| {
+        lab.ask(&[&["add", name, "--host-key", mux_home_kit::KEY, "--valid-until", end], &words[..]].concat())
+    };
+    assert_eq!(add("old", "1970-01-01T00:00:01Z").0, 0);
+    let row = lab.machine("old");
+    assert_eq!((&row["state"], &row["valid_until"]), (&"expired".into(), &"1970-01-01T00:00:01Z".into()), "{row}");
+    assert_eq!(why(&exec(&lab, &["old", "true"])), (77, false, "expired"));
+    assert!(lab.processes().is_empty());
+    for bad in ["tomorrow", "2027-02-30T00:00:00Z", "1798859045000"] {
+        let (code, no) = add("new", bad);
+        assert_eq!((code, &no["reason_code"]), (64, &"usage".into()), "{no}");
+    }
+}

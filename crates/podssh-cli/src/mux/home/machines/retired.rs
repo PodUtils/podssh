@@ -23,7 +23,7 @@ pub(super) fn policy(home: &Home, name: &str) -> gate::Retired {
                 return Err(ended());
             }
         }
-        Ok((machine.settings.lock_file.clone().map(Into::into), Some(Box::new(lock))))
+        Ok((machine.settings.lock_file.clone().map(Into::into), machine.settings.valid_until, Some(Box::new(lock))))
     })
 }
 

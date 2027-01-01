@@ -156,7 +156,16 @@ mod tests {
             "force-tty",
             "stdin-null",
         ];
-        let machines = ["drain", "processes", "host-key", "silent-limit", "dial-limit", "fallback", "alias"];
+        let machines = [
+            "drain",
+            "processes",
+            "host-key",
+            "valid-until",
+            "silent-limit",
+            "dial-limit",
+            "fallback",
+            "alias",
+        ];
         let forwards = ["forward-local", "dynamic-forward", "forward-remote"];
         let others = [&own[..], &machines, &forwards].concat();
         for row in MUX_FLAGS.iter().filter(|row| !others.contains(&row.long)) {

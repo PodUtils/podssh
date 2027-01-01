@@ -7,6 +7,8 @@ use tokio::time::Instant;
 
 use super::super::state::{Phase, State};
 use super::super::{Conn, Dialer, Kind, Offer, Offered, Refused};
+use crate::mux::engine::gate;
+
 use super::{Actor, Ended, Held, Step, ALL};
 
 impl<D: Dialer> Actor<D> {
@@ -27,7 +29,7 @@ impl<D: Dialer> Actor<D> {
 
     pub(super) fn publish(&mut self, now: Instant) {
         let state = self.state(now);
-        let refused = (state.phase == Phase::Refused).then(|| Refused {
+        let refused = matches!(state.phase, Phase::Refused | Phase::Expired).then(|| Refused {
             code: state.reason_code.unwrap_or("internal"),
             kind: Kind::Refused,
             text: state.waiting_reason.clone().unwrap_or_default(),
@@ -67,6 +69,8 @@ impl<D: Dialer> Actor<D> {
         let chosen = self.held.iter().find(|h| Some(h.generation) == self.chosen);
         let queued = self.dial.as_ref().is_some_and(|d| matches!(d.step, Step::Queued(_)));
         let phase = match chosen {
+            _ if self.expired() => Phase::Expired,
+            None if self.rest.idle => Phase::Idle,
             Some(held) if held.silence.is_some() => Phase::Silent,
             Some(_) => Phase::Up,
             None if self.dial.is_some() => Phase::Connecting,
@@ -76,6 +80,7 @@ impl<D: Dialer> Actor<D> {
         let failure = self.failure.as_ref();
         let (code, reason) = match phase {
             Phase::Up => (None, None),
+            Phase::Expired => (Some(gate::EXPIRED), self.settings.valid_until.map(gate::ended)),
             Phase::Silent => {
                 let tried = failure.map(|f| format!("; a second connection failed: {}", f.text)).unwrap_or_default();
                 let full = match self.full() && self.held.iter().any(|h| h.away.is_some()) {
@@ -91,7 +96,10 @@ impl<D: Dialer> Actor<D> {
             }
             _ => (failure.map(|f| f.code), failure.map(|f| f.text.clone())),
         };
-        let waits = !self.retiring && !self.over() && self.dial.is_none() && !matches!(phase, Phase::Up);
+        let waits = !self.retiring
+            && !self.over()
+            && self.dial.is_none()
+            && !matches!(phase, Phase::Up | Phase::Idle | Phase::Expired);
         let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
         let (took, retry_at) = (chosen.map(|h| h.took).unwrap_or_default(), waits.then(|| self.pace.next()));
         let limit = self.settings.silent_given.then_some(self.settings.silent_limit);

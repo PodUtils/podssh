@@ -97,6 +97,7 @@ pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<
     }
     let machine = Registry::change(home, |registry| {
         let at = registry.at(name)?;
+        Fail::in_time(registry.machines[at].settings.valid_until)?;
         if let Some(why) = registry.machines[at].locked() {
             return Err(Fail::locked(&why));
         }

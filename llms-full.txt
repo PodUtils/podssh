@@ -12618,6 +12618,15 @@ podssh mux
   of systemd. Where there is neither, it changes nothing and says which line to
   put where (78).
 
+  THE END OF ITS TIME: add and change take --valid-until TIME, in seconds since
+  1970 or as 2027-01-02T03:04:05Z. From then on nothing new goes to the
+  machine: exec gives 77, sent false and the reason_code expired. The clock of
+  this host counts, and mux looks at it in the last moment before each command.
+  So a sleep or a late timer lets nothing out. What runs goes on, then the
+  connection ends and nothing dials again. The machine stays in the home with
+  the state expired. change --valid-until TIME gives it more time, and none
+  takes the end away. A TIME of the past is an end too.
+
   For a named, registered machine, stop or remove returns 0 only with an empty
   report from the covered processes. Exit 79 names unresolved requests and
   counts unnamed groups. The mux checks the lock after PTY and environment
@@ -12846,6 +12855,10 @@ podssh mux
     --host-key KEY
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
+    --valid-until TIME
+        add and change: from TIME on nothing new goes to the machine (77), and
+        its connection ends with what runs; seconds since 1970, or as
+        2027-01-02T03:04:05Z; none: no end.
     --silent-limit TIME
         add and change: how long a silent machine keeps its commands (default
         10m, longer while a session waits for its road, 0 for ever).

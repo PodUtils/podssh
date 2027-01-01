@@ -1,8 +1,14 @@
 //! The task that owns the connections of a link, and each decision about
 //! them.
 
+#[path = "dial.rs"]
+mod dial;
 #[path = "publish.rs"]
 mod publish;
+#[path = "rest.rs"]
+mod rest;
+
+pub(crate) use rest::Using;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -87,6 +93,7 @@ pub(super) struct Actor<D: Dialer> {
     generation: u64,
     replaced: Option<Instant>,
     retiring: bool,
+    rest: rest::Rest,
     /// The last trouble: what a wait names.
     failure: Option<DialFailed>,
     retry_at: Option<(Instant, SystemTime)>,
@@ -107,6 +114,7 @@ impl<D: Dialer> Actor<D> {
         slots: Arc<dyn Slots>,
         state_out: watch::Sender<State>,
         offer_out: watch::Sender<Offered<D::Conn>>,
+        users: Arc<std::sync::atomic::AtomicUsize>,
     ) -> Self {
         let (events, happened) = mpsc::unbounded_channel();
         let pace = Pace::new(dialer.ways(), settings.seed, Instant::now());
@@ -127,6 +135,7 @@ impl<D: Dialer> Actor<D> {
             generation: 0,
             replaced: None,
             retiring: false,
+            rest: rest::Rest::new(users),
             failure: None,
             retry_at: None,
             drops: 0,
@@ -173,23 +182,12 @@ impl<D: Dialer> Actor<D> {
         let _ = tokio::time::timeout(GOODBYES, goodbyes).await;
     }
 
-    /// The next step of the dial; never, with none.
-    async fn dialing(dial: &mut Option<Dial<D::Conn>>) -> Stepped<D::Conn> {
-        match dial {
-            None => std::future::pending().await,
-            Some(Dial { step: Step::Queued(slot), .. }) => Stepped::Slot(slot.await),
-            Some(Dial { step: Step::Runs { since, try_ }, .. }) => {
-                let result = try_.await;
-                Stepped::Done { since: *since, result }
-            }
-        }
-    }
-
     fn asked(&mut self, ask: Ask<D>) {
         let now = Instant::now();
         match ask {
             Ask::Change { dialer, drop_now } => {
                 self.changes += 1;
+                self.rest.wake(now);
                 self.dial = None;
                 self.pace = Pace::new(dialer.ways(), self.settings.seed ^ self.generation, now);
                 self.dialer = Arc::new(dialer);
@@ -206,8 +204,10 @@ impl<D: Dialer> Actor<D> {
                 }
             }
             Ask::Set(settings) => self.settings = settings,
+            Ask::Stands(yes) => self.rest.stands(yes, now),
             Ask::Kick => self.pace.now(now),
             Ask::Want { sure } => {
+                self.rest.wake(now);
                 self.wants += 1;
                 let sure = sure || self.has_other_keys();
                 self.pace.wanted(sure, now);
@@ -238,7 +238,7 @@ impl<D: Dialer> Actor<D> {
         let now = Instant::now();
         match event {
             // The next step looks at it.
-            Event::Entered => {}
+            Event::Entered => self.rest.used(now),
             Event::Probed { generation, answer } => {
                 if let Some(held) = self.held.iter_mut().find(|h| h.generation == generation) {
                     held.probed(answer, now);
@@ -297,29 +297,6 @@ impl<D: Dialer> Actor<D> {
         }
     }
 
-    /// The try over `way`, within the limit; its place is given back at its
-    /// end.
-    fn try_(&self, way: usize, ticket: Ticket) -> BoxFuture<'static, Result<D::Conn, DialFailed>> {
-        let (dialer, limit) = (self.dialer.clone(), self.settings.dial_limit);
-        Box::pin(async move {
-            let dialed = dialer.dial(way);
-            let result = if limit.is_zero() {
-                dialed.await
-            } else {
-                tokio::time::timeout(limit, dialed).await.unwrap_or_else(|_| {
-                    Err(DialFailed {
-                        code: "dial_timeout",
-                        kind: Kind::Retry,
-                        text: format!("no connection within {} s", limit.as_secs()),
-                        exit_code: None,
-                    })
-                })
-            };
-            drop(ticket);
-            result
-        })
-    }
-
     fn connected(&mut self, conn: D::Conn, way: usize, whole: Duration) {
         let now = Instant::now();
         self.generation += 1;
@@ -337,10 +314,18 @@ impl<D: Dialer> Actor<D> {
 
     /// Every decision that a moment asks for.
     fn step(&mut self, now: Instant) {
+        let rests = self.rests(now);
+        if rests {
+            self.dial = None;
+            self.held.iter_mut().for_each(|held| held.stale = true);
+        }
         self.look(now);
         self.chosen = self.choose();
         self.bury(now);
         self.let_go(now);
+        if rests {
+            return;
+        }
         if let Some(chosen) = self.serving() {
             if chosen.steady(now) {
                 let way = chosen.way;
@@ -483,7 +468,7 @@ impl<D: Dialer> Actor<D> {
         };
         let tick = now + tick;
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
-        let times = looks.chain([self.pace.next()]).chain(self.pace.back());
+        let times = looks.chain([self.pace.next()]).chain(self.pace.back()).chain(self.rests_at(now));
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))
     }
 }
