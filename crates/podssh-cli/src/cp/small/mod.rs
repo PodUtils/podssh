@@ -237,12 +237,12 @@ async fn downward(
     rest: &mut Vec<Slot>,
 ) {
     let largest = largest(sftp);
+    let sums = sums::Far::new(link.handle(), sftp);
     let (mut flying, mut summing, mut storing) =
         (FuturesUnordered::new(), FuturesUnordered::new(), FuturesUnordered::new());
     // The files that are here and wait for the far digest, and for the disk.
     let (mut unsummed, mut ready): (Vec<(Slot, Fetched)>, VecDeque<(Slot, Fetched)>) = Default::default();
     let mut held = 0u64;
-    let sums = sums::Far::new(link.handle(), sftp);
     loop {
         while ended.stop.is_none() && held < HELD && way.free() {
             let Some(slot) = queue.pop_front() else { break };

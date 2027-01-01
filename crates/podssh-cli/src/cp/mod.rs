@@ -377,7 +377,7 @@ fn run_copy(
     let wait = args.retry_for.as_deref().map(|t| crate::non_interactive::parse_duration("--retry-for", t)).transpose();
     match wait {
         Ok(wait) => patience::set(Some(wait.unwrap_or(patience::DEFAULT))),
-        Err(refusal) => return refused(verb, &refusal, err, did),
+        Err(no) => return refuse_as(verb, (no.fault.code(), no.message), err, did),
     }
     plan.tree = match tree_of(args) {
         Ok(tree) => tree,
