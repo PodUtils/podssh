@@ -100,3 +100,60 @@ fn project_streams_stay_out_of_the_tree() {
     assert!(!dest.join("code").exists());
     assert!(!dest.join("input").exists());
 }
+
+use serde_json::Value;
+
+#[test]
+fn deadlines() {
+    let Some(lab) = Lab::new(1) else { return };
+    let host = lab.words(lab.port()).pop().unwrap();
+    let stalled = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let slow = format!("{host}:{}", stalled.local_addr().unwrap().port());
+    let o = client(&lab, "each")
+        .args(["--parallel", "1", "--timeout", "0.5", "--jsonl", &format!("{slow},{host}"), "true"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(255), "{}", String::from_utf8_lossy(&o.stderr));
+    let rows: Vec<Value> =
+        o.stdout.split(|c| *c == 10).filter(|s| !s.is_empty()).map(|s| serde_json::from_slice(s).unwrap()).collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["failure"], "timeout");
+    assert_eq!(rows[0]["sent"], false);
+    assert!(rows[1]["exit"].is_null());
+    let o = client(&lab, "each")
+        .args(["--json", "--host-timeout", "2", &host, "printf ready; timeout 6 tail -f /dev/null"])
+        .output()
+        .unwrap();
+    let r: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let h = &r["hosts"][0];
+    assert_eq!(h["kind"], "unknown");
+    assert_eq!(h["failure"], "host-timeout");
+    assert_eq!(h["stdout"], "ready");
+}
+
+#[test]
+fn bounded_or_files() {
+    let Some(lab) = Lab::new(1) else { return };
+    let host = lab.words(lab.port()).pop().unwrap();
+    let bytes = vec![b'y'; (1 << 20) + 1];
+    std::fs::write(lab.dir.join("input"), &bytes).unwrap();
+    for files in [false, true] {
+        let mut cmd = client(&lab, "each");
+        if files {
+            cmd.args(["--output-dir", "out"]);
+        }
+        let o = cmd.args(["--jsonl", "--stdin", "input", &host, "cat"]).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let h: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(h["sent"], true);
+        assert!(h["kind"].is_null());
+        assert_eq!(h["status"], 0);
+        if files {
+            let path = lab.dir.join(h["files"]["stdout"].as_str().unwrap());
+            assert!(std::fs::read(path).unwrap() == bytes);
+        } else {
+            assert_eq!(h["truncated"], true);
+            assert_eq!(h["stdout"].as_str().unwrap().len(), 1 << 20);
+        }
+    }
+}

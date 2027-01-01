@@ -6476,6 +6476,10 @@ with its reason.
 
 Twenty hosts, one dead and one that hangs: 18 results and two clear errors, in the time of the limit. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+Added host and run deadlines, input and completion records. The deadlines test distinguishes queue expiry, a stalled handshake and a submitted command with no known end.
+
 # T-1310: No events for a program: a lost or restarted machine and its tunnels are said nowhere
 
 **Source:** dot-bridge's needs, 2026-12-25 (S18), no issue

@@ -2,6 +2,7 @@
 //! file stays short.
 
 pub const EACH: &[&str] = &[
+    "--host-timeout SECONDS includes login. --timeout SECONDS covers all hosts. --jsonl flushes one host record at a time. A sent command with kind unknown may still run. Never retry it automatically.",
     "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need python3 and /dev/fd there.",
     "podssh each HOSTS -- COMMAND runs one command on each host of a comma list, [user@]host[:port],..., through the \
      relay or with --direct. It takes the connection flags of podssh ssh: -p and -l for each host that names none, \

@@ -27,6 +27,7 @@ pub mod broadcast;
 pub mod fan;
 mod host;
 pub mod input;
+mod limits;
 pub mod out;
 mod record;
 
@@ -70,6 +71,9 @@ pub struct EachArgs {
     /// `--json`: the record on stdout (T-484); `--result-file` is read
     /// with the connection flags, as `ssh`'s.
     pub json: bool,
+    pub timeout: Option<String>,
+    pub host_timeout: Option<String>,
+    pub jsonl: bool,
     /// `--interactive` and `--confirm` (T-185), and `--stop-key` (T-322).
     pub interactive: bool,
     pub confirm: bool,
@@ -97,6 +101,9 @@ impl EachArgs {
             parallel: one("parallel"),
             fail_fast: flag("fail-fast"),
             output_dir: one("output-dir"),
+            timeout: one("timeout"),
+            host_timeout: one("host-timeout"),
+            jsonl: flag("jsonl"),
             json: flag("json"),
             interactive: flag("interactive"),
             confirm: flag("confirm"),
@@ -139,6 +146,13 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         let _ = writeln!(err, "podssh each: {why}.\n  Nothing has been attempted.");
         return crate::exitmap::Fault::CantCreate.code();
     }
+    if args.json && args.jsonl {
+        return usage(err, "choose --json or --jsonl".into());
+    }
+    let limits = match limits::Limits::read(args) {
+        Ok(l) => l,
+        Err(e) => return usage(err, e),
+    };
     let Some(word) = args.hosts.as_deref() else {
         return usage(err, "give the hosts and the command: podssh each HOSTS -- COMMAND".into());
     };
@@ -209,13 +223,17 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         ran: &ran,
         parallel,
         fail_fast: args.fail_fast,
-        json: args.json,
+        json: args.json || args.jsonl,
+        retain: args.ssh.result_file.is_some(),
+        limits,
+        lines: args.jsonl.then_some(out as &mut dyn Write),
+        dir: args.output_dir.as_deref().map(Path::new),
     };
     let (ends, mut unwritten) = runtime.block_on(Box::pin(fan_out(spread, files)));
     // A read of a helper thread may still wait; the run is over.
     runtime.shutdown_background();
     if plans.iter().any(|p| p.resolved.options.log_level > LogLevel::Quiet) {
-        for line in fan::summary(&labels, &ends) {
+        for line in fan::report(&labels, &ends, limits.whole.is_some_and(|d| tokio::time::Instant::now() >= d)) {
             let _ = writeln!(err, "podssh each: {line}");
         }
     }
@@ -225,6 +243,9 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         crate::error_program::not_a_failure();
     }
     let mut code = fan::exit_status(&ends);
+    if ends.contains(&Ended::NotStarted) && code == 0 {
+        code = 255;
+    }
     // The hosts' lines that stdout did not take: 74 where each host gave 0,
     // as `podssh ssh` gives it; a host's own status stays (T-1130).
     let ioerr = crate::exitmap::ioerr();
@@ -235,7 +256,7 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         let dir = args.output_dir.as_deref().map(Path::new);
         // With --json and no --output-dir, each record has its streams, a
         // host that did not start too (empty: T-982).
-        let streams = args.json && dir.is_none();
+        let streams = (args.json || args.jsonl) && dir.is_none();
         let hosts = plans.iter().zip(&ends).zip(&ran).map(|((plan, ended), ran)| {
             let ran = ran.lock().unwrap_or_else(|e| e.into_inner()).take();
             let files = dir.map(|dir| out::paths(dir, &plan.label));
@@ -299,6 +320,10 @@ fn say_once(plans: &[Plan]) {
 /// What the fan-out takes: the hosts, a place for what each did, and the
 /// flags of the fan-out.
 struct Spread<'a> {
+    retain: bool,
+    limits: limits::Limits,
+    lines: Option<&'a mut dyn Write>,
+    dir: Option<&'a Path>,
     bytes: Option<&'a [u8]>,
     plans: &'a [Plan],
     ran: &'a [Mutex<Option<host::Ran>>],
@@ -311,13 +336,31 @@ struct Spread<'a> {
 /// The fan-out, with one writer for the lines of each host: the ends of
 /// the hosts, and the first failure of stdout ([`out::writer`]).
 async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<Ended>, Option<std::io::Error>) {
-    let Spread { bytes, plans, ran, parallel, fail_fast, json } = spread;
+    let Spread { retain, limits, lines, dir, bytes, plans, ran, parallel, fail_fast, json } = spread;
     if let Some(first) = plans.first() {
-        host::first_token(&first.resolved, &first.log).await;
+        let token = host::first_token(&first.resolved, &first.log);
+        if let Some((at, _)) = limits.next() {
+            let _ = tokio::time::timeout_at(at, token).await;
+        } else {
+            token.await;
+        }
     }
-    let (to, lines) = tokio::sync::mpsc::channel(64);
-    let writer = tokio::spawn(out::writer(lines));
+    let (to, pieces) = tokio::sync::mpsc::channel(64);
+    let writer = tokio::spawn(out::writer(pieces));
     let mut files = files;
+    let stream_only = lines.is_some() && !retain;
+    let output = std::cell::RefCell::new((lines, None));
+    let emit = |i: usize, end: &Ended, did: Option<&host::Ran>| {
+        let mut state = output.borrow_mut();
+        let (Some(to), failure) = &mut *state else { return };
+        if failure.is_some() {
+            return;
+        }
+        let plan = &plans[i];
+        let paths = dir.map(|d| out::paths(d, &plan.label));
+        let obj = record::host(&plan.label, &host::destination(plan), end, did, paths.as_ref(), dir.is_none());
+        *failure = writeln!(to, "{obj}").and_then(|_| to.flush()).err();
+    };
     let ends = fan::fan_out(plans.len(), parallel, fail_fast, move |i| {
         let place = match files[i].take() {
             Some(files) => Place::Files(files),
@@ -325,14 +368,25 @@ async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<End
             None => Place::Lines { label: plans[i].label.clone(), to: to.clone() },
         };
         async move {
-            let (ended, did) = host::ran(&plans[i], place, bytes).await;
-            *ran[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(did);
+            if limits.whole.is_some_and(|d| tokio::time::Instant::now() >= d) {
+                return Ended::NotStarted;
+            }
+            let (ended, did) = host::ran(&plans[i], place, bytes, limits.next()).await;
+            emit(i, &ended, Some(&did));
+            if !stream_only {
+                *ran[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(did);
+            }
             ended
         }
     })
     .await;
     // Each sender is gone with the closure: the writer ends with the last line.
-    let unwritten = writer.await.ok().flatten();
+    for (i, end) in ends.iter().enumerate() {
+        if *end == Ended::NotStarted {
+            emit(i, end, None);
+        }
+    }
+    let unwritten = writer.await.ok().flatten().or(output.into_inner().1);
     (ends, unwritten)
 }
 

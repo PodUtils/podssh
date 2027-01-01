@@ -148,6 +148,7 @@ fn shell_only(resolved: &mut Resolved) -> Result<(), Refusal> {
 /// the session's own record, its time, and the streams that `--json` kept.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ran {
+    pub sent: bool,
     pub record: Record,
     pub took: Duration,
     pub kept: Option<Kept>,
@@ -164,11 +165,16 @@ pub(crate) fn destination(plan: &Plan) -> String {
 /// comes; with `--output-dir`, its status into its status file at the end.
 /// How it ended.
 pub(crate) async fn run(plan: &Plan, place: Place) -> Ended {
-    ran(plan, place, None).await.0
+    ran(plan, place, None, None).await.0
 }
 
 /// [`run`], and what the session did.
-pub(crate) async fn ran(plan: &Plan, place: Place, bytes: Option<&[u8]>) -> (Ended, Ran) {
+pub(crate) async fn ran(
+    plan: &Plan,
+    place: Place,
+    bytes: Option<&[u8]>,
+    deadline: Option<(tokio::time::Instant, &'static str)>,
+) -> (Ended, Ran) {
     let started = Instant::now();
     let status_file = match &place {
         Place::Files(files) => Some(files.status.clone()),
@@ -219,8 +225,21 @@ pub(crate) async fn ran(plan: &Plan, place: Place, bytes: Option<&[u8]>) -> (End
     };
     // The session's own record: hosts at once each write theirs, and none
     // the process's (T-484).
-    let session = podssh_ssh::outcome::scoped(session);
-    let ((ended, record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
+    let session = podssh_ssh::outcome::scoped(async {
+        let ended = if let Some((at, reason)) = deadline {
+            match tokio::time::timeout_at(at, session).await {
+                Ok(end) => end,
+                Err(_) => {
+                    podssh_ssh::outcome::failure_is(reason);
+                    Ended::Failed(format!("--{reason} expired"))
+                }
+            }
+        } else {
+            session.await
+        };
+        (ended, podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested)
+    });
+    let (((ended, sent), record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
     let kept = drained.unwrap_or_else(|why| {
         plan.log.error(&why);
         None
@@ -230,7 +249,7 @@ pub(crate) async fn ran(plan: &Plan, place: Place, bytes: Option<&[u8]>) -> (End
             plan.log.error(&why);
         }
     }
-    (ended, Ran { record, took: started.elapsed(), kept })
+    (ended, Ran { sent, record, took: started.elapsed(), kept })
 }
 
 /// A relay token before the fan-out, so that the hosts read the one that the

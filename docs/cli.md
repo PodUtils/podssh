@@ -2048,6 +2048,12 @@ On Windows the supervisor's end leaves the run; it has no signal to pass.
 
 ## `podssh each`
 
+`--host-timeout SECONDS` covers login through session end. `--timeout SECONDS` covers the run including the
+queue. Both accept fractions. Expiry gives 255 and failure `host-timeout` or `timeout` for an active host.
+Queued hosts have null exit. `--jsonl` flushes one host object per line as it ends. As with mux exec, `sent`
+means the command may have gone out. A known status or signal ends it with null `kind`. Otherwise `kind` is
+`unknown` after submission (it may still run), or `retry` or `refused` before it. No command is replayed.
+
 Both `each` and `run` take `--script FILE HOST -- ARGS...`. The arguments are literal. The script goes
 unchanged to sh or the interpreter named after #! (words separated by whitespace, reading from -). NUL is
 refused. CRLF warns unless converted with `--lf`. `--stdin FILE` feeds the command on every host. Each file

@@ -73,6 +73,10 @@ where
 
 /// The lines of the summary: each host, and its status or why it has none.
 pub fn summary(labels: &[String], ends: &[Ended]) -> Vec<String> {
+    report(labels, ends, false)
+}
+
+pub(super) fn report(labels: &[String], ends: &[Ended], expired: bool) -> Vec<String> {
     let width = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0);
     let failed = ends.iter().filter(|e| e.failed()).count();
     let skipped = ends.iter().filter(|e| **e == Ended::NotStarted).count();
@@ -84,6 +88,10 @@ pub fn summary(labels: &[String], ends: &[Ended]) -> Vec<String> {
     for (label, end) in labels.iter().zip(ends) {
         let said = match end {
             Ended::Status(code) => code.to_string(),
+            Ended::Failed(why) if why.starts_with("--timeout ") || why.starts_with("--host-timeout ") => {
+                format!("255, {why}")
+            }
+            Ended::NotStarted if expired => "not started (--timeout)".to_string(),
             Ended::Failed(why) => format!("255, no session: {why}"),
             Ended::NotStarted => "not started (--fail-fast)".to_string(),
         };
