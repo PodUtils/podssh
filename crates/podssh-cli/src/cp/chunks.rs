@@ -163,9 +163,9 @@ pub(super) fn read_at(file: &std::fs::File, at: u64, buf: &mut [u8]) -> std::io:
 }
 
 /// The connections to make besides the copy's own (`more`).
-fn further(meter: &Meter) -> impl Iterator<Item = &More> {
+fn further(meter: &Meter, size: u64) -> impl Iterator<Item = &More> {
     let more = meter.more.as_deref();
-    more.into_iter().flat_map(|more| std::iter::repeat_n(more, more.count))
+    more.into_iter().flat_map(move |more| std::iter::repeat_n(more, more.additional(size)))
 }
 
 /// One more connection; the copy goes on without one that does not come.
@@ -199,14 +199,16 @@ pub async fn down(
         .map_err(|e| Failed::new(Fault::CantCreate, format!("{shown}: {e}")))?;
     let (shared, tasks) = Shared::new(source, size, tasks, progress);
     // The copy's own connection, and each further one once it is there.
-    let further = further(meter).map(|more| async {
+    let further = further(meter, size).map(|more| async {
         if let Some(link) = another(more).await {
             let all = (0..tasks).map(|_| down_task(link.handle(), source, &local, &shown, &shared, pipe, &link.meter));
             futures_util::future::join_all(all).await;
             link.close().await;
         }
     });
-    let own = futures_util::future::join_all((0..tasks).map(|_| down_task(handle, source, &local, &shown, &shared, pipe, meter)));
+    let own = futures_util::future::join_all(
+        (0..tasks).map(|_| down_task(handle, source, &local, &shown, &shared, pipe, meter)),
+    );
     tokio::join!(own, futures_util::future::join_all(further));
     shared.end()
 }
@@ -286,14 +288,17 @@ pub async fn up(
     let local = std::fs::File::open(source).map_err(|e| Failed::new(Fault::NoInput, format!("{shown}: {e}")))?;
     let (shared, tasks) = Shared::new(&shown, size, tasks, progress);
     // The copy's own connection, and each further one once it is there.
-    let further = further(meter).map(|more| async {
+    let further = further(meter, size).map(|more| async {
         if let Some(link) = another(more).await {
-            let all = (0..tasks).map(|_| up_task(link.handle(), &local, &shown, target, temp, &shared, pipe, &link.meter));
+            let all =
+                (0..tasks).map(|_| up_task(link.handle(), &local, &shown, target, temp, &shared, pipe, &link.meter));
             futures_util::future::join_all(all).await;
             link.close().await;
         }
     });
-    let own = futures_util::future::join_all((0..tasks).map(|_| up_task(handle, &local, &shown, target, temp, &shared, pipe, meter)));
+    let own = futures_util::future::join_all(
+        (0..tasks).map(|_| up_task(handle, &local, &shown, target, temp, &shared, pipe, meter)),
+    );
     tokio::join!(own, futures_util::future::join_all(further));
     shared.end()
 }

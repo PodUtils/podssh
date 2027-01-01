@@ -36,18 +36,47 @@ pub(super) fn parse(text: Option<&str>) -> Result<usize, String> {
 pub struct More {
     pub(super) resolved: Resolved,
     pub(super) log: Arc<Log>,
-    pub(super) count: usize,
+    auto: bool,
+    count: usize,
 }
 
 /// For a link of `resolved`; none when the run has one connection.
 pub(super) fn of(resolved: &Resolved, log: &Arc<Log>) -> Option<Arc<More>> {
-    let count = CONNECTIONS.load(Ordering::Relaxed).saturating_sub(1);
-    (count > 0).then(|| Arc::new(More { resolved: resolved.clone(), log: log.clone(), count }))
+    let requested = CONNECTIONS.load(Ordering::Relaxed);
+    let auto = requested == 0;
+    let count = match requested {
+        0 if matches!(resolved.transport, crate::ssh::resolve::Transport::Direct) && resolved.warm.is_none() => 3,
+        _ => requested.saturating_sub(1),
+    };
+    (count > 0).then(|| Arc::new(More { resolved: resolved.clone(), log: log.clone(), auto, count }))
+}
+
+// A quarter GiB leaves two full rounds of four chunks per connection.
+// Below that, extra logins can outlast the transfer.
+fn additional(count: usize, auto: bool, size: u64) -> usize {
+    if auto && size < 256 << 20 {
+        0
+    } else {
+        count
+    }
+}
+
+impl More {
+    pub(super) fn additional(&self, size: u64) -> usize {
+        additional(self.count, self.auto, size)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_long_copy_pays_for_automatic_logins() {
+        assert_eq!(additional(3, true, (256 << 20) - 1), 0);
+        assert_eq!(additional(3, true, 256 << 20), 3);
+        assert_eq!(additional(1, false, 9 << 20), 1);
+    }
 
     #[test]
     fn the_connections_are_one_to_eight() {

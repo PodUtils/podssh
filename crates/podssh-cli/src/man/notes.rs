@@ -132,9 +132,9 @@ const CP: &[&str] = &[
      once the run has passed 10 s, with no carriage return; PODSSH_PROGRESS=off and -q silence it.",
     "Several sources go into a directory that is there. A destination that is a file, or is missing, is said once, \
      before any source goes (exit 73). A copy from server to server goes through this process, over a \
-     connection to each of them at once, with no file here. So does a directory with -r. Only where a server has no \
-     SFTP, or with --delta or --inplace, a file goes through a temporary file on this host, one connection at a time, \
-     and a directory is refused (exit 64). -r copies a directory and what it holds, each link as a link \
+     connection to each of them at once, with no file here. So does a directory with -r. Where a server has no \
+     SFTP, or with --delta or --inplace, a file goes through a temporary file on this host. \
+     A directory then fails (exit 64). -r copies a directory and what it holds, each link as a link \
      (scp -r follows links); it has no default excludes and reads no .podsshignore, where podssh run \
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
      FIFO or a socket in a tree is not copied, and is no failure, as OpenSSH's scp and sftp skip one. One line \
@@ -161,7 +161,7 @@ const CP: &[&str] = &[
      none of them slower. Where the files are more than that, up to 3 sessions more do the same. Each other file has an SFTP session of its own, 4 at once. A file of more than 8 MiB \
      goes after them, alone, as 4 chunks at once; one with holes, or with -l, goes in one stream. --parallel K sets \
      both counts to K and gives each small file a session too, and --parallel 1 copies one at a time. \
-     --connections K takes up to K connections for each large file, each with a login of its own: one connection \
+     Direct cp without --parallel uses up to four connections from 256 MiB, otherwise one. --connections K takes up to K connections for each large file, each with a login of its own: one connection \
      carries no more than its window in a round trip, and each lost packet halves that. The copy goes on without a \
      connection that does not come or that dies. Each larger file \
      keeps its own side file, so after a broken connection each goes on where it was. The report keeps the order of \
@@ -218,7 +218,7 @@ const CP: &[&str] = &[
      flight; its line names each partial copy that stays (exit 130 or 143). A second one ends podssh at once.",
     "A copy goes on after a broken connection: the temporary file stays, and a new connection writes on at the \
      offset below which each byte is in it. It tries for 5 minutes with no new byte, or for the time of \
-     --retry-for, with a wait of 10 s at most between two tries, and then exits 75. A refused login, or a host key other than the first connection's, ends it. The same command run \
+     --retry-for. It waits at most 10 s between tries and exits 75 when time runs out. A refused login, or a host key other than the first connection's, ends it. The same command run \
      again goes on too while the source is as it was: a private side file in the cache directories, \
      podssh-cp-*.resume (see FILES), keeps the offset, never a byte of the file. The digest covers the whole file. \
      For a copy of several files or a tree, podssh-cp-*.files names each file that is done. The same command looks at \

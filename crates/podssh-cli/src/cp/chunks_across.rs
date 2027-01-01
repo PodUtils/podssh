@@ -40,7 +40,7 @@ pub(in crate::cp) async fn across(
         }
         return shared.end();
     }
-    let further = further(&from.meter).zip(further(&to.meter)).map(|(a, b)| async {
+    let further = further(&from.meter, size).zip(further(&to.meter, size)).map(|(a, b)| async {
         let (a, b) = tokio::join!(another(a), another(b));
         if let (Some(a), Some(b)) = (&a, &b) {
             let all = (0..tasks).map(|_| task(a, b, &file, &shared, pipe));
@@ -72,8 +72,10 @@ async fn task(from: &Link, to: &Link, file: &File<'_>, shared: &Shared<'_>, pipe
 /// Chunks in turn over two sessions, until none is left or one fails.
 async fn chunks(a: &Sftp, b: &Sftp, file: &File<'_>, shared: &Shared<'_>, pipe: Pipeline, meters: [&Meter; 2]) {
     let none = FileAttributes::default;
-    let (read, write) =
-        tokio::join!(a.open_file(file.source, OpenFlags::READ, none()), b.open_file(file.temp, OpenFlags::WRITE, none()));
+    let (read, write) = tokio::join!(
+        a.open_file(file.source, OpenFlags::READ, none()),
+        b.open_file(file.temp, OpenFlags::WRITE, none())
+    );
     let (read, write) = match (read, write) {
         (Ok(read), Ok(write)) => (read, write),
         (Err(e), _) => return shared.lose(None, transfer::from_sftp(e, Side::Source)),

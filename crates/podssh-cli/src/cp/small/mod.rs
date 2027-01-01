@@ -100,13 +100,7 @@ pub(super) fn largest(sftp: &Sftp) -> u64 {
 
 /// The files of `waiting` over `link`: what was done, and the files that are
 /// left for the other road.
-pub(super) async fn round(
-    link: &Link,
-    waiting: Vec<Slot>,
-    run: &Run<'_>,
-    shape: Shape,
-) -> (Ended, Vec<Slot>) {
-    let journal = run.journal;
+pub(super) async fn round(link: &Link, waiting: Vec<Slot>, run: &Run<'_>, shape: Shape) -> (Ended, Vec<Slot>) {
     let Road::Sftp(sftp) = &link.road else { unreachable!("small files go over SFTP") };
     let (turned, queue): (Vec<Slot>, Vec<Slot>) = waiting.into_iter().partition(|slot| slot.odd);
     let mut ended = Ended { answers: Vec::new(), large: Vec::new(), again: Vec::new(), stop: None };
@@ -203,13 +197,7 @@ impl Ended {
     }
 }
 
-async fn upward(
-    lane: &Lane<'_>,
-    journal: &Journal,
-    way: &mut Width,
-    ended: &mut Ended,
-    rest: &mut Vec<Slot>,
-) {
+async fn upward(lane: &Lane<'_>, journal: &Journal, way: &mut Width, ended: &mut Ended, rest: &mut Vec<Slot>) {
     let Lane { link, sftp, run, shape, .. } = *lane;
     let largest = largest(sftp);
     let mut flying = FuturesUnordered::new();
@@ -289,13 +277,7 @@ async fn one_up(
     Ok(Ok((done, before)))
 }
 
-async fn downward(
-    lane: &Lane<'_>,
-    journal: &Journal,
-    way: &mut Width,
-    ended: &mut Ended,
-    rest: &mut Vec<Slot>,
-) {
+async fn downward(lane: &Lane<'_>, journal: &Journal, way: &mut Width, ended: &mut Ended, rest: &mut Vec<Slot>) {
     let Lane { link, sftp, run, shape, .. } = *lane;
     let largest = largest(sftp);
     let sums = sums::Far::new(link.handle(), sftp);

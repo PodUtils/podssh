@@ -259,6 +259,7 @@ fn run_copy(
         plan.shape.tasks = 1;
     }
     match more::parse(args.connections.as_deref()) {
+        Ok(_) if args.connections.is_none() && args.parallel.is_none() && verb == "cp" => more::set(0),
         Ok(count) => more::set(count),
         Err(why) => return refuse(verb, why, err, did),
     }

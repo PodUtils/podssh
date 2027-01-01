@@ -72,8 +72,8 @@ const _: () = assert!(FILES_AT_ONCE >= 2 && 2 * FILES_AT_ONCE <= 10);
 
 /// The chunks at once of a large file with no `--parallel` (T-1309). A server
 /// takes 2 MiB in each round trip on one channel (OpenSSH's), so one stream up
-/// ends at 7 MB/s over 285 ms; more than 4 gain nothing, as the one TCP
-/// connection is full then.
+/// ends at 7 MB/s over 285 ms. Four leave room under MaxSessions for
+/// metadata and verification while other channels carry bytes.
 pub const TASKS: usize = 4;
 
 /// The tasks of `--parallel K`: 1 to [`MOST_TASKS`].

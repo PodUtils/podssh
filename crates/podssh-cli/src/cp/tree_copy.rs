@@ -404,7 +404,8 @@ async fn up(
     // of the run, once each copy of it succeeded (T-144).
     if tree.delete {
         if let Some(sftp) = conn.sftp() {
-            let (mut target, _) = super::tree_walk::walk_far(sftp, &root, &Tree { follow: false, ..tree.clone() }, false).await;
+            let (mut target, _) =
+                super::tree_walk::walk_far(sftp, &root, &Tree { follow: false, ..tree.clone() }, false).await;
             note_unnamed(&target, |rel| remote_join(&root, rel), log);
             clobber::protect(&mut target, shape.clobber);
             for item in tree::to_delete(&items, &target) {

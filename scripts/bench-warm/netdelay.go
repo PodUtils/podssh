@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"os"
 	"strconv"
@@ -32,6 +33,7 @@ type route struct {
 	name, listen, target string
 	mu                   sync.Mutex
 	delay                time.Duration
+	loss                 float64
 	rate                 float64 // bytes a second, 0 = no limit
 	next                 [2]time.Time
 	conns                map[*link]bool
@@ -171,6 +173,11 @@ func (l *link) pump(from, to net.Conn, dir int) {
 				due, backlog = r.next[dir], r.next[dir].Sub(now)
 			}
 			due = due.Add(r.delay)
+			// Approximate retransmission on an ordered byte stream. A lost
+			// read holds the queue one extra RTT. TCP congestion is unchanged.
+			if r.loss > 0 && n > 0 && rand.Float64()*100 < r.loss {
+				due = due.Add(2 * r.delay)
+			}
 			r.mu.Unlock()
 			if n > 0 && !drop {
 				r.bytes[dir].Add(int64(n))
@@ -283,6 +290,7 @@ func control(routes map[string]*route, words []string) (any, error) {
 	switch words[0] {
 	case "set":
 		r.mu.Lock()
+		r.loss = number(2)
 		r.delay, r.rate = time.Duration(number(0)*float64(time.Millisecond)), number(1)*1e6/8
 		r.mu.Unlock()
 	case "stats":

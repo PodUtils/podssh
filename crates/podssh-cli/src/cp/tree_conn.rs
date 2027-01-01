@@ -103,7 +103,7 @@ impl Conn<'_> {
         match self {
             Conn::Again { link, resolved, journal } => {
                 lanes::files(link, resolved, files, false, log, shape, journal).await
-            },
+            }
             Conn::Once { .. } => unreachable!("sftp's batch copies the files of a tree one at a time"),
         }
     }

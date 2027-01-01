@@ -2826,31 +2826,25 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   as chunks at fixed offsets, K at once (1 to 16), each over an SFTP
   session of its own, so a channel and a window of its own, in the one
   connection; each writes its chunks into the temporary file at their
-  offsets. Without `--parallel` such a file goes in one stream (T-474), as
-  no measurement through the live relay shows that chunks gain by default.
+  offsets. The default is four streams, or one with a bandwidth limit.
+  `--connections K` allows 1 to 8 independent logins per server for a
+  chunked file. A direct `cp` without either flag uses up to four logins
+  from 256 MiB, otherwise one. Each extra connection starts while the
+  first one works. A lost worker returns its unfinished chunk to the queue.
   The side file keeps the chunks that are done, so a copy that breaks goes
   on with the others. The digest covers the whole file after the last
   chunk, and nothing is renamed before it. Through the relay the tasks
   share 1.5 MiB in flight, below the 2 MiB queued that close a session, and
   a task takes a chunk only while the session may carry it whole. The copy
   by exec goes in one stream, and `-v` says so.
-- **Several files at once** (T-297, T-474): the sources of the command
-  line, the files of a tree with `-r`, and the copy of `podssh run` go 4 at
-  once with no `--parallel`, K at once with `--parallel K`, and one at a
-  time with `--parallel 1`, each over an SFTP session of its own in the one
-  connection; the connection's own session is one of them. Through the
-  relay each small file waits for its own round trips, so one at a time
-  takes their sum: 100 files of 2 bytes took 210 s one at a time and 32 s 8
-  at once (GitHub #100). The default of 4 keeps each file's SFTP session and
-  the exec channel of its far digest within the 10 sessions that OpenSSH's
-  sshd opens on one connection (`MaxSessions`); with more, the digests of
-  some fall back to a second read. A server that opens fewer sessions gets
-  fewer files at once, and `-v` says so. Each file goes as one copy goes:
-  its temporary name, its side file, its digest and its rename. A file of
-  more than one chunk waits, and goes after the others, alone: in chunks
-  with `--parallel`, else in one stream. A broken connection ends the files
-  in flight where they are; the next connection goes on with each from its
-  side file, at most 5 times in a row with no new byte, as for one file.
+- **Several files at once** (T-297, T-474, T-1309). By default a plain
+  regular file that fits one SFTP write shares its session with others.
+  Each session starts with up to 16 files and adjusts to the response time,
+  up to 120 files. Up to four sessions share the connection. Other files
+  go four at a time, each in its own session. A large file waits for them
+  and uses its own parallel chunks. `--parallel K` sets both counts to K
+  and gives each small file a session too. Use 1 for serial copies.
+  If the connection breaks, the next one continues each file from its record.
   Through the relay the files share 1.5 MiB in flight, as the chunks do.
   The report keeps the order of the sources, and the exit code is that of
   the first failure in that order. `mv` removes each source after the

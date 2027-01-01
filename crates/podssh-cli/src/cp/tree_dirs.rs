@@ -106,4 +106,3 @@ pub(super) async fn unchanged(sftp: &Sftp, src: &str, root: &str, items: &[Item]
     });
     stream::iter(all).buffer_unordered(4 * AT_ONCE).filter_map(std::future::ready).collect().await
 }
-
