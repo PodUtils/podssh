@@ -8,16 +8,16 @@ const SECOND: Duration = Duration::from_secs(1);
 /// pod-relay's line of a relay that refuses the node's socket for load.
 const BUSY: &str = "the node could not connect to the relay (the relay refused the session: HTTP 429: busy)";
 
-type Lines = Arc<Mutex<Vec<String>>>;
+pub(super) type Lines = Arc<Mutex<Vec<String>>>;
 
-fn start(roads: &[&'static str]) -> (Start, Lines) {
+pub(super) fn start(roads: &[&'static str]) -> (Start, Lines) {
     let lines = Lines::default();
     let sink = lines.clone();
     let asked: Vec<_> = roads.iter().map(|road| (*road, true)).collect();
     (Start::new(Arc::new(move |line| sink.lock().unwrap().push(line)), &asked), lines)
 }
 
-fn said(lines: &Lines) -> Vec<String> {
+pub(super) fn said(lines: &Lines) -> Vec<String> {
     std::mem::take(&mut *lines.lock().unwrap())
 }
 
@@ -27,7 +27,7 @@ fn miss() -> (Refusal, Duration) {
 
 /// The end of a node whose roads all failed; none while it stays, as a
 /// day of the paused clock shows.
-async fn end(start: &Start) -> Option<(i32, String)> {
+pub(super) async fn end(start: &Start) -> Option<(i32, String)> {
     let end = tokio::time::timeout(SECOND * 86_400, start.refusal()).await;
     end.ok().map(|refusal| (refusal.code, refusal.message))
 }

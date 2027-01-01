@@ -105,7 +105,8 @@ fn a_member_reaches_a_derp_node_of_no_allow_by_its_name_and_a_stranger_is_refuse
     let (_node, lines, started) = lab.node_with(&[], Some(node_doc.as_path()), &["--derp", "--derp-server", &servers]);
     let door = "with no --allow, the members of the net home are its door";
     let first = started.first().expect("a first line");
-    assert!(first.contains("serving") && first.contains(door), "{started:#?}");
+    assert!(first.contains("starting") && first.contains(door), "{started:#?}");
+    assert!(started.iter().any(|l| l.contains(": serving ") && l.contains(door)), "{started:#?}");
     // Who may come in is said at the start, whenever the road stands (T-1377).
     let member = started.iter().find(|l| l.contains("a member of the net home as lab")).expect("the node says its net");
     assert!(member.contains("its 1 other members may come in"), "{started:#?}");

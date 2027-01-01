@@ -49,7 +49,7 @@ impl Overload {
 
 /// The wait between two attempts of a road that does not stand: 2 s, as a
 /// short cut is the common one, then twice as long each time, to 5 minutes.
-pub(crate) struct Pause(Duration);
+pub(crate) struct Pause(pub(super) Duration);
 
 impl Default for Pause {
     fn default() -> Self {
@@ -66,7 +66,7 @@ impl Pause {
     }
 
     /// The end of the next wait; none for one past what the clock holds.
-    fn next(&mut self, minimum: Duration) -> Option<Instant> {
+    pub(super) fn next(&mut self, minimum: Duration) -> Option<Instant> {
         // Draw again even at the cap. A server floor is never jittered down.
         let half = (self.0 / 2).max(minimum.min(Duration::from_secs(150)));
         let millis = half.as_millis() as u64;

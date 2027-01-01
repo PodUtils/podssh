@@ -4,21 +4,22 @@
 //! test's stand-in of the edge.
 
 /// How the roads of a node start (T-1377), for the notes of `podssh node`.
-pub(super) const START: &str = "When podssh node or podssh serve NAME has several roads, they start together, \
-     and the first one that registers makes the node ready. The line serving comes first, before a road stands. \
-     The ready: line lists the pair, DERP, iroh or serve's tunnel as online, connecting or ended, with a reason \
-     for each that is down. Online means registered. The door is the same on each road, and is read at each login. \
-     The roads share one keeper, so a session can resume on a road that joined later. A road that is down is \
-     tried again by itself: after 2 s, then twice as long each time, to 5 minutes, each wait drawn from its half \
-     up. While no road stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The pair keeps its own pace, 45 s at most. Only a relay that \
-     refuses it for load (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks, transit and croc, \
-     start once the pair and DERP had their first attempt. They have 30 s for a session, which makes the node \
-     ready. A final refusal of the edge ends the tunnel. With that road alone serve exits 0, and a new start reads \
-     its credentials again. A Retry-After of the API is kept whole, and the edge's to 5 minutes. A loss and a return each \
-     give one line. A stopped, expired or refused pair ends its own road. A held pair (409) is tried again. If \
-     every first attempt failed, the node says no road came online and why (69). A temporary refusal of a tunnel \
-     alone gives 75. A bad flag gives 64. A CA file or a proxy that the iroh road cannot use gives 78. After an \
-     upgrade in place the node stays, and tries its roads again.";
+pub(super) const START: &str = "When podssh node or podssh serve NAME has several roads, they start together, and \
+     the first one that registers makes the node ready. The line starting comes first, with the roads that it tries. \
+     The line serving comes with the first road that stands, as a client can reach the node from there on. The ready: \
+     line lists the pair, DERP, iroh or serve's tunnel as online, connecting or ended, with a reason for each that is \
+     down. Online means registered. The door is the same on each road, and is read at each login. The roads share one \
+     keeper, so a session can resume on a road that joined later. A road that is down is tried again by itself. The \
+     wait is 2 s, then twice as long each time, to 5 minutes, each one drawn from its half up. While no road stands, a wait \
+     is 45 s at most. A failed DERP login waits at least 150 s. The pair keeps its own pace, 45 s at most. Only a \
+     relay that refuses it for load (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks, \
+     transit and croc, start once the pair and DERP had their first attempt. They have 30 s for a session, which \
+     makes the node ready. A final refusal of the edge ends the tunnel. With that road alone serve exits 0, and a new \
+     start reads its credentials again. A Retry-After of the API is kept whole, and the edge's to 5 minutes. A loss \
+     and a return each give one line. A stopped, expired or refused pair ends its own road. A held pair (409) is \
+     tried again. If every first attempt failed, the node says no road came online and why (69). A temporary refusal \
+     of a tunnel alone gives 75. A bad flag gives 64. A CA file or a proxy that the iroh road cannot use gives 78. \
+     After an upgrade in place the node stays, and tries its roads again.";
 
 pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that its node uses, as the rows of \
      node's own table: --relay-addr, --ca-file, --pair-file, --plain, --resume-deadline, --spares, --key, \

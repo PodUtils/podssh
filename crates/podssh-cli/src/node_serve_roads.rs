@@ -21,6 +21,7 @@ use podssh_ws::Trust;
 use crate::exitmap::Fault;
 use crate::node::NodeArgs;
 use crate::node_derp::Door;
+use crate::node_health::start::starting;
 use crate::relay_settings::Refusal;
 
 /// Why the node's door is needed: who can reach it with no door.
@@ -204,19 +205,22 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let identity = Arc::new(key.identity);
     // Each road's health for `podssh status`, under this node's label.
     crate::node_health::keep(&label);
-    let tunnel = crate::node_tunnel_road::description();
     let through = pair.as_ref().map(|(pair, _)| {
         format!("the pair's road through {} (the pair expires {})", pair.relay.host, crate::pairs::utc(pair.expires_ms))
     });
     let through = through.map_err(Clone::clone);
-    let roads = roads_line(servers.is_some(), pair_asked.then_some(&through), &tunnel);
+    let derp = servers.is_some();
+    // A quick tunnel has its name once the API answered: each line asks.
+    let roads = move || roads_line(derp, pair_asked.then_some(&through), &crate::node_tunnel_road::description());
     // With no --allow, the net is the door, and the first line says so.
     let by = match &door {
         Door::Allow(_) => String::new(),
         Door::Net(net) => format!("; with no --allow, the members of the net {net} are its door"),
     };
     let shown = crate::node_serve::SHOWN;
-    let _ = writeln!(err, "podssh node: {label}: serving {shown} over {roads} until Ctrl-C{by}");
+    let target = format!("serving {shown}");
+    let _ = writeln!(err, "podssh node: {label}: {}{by}", starting(&target, &roads()));
+    let serving = Box::new(move || format!("{target} over {} until Ctrl-C{by}", roads()));
     let public = identity.public();
     let derp_node = match servers.is_some() {
         true => format!(", the node derp:{}", public.hex()),
@@ -246,7 +250,17 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // person of --ask (T-638), as on the node's other roads.
     let (channel, _) = crate::net::door::end::of(&label, identity.clone(), allow, say.clone());
     let tunnel = Some(warp);
-    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, servers, tell, tunnel };
+    let both = crate::node_derp_roads::Both {
+        label: label.clone(),
+        pair,
+        trust,
+        say,
+        channel,
+        servers,
+        tell,
+        tunnel,
+        serving,
+    };
     if let Err(e) = Box::pin(crate::node_derp_roads::run(both, crate::node_derp_roads::Opens::Serve)).await {
         return e.report("node", err);
     }

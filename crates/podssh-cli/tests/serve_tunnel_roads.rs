@@ -197,15 +197,24 @@ fn serve_name_keeps_a_tunnel_beside_the_pair_s_road_and_each_goes_on_while_the_o
     let s = Session::start("serve-tunnel-roads");
     let Some(node) = start(&s, false) else { return };
     let (edge, lines) = (&node.edge, &node.lines);
-    // The first line names both roads; the tunnel's keeper then says the stand-in.
-    let first = wait_for(lines, "serving").expect("serve's node starts");
+    // The first line names both roads, and so does the one of the first road
+    // that stands; the tunnel's keeper says the stand-in meanwhile.
+    let first = wait_for(lines, "starting podssh serve").expect("serve's node starts");
     assert!(first.contains("the pair's road through relay-a.test"), "{first}");
     let named = format!("a named tunnel of Cloudflare's, at the names that its account routes to the tunnel {TUNNEL}");
     assert!(first.contains(&named), "{first}");
     assert!(!holds_token(&first, &node.token), "{first}");
     let said = wait_for(lines, "of PODSSH_TEST_TUNNEL_EDGE (for tests only)").expect("the node says the stand-in");
     assert!(said.contains(&format!("127.0.0.1:{}", edge.port)), "{said}");
-    wait_for(lines, &format!("registered at Cloudflare's {}", stand_in::LOCATION)).expect("the tunnel's line");
+    let registered = format!("registered at Cloudflare's {}", stand_in::LOCATION);
+    let (mut serving, mut tunnel) = (None, false);
+    while serving.is_none() || !tunnel {
+        let line = wait_for(lines, "").expect("the line serving, and the tunnel's");
+        tunnel |= line.contains(&registered);
+        serving = serving.or(line.contains("serving podssh serve").then_some(line));
+    }
+    let serving = serving.expect("seen above");
+    assert!(serving.contains(&named) && serving.contains("the pair's road through relay-a.test"), "{serving}");
 
     // A visitor of the tunnel is a session of serve's layer: it greets first.
     let greeting = edge.visitor_greeting(&s);

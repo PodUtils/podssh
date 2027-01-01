@@ -4,7 +4,8 @@
 //! attempt of every road failed. After readiness, temporary loss costs its own
 //! tries. A final refusal ends the affected runner.
 //!
-//! The lines: `ready:` once, with each road; `online ...` as the road itself
+//! The lines: `serving ...` and `ready:` once, as the first road stands, the
+//! second with each road; `online ...` as the road itself
 //! says it; one line at a road's loss, and one at the first failure of a road
 //! that does not stand yet. The tries after it say nothing: `podssh status`
 //! has the last reason.
@@ -22,6 +23,12 @@ mod waits;
 #[cfg(any(test, feature = "iroh"))]
 pub(crate) use waits::refused_for_load;
 pub(crate) use waits::{Overload, Pause, LOAD, STOOD};
+
+// The lines `starting` and `serving`.
+#[path = "node_start_lines.rs"]
+mod lines;
+use lines::snapshot;
+pub(crate) use lines::{starting, Serving};
 
 use crate::exitmap::Fault;
 use crate::node_health::{self, State, PAIR, TUNNEL};
@@ -54,6 +61,8 @@ struct Road {
 
 struct Roads {
     each: BTreeMap<&'static str, Road>,
+    /// The line `serving ...`, until the first road stands.
+    serving: Option<Serving>,
     /// One road stood: from here on no road ends the node.
     ready: bool,
 }
@@ -88,7 +97,7 @@ impl Start {
             each.insert(name, Road::default());
         }
         let primary = watch::channel((!each.contains_key(PAIR), !each.contains_key(node_health::DERP))).0;
-        let roads = Arc::new(Mutex::new(Roads { each, ready: false }));
+        let roads = Arc::new(Mutex::new(Roads { each, serving: None, ready: false }));
         let goes_on = crate::node_upgrade::goes_on();
         let (pair_delay, end, standing) =
             (watch::channel(Duration::ZERO).0, watch::channel(None).0, watch::channel(false).0);
@@ -169,6 +178,7 @@ impl Start {
         self.tried(name);
         *road = Road { up: true, line: line.to_string(), failed: road.failed, ..Road::default() };
         self.moved(&roads);
+        self.say_serving(&mut roads);
         if !roads.ready {
             roads.ready = true;
             // A retry can succeed in the same join! poll as the last
@@ -476,21 +486,6 @@ impl Start {
             }
         }
     }
-}
-
-/// Each road and how it stands; the reasons shown count as said.
-fn snapshot(each: &mut BTreeMap<&'static str, Road>) -> String {
-    let shown = each.iter_mut().filter(|(name, road)| road.up || !FALLBACKS.contains(name));
-    let words = shown.map(|(name, road)| match (road.up, road.ended, &road.why) {
-        (true, ..) => format!("{name} online"),
-        (_, true, why) => format!("{name} ended ({})", why.as_deref().unwrap_or("no reason")),
-        (_, _, Some(why)) => {
-            road.told = true;
-            format!("{name} connecting ({why})")
-        }
-        _ => format!("{name} connecting (first attempt in progress)"),
-    });
-    words.collect::<Vec<_>>().join(", ")
 }
 
 #[cfg(test)]

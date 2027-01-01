@@ -42,6 +42,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::exitmap::Fault;
 use crate::node::NodeArgs;
+use crate::node_health::start::starting;
 use crate::relay_settings::Refusal;
 
 /// `no`: no road through tailcat's fleet unasked (Q50): a node with no pair
@@ -409,7 +410,9 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         Door::Allow(_) => String::new(),
         Door::Net(net) => format!("; with no --allow, the members of the net {net} are its door"),
     };
-    let _ = writeln!(err, "podssh node: {label}: serving {target} over {roads} until Ctrl-C{by}");
+    let target = format!("serving {target}");
+    let _ = writeln!(err, "podssh node: {label}: {}{by}", starting(&target, &roads));
+    let serving = Box::new(move || format!("{target} over {roads} until Ctrl-C{by}"));
     let _ = writeln!(err, "podssh node: {label}: key {public}, the node derp:{} ({kept})", public.hex());
     if let Some(note) = &note {
         let _ = writeln!(err, "podssh node: {label}: {note}");
@@ -442,7 +445,17 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         false => crate::node_derp_roads::Opens::Tcp { first: crate::node_exit::first(&targets), roost, routes },
     };
     let (servers, tunnel) = (Some(servers), None);
-    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, servers, tell, tunnel };
+    let both = crate::node_derp_roads::Both {
+        label: label.clone(),
+        pair,
+        trust,
+        say,
+        channel,
+        servers,
+        tell,
+        tunnel,
+        serving,
+    };
     if let Err(refusal) = Box::pin(crate::node_derp_roads::run(both, opens)).await {
         return refusal.report("node", err);
     }

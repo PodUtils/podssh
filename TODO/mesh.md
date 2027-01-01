@@ -19813,13 +19813,24 @@ the node's upgrade (401), so the road looked dead: a node now asks for the upgra
 - **The codes** are those of v1.1.0-beta.5: 69 where no road stood; 75 for a tunnel alone that the API refuses for now; 78 for a proxy or a CA
   file that the iroh road cannot use. A tunnel alone that never reached the edge gives 69, not 0. With a pair too, a tunnel that the API
   refuses for now gives 69, not 75. A proxy's name that does not resolve gives 69, not 78.
-- **The pace.** The pair's road keeps the pace of its own runner. A relay that refuses it for load (429, 503) is left alone for 60 to 120 s, a
-  DERP server that was asked for a login for 150 s at least. Twenty nodes behind one address then ask for 40 logins in five minutes at most.
+- **The pace.** The pair's road keeps the pace of its own runner. A relay that refuses it for load (429, or 503 for a minute) is left alone for
+  60 to 120 s, a DERP server that was asked for a login for 150 s at least. Twenty nodes behind one address then ask for 40 logins in five
+  minutes at most.
 - **The iroh relays.** One that refuses the upgrade is passed over with a line; one whose upgrade did not tell gets its dial after the others;
   those with no `/ping` are tried in one endpoint. The proxy is checked for each relay as its turn comes.
 - **An upgrade in place** goes on with its sessions also where no road answers at that moment: that start does not end with 69. A detached
   node declines an upgrade until it said that it is ready.
 - **Transit and croc** start after the first attempt of the pair and DERP, and a session that they carry readies the node.
+
+- **Read again before the release** (2027-01-01). Each of these has its test, seen failing without the repair. The pair's road rested for a
+  minute after one 503, also as a reload gave it another pair: now after a minute of 503, and never past a reload. A road waited up to 300 s
+  where no road stood, as after an upgrade in an outage: now 45 s at most. Two roads that were both refused for good ended serve with 0: now
+  69. The edge's wait for a tunnel had no bound: 300 s now. One 503 of the tunnel's API, or of an iroh relay, cost a minute: now a second or
+  two, or none.
+- **A start that ends where v1.1.0-beta.5 went on.** `serve NAME` with a pair and `--tunnel-token-file`, and no network, waited for its pair's
+  relay for ever. It ends after 30 s with 69 now, as the rule for each node of several roads says, so it needs a supervisor.
+- **The lines.** `starting ...` names the roads at once, and `serving ...` comes with the first road that stands, as in v1.1.0-beta.5. A node of
+  its pair's road alone says `serving` as it starts, as before.
 
 Tests: `--test node_start`, `--test iroh_road iroh_start`, `--test derp_road croc`, `--lib node_health::start`, `--lib node_tunnel_road`. Not run: a
 live tunnel of Cloudflare's, macOS, and Windows at run time.

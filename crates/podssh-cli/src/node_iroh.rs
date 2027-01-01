@@ -32,7 +32,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::node_health::start::Start;
+use crate::node_health::start::{starting, Start};
 use crate::node_health::{DERP, IROH, PAIR};
 use crate::node_iroh_health::Finder;
 use iroh::{PublicKey, RelayUrl};
@@ -294,7 +294,8 @@ where
         Err(why) => format!("the iroh road alone ({why})"),
     };
     let roads = if derp.is_some() { format!("{roads}, with the DERP road") } else { roads };
-    let _ = writeln!(err, "podssh {verb}: {label}: {serving} over {roads}{after}");
+    let _ = writeln!(err, "podssh {verb}: {label}: {}", starting(&serving, &roads));
+    let serving = Box::new(move || format!("{serving} over {roads}{after}"));
     let _ = writeln!(
         err,
         "podssh {verb}: {label}: key {fingerprint}, the node iroh:{} ({kept})",
@@ -341,7 +342,8 @@ where
         let _ = writeln!(err, "podssh {verb}: {label}: {words}");
     };
     let (_record, tell) = crate::node_record::alone(pkarr, &key.identity, &trust, Arc::new(say.clone()), line);
-    let start = Start::new(Arc::new(say.clone()), &[(PAIR, pair.is_ok()), (DERP, derp.is_some()), (IROH, true)]);
+    let start = Start::new(Arc::new(say.clone()), &[(PAIR, pair.is_ok()), (DERP, derp.is_some()), (IROH, true)])
+        .with_serving(serving);
     let gate = Arc::new(admission::Gate::new(allow, me, e2e, say.clone()));
     let admit = {
         let gate = gate.clone();
@@ -409,6 +411,7 @@ where
             match home {
                 Ok((endpoint, relay, udp)) => {
                     let since = tokio::time::Instant::now();
+                    start.serves(IROH);
                     say(format!("ticket {}", ticket::of(&endpoint, &relay)));
                     start.change(IROH, true, &format!("online at the iroh relay {relay}"));
                     tell.relay(relay.clone());

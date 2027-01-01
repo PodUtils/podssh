@@ -14,6 +14,8 @@ mod derp_support;
 mod late_door;
 mod open_cat;
 mod ssh_harness;
+// The lines starting, serving and ready, and the status beside them.
+mod start_lines;
 // A reload while the pair's road waits for its next round (T-1076).
 #[cfg(unix)]
 mod start_reload;

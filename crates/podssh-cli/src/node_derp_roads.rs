@@ -58,6 +58,8 @@ pub(crate) struct Both {
     pub tell: crate::node_record::Tell,
     /// serve NAME's tunnel of Cloudflare's, beside the others (T-1075).
     pub tunnel: Option<bool>,
+    /// The line of the first road that stands.
+    pub serving: crate::node_health::start::Serving,
 }
 
 /// The layer of each road: the pair's road's, the DERP road's, a tunnel's.
@@ -114,7 +116,7 @@ where
     F: Future<Output = Result<A, String>> + Send + 'static,
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Both { label, pair, trust, say, channel, servers, tell, tunnel } = both;
+    let Both { label, pair, trust, say, channel, servers, tell, tunnel, serving } = both;
     let Layers { pair: layer, derp: derp_layer, tunnel: tunnel_layer } = layers;
     let handler = Arc::new(handler);
     // Each session of either road is a pipe (T-164): the target is reached
@@ -151,7 +153,8 @@ where
             ("transit", transit.is_some()),
             ("croc", croc.is_some()),
         ],
-    );
+    )
+    .with_serving(serving);
     let fallback_open = |name| {
         let (open, start) = (open.clone(), start.clone());
         move || {
@@ -266,6 +269,7 @@ pub(crate) async fn acquire(
     let road = start
         .acquire(DERP, || crate::node_derp::online(&channel.identity, servers, trust, say.clone(), start.clone()))
         .await;
+    start.serves(DERP);
     let home = road.home();
     let fleet = derp::servers::fleet_note(home);
     say(format!("home {home}, the first DERP server that answered{fleet}"));
