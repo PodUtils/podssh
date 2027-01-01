@@ -186,9 +186,18 @@ impl Warm {
 
     /// The machine's row of the status.
     pub(in crate::mux) fn row(&self) -> Map<String, Value> {
-        let file = self.pool.gate.file();
-        let reason = file.as_deref().and_then(gate::locked);
-        let lock = (file.map(|file| file.to_string_lossy().into_owned()), reason);
+        self.row_with(self.look())
+    }
+
+    /// Begin the look at the lock file for [`row_with`](Self::row_with): many
+    /// machines are looked at side by side.
+    pub(in crate::mux) fn look(&self) -> Option<(PathBuf, gate::Look)> {
+        self.pool.gate.look()
+    }
+
+    pub(in crate::mux) fn row_with(&self, look: Option<(PathBuf, gate::Look)>) -> Map<String, Value> {
+        let look = look.map(|(file, look)| (file.to_string_lossy().into_owned(), look.end()));
+        let lock = look.map_or((None, None), |(file, reason)| (Some(file), reason));
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let (settings, host_key) = (&set.0, set.1.as_deref());
         let mut state = self.state();
