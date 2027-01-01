@@ -128,7 +128,9 @@ has() {
 		for one in $sockets; do
 			case $files in *"socket:[$one]"*) return 0 ;; esac
 		done
-		return 1
+		# Container root may list fd even when procfs hides all its links.
+		# Following exe needs the same permission as following an fd link.
+		[ -e "/proc/$pid/exe" ] && return 1
 	fi
 	# Its files are hidden, as each session's of a server that root runs: a
 	# socket that nobody else shows is one of a session.
