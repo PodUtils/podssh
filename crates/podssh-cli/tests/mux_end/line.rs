@@ -25,6 +25,7 @@ pub struct Line {
     /// Nothing passes, and nothing is lost.
     pub held: AtomicBool,
     pub slow: AtomicBool,
+    delay: Duration,
     /// Each connection ends, and what is under way with it.
     pub cut: AtomicBool,
 }
@@ -32,7 +33,11 @@ pub struct Line {
 impl Line {
     /// The line of the machine `name` of `lab`.
     pub fn of(lab: &Lab, name: &str, rt: &Runtime) -> (Arc<Line>, u16) {
-        let line = Arc::new(Line::default());
+        Self::with_delay(lab, name, rt, SLOW)
+    }
+
+    pub fn with_delay(lab: &Lab, name: &str, rt: &Runtime, delay: Duration) -> (Arc<Line>, u16) {
+        let line = Arc::new(Line { delay, ..Line::default() });
         let listener = rt.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let (at, port, own) = (listener.local_addr().unwrap().port(), lab.port(), line.clone());
         rt.spawn(async move {
@@ -55,7 +60,7 @@ impl Line {
         let reader = tokio::spawn(async move {
             let mut buf = vec![0; 16384];
             while let Ok(n @ 1..) = rd.read(&mut buf).await {
-                let late = if own.slow.load(SeqCst) { SLOW } else { Duration::ZERO };
+                let late = if own.slow.load(SeqCst) { own.delay } else { Duration::ZERO };
                 if tx.send((Instant::now() + late, buf[..n].to_vec())).is_err() {
                     break;
                 }
