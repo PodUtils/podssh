@@ -31,9 +31,11 @@ use super::{third_party_line, Say, PIECE_MOST};
 use crate::session::OsEntropy;
 
 /// The first pause between two polls of a topic, and the longest: the poll
-/// slows while nothing comes, so that an idle link asks the board little.
+/// slows while nothing comes, so that an idle link asks the board little. A
+/// PING and its answer wait for one pause each way at worst, and the layer
+/// calls a link dead after 30 s: two of the longest pauses stay well under it.
 pub const POLL_FIRST: Duration = Duration::from_secs(2);
-pub const POLL_MOST: Duration = Duration::from_secs(15);
+pub const POLL_MOST: Duration = Duration::from_secs(8);
 /// The longest pause between two polls of a node's door: a node waits there
 /// for as long as it runs, so its idle polls are what the road asks of a
 /// public board most, and a client's first link waits this long at worst.
