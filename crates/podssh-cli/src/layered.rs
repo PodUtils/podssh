@@ -378,7 +378,7 @@ where
             // A signal's end closes the channel early too: that end is the user's.
             let signalled = crate::hangup::taken().is_some_and(|hangup| hangup.has_come());
             if matches!(e, podssh_relay::e2e::Error::Cut) && !signalled {
-                carried.cut = Some(e.to_string());
+                carried.cut = Some(podssh_ws::text::said(&e));
             }
             carried.channel = crate::channel::judged(&e, me.as_deref());
         }

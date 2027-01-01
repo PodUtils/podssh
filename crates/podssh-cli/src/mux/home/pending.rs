@@ -280,11 +280,13 @@ pub(in crate::mux) struct Written(tokio::task::JoinHandle<io::Result<Pending>>);
 
 impl Written {
     pub(in crate::mux) async fn done(self) -> Result<Pending, Refused> {
-        let why = |e: &str| Refused::new("command_record", Kind::Retry, format!("cannot record the command's id: {e}"));
+        let why = |reason: &str| {
+            Refused::new("command_record", Kind::Retry, format!("cannot record the command's id: {reason}"))
+        };
         match tokio::time::timeout(LIMIT, self.0).await {
             Ok(Ok(Ok(pending))) => Ok(pending),
             Ok(Ok(Err(e))) => Err(why(&super::place::said(&e))),
-            Ok(Err(e)) => Err(why(&e.to_string())),
+            Ok(Err(e)) => Err(why(&podssh_ws::text::said(&e))),
             Err(_) => Err(why("the disk of the home gives no answer")),
         }
     }

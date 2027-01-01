@@ -379,7 +379,7 @@ fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
         let greeted = tokio::time::timeout(LAST_ATTEMPT, client::greeted(link))
             .await
             .map_err(|_| format!("no greeting in {} s", LAST_ATTEMPT.as_secs()))?
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| podssh_ws::text::said(&e))?;
         if let Some(why) = greeted.unheard() {
             return Err(why.to_string());
         }
