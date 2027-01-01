@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1381 entries: 103 open, 25 partial, 26 blocked, 1227 done.**
+**1386 entries: 104 open, 25 partial, 26 blocked, 1231 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 18 | 7 | 6 | 188 | 219 |
-| P2 | 62 | 15 | 9 | 474 | 560 |
-| P3 | 23 | 3 | 11 | 557 | 594 |
-| **All** | 103 | 25 | 26 | 1227 | 1381 |
+| P1 | 19 | 7 | 6 | 188 | 220 |
+| P2 | 61 | 15 | 9 | 478 | 563 |
+| P3 | 24 | 3 | 11 | 557 | 595 |
+| **All** | 104 | 25 | 26 | 1231 | 1386 |
 
 ## Entries
 
