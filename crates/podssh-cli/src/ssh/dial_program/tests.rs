@@ -8,7 +8,15 @@ use super::*;
 const LONG: Duration = Duration::from_secs(20);
 
 fn sh(script: &str) -> Program {
-    Program { words: ["sh", "-c", script].map(String::from).to_vec(), machine: None, limit: LONG }
+    Program {
+        words: ["sh", "-c", script].map(String::from).to_vec(),
+        share: false,
+        carrier: false,
+        env: vec![],
+        env_file: None,
+        machine: None,
+        limit: LONG,
+    }
 }
 
 async fn dial_quiet(program: &Program) -> Result<Dialed, Failed> {
@@ -45,7 +53,7 @@ async fn an_end_before_the_first_byte_keeps_the_code_and_the_last_line() {
 #[tokio::test]
 async fn a_program_that_does_not_start_is_named_with_no_argument() {
     let words = ["/no/such/helper", "--token=secret"].map(String::from).to_vec();
-    let failed = dial_quiet(&Program { words, machine: None, limit: LONG }).await.err().unwrap();
+    let failed = dial_quiet(&Program { words, ..sh("") }).await.err().unwrap();
     assert_eq!((failed.how, failed.code(), failed.exit()), (How::NotStarted, EX_CONFIG, None));
     assert!(failed.line().starts_with("helper: ") && !failed.line().contains("secret"), "{}", failed.line());
 }
@@ -169,4 +177,28 @@ fn the_words_of_a_program_are_held_or_shown() {
     assert_eq!(said.lately(LONG).as_deref(), Some("now"));
     std::thread::sleep(Duration::from_millis(5));
     assert_eq!((said.lately(Duration::from_millis(1)), said.last().as_deref()), (None, Some("now")));
+}
+
+#[tokio::test]
+async fn exec_environment_is_read_again_and_private() {
+    let dir = Pids::new();
+    let file = dir.0.join("env");
+    podssh_relay::cache::create_new_private(&file).unwrap();
+    let mut program = sh(r#"echo "$PRIVATE" >&2; printf '%s' "$PUBLIC$PRIVATE""#);
+    program.env = vec!["PUBLIC=x".into(), "PATH".into()];
+    program.env_file = Some(file.display().to_string());
+    for value in ["a=b", "c=d"] {
+        std::fs::write(&file, format!("PRIVATE={value}\r\n")).unwrap();
+        let mut stream = dial_quiet(&program).await.unwrap().stream;
+        let mut out = String::new();
+        stream.read_to_string(&mut out).await.unwrap();
+        assert_eq!(out, format!("x{value}"));
+    }
+    program.words[2] = r#"echo "$PRIVATE" >&2; exit 77"#.into();
+    let failed = dial_quiet(&program).await.err().unwrap();
+    assert_eq!(failed.exit(), Some(77));
+    assert!(failed.said.is_none());
+    std::fs::write(&file, "private-invalid").unwrap();
+    let why = dial_quiet(&program).await.err().unwrap().line();
+    assert!(!why.contains("private-invalid"));
 }

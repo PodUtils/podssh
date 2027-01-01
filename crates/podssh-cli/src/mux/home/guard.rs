@@ -6,6 +6,7 @@
 //! number that a record names, and hears of its end by the end of a stream.
 //! The guard's own lock makes it the only one. At rest it does nothing.
 
+mod solo;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -122,7 +123,7 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
     let _ = guard.home.write_record(Who::Guard, place::now_ms());
     log.say(&format!("starts, podssh {}", super::version()));
     guard.read_registry();
-    Ok(guard.serve(door, &address, ended).await)
+    solo::serve_or_supervise(guard, door, &address, ended).await
 }
 
 /// One client of the guard: each of its requests, until it leaves. The

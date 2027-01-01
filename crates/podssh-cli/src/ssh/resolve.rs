@@ -128,12 +128,6 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     if args.iroh_relay.is_some() && !iroh_road {
         return Err("--iroh-relay is for an iroh:TICKET destination, or --iroh-ticket".into());
     }
-    let fingerprints = args
-        .host_key_fingerprint
-        .as_deref()
-        .map(podssh_ssh::hostkey::parse_fingerprints)
-        .transpose()?
-        .unwrap_or_default();
     // Read before anything connects: a bad file is 78 (T-838).
     let algorithm_policy = args.policy.as_deref().map(crate::policy::load).transpose()?;
     // The file's blocks for the host as typed (T-043): under the command
@@ -289,7 +283,11 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         forward: matches!(request, Request::StdioForward(_)),
         connect_timeout: settings.connect_timeout,
     };
-    let transport = if let Some(super::options::ProxyCommand::Exec(cmd)) = &settings.proxy_command {
+    let transport = if args.jump_proxy.is_some() || args.jump_host_key.is_some() {
+        let other = ends.contains(&true) || cloud.is_some() || jump_tunnel.is_some() || family.is_some();
+        super::dialed::check(super::dialed::Road::Tunnel, &jump, &host)?;
+        super::exec_proxy::carrier(args, &settings, &jump, other, &control)?
+    } else if let Some(super::options::ProxyCommand::Exec(cmd)) = &settings.proxy_command {
         let other = ends.contains(&true) || cloud.is_some() || !jump.is_empty() || family.is_some();
         super::exec_proxy::road(cmd, args, &settings, &tokens, other, &control)?
     } else if let Some((_, label, route)) = &node {
@@ -405,7 +403,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     login.apply(&mut options, &settings);
     options.agent = agents.identity.clone();
     options.forward_agent = agents.forward.clone();
-    options.host_key_fingerprints = fingerprints;
+    options.host_key_fingerprints = super::exec_proxy::fingerprints(args)?;
     options.algorithm_policy = algorithm_policy.map(|p| podssh_ssh::policy::Judge::new(p, false));
     options.keepalive_interval = keepalive_interval;
     options.request = request;
@@ -479,6 +477,8 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
             .filter(|_| settings.host_name.is_none() && node.is_none())
             .map(|net| crate::net::lookup::unknown_line(&target.host, &net)),
     };
+    super::login::explicit(args, &mut resolved.options)?;
+    super::dial_program::check(args, &resolved.transport)?;
     super::node::note_relay(env, &mut resolved);
     super::persist::check(args, &mut resolved)?;
     super::servers::check(args, &mut resolved)?;

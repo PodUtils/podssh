@@ -65,6 +65,25 @@ fn check_way(words: &[String]) -> Done<()> {
     if !ssh.command.is_empty() {
         return Err(Fail::usage("a machine takes the words of podssh ssh up to the host, and no command"));
     }
+    if ssh.jump_proxy.is_some()
+        || ssh.jump_host_key.is_some()
+        || ssh.jump_login.is_some()
+        || ssh.login_method.is_some()
+        || ssh.share_carrier
+        || !ssh.dial_env.is_empty()
+        || ssh.dial_env_file.is_some()
+    {
+        // Refuse an incomplete carrier or fallback before saving it. The
+        // program and private environment are opened only by the dialer.
+        let mut way = *ssh;
+        (way.no_command, way.pinned, way.past_mux) = (true, true, true);
+        crate::ssh::resolve::resolve(&way, &crate::ssh::resolve::Env::from_process()).map_err(Fail::usage)?;
+        return check_forwards(&way);
+    }
+    check_forwards(&ssh)
+}
+
+fn check_forwards(ssh: &crate::ssh::args::SshArgs) -> Done<()> {
     let forwards = [&ssh.remote_forwards, &ssh.local_forwards, &ssh.dynamic_forwards];
     if ssh.detach || ssh.persist || forwards.iter().any(|f| !f.is_empty()) {
         return Err(Fail::usage("-R, -L, -D, --detach and --persist are not for a machine: podssh mux tunnel add"));
@@ -223,12 +242,20 @@ pub async fn start(
     said: &mut Said<'_>,
 ) -> Done<i32> {
     let registry = Registry::change(home, |registry| {
-        registry.processes = match flags.processes.as_deref() {
+        let requested = match flags.processes.as_deref() {
             None => registry.processes,
+            Some("solo") => Processes::Solo,
             Some("one") => Processes::One,
             Some("each") => Processes::Each,
-            Some(other) => return Err(Fail::usage(format!("--processes {other}: one or each"))),
+            Some(other) => return Err(Fail::usage(format!("--processes {other}: one, each or solo"))),
         };
+        if requested != registry.processes
+            && [requested, registry.processes].contains(&Processes::Solo)
+            && home.runs(registry.names().iter().map(String::as_str))
+        {
+            return Err(Fail::busy("stop --all before changing to or from --processes solo"));
+        }
+        registry.processes = requested;
         Ok(registry.clone())
     })?;
     match name {

@@ -105,6 +105,8 @@ pub enum Processes {
     #[default]
     One,
     Each,
+    /// The engine and the guard in the same process.
+    Solo,
 }
 
 /// The whole file.
@@ -247,7 +249,7 @@ impl Registry {
     /// The process that serves the machine `name`.
     pub fn who<'a>(&self, name: &'a str) -> Who<'a> {
         match self.processes {
-            Processes::One => Who::All,
+            Processes::One | Processes::Solo => Who::All,
             Processes::Each => Who::Machine(name),
         }
     }
@@ -257,8 +259,8 @@ impl Registry {
     pub fn units(&self, home: &Home) -> Vec<Option<String>> {
         let names = self.machines.iter().filter(|m| !home.off(&m.name).exists()).map(|m| m.name.clone());
         match self.processes {
-            Processes::One if self.machines.is_empty() => Vec::new(),
-            Processes::One => vec![None],
+            Processes::One | Processes::Solo if self.machines.is_empty() => Vec::new(),
+            Processes::One | Processes::Solo => vec![None],
             Processes::Each => names.map(Some).collect(),
         }
     }

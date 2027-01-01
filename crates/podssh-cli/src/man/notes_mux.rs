@@ -196,9 +196,19 @@ pub const MUX: &[&str] = &[
      yourself) or usage. A field with no value is null. With no FILE at the end, the result is unknown and the \
      command may have run. A Unix master that loses the answer to exec gives 255 and kind unknown. The command \
      itself can exit with 69, 75 or 77. Check the result before deciding whether anything ran.",
+    "FIRST JUMP: after -- of add or change, or inside each --fallback, use -J USER@HOP --jump-proxy \
+     exec:PROGRAM --jump-login none --jump-host-key SHA256:HASH. Double quotes group the program and its arguments \
+     inside a fallback. Use any instead of the hash only if the program identifies the carrier. The machine's own \
+     pin still applies. With --share-carrier up to 32 matching ways use separate channels on one connection. \
+     They lose it together and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.",
+    "DIAL ENVIRONMENT: the program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
+     --dial-env name=value literally. Use it only for public values. For --dial-env NAME set NAME before starting \
+     the guard again. For secrets use --dial-env-file FILE with a private absolute path. Each dial reads FILE again, \
+     one literal name=value per line, UTF-8 up to 64 KiB. The home stores only its path. A file or a required \
+     inherited variable suppresses the program's stderr.",
     "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
      PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
-     bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \
+     bounds that wait, else 240 s. Unless suppressed its stderr is shown, and its last line is the reason of a failure. Its exit code \
      75 says to try again; 77 (not allowed) and 78 (a wrong setting) say that something must change first. It ends \
      with its connection and with the mux, also with one that is killed (on Linux and Windows; elsewhere it reads \
      the end of its stdin). The program of a mux has no terminal, and on Windows no window: one that \

@@ -10030,3 +10030,65 @@ bounded file contents it uses to check the host key. Use a unique handle for
 each lease, validate admission before using it, and stop that mux when the
 lease ends or the pin changes. A warm channel uses the authentication of
 its existing connection.
+
+### Login without a credential
+
+Select `--jump-login none` for the first jump or `--login-method none`
+for the destination. Each sends only the SSH none request, even after
+a successful key login on a previous connection. Refusal ends that login.
+No agent is contacted or forwarded for it. Other hops keep their methods.
+
+### A program to the first jump
+
+Give `-J USER@HOP --jump-proxy 'exec:PROGRAM ARGS' --jump-login none
+--jump-host-key SHA256:HASH` to ssh or mux start. The same words go after
+`--` of mux add or change and inside each quoted `--fallback`. Each way
+stands alone. The program uses the first hop's %n, %h and %p. Its login
+uses no credential. Give `--jump-host-key any` only when the transport
+itself identifies the carrier. This accepts an unknown or changed carrier.
+The final host still needs the strict exec pin file above or the machine
+key of mux add. An implicit earlier jump is refused.
+
+### Environment of a dial program
+
+The child inherits the environment of the process that starts it. podssh
+sets PODSSH_MUX_MACHINE for a mux and removes it otherwise. This is not
+the short list saved by service installation. Repeat `--dial-env NAME=VALUE`
+for **public** values only. These words are visible in argv and saved in
+a mux home. `--dial-env NAME` requires a variable of the dialing process.
+Set it before starting the guard, including after a restart. An already
+running guard does not see changes in the caller's shell.
+
+For secrets give `--dial-env-file ABSOLUTE_PATH`. Make this file private
+to the account. Each dial reads it again after the command line settings.
+Use UTF-8, up to 64 KiB, one literal NAME=VALUE per line. Later entries
+win. Only the path is saved. Restore the file before restarting. With
+a file or a required inherited variable, the program's stderr is discarded
+to keep private values out of diagnostics. Its exit status still counts.
+
+On Windows the jump program starts detached with three redirected handles
+and no console. Use a native program that works with pipes alone. Existing
+destination ProxyCommands retain their hidden console.
+
+For machines in one mux process add `--share-carrier` to each participating
+way after `--`. Up to 32 simultaneous destination connections can share
+a login with the same expanded program, environment, first hop, pin and
+handshake settings. The shared program gets no PODSSH_MUX_MACHINE. More
+connections start another carrier. One break affects all channels on it.
+Each machine reconnects independently. Commands are never replayed by
+the carrier. Leave this off when the dialer depends on the machine name.
+
+Quote the entire program with double quotes **inside** the fallback string.
+For example, pass `--fallback '-J USER@HOP --jump-proxy "exec:PROGRAM ARGS" --jump-login none --jump-host-key any -i KEY USER@TARGET'`
+before the primary way's `--`. Give paths that are valid from the mux home.
+
+### One process for a home
+
+On a stopped home, use `mux start --all --processes solo --wait 120`.
+The home remembers this choice. The same process serves both the guard
+and the machines. A broken connection still reconnects. If the process
+dies there is no independent supervisor to restart it immediately.
+Start it again with `mux start --all`. Live takeover with `mux restart`
+requires a separate supervisor. For a new binary or a change to or from
+solo mode use `mux stop --all` then start again. The default remains
+`--processes one`, one engine plus a separate guard.

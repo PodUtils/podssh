@@ -306,6 +306,12 @@ fn hop_options(opts: &Options, i: usize) -> Cow<'_, Options> {
             (own.window_cap, own.load) = (opts.window_cap, opts.load);
             Cow::Owned(own)
         }
+        // A caller without per-hop settings supplied pins only for the destination.
+        None if !opts.host_key_fingerprints.is_empty() => {
+            let mut own = opts.clone();
+            own.host_key_fingerprints.clear();
+            Cow::Owned(own)
+        }
         None => Cow::Borrowed(opts),
     }
 }
@@ -366,7 +372,7 @@ where
         global_files: opts.global_known_hosts.clone(),
         batch_mode: opts.batch_mode,
         pin: if is_destination { opts.host_key_pin.clone() } else { None },
-        fingerprints: if is_destination { opts.host_key_fingerprints.clone() } else { Vec::new() },
+        fingerprints: opts.host_key_fingerprints.clone(),
         // A jump hop is reached over the same road as the first hop.
         direct_road: opts.direct_road,
     };

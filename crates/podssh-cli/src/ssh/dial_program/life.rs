@@ -10,7 +10,7 @@
 //!   would be stopped.
 //! - On Windows it is in a job that ends with podssh's last handle of it, from
 //!   before its first step: it starts suspended, so that no child of it can be
-//!   outside of the job. It gets no console window (`CREATE_NO_WINDOW`): a mux
+//!   outside of the job. It gets no console window: a mux
 //!   has no console, so Windows would open one for it.
 
 use std::process::ExitStatus;
@@ -97,7 +97,7 @@ impl Drop for Life {
 
 /// How `cmd` starts; whether what it starts can be ended with it.
 #[cfg(unix)]
-pub(super) fn prepare(cmd: &mut Command) -> bool {
+pub(super) fn prepare(cmd: &mut Command, _carrier: bool) -> bool {
     let leads = crate::detach::is_child() || !has_terminal();
     // SAFETY: getpid has no preconditions.
     let parent = unsafe { libc::getpid() };
@@ -129,9 +129,12 @@ fn has_terminal() -> bool {
 }
 
 #[cfg(windows)]
-pub(super) fn prepare(cmd: &mut Command) -> bool {
-    use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
-    cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+pub(super) fn prepare(cmd: &mut Command, carrier: bool) -> bool {
+    use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED, DETACHED_PROCESS};
+    // A pipe-only carrier needs no console host. Keep the hidden console
+    // for existing helpers which may use console APIs.
+    let console = if carrier { DETACHED_PROCESS } else { CREATE_NO_WINDOW };
+    cmd.creation_flags(console | CREATE_SUSPENDED);
     true
 }
 
@@ -208,7 +211,7 @@ mod tests {
     async fn a_program_is_in_its_job_before_its_first_step() {
         let mut cmd = Command::new("cmd.exe");
         cmd.args(["/d", "/c", "exit 7"]);
-        let leads = prepare(&mut cmd);
+        let leads = prepare(&mut cmd, true);
         let mut child = cmd.spawn().unwrap();
         std::thread::sleep(Duration::from_millis(500));
         assert!(child.try_wait().unwrap().is_none(), "it ran before it was in a job");
@@ -227,7 +230,7 @@ mod tests {
         let mut cmd = Command::new("cmd.exe");
         // As each program of a way is started.
         cmd.args(["/d", "/c", "exit 7"]).kill_on_drop(true);
-        prepare(&mut cmd);
+        prepare(&mut cmd, true);
         let child = cmd.spawn().unwrap();
         // SAFETY: the child's handle, open until the copy is made.
         let process = unsafe { BorrowedHandle::borrow_raw(child.raw_handle().unwrap()) }.try_clone_to_owned().unwrap();
