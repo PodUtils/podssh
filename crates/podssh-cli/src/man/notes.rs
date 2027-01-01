@@ -157,8 +157,8 @@ const CP: &[&str] = &[
      action, source and destination, with target for a link and reason for a skip. A key that does not apply is \
      null. With -r it fails as the copy would, for a name that is not UTF-8 (exit 66), and says so.",
     "Several files go at once, and so do the files of a tree with -r. A file of one write (256 KiB with OpenSSH's \
-     server) goes with many others over the one SFTP session of the connection: 16 at first, and up to 256 while that \
-     makes none of them slower. Each other file has an SFTP session of its own, 4 at once. A file of more than 8 MiB \
+     server) goes with many others over the connection's own SFTP session: 16 at first, and up to 120 while that makes \
+     none of them slower. Where the files are more than that, up to 3 sessions more do the same. Each other file has an SFTP session of its own, 4 at once. A file of more than 8 MiB \
      goes after them, alone, as 4 chunks at once; one with holes, or with -l, goes in one stream. --parallel K sets \
      both counts to K and gives each small file a session too, and --parallel 1 copies one at a time. \
      --connections K takes up to K connections for each large file, each with a login of its own: one connection \

@@ -1,7 +1,8 @@
-//! Many small files at once over the one SFTP session of a connection
+//! Many small files at once over the SFTP session of a connection, and over
+//! some more of it where they are very many
 //! (T-1309). A file costs some round trips whatever its size, so 2,000 files
 //! one after the other take the sum of them: 30 minutes at 285 ms. Here the
-//! steps of up to [`MOST`] files are in flight together, and the steps of one
+//! steps of up to [`MOST`] files are in flight together in each session, and the steps of one
 //! file that need no answer go together too: three round trips up
 //! ([`store`]), two down ([`fetch`]), whatever the count.
 //!
@@ -23,8 +24,10 @@ pub(super) mod store;
 mod sums;
 mod width;
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -43,8 +46,15 @@ use super::transfer::{self, Done, Failed, Side};
 use fetch::Fetched;
 use width::Width;
 
-/// The small files in flight at most, each with one open file there.
-pub(super) const MOST: usize = 256;
+/// The small files in flight at most over one SFTP session, each with one open
+/// file there. OpenSSH's server names an open file by four bytes, its number,
+/// and the SFTP library reads that name as text: from the 129th on it has a
+/// byte that is no text, and each request on the file fails.
+pub(super) const MOST: usize = 120;
+
+/// The SFTP sessions at most: each has its digests' command beside it, within
+/// the 10 sessions that OpenSSH's sshd opens on a connection (`MaxSessions`).
+const SESSIONS: usize = 4;
 
 /// The bytes of files that are here and wait for the far digest, at most.
 const HELD: u64 = 32 << 20;
@@ -104,19 +114,73 @@ pub(super) async fn round(
     if queue.is_empty() {
         return (ended, rest);
     }
-    let up = matches!(run.files[queue[0].at].0, Operand::Local(_));
-    let room = super::chunks::share(shape.pipe, 1, link.meter.through_relay()).in_flight;
-    let most = shape.small.min(sftp.open_files().map_or(64, |n| (n / 2).clamp(1, MOST as u64) as usize));
-    let mut way = Width::new(most, u64::from(room.min(sftp.limits().in_flight)));
     let count = queue.len();
-    let queue = VecDeque::from(queue);
-    if up {
-        upward(link, sftp, queue, run, shape, journal, &mut way, &mut ended, &mut rest).await;
-    } else {
-        downward(link, sftp, queue, run, shape, journal, &mut way, &mut ended, &mut rest).await;
+    let queue = Mutex::new(VecDeque::from(queue));
+    let (stopped, limits) = (Cell::new(false), sftp.limits());
+    // The connection's own session begins at once, and further ones help with
+    // many files once they are open; without one the others do its part.
+    let further = (1..count.div_ceil(MOST).min(SESSIONS)).map(|_| async {
+        let Ok(sftp) = Sftp::open(link.handle(), limits).await else { return None };
+        let part = Lane { link, sftp: &sftp, run, shape, queue: &queue, stopped: &stopped }.copy().await;
+        let _ = sftp.close_session();
+        Some(part)
+    });
+    let own = Lane { link, sftp, run, shape, queue: &queue, stopped: &stopped };
+    let (own, further) = tokio::join!(own.copy(), futures_util::future::join_all(further));
+    let parts: Vec<Part> = std::iter::once(own).chain(further.into_iter().flatten()).collect();
+    let widest: usize = parts.iter().map(|part| part.widest).sum();
+    run.log.verbose(&format!("{count} files, {widest} small ones at once at most, {} sessions", parts.len()));
+    for part in parts {
+        ended.answers.extend(part.ended.answers);
+        ended.again.extend(part.ended.again);
+        ended.stop = ended.stop.or(part.ended.stop);
+        rest.extend(part.rest);
     }
-    run.log.verbose(&format!("{count} files, {} small ones at once at most", way.widest()));
+    // What nobody took waits for the next connection.
+    ended.again.extend(queue.into_inner().unwrap_or_else(|e| e.into_inner()));
     (ended, rest)
+}
+
+/// What one SFTP session did.
+struct Part {
+    ended: Ended,
+    rest: Vec<Slot>,
+    widest: usize,
+}
+
+/// One SFTP session and the files that it shares with the others.
+struct Lane<'a> {
+    link: &'a Link,
+    sftp: &'a Sftp,
+    run: &'a Run<'a>,
+    shape: Shape,
+    queue: &'a Mutex<VecDeque<Slot>>,
+    /// The connection broke under one of them.
+    stopped: &'a Cell<bool>,
+}
+
+impl Lane<'_> {
+    async fn copy(self) -> Part {
+        let Lane { link, sftp, run, shape, .. } = self;
+        let room = super::chunks::share(shape.pipe, 1, link.meter.through_relay()).in_flight;
+        let most = shape.small.min(MOST).min(sftp.open_files().map_or(64, |n| (n / 2).max(1) as usize));
+        let mut way = Width::new(most, u64::from(room.min(sftp.limits().in_flight)));
+        let mut ended = Ended { answers: Vec::new(), large: Vec::new(), again: Vec::new(), stop: None };
+        let mut rest = Vec::new();
+        if matches!(run.files[0].0, Operand::Local(_)) {
+            upward(&self, run.journal, &mut way, &mut ended, &mut rest).await;
+        } else {
+            downward(&self, run.journal, &mut way, &mut ended, &mut rest).await;
+        }
+        Part { ended, rest, widest: way.widest() }
+    }
+
+    fn take(&self) -> Option<Slot> {
+        if self.stopped.get() {
+            return None;
+        }
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).pop_front()
+    }
 }
 
 impl Ended {
@@ -139,23 +203,19 @@ impl Ended {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn upward(
-    link: &Link,
-    sftp: &Sftp,
-    mut queue: VecDeque<Slot>,
-    run: &Run<'_>,
-    shape: Shape,
+    lane: &Lane<'_>,
     journal: &Journal,
     way: &mut Width,
     ended: &mut Ended,
     rest: &mut Vec<Slot>,
 ) {
+    let Lane { link, sftp, run, shape, .. } = *lane;
     let largest = largest(sftp);
     let mut flying = FuturesUnordered::new();
     loop {
-        while ended.stop.is_none() && way.free() {
-            let Some(mut slot) = queue.pop_front() else { break };
+        while way.free() {
+            let Some(mut slot) = lane.take() else { break };
             let (Operand::Local(from), Operand::Remote(to)) = &run.files[slot.at] else { unreachable!("files go up") };
             let len = match std::fs::metadata(from) {
                 Ok(m) if m.is_file() && m.len() <= largest && !meta::is_sparse(&m) => m.len(),
@@ -174,10 +234,9 @@ async fn upward(
         }
         let Some((slot, len, took, got)) = flying.next().await else { break };
         way.came(len, took, got.is_ok());
+        lane.stopped.set(lane.stopped.get() || matches!(got, Err(Not::Again(_))));
         ended.took(run, rest, slot, got);
     }
-    // What nobody took waits for the next connection.
-    ended.again.extend(queue);
 }
 
 /// One small local file `from` to the far `to`.
@@ -230,18 +289,14 @@ async fn one_up(
     Ok(Ok((done, before)))
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn downward(
-    link: &Link,
-    sftp: &Sftp,
-    mut queue: VecDeque<Slot>,
-    run: &Run<'_>,
-    shape: Shape,
+    lane: &Lane<'_>,
     journal: &Journal,
     way: &mut Width,
     ended: &mut Ended,
     rest: &mut Vec<Slot>,
 ) {
+    let Lane { link, sftp, run, shape, .. } = *lane;
     let largest = largest(sftp);
     let sums = sums::Far::new(link.handle(), sftp);
     let (mut flying, mut summing, mut storing) =
@@ -250,8 +305,8 @@ async fn downward(
     let (mut unsummed, mut ready): (Vec<(Slot, Fetched)>, VecDeque<(Slot, Fetched)>) = Default::default();
     let mut held = 0u64;
     loop {
-        while ended.stop.is_none() && held < HELD && way.free() {
-            let Some(slot) = queue.pop_front() else { break };
+        while held < HELD && way.free() {
+            let Some(slot) = lane.take() else { break };
             let Operand::Remote(from) = &run.files[slot.at].0 else { unreachable!("files go down") };
             way.went(0);
             flying.push(async move {
@@ -292,7 +347,10 @@ async fn downward(
                         held += got.data.len() as u64;
                         if got.how.is_some() { ready.push_back((slot, got)) } else { unsummed.push((slot, got)) }
                     }
-                    Err(not) => ended.took(run, rest, slot, Err(not)),
+                    Err(not) => {
+                        lane.stopped.set(lane.stopped.get() || matches!(not, Not::Again(_)));
+                        ended.took(run, rest, slot, Err(not));
+                    }
                 }
             }
             Some(batch) = summing.next(), if !summing.is_empty() => {
@@ -313,7 +371,6 @@ async fn downward(
             else => break,
         }
     }
-    ended.again.extend(queue);
 }
 
 /// The bytes of one small file of a server onto their name on another
