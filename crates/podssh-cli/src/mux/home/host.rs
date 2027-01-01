@@ -360,7 +360,12 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
     look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let guard = crate::fault::needed(tokio::spawn(keep_guard(host.clone())));
     let machines = host.machines.clone();
-    let watch = async move { match host_watch::follow(|| machines.woke()).await {} };
+    let log = host.log.clone();
+    let changed = move || {
+        log.say("this host's network changed, or it slept: each connection is asked now");
+        machines.woke();
+    };
+    let watch = async move { match host_watch::follow(changed).await {} };
     let watch = crate::fault::needed(tokio::spawn(watch));
     let mut signals = crate::agent::serve::Stop::new();
     let kept = Kept::of(&host.home.dir);
