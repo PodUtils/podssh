@@ -93,10 +93,12 @@ impl Job<'_> {
         let mut answers: Vec<Option<Answer>> = files.iter().map(|_| None).collect();
         let mut waiting: Vec<Slot> = (0..files.len()).map(Slot::new).collect();
         let (mut patience, mut looked, mut best) = (Patience::new(), false, 0);
+        let warm = self.resolved.iter().any(|plan| plan.warm.is_some());
+        let mut bulk = None;
         while !waiting.is_empty() {
             let now = match both.take() {
                 Some(now) => now,
-                None => match open(self.resolved, self.log).await {
+                None => match open(bulk.as_deref().unwrap_or(self.resolved), self.log).await {
                     Ok(Some(now)) => now,
                     Ok(None) => {
                         let why = Failed::new(Fault::RelayUnreachable, "SFTP is no longer available".into());
@@ -130,9 +132,30 @@ impl Job<'_> {
                 done.into_iter().for_each(|(at, answer)| answers[at] = Some(answer));
                 waiting = left;
             }
-            let (stop, left) = self.round(&now, std::mem::take(&mut waiting), &run, &mut answers).await;
+            let (stop, left) =
+                self.round(&now, std::mem::take(&mut waiting), &run, &mut answers, warm && bulk.is_none()).await;
             waiting = left;
             let Some(why) = stop else {
+                if !waiting.is_empty() {
+                    // Only large files remain. Keep command channels on the warm connections.
+                    now.close().await;
+                    let plans: Result<Vec<_>, _> = self
+                        .resolved
+                        .iter()
+                        .map(|plan| match &plan.warm {
+                            Some(login) => login.own(),
+                            None => Ok(plan.clone()),
+                        })
+                        .collect();
+                    match plans {
+                        Ok(plans) => bulk = Some(plans),
+                        Err(why) => {
+                            self.give_up(files, &waiting, &Failed::new(Fault::Config, why), &mut answers);
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 *both = Some(now);
                 continue;
             };
@@ -184,6 +207,7 @@ impl Job<'_> {
         waiting: Vec<Slot>,
         run: &Run<'_>,
         answers: &mut [Option<Answer>],
+        defer_large: bool,
     ) -> (Option<Failed>, Vec<Slot>) {
         let mut rest = waiting;
         if small::fits(&self.shape) {
@@ -200,6 +224,9 @@ impl Job<'_> {
         let mut stop = None;
         // Those of one chunk go side by side; `one` gives a large one back.
         for (at_once, large) in [(MIDDLE.min(self.shape.files), false), (1, true)] {
+            if large && defer_large {
+                break;
+            }
             let copies = std::mem::take(&mut rest).into_iter().map(|slot| async move {
                 let (from, to) = pair(&run.files[slot.at]);
                 let got = self.one(now, from, to, large).await;
@@ -304,7 +331,11 @@ impl Job<'_> {
         }
         let mut stamp = Stamp::of_far(before, 0o777);
         let learn = stamp.mode.is_none().then_some(&now.to.meter.new_files);
-        let kept = super::again::far_temp(dest, progress, size, false, learn.is_some(), log).await;
+        if shape.keep.sparse {
+            // far_temp truncates at the saved prefix so an old write cannot fill a new hole.
+            progress.begin_sequential();
+        }
+        let kept = super::again::far_temp(dest, progress, size, shape.keep.sparse, learn.is_some(), log).await;
         let (temp, file) = match kept {
             Some((temp, file)) => {
                 log.verbose(&format!("{path}: continuing {temp} at byte {}", progress.offset));
@@ -334,6 +365,10 @@ impl Job<'_> {
             transfer::far_digest(now.from.handle(), source, path, size, Side::Source)
         );
         went?;
+        if shape.keep.sparse {
+            // A trailing hole must be visible before the destination digest is read.
+            dest.fsetstat(&file, FileAttributes { size: Some(size), ..Default::default() }).await.map_err(far)?;
+        }
         let (near, _) = near?;
         let (synced, sum, after) = tokio::join!(
             async {

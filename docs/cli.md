@@ -2808,7 +2808,9 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   is a file, or is missing, is looked at once before any source goes and
   said once, with its true reason (73, T-935). A copy from server to server goes
   through this process over simultaneous SFTP sessions. Neither the file
-  nor its chunks are staged here. SHA-256 on both servers must agree before
+  nor its chunks are staged here. With `--sparse`, aligned zero blocks become
+  holes on the destination, including at the end of the file.
+  SHA-256 on both servers must agree before
   the destination takes its name. A server without SFTP, a special target,
   `--delta` or `--inplace` retains the older temporary-file path for a file.
 - **Requests in flight** (T-140): on the SFTP road, the reads and the
@@ -2832,7 +2834,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   offsets. The default is four streams, or one with a bandwidth limit.
   `--connections K` allows 1 to 8 independent logins per server for a
   chunked file. A direct `cp` without either flag uses up to four logins
-  from 256 MiB, otherwise one. Each extra connection starts while the
+  from 256 MiB if SFTP setup took at least 400 ms, otherwise one.
+  Each extra connection starts while the
   first one works. A lost worker returns its unfinished chunk to the queue.
   The side file keeps the chunks that are done, so a copy that breaks goes
   on with the others. The digest covers the whole file after the last
@@ -3069,8 +3072,19 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   as OpenSSH's `scp` and `sftp` write none. A control character of a name
   is a `?` on either line. `-q` and `PODSSH_PROGRESS=off` silence both;
   `PODSSH_PROGRESS=line` draws the terminal's line whatever stderr is.
-  With `--jsonl`, a `progress` object on stdout each second for each file,
-  before its `done` one.
+  With `--jsonl`, a file making progress gives a `progress` object at most
+  once per second. Trees of short files also report while bytes move.
+  `stream` identifies the worker that advanced the file, within this run.
+  `bytes` and `total` are file offsets and sizes. `rate` is bytes per second
+  since the file started, excluding earlier bytes. `files` counts finished
+  files, `total_files` counts files known so far, and `run_bytes` counts
+  bytes moved in this run, including repeated writes. A `done` object
+  includes `resumed_bytes`. The final `summary` gives logical bytes and
+  rate, `files` (copied, renamed and unchanged) and separate counts.
+  Treat names as JSON strings, including escaped line breaks. Read byte
+  and file counts as 64-bit integers. An `error` has a stable `kind`
+  and numeric `code`. A signal, an overall timeout or a failure before
+  the copy begins can end the stream without a summary.
 - **The summary** (T-472). At its end a run of `cp` or `mv`, and the copy
   of `podssh run`, says on one line at the default level what it did:
   `3 copied (3.1 MiB), 2 unchanged, 1 skipped, 1 failed, in 12.0 s (264.5
@@ -3185,6 +3199,23 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   first one's host key, and logs in as the first did: a key that a
   passphrase opened, or a password that the server took, is kept in memory
   for the run, so no new question comes. `--direct` has no such limit.
+
+### Copy exit codes
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Completed, including intentional skips |
+| 64 | Invalid arguments |
+| 65 | Invalid or oversized exclude file |
+| 66 | Source missing or unreadable |
+| 69 | Server or required service unavailable |
+| 70 | Session or integrity failure |
+| 73 | Cannot create or replace the destination |
+| 74 | Output could not be written |
+| 75 | Time limit reached. Retry the same command to resume |
+| 77 | Login refused |
+| 78 | Configuration or capability error |
+| 130, 143 | Interrupted or terminated. Rerun to resume |
 
 ## `podssh mv`
 

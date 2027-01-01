@@ -61,35 +61,92 @@ fn a_tree_continues_between_two_servers() {
     std::fs::create_dir(&src).unwrap();
     std::fs::create_dir(&dst).unwrap();
     let cache = lab.dir.join("cache");
-    let bytes = vec![19; 24 << 20];
+    let mut bytes = vec![0; 24 << 20];
+    bytes[0] = 19;
+    bytes[16 << 20] = 23;
     std::fs::write(src.join("large"), &bytes).unwrap();
     std::fs::write(src.join("two\nlines"), b"contents").unwrap();
     std::fs::write(src.join("omit"), b"no").unwrap();
     std::os::unix::fs::symlink("large", src.join("link")).unwrap();
     let mut cmd = Command::new(program());
-    cmd.args(["cp", "--timeout", "90s", "-v", "-r", "--exclude", "omit", "-l", "32000"])
-        .arg(format!("m1:{}/.", src.display())).arg(format!("m2:{}", dst.display()))
-        .env("PODSSH_MUX_HOME", &lab.home.dir).env("PODSSH_CACHE_DIR", &cache)
-        .env("TMPDIR", src.join("omit")).env("HOME", &lab.dir)
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(["cp", "--timeout", "90s", "-v", "-r", "--sparse", "--exclude", "omit", "-l", "32000"])
+        .arg(format!("m1:{}/.", src.display()))
+        .arg(format!("m2:{}", dst.display()))
+        .env("PODSSH_MUX_HOME", &lab.home.dir)
+        .env("PODSSH_CACHE_DIR", &cache)
+        .env("TMPDIR", src.join("omit"))
+        .env("HOME", &lab.dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     wait("one complete chunk", Duration::from_secs(60), || {
         assert!(child.try_wait().unwrap().is_none(), "copy ended before a checkpoint");
         std::fs::read_dir(&cache).ok()?.flatten().find_map(|entry| {
-            if entry.path().extension()? != "resume" { return None; }
+            if entry.path().extension()? != "resume" {
+                return None;
+            }
             let data = std::fs::read(entry.path()).ok()?;
             let record: serde_json::Value = serde_json::from_slice(&data).ok()?;
             (record["offset"].as_u64()? >= 8 << 20).then_some(())
         })
     });
+    let logins = (lab.logins().len(), mux_home_kit::children(server.pid()).len());
     child.kill().unwrap();
     child.wait().unwrap();
+    assert_eq!(logins, (2, 2), "one warm login and one bulk login per server");
     assert!(!dst.join("large").exists());
     let got = cmd.output().unwrap();
     let err = String::from_utf8_lossy(&got.stderr);
     assert!(got.status.success() && err.contains("continuing "), "{err}");
     assert_eq!(std::fs::read(dst.join("large")).unwrap(), bytes);
+    use std::os::unix::fs::MetadataExt;
+    assert!(dst.join("large").metadata().unwrap().blocks() * 512 < bytes.len() as u64 / 2);
     assert_eq!(std::fs::read(dst.join("two\nlines")).unwrap(), b"contents");
     assert_eq!(std::fs::read_link(dst.join("link")).unwrap(), std::path::Path::new("large"));
     assert!(!dst.join("omit").exists());
+}
+
+/// A bulk transfer has a login of its own while the warm login runs a command.
+#[test]
+fn a_large_download_leaves_the_warm_login_available() {
+    use mux_home_kit::wait;
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    let Some(lab) = Lab::with_server(1, "Subsystem sftp internal-sftp\n") else { return };
+    lab.start();
+    let warm = lab.logins();
+    let bytes = vec![27; 12 << 20];
+    let path = lab.dir.join("big");
+    std::fs::write(&path, &bytes).unwrap();
+    let command = || {
+        let mut cmd = Command::new(program());
+        cmd.current_dir(&lab.dir)
+            .env("PODSSH_MUX_HOME", &lab.home.dir)
+            .env("HOME", &lab.dir)
+            .env("PODSSH_TIMEOUT", "40s")
+            .env_remove("PODSSH_OFFLINE")
+            .stdin(Stdio::null());
+        cmd
+    };
+    let mut copy = command()
+        .args(["cp", "-l", "16000", &format!("m1:{}", path.display()), "back"])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait("a separate bulk login", Duration::from_secs(30), || {
+        if let Some(code) = copy.try_wait().unwrap() {
+            let mut why = String::new();
+            copy.stderr.take().unwrap().read_to_string(&mut why).unwrap();
+            panic!("copy ended before a second login: {code} {why}");
+        }
+        (lab.logins().len() == warm.len() + 1).then_some(())
+    });
+    let ran = command().env("PODSSH_OFFLINE", "1").args(["each", "m1", "--", "echo ready"]).output().unwrap();
+    assert!(ran.status.success() && String::from_utf8_lossy(&ran.stdout).contains("ready"));
+    assert!(copy.try_wait().unwrap().is_none(), "the command completed during the copy");
+    assert!(copy.wait().unwrap().success());
+    assert_eq!(std::fs::read(lab.dir.join("back")).unwrap(), bytes);
 }

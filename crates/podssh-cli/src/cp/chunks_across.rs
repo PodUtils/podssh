@@ -11,6 +11,7 @@ use crate::cp::tree_copy::sftp_on;
 /// What each task copies: the file there, its temporary name here, and the
 /// destination that a failure names.
 struct File<'a> {
+    sparse: bool,
     source: &'a str,
     temp: &'a str,
     target: &'a str,
@@ -29,7 +30,7 @@ pub(in crate::cp) async fn across(
     shape: Shape,
     progress: &mut Progress,
 ) -> Result<(), Failed> {
-    let file = File { source, temp, target };
+    let file = File { source, temp, target, sparse: shape.keep.sparse };
     let (shared, tasks) = Shared::new(source, size, shape.tasks, progress);
     let relay = from.meter.through_relay() || to.meter.through_relay();
     let room = [from, to].iter().filter_map(|link| sftp_on(link)).map(|sftp| sftp.limits().in_flight).min();
@@ -103,18 +104,25 @@ async fn chunks(a: &Sftp, b: &Sftp, file: &File<'_>, shared: &Shared<'_>, pipe: 
             };
             data.truncate((end - pos) as usize);
             crate::cp::rate::take(data.len() as u64).await;
-            pos += data.len() as u64;
-            let mut sent = Ok(());
-            for part in data.chunks(block) {
-                sent = writes.send(part.to_vec()).await;
-                if sent.is_err() {
-                    break;
+            if file.sparse {
+                let runs = crate::cp::meta::runs(pos, &data, true);
+                if let Err(e) = crate::cp::meta::send_runs(&mut writes, &data, runs, block).await {
+                    break Err(transfer::write_failed(file.target, e));
                 }
-                shared.moved(stream, part.len() as u64);
+            } else {
+                let mut sent = Ok(());
+                for part in data.chunks(block) {
+                    sent = writes.send(part.to_vec()).await;
+                    if sent.is_err() {
+                        break;
+                    }
+                }
+                if let Err(e) = sent {
+                    break Err(transfer::write_failed(file.target, e));
+                }
             }
-            if let Err(e) = sent {
-                break Err(transfer::write_failed(file.target, e));
-            }
+            pos += data.len() as u64;
+            shared.moved(stream, data.len() as u64);
         };
         match copied {
             Ok(()) => shared.done(at),
