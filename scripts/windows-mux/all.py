@@ -14,6 +14,8 @@ TESTS = ("t1_starts", "t3_windows", "t4_life", "t5_bytes", "t6_breaks", "t7_repl
          "t12_session", "t13_states", "t17_rates", "t18_both", "t19_begin")
 # One process for all machines of a home: only in a program that has `mux add`.
 HOME = ("t14_home", "t15_change", "t16_many", "t20_ended", "t22_pending")
+# They need a carrier of their own: JUMP_TEST, as their heads say.
+JUMP = ("t21_jump", "t25_agent") if os.environ.get("JUMP_TEST") else ()
 LIMIT = 1300
 
 
@@ -30,7 +32,7 @@ def main():
     if not has_homes:
         print("NOTE this program has no home of machines: %s left out" % ", ".join(HOME), flush=True)
     ends = []
-    for name in TESTS + (HOME if has_homes else ()):
+    for name in TESTS + (HOME + JUMP if has_homes else ()):
         if sys.argv[2:] and name.split("_")[0] not in sys.argv[2:]:
             continue
         begun = time.time()

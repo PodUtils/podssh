@@ -20,7 +20,7 @@
 //!   late, and where no byte came for some seconds until it answered a
 //!   question: it goes on once the answer comes, else on the next connection.
 //! - One dial at a time, and two connections at most, with those that wait for
-//!   their road eight.
+//!   their road ([`Conn::away`], [`Conn::patience`]) eight.
 //! - A dial that runs is thrown away only by [`Link::change`] and
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.
 
@@ -157,6 +157,12 @@ pub(crate) trait Conn: Send + Sync + 'static {
     /// A transport without this information keeps the plain rule.
     fn resumes(&self) -> bool {
         false
+    }
+    /// How long another connection must answer at least before this one, which
+    /// is silent, counts as gone: for a road that ends by itself where it
+    /// broke, so that its silence is a pause as a rule.
+    fn patience(&self) -> Duration {
+        Duration::ZERO
     }
     /// Its link is away and comes back by itself, as the road under it says:
     /// a session of the resumable layer, which ends by itself at its own

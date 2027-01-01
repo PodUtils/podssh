@@ -60,6 +60,8 @@ where
     ) -> Result<Vec<u8>, Self::Error> {
         let unsigned = to_sign.clone();
         self.time.lock().unwrap_or_else(|e| e.into_inner()).since = Some(Instant::now());
+        // No limit here: somebody may have to touch a key or type a
+        // passphrase, and the server ends a login that takes too long.
         let signed = self.inner.auth_sign(key, hash_alg, to_sign).await;
         let mut time = self.time.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(start) = time.since.take() {

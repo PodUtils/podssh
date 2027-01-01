@@ -192,6 +192,31 @@ impl russh::Signer for Refuses {
     }
 }
 
+/// An agent whose person comes back after ten minutes.
+struct Slow;
+
+impl russh::Signer for Slow {
+    type Error = NoSignature;
+
+    async fn auth_sign(&mut self, _: &AgentIdentity, _: Option<HashAlg>, _: Vec<u8>) -> Result<Vec<u8>, NoSignature> {
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        Ok(b"signed".to_vec())
+    }
+}
+
+/// A signature can wait for a touch or a passphrase: nothing here ends it.
+#[tokio::test(start_paused = true)]
+async fn a_signature_waits_for_its_person() {
+    let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).expect("a key").public_key().clone();
+    let id = AgentIdentity::PublicKey { key, comment: String::new() };
+    let time = Arc::new(Mutex::new(AgentTime::default()));
+    let mut timed = Timed { inner: &mut Slow, time: time.clone(), failed: None };
+    let call = russh::Signer::auth_sign(&mut timed, &id, None, Vec::new());
+    let got = within_signing(Duration::from_secs(2), "h", "the publickey request", &time, call).await;
+    assert_eq!(got.expect("no limit").expect("a signature"), b"signed");
+    assert_eq!(timed.failed, None);
+}
+
 /// Log in to a [`TakesAny`] server: first with `agent_key`, whose agent
 /// fails to sign, then with a key file. The answers to both, and why the
 /// agent failed.

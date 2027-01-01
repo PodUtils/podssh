@@ -136,6 +136,21 @@ impl Reach {
     }
 }
 
+/// The login at one hop alone, `opts` its own, for a caller that opens each
+/// channel behind it: it paces as a hop ([`crate::pace`]), as the connections
+/// inside have windows of their own.
+pub async fn connect_carrier<S>(
+    stream: S,
+    opts: &crate::options::Options,
+    log: &Arc<Log>,
+) -> Result<Handle<Client>, HopError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    crate::outcome::fresh();
+    crate::run::connect(stream, &opts.destination, false, opts, log).await
+}
+
 /// A jump host that refused to open a guest (T-1085), in its own words;
 /// where they are not podssh serve's, which names its flag itself, the line
 /// says what opens a guest: a stock sshd reads `vsock/CID` as a name. The

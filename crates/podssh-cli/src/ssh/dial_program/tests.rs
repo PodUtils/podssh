@@ -153,6 +153,30 @@ async fn the_bytes_of_the_way_pass_both_ways() {
     }
 }
 
+/// A program that reads nothing for minutes, as its line stands still, ends no
+/// write of a mux; on the way of one command the write fails.
+#[tokio::test]
+async fn a_program_that_stands_still_ends_no_write_of_a_mux() {
+    let limit = podssh_ws::client::WRITE_TIMEOUT;
+    for stuck in [None, Some(limit)] {
+        let program = sh("echo hello; sleep 100");
+        let dialed = match stuck {
+            None => dial_quiet(&program).await,
+            Some(_) => dial_with(&program, Said::new(false), vec![], stuck).await,
+        };
+        let mut stream = dialed.unwrap().stream;
+        stream.read_exact(&mut [0; 6]).await.unwrap();
+        tokio::time::pause();
+        let data = vec![b'x'; 4 << 20];
+        let wrote = tokio::time::timeout(limit * 10, stream.write_all(&data)).await;
+        tokio::time::resume();
+        match stuck {
+            None => assert!(wrote.is_err(), "{wrote:?}"),
+            Some(_) => assert_eq!(wrote.unwrap().unwrap_err().kind(), std::io::ErrorKind::TimedOut),
+        }
+    }
+}
+
 /// The mux's name goes to its own program, and no other mux's does.
 #[tokio::test]
 async fn a_program_reads_the_name_of_its_mux() {

@@ -100,25 +100,39 @@ pub(crate) struct Dialed {
 }
 
 pub(super) async fn reach(program: &Program) -> Result<Reached, NotReached> {
-    match dial(program, Said::new(true)).await {
+    let said = Said::new(true);
+    let dialed = match variables(program) {
+        // A program that stopped takes no byte: such a write fails, as on
+        // the direct road, and never waits for ever.
+        Ok(env) => dial_with(program, said, env, Some(podssh_ws::client::WRITE_TIMEOUT)).await,
+        Err(failed) => Err(failed),
+    };
+    match dialed {
         Ok(dialed) => Ok(Reached::plain(dialed.stream)),
         Err(failed) => Err(NotReached { lines: vec![failed.line()], code: failed.code() }),
     }
 }
 
-/// Start `program` and wait for the server's first byte. Dropped before it is
-/// done, it ends the program at once.
+/// The way of a mux, whose link ends one that is silent for too long: a line
+/// that stands still for minutes ends no write.
 pub(crate) async fn dial(program: &Program, said: Said) -> Result<Dialed, Failed> {
-    dial_with(program, said, variables(program)?).await
+    dial_with(program, said, variables(program)?, None).await
 }
 
 type Variables = Vec<(String, std::ffi::OsString)>;
 
 pub(crate) fn variables(program: &Program) -> Result<Variables, Failed> {
-    environment::read(program).map_err(|why| Failed { how: How::NotStarted, what: why.into(), said: None })
+    environment::read(program).map_err(|why| Failed { how: How::NotStarted, what: why, said: None })
 }
 
-pub(crate) async fn dial_with(program: &Program, said: Said, env: Variables) -> Result<Dialed, Failed> {
+/// Start `program` and wait for the server's first byte. Dropped before it is
+/// done, it ends the program at once. A write that waits for `stuck` fails.
+pub(crate) async fn dial_with(
+    program: &Program,
+    said: Said,
+    env: Variables,
+    stuck: Option<Duration>,
+) -> Result<Dialed, Failed> {
     let name = name_of(&program.words[0]);
     let failed = |how, what: String, said: &Said| Failed { how, what: format!("{name}: {what}"), said: said.last() };
     let mut leads = false;
@@ -162,10 +176,12 @@ pub(crate) async fn dial_with(program: &Program, said: Said, env: Variables) -> 
         Ok(Some(n)) => {
             first.truncate(n);
             let carried = Carried { io, _life: life };
-            // A program that stopped takes no byte: such a write fails, as on
-            // the direct road, and never waits for ever.
-            let stream = WriteLimit::new(Prefixed::new(first, carried), podssh_ws::client::WRITE_TIMEOUT);
-            return Ok(Dialed { stream: Box::new(stream) });
+            let stream = Prefixed::new(first, carried);
+            let stream: Box<dyn Duplex> = match stuck {
+                Some(limit) => Box::new(WriteLimit::new(stream, limit)),
+                None => Box::new(stream),
+            };
+            return Ok(Dialed { stream });
         }
         Ok(None) => match life.exited(LAST).await {
             Some(status) => {

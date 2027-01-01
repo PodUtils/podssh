@@ -20,6 +20,10 @@ use crate::prompt::{self, PromptError};
 /// the fingerprint, before the key is refused.
 const WRONG_ANSWERS: usize = 3;
 
+/// [`Policy::no_user_file`] where the user said that any key will do: a line
+/// for each connection would say nothing new.
+pub const ANY_KEY: &str = "any key was asked for";
+
 /// Everything the check needs, owned, so it can run on a blocking thread.
 #[derive(Debug, Clone)]
 pub struct Policy {
@@ -165,11 +169,11 @@ impl Policy {
     /// `--host-key-fingerprint`: one of them, or a refusal, never a record.
     fn expected(&self, kind: &str, fp: &str, log: &Log) -> Verdict {
         if self.fingerprints.iter().any(|expected| expected == fp) {
-            log.verbose(&format!("the {kind} host key of '{}' is {fp}, as --host-key-fingerprint names it", self.name));
+            log.verbose(&format!("the {kind} host key of '{}' is {fp}, the one that was given for it", self.name));
             return Verdict::Accept;
         }
         Verdict::Reject(format!(
-            "the {kind} host key of '{}' is {fp}, and --host-key-fingerprint names {}. Refusing to connect.",
+            "the {kind} host key of '{}' is {fp}, and the one given for it is {}. Refusing to connect.",
             self.name,
             self.fingerprints.join(", ")
         ))
@@ -265,7 +269,11 @@ impl Policy {
     fn record(&self, key: &PublicKey, kind: &str, fp: &str, log: &Log) -> Verdict {
         let Some(path) = self.user_files.first() else {
             let why = self.no_user_file.unwrap_or("no known_hosts file is configured");
-            log.info(&not_recorded(&self.name, kind, fp, &NotRecorded::NoFile(why)));
+            let line = not_recorded(&self.name, kind, fp, &NotRecorded::NoFile(why));
+            match why {
+                ANY_KEY => log.verbose(&line),
+                _ => log.info(&line),
+            }
             return Verdict::Accept;
         };
         match known_hosts::append(path, &self.name, key) {
@@ -294,18 +302,18 @@ impl Policy {
 
 /// The fingerprints of `--host-key-fingerprint`, `SHA256:B64[,...]` as
 /// `ssh-keygen -l` prints them (T-031): each is a digest of 32 bytes, and a
-/// value that is not is refused before anything connects.
-pub fn parse_fingerprints(value: &str) -> Result<Vec<String>, String> {
+/// value that is not is refused before anything connects, in the name of `flag`.
+pub fn parse_fingerprints(flag: &str, value: &str) -> Result<Vec<String>, String> {
     use base64::Engine;
     let mut out = Vec::new();
     for item in value.split(',').map(str::trim) {
-        let body = item.strip_prefix("SHA256:").ok_or_else(|| {
-            format!("--host-key-fingerprint: '{item}' is not SHA256:B64, as ssh-keygen -l prints a fingerprint")
-        })?;
+        let body = item
+            .strip_prefix("SHA256:")
+            .ok_or_else(|| format!("{flag}: '{item}' is not SHA256:B64, as ssh-keygen -l prints a fingerprint"))?;
         let body = body.trim_end_matches('=');
         match base64::engine::general_purpose::STANDARD_NO_PAD.decode(body) {
             Ok(digest) if digest.len() == 32 => out.push(format!("SHA256:{body}")),
-            _ => return Err(format!("--host-key-fingerprint: '{item}' is not the base64 of a SHA-256 digest")),
+            _ => return Err(format!("{flag}: '{item}' is not the base64 of a SHA-256 digest")),
         }
     }
     Ok(out)
@@ -455,10 +463,10 @@ mod tests {
     #[test]
     fn pinned_fingerprint_values_are_digests_of_32_bytes() {
         let one = "SHA256:JfDOvc6FaJOB34ANs+ou385/Kh+mMQhnUx0gHXVAfUI";
-        assert_eq!(parse_fingerprints(one).unwrap(), [one]);
-        assert_eq!(parse_fingerprints(&format!("{one}=")).unwrap(), [one], "padding is dropped");
+        assert_eq!(parse_fingerprints("--x", one).unwrap(), [one]);
+        assert_eq!(parse_fingerprints("--x", &format!("{one}=")).unwrap(), [one], "padding is dropped");
         for bad in ["", "SHA256:", "SHA256:abc", "sha256:JfDOvc6FaJOB34ANs+ou385/Kh+mMQhnUx0gHXVAfUI", "MD5:aa"] {
-            assert!(parse_fingerprints(bad).is_err(), "{bad:?}");
+            assert!(parse_fingerprints("--x", bad).is_err(), "{bad:?}");
         }
     }
 

@@ -128,11 +128,11 @@ pub(super) fn explicit(args: &super::args::SshArgs, destination: &mut Options) -
         if let Some(key) = args.jump_host_key.as_deref() {
             hop.user_known_hosts.clear();
             hop.global_known_hosts.clear();
-            hop.no_user_known_hosts = Some("the carrier has its own host key rule");
+            hop.no_user_known_hosts = Some(podssh_ssh::hostkey::ANY_KEY);
             hop.strict_host_key_checking = if key == "any" {
                 StrictHostKeyChecking::No
             } else {
-                hop.host_key_fingerprints = podssh_ssh::hostkey::parse_fingerprints(key)?;
+                hop.host_key_fingerprints = podssh_ssh::hostkey::parse_fingerprints("--jump-host-key", key)?;
                 StrictHostKeyChecking::Yes
             };
         }
