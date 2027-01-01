@@ -61,7 +61,7 @@ pub struct NewFiles(Arc<Mutex<BTreeMap<String, Option<u32>>>>);
 
 /// The permission bits that a server told of a file. One that knows none can
 /// say 0, which would shut the file to its owner too: it told none.
-fn said(permissions: Option<u32>) -> Option<u32> {
+pub(super) fn said(permissions: Option<u32>) -> Option<u32> {
     permissions.map(|bits| bits & 0o7777).filter(|bits| *bits != 0)
 }
 

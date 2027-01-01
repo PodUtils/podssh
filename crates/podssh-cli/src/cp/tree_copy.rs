@@ -17,10 +17,11 @@
 //! its pattern, and counted for the summary (T-475); a dry run of `podssh
 //! run` plans only what its copy would change.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use podssh_ssh::sftp::{FileAttributes, Sftp};
+use podssh_ssh::sftp::Sftp;
 use podssh_ssh::Log;
 
 use super::clobber::{self, Skip};
@@ -35,7 +36,8 @@ use super::session::shown;
 use super::transfer::{self, Failed, Side};
 use super::tree::{self, Item, Special, Tree};
 use super::tree_conn::{flush, Conn, Linked, Waiting};
-use super::tree_items::{far_dir, far_link, remove_local, same_far, second_name};
+use super::tree_dirs;
+use super::tree_items::{far_dir, remove_local, second_name};
 use super::Outcome;
 use crate::exitmap::Fault;
 
@@ -162,6 +164,9 @@ pub async fn copy(
         let why = format!("{name}: a directory goes over SFTP, and this server has none");
         return failed(outcome, log, name, Failed::new(Fault::RelayUnreachable, why));
     }
+    if !tree.dry_run {
+        conn.begin(source, dest, shape);
+    }
     match (source, dest) {
         (Operand::Local(src), Operand::Remote(dst)) => {
             up(conn, src, dst, many, tree, log, shape, moving, outcome).await
@@ -227,6 +232,16 @@ async fn up(
     let (batching, mut batch) = (conn.batches(shape), Waiting::new());
     // Each directory that could not be made: what it holds is not tried.
     let mut lost: Vec<String> = Vec::new();
+    // The far directories, and the looks at what is there, many at once (T-1309).
+    let (mut made, mut unchanged, mut links) = (HashMap::new(), HashSet::new(), Vec::new());
+    if let Some(sftp) = conn.sftp() {
+        if !tree.dry_run {
+            made = tree_dirs::make(sftp, &root, &items).await;
+        }
+        if tree.changed_only {
+            unchanged = tree_dirs::unchanged(sftp, src, &root, &items).await.into_iter().collect();
+        }
+    }
     for item in &items {
         if under(&lost, tree::rel_of(item)) {
             continue;
@@ -244,24 +259,25 @@ async fn up(
                     continue;
                 }
                 let Some(sftp) = conn.sftp() else { return };
-                let there = matches!(sftp.lstat(&target).await, Ok(attrs) if attrs.is_dir());
-                // One that is private is so from its first moment.
-                let attrs = FileAttributes { permissions: stamp.while_filled(), ..FileAttributes::default() };
-                let made = if there { Ok(()) } else { sftp.mkdir(&target, attrs).await };
-                if let Err(e) = made {
-                    clean = false;
-                    let why = far_dir_failed(sftp, &target, e).await;
-                    failed(outcome, log, target.clone(), why);
-                    lost.push(rel.clone());
-                    continue;
-                }
+                let there = match made.remove(rel) {
+                    Some(Ok(there)) => there,
+                    Some(Err(e)) => {
+                        clean = false;
+                        let why = far_dir_failed(sftp, &target, e).await;
+                        failed(outcome, log, target.clone(), why);
+                        lost.push(rel.clone());
+                        continue;
+                    }
+                    // Not tried, as the one above it failed.
+                    None => continue,
+                };
                 dirs.push((target, if there { stamp.for_present(shape.keep) } else { *stamp }));
             }
             Item::File { rel } => {
                 let from = local_join(Path::new(src), rel).display().to_string();
                 let target = remote_join(&root, rel);
                 // The look only reads, so a dry run makes it too (T-475).
-                if tree.changed_only && same_far(conn.sftp(), &from, &target).await {
+                if unchanged.contains(rel) {
                     outcome.unchanged += 1;
                     if !tree.dry_run {
                         gauge::passed();
@@ -333,17 +349,7 @@ async fn up(
                     outcome.planned.extend(dry::link_plan(from, target, names.clone(), there, shape.clobber));
                     continue;
                 }
-                let Some(sftp) = conn.sftp() else { return };
-                match far_link(sftp, &target, names, shape.clobber).await {
-                    Ok(None) => {}
-                    Ok(Some(skip)) => {
-                        kept(outcome, log, local_join(Path::new(src), rel).display().to_string(), &target, skip)
-                    }
-                    Err(e) => {
-                        clean = false;
-                        failed(outcome, log, target, transfer::from_sftp(e, Side::Destination));
-                    }
-                }
+                links.push((local_join(Path::new(src), rel).display().to_string(), target, names.clone()));
             }
             Item::Special { rel, kind } => {
                 let from = local_join(Path::new(src), rel).display().to_string();
@@ -362,23 +368,35 @@ async fn up(
             }
         }
     }
+    if !links.is_empty() {
+        let Some(sftp) = conn.sftp() else { return };
+        for (from, target, made) in tree_dirs::links(sftp, links, shape.clobber).await {
+            match made {
+                Ok(None) => {}
+                Ok(Some(skip)) => kept(outcome, log, from, &target, skip),
+                Err(e) => {
+                    clean = false;
+                    failed(outcome, log, target, transfer::from_sftp(e, Side::Destination));
+                }
+            }
+        }
+    }
     if !flush(conn, &mut batch, &mut linked, log, shape, outcome, &mut clean).await {
         return;
+    }
+    if clean {
+        conn.end();
     }
     // Each directory's mode, and what -p and --owner keep, after its files,
     // the deepest first; one that the server refuses is said.
     if let Some(sftp) = conn.sftp() {
-        for (dir, stamp) in dirs.iter().rev() {
-            if let Err(f) = meta::set_far(sftp, dir, stamp, shape.keep, log).await {
-                log.info(&f.message);
-            }
-        }
+        tree_dirs::stamp(sftp, &dirs, shape.keep, log).await;
     }
     // --delete: what the target has and the source lacks; it goes at the end
     // of the run, once each copy of it succeeded (T-144).
     if tree.delete {
         if let Some(sftp) = conn.sftp() {
-            let (mut target, _) = tree::walk_far(sftp, &root, &Tree { follow: false, ..tree.clone() }, false).await;
+            let (mut target, _) = super::tree_walk::walk_far(sftp, &root, &Tree { follow: false, ..tree.clone() }, false).await;
             note_unnamed(&target, |rel| remote_join(&root, rel), log);
             clobber::protect(&mut target, shape.clobber);
             for item in tree::to_delete(&items, &target) {

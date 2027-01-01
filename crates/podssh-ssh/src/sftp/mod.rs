@@ -111,6 +111,8 @@ pub struct Sftp {
     extensions: BTreeMap<String, String>,
     read_len: u32,
     write_len: u32,
+    /// The files that the server keeps open for one session, when it says so.
+    handles: Option<u64>,
 }
 
 impl std::fmt::Debug for Sftp {
@@ -231,15 +233,16 @@ impl Sftp {
             )));
         }
         let extensions: BTreeMap<String, String> = version.extensions.into_iter().collect();
-        let (mut read_len, mut write_len) = (CHUNK, CHUNK);
+        let (mut read_len, mut write_len, mut handles) = (CHUNK, CHUNK, None);
         if extensions.contains_key("limits@openssh.com") {
             let named = within(limits.metadata, "the server's limits", raw.limits()).await?;
             let fit = |n: u64| if n == 0 { CHUNK } else { n.min(u64::from(MAX_CHUNK)) as u32 };
             read_len = fit(named.max_read_len);
             write_len = fit(named.max_write_len);
+            handles = Some(named.max_open_handles).filter(|n| *n > 0);
             raw.set_limits(named.into());
         }
-        Ok(Sftp { raw, gone, limits, extensions, read_len, write_len })
+        Ok(Sftp { raw, gone, limits, extensions, read_len, write_len, handles })
     }
 
     /// The extensions that the server named, with their versions.
@@ -255,6 +258,11 @@ impl Sftp {
     /// The size of each write: the server's limit, else [`CHUNK`].
     pub fn write_len(&self) -> u32 {
         self.write_len
+    }
+
+    /// The files open at once that the server takes, when it told a number.
+    pub fn open_files(&self) -> Option<u64> {
+        self.handles
     }
 
     /// The limits of this session: another of the same connection takes

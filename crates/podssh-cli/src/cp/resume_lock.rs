@@ -11,12 +11,12 @@ use pod_core::lock::{FileLock, Mode};
 /// still held, so that no empty lock file stays in the cache (T-1129); a
 /// holder that took the lock of a file gone so checks its name again.
 #[derive(Debug)]
-pub(super) struct SideLock(FileLock);
+pub(in crate::cp) struct SideLock(FileLock);
 
 impl SideLock {
     /// Its file goes while it is ours: once removed, the name may be the
     /// file of another run, which stays. Windows removes no open file.
-    pub(super) fn unlink(&self) {
+    pub(in crate::cp) fn unlink(&self) {
         if still_named(&self.0) {
             let _ = std::fs::remove_file(self.0.path());
         }
@@ -53,7 +53,7 @@ static HELD: Mutex<BTreeMap<PathBuf, Weak<SideLock>>> = Mutex::new(BTreeMap::new
 /// The lock of the side file `side` in the first of `dirs` that is there:
 /// `None` while another holder has it; no lock where none can be taken,
 /// and the copy then goes on as before.
-pub(super) fn held(dirs: &[PathBuf], side: &str) -> Option<Option<Arc<SideLock>>> {
+pub(in crate::cp) fn held(dirs: &[PathBuf], side: &str) -> Option<Option<Arc<SideLock>>> {
     let Some(dir) = dirs.iter().find(|dir| dir.is_dir()) else { return Some(None) };
     let path = dir.join(format!("{side}.lock"));
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());

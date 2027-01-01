@@ -28,6 +28,8 @@ pub(crate) mod chunks;
 pub mod clobber;
 pub mod delta;
 pub(crate) mod digest;
+// The files that an earlier run of the same command did (T-1309).
+mod earlier;
 // A dry run's plan (T-924, T-934).
 pub mod dry;
 mod finish;
@@ -37,6 +39,8 @@ pub mod in_place;
 mod inbox;
 // Where several sources go (T-935).
 mod into;
+// What a copy of many files has done, for the same command again (T-1309).
+mod journal;
 mod lanes;
 pub(crate) mod link;
 pub mod meta;
@@ -57,6 +61,8 @@ pub(crate) mod result;
 pub(crate) mod resume;
 pub(crate) mod session;
 mod signals;
+// Many small files at once over one SFTP session (T-1309).
+mod small;
 // A destination that is a device or a FIFO: written into, never replaced
 // (T-1038).
 pub(crate) mod special;
@@ -66,8 +72,11 @@ pub(crate) mod transfer;
 pub mod tree;
 pub(crate) mod tree_conn;
 mod tree_copy;
+// The far directories and links of a tree, many at once (T-1309).
+mod tree_dirs;
 mod tree_down;
 mod tree_items;
+mod tree_walk;
 // The words of the lines: the system's, a bound, the partial copies (T-929,
 // T-931).
 pub(crate) mod words;
@@ -333,10 +342,10 @@ fn run_copy(
     plan.dry_run = args.dry_run;
     let keep = meta::Keep { times: args.preserve, owner: args.owner, sparse: args.sparse };
     let shape = pipe::pipeline(None, None, &args.sftp_options).and_then(|pipe| {
-        let (files, tasks) = pipe::at_once(args.parallel.as_deref())?;
+        let (files, tasks, small) = pipe::at_once(args.parallel.as_deref())?;
         let (inplace, suffix) = (args.inplace, args.suffix.as_deref());
         let clobber = clobber::of(args.no_clobber, args.update, args.backup, suffix, inplace)?;
-        Ok(pipe::Shape { pipe, files, tasks, delta: args.delta, keep, inplace, mode: None, clobber })
+        Ok(pipe::Shape { pipe, files, tasks, small, delta: args.delta, keep, inplace, mode: None, clobber })
     });
     plan.shape = match shape {
         Ok(shape) => shape,

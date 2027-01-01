@@ -84,7 +84,7 @@ pub(super) async fn session(
                     break;
                 }
                 let moving = after == After::Remove;
-                let (dest, mut conn) = (&plan.destination, Conn::Again { link: &mut link, resolved });
+                let (dest, mut conn) = (&plan.destination, Conn::Again { link: &mut link, resolved, journal: Default::default() });
                 tree_copy::copy(&mut conn, source, dest, many, tree, log, plan.shape, moving, &mut outcome).await;
                 if link.is_none() {
                     break;
@@ -143,7 +143,14 @@ async fn pool(
         return link.is_some();
     }
     let files: Vec<(Operand, Operand)> = std::mem::take(waiting);
-    let answers = lanes::files(link, resolved, &files, true, log, shape).await;
+    let mut conn = Conn::Again { link, resolved, journal: Default::default() };
+    let all: Vec<String> = files.iter().map(|(source, _)| shown(source)).collect();
+    conn.begin(&Operand::Local(all.join("\0")), &files[0].1, shape);
+    let Conn::Again { link, journal, .. } = &mut conn else { unreachable!("made above") };
+    let answers = lanes::files(link, resolved, &files, true, log, shape, journal).await;
+    if answers.iter().all(|answer| matches!(answer, Some(Ok(_)))) {
+        std::mem::take(journal).finish();
+    }
     for ((source, _), answer) in files.iter().zip(answers) {
         // None: no connection was left to try it.
         if let Some(answer) = answer {

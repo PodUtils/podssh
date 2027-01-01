@@ -25,6 +25,9 @@ pub struct Shape {
     /// The chunks of one file of more than one chunk that go at once: more
     /// than 1 only with `--parallel`.
     pub tasks: usize,
+    /// The small files that go at once over the connection's own session
+    /// (T-1309); 0 for a road of its own for each file, as with `--parallel`.
+    pub small: usize,
     /// Only the blocks that changed, over an older version (T-142).
     pub delta: bool,
     pub keep: Keep,
@@ -45,6 +48,7 @@ impl Default for Shape {
             pipe: Pipeline::default(),
             files: 1,
             tasks: 1,
+            small: 0,
             delta: false,
             keep: Keep::default(),
             inplace: false,
@@ -77,12 +81,12 @@ pub fn tasks(text: Option<&str>) -> Result<usize, String> {
 
 /// The files at once and the chunks of one file, from `--parallel K` (T-474):
 /// K each when it is given, so `--parallel 1` copies one at a time; else
-/// [`FILES_AT_ONCE`] files, and a large file in one stream, as no
-/// measurement through the live relay shows that chunks gain by default.
-pub fn at_once(text: Option<&str>) -> Result<(usize, usize), String> {
+/// [`FILES_AT_ONCE`] files, a large file in one stream, and the small files as
+/// many at once as the way takes (T-1309), the third number.
+pub fn at_once(text: Option<&str>) -> Result<(usize, usize, usize), String> {
     match text {
-        None => Ok((FILES_AT_ONCE, 1)),
-        Some(_) => tasks(text).map(|k| (k, k)),
+        None => Ok((FILES_AT_ONCE, 1, super::small::MOST)),
+        Some(_) => tasks(text).map(|k| (k, k, 0)),
     }
 }
 
@@ -172,9 +176,9 @@ mod tests {
 
     #[test]
     fn with_no_parallel_files_go_at_once_and_a_large_file_in_one_stream() {
-        assert_eq!(at_once(None), Ok((FILES_AT_ONCE, 1)));
-        assert_eq!(at_once(Some("1")), Ok((1, 1)), "the user chose one at a time");
-        assert_eq!(at_once(Some("8")), Ok((8, 8)));
+        assert_eq!(at_once(None), Ok((FILES_AT_ONCE, 1, super::super::small::MOST)));
+        assert_eq!(at_once(Some("1")), Ok((1, 1, 0)), "the user chose one at a time");
+        assert_eq!(at_once(Some("8")), Ok((8, 8, 0)));
         assert!(at_once(Some("0")).is_err());
         // The row of --parallel names the default that the code takes.
         let row = crate::flags::CP_FLAGS.iter().find(|r| r.long == "parallel").expect("the row of --parallel");
