@@ -1642,7 +1642,7 @@ The image is pushed, and the job ends before it attests it and writes its digest
 ## Premise
 
 - Measured, 2026-12-29: `cannot overwrite digest`. `docker create --platform` by the digest of the index fails on the runner for the second
-  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:778`).
+  platform, which `scripts/pull-image.sh:19` already tells. The job is `image` (`.github/workflows/release.yml:790`).
 - Read from the registry: all four platforms hold the released files. A new run of the job takes the workflow of the tag and fails the same way.
 
 ## Approach
@@ -1664,6 +1664,10 @@ that step out. The early logout is gone. Next: the tag run of the next release s
 A new run of the tag's job cannot repair the images of `v1.1.0-beta.5`, as it takes the workflow of the tag. A workflow of its own on `main`
 could: it compares the images with the published files, as `scripts/check-image.sh` does, and then attests their digest. Its signer is then
 that workflow and not `release.yml`, which the release page would have to say.
+
+2026-12-31: that workflow is `.github/workflows/image-attest.yml`, by hand on `main` with the tag as input. It also asks that each published
+file has its provenance from `release.yml` at the tag, and that each image holds what `packaging/ghcr/Dockerfile` makes and no more
+(`scripts/check-image-shape.sh`). The two checks of an image ran on a Linux host against a local registry. The workflow has not run.
 
 # T-1394: The release files are built with two versions of Rust
 
@@ -1707,7 +1711,7 @@ Who checks a download by `SHA256SUMS` learns nothing about `THIRD-PARTY-LICENSES
 ## Premise
 
 - Measured, 2026-12-30: `v1.1.0-beta.5` has 17 files and 13 lines in `SHA256SUMS`. Without a line are these two, `SHA256SUMS` itself and its
-  signature. The line that writes it names `podssh-*` and `release-index.json` alone (`.github/workflows/release.yml:635`).
+  signature. At `f2c296501`, line 635 of `.github/workflows/release.yml` named `podssh-*` and `release-index.json` alone.
 - podcrates says that the same is true for podnet.
 
 ## Approach
@@ -1719,6 +1723,12 @@ before the sums then, or the notes say why it has no line.
 
 A dry run of `.github/workflows/release.yml` compares the names in `SHA256SUMS` with the files that it would publish, and fails for one that
 is missing and not on the list of two.
+
+2026-12-31, not yet in a run at GitHub. `.github/workflows/release.yml` writes the body (and `CHANGES.md`) and the provenance before
+`SHA256SUMS`; the sums and `release-index.json` name each file. `scripts/check-sums-names.sh` compares the names with the files, also in a
+dry run. `.github/workflows/release-proofs.yml` asks for the lines from `v1.1.0-beta.6` on. The `podssh update` of `v1.1.0-beta.5` and the
+installer look up single lines, so more lines do not stop them (read in pod-release `v0.100.0` and in the installer's core, not run).
+`pod-release` refuses a line that the index does not name, so the index names the files too. Tried on a Linux host with small files.
 
 # T-1443: update swaps the binary with no check of the installed services
 

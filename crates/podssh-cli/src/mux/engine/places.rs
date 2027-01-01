@@ -4,6 +4,7 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use podssh_ssh::warm::sessions::{self, Russh};
 use podssh_ssh::warm::upstream::{self, Refused};
 
@@ -14,10 +15,13 @@ use super::link::Link;
 use super::pool::{Ssh, WarmConn, Warmer};
 use super::sent::{Receipt, Sent};
 use super::silent::{kept, silence};
+use crate::mux::home::pending::{Pending, Written};
 
 /// The place of a session, as its client holds it, and its connection.
 pub(super) struct Held {
-    pub pending: Option<crate::mux::home::pending::Pending>,
+    /// Its id on its way to the disk, and there.
+    pub written: Option<Written>,
+    pub pending: Option<Pending>,
     pub deadline: Option<tokio::time::Instant>,
     pub _command: super::pool::answered::Command,
     pub id: Option<String>,
@@ -31,6 +35,15 @@ pub(super) struct Held {
 }
 
 impl upstream::Place for Held {
+    fn ready(&mut self) -> BoxFuture<'_, Result<(), Refused>> {
+        Box::pin(async {
+            if let Some(written) = self.written.take() {
+                self.pending = Some(written.done().await?);
+            }
+            Ok(())
+        })
+    }
+
     fn admit(&mut self) -> Result<(), Refused> {
         if self.deadline.is_some_and(|at| at <= tokio::time::Instant::now()) {
             return Err(expired());
@@ -73,7 +86,7 @@ impl upstream::Place for Held {
         kept(&self.conn)
     }
 
-    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
+    fn check(&self) -> BoxFuture<'_, Result<upstream::Permission, Refused>> {
         Box::pin(self.gate.permission())
     }
 
@@ -107,7 +120,7 @@ impl upstream::Place for Stream {
         kept(&self.conn)
     }
 
-    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
+    fn check(&self) -> BoxFuture<'_, Result<upstream::Permission, Refused>> {
         Box::pin(async {
             let permission = self.gate.permission().await?;
             if self.sent.is_shut() {
@@ -133,7 +146,7 @@ pub(super) struct Listener {
 }
 
 impl upstream::Place for Listener {
-    fn check(&self) -> futures_util::future::BoxFuture<'_, Result<upstream::Permission, Refused>> {
+    fn check(&self) -> BoxFuture<'_, Result<upstream::Permission, Refused>> {
         Box::pin(self.gate.permission())
     }
 

@@ -4867,17 +4867,17 @@ podssh node
   target over 65,507 bytes is dropped, and the node says how many when the flow
   ends.
 
-  The node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the
-  pair: stopped, expired, refused, or served by another node; each has its code
-  in EXIT STATUS. A pair lives 72 hours at most: the node says its expiry 24
-  hours, 6 hours and 1 hour before it, with the command that makes the next
-  pair. That command is podssh relay pair NAME (see podssh relay). At the
-  expiry the node goes on with the pair stored under NAME since, if one expires
-  later; else it exits 77. A node of --pair-file needs a new FILE and a new
-  start. Where its relay renews pairs (podssh relay serve), the node renews its
-  own at the start of its last 24 hours instead. Then it tries each hour until
-  a renewal took, with its tokens the same, and says each renewal; the store
-  keeps the new expiry, and the lines above are said only where the relay
+  A pair-only node runs until Ctrl-C or SIGTERM (exit 0), or until the relay
+  ends the pair: stopped, expired, refused, or served by another node; each has
+  its code in EXIT STATUS. A pair lives 72 hours at most: the node says its
+  expiry 24 hours, 6 hours and 1 hour before it, with the command that makes
+  the next pair. That command is podssh relay pair NAME (see podssh relay). At
+  the expiry the node goes on with the pair stored under NAME since, if one
+  expires later; else it exits 77. A node of --pair-file needs a new FILE and a
+  new start. Where its relay renews pairs (podssh relay serve), the node renews
+  its own at the start of its last 24 hours instead. Then it tries each hour
+  until a renewal took, with its tokens the same, and says each renewal; the
+  store keeps the new expiry, and the lines above are said only where the relay
   renews none. A stopped node deletes the stored pair only while it is the
   node's own. A broken connection to the relay is made again, and a line says
   how it ended: the relay is restarting (1012, as podssh relay serve closes
@@ -4957,23 +4957,48 @@ podssh node
   a person's) ends at once with 0. It says so only on a terminal. A lock that
   this file system cannot take is said, and the run goes on without one.
 
+  When podssh node or podssh serve NAME has several roads, they start together,
+  and the first one that registers makes the node ready. The line starting
+  comes first, with the roads that it tries. The line serving comes with the
+  first road that stands, as a client can reach the node from there on. The
+  ready: line lists the pair, DERP, iroh or serve's tunnel as online,
+  connecting or ended, with a reason for each that is down. Online means
+  registered. The door is the same on each road, and is read at each login. The
+  roads share one keeper, so a session can resume on a road that joined later.
+  A road that is down is tried again by itself. The wait is 2 s, then twice as
+  long each time, to 5 minutes, each one drawn from its half up. While no road
+  stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The
+  pair keeps its own pace, 45 s at most. Only a relay that refuses it for load
+  (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks,
+  transit and croc, start once the pair and DERP had their first attempt. They
+  have 30 s for a session, which makes the node ready. A final refusal of the
+  edge ends the tunnel. With that road alone serve exits 0, and a new start
+  reads its credentials again. A Retry-After of the API is kept whole, and the
+  edge's to 5 minutes. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag gives 64. A
+  CA file or a proxy that the iroh road cannot use gives 78. After an upgrade
+  in place the node stays, and tries its roads again.
+
   With --iroh, in a build with the feature iroh, as each release binary is, the
   node serves TARGET over the iroh road, with no pair: QUIC between keys,
   through an iroh relay and HTTPS_PROXY, and directly when UDP works. The
-  relays are n0's public ones, or those of --iroh-relay, and the first that
-  answers is the node's (see THE RELAY). The node's key is the same on both
-  roads (see above); --iroh-key and --iroh-ephemeral are --key and
+  relays are those of the built-in list, or of --iroh-relay. The first one that
+  answers and takes the node's session is the node's (see THE RELAY). A relay
+  that wants a token is passed over, with a line. The node's key is the same on
+  both roads (see above); --iroh-key and --iroh-ephemeral are --key and
   --ephemeral-key by their earlier names. When it starts, the node prints its
-  key's fingerprint and its ticket (iroh:...) on stderr, and a new ticket when
-  its home relay changes; a client dials the ticket with podssh ssh
-  iroh:TICKET. On n0's relays, the node also keeps a record of its roads at
-  n0's server of pkarr: its home relay and, with --derp, its DERP home. A
-  client with an older ticket, or with the node's key alone, finds them there
-  (see iroh record in THE RELAY). When the pair NAME is stored and good, or
-  --pair-file gives one, the node serves the pair's road too. One keeper of
-  sessions serves both: a session resumes on either road, and podssh ssh
-  node://NAME --iroh-ticket TICKET races them. When the pair's road ends, the
-  node says why, and the iroh road goes on.
+  key's fingerprint on stderr. Its ticket (iroh:...) follows once a relay took
+  the node, and a new one when its home relay changes; a client dials the
+  ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a
+  record of its roads at n0's server of pkarr: its home relay and, with --derp,
+  its DERP home. A client with an older ticket, or with the node's key alone,
+  finds them there (see iroh record in THE RELAY). When the pair NAME is stored
+  and good, or --pair-file gives one, the node serves the pair's road too. One
+  keeper of sessions serves both: a session resumes on either road, and podssh
+  ssh node://NAME --iroh-ticket TICKET races them. When the pair's road ends,
+  the node says why, and the iroh road goes on.
 
   A client of the iroh road gets in only when its key, or the key's
   fingerprint, is a line of the file of --allow. --iroh-allow is its earlier
@@ -5760,30 +5785,32 @@ podssh node
   leaves it, with its sessions: a node of the pair's road, with or without the
   transit road beside it. It holds too for a node of --iroh, --derp,
   --quick-tunnel, the Piping Server road or the OpenTunnel road. Where such a
-  node has the pair's road beside it, that road goes too. The node first runs
-  that binary once, as podssh --version with PODSSH_HANDOVER=probe, for 10 s at
-  most: a binary that does not start, or does not say that it takes a node's
-  sessions of this version, leaves the node as it is. A line says why. Else the
-  node stops its socket as a stop does, each session's close saying that the
-  node upgrades; each link of the resumable layer stops at a record's end, each
-  end-to-end channel between two messages; and the node becomes the new binary
-  in the same process (execve). It keeps the same pid, words, environment and
-  scope of systemd, so a supervisor of --restart or a service manager sees no
-  end. The new binary keeps each session as one whose link was lost, with its
-  offsets and its replay buffer. The session keeps its channel's keys and
-  nonces, its tokens of one leg, and the very TCP connection to TARGET. The new
-  binary then goes online; each client resumes on a new leg as after any loss,
-  and an sshd behind a roost never sees its connection end. The sessions' state
-  passes in anonymous memory, never a path: memfd on Linux, a POSIX shared
-  object unlinked at once on macOS, else a private file of the cache unlinked
-  at once. Their sockets stay open across the exec alone. Some sessions cannot
-  move: a UDP flow, a target in this process, a channel that does not stop
-  within 10 s. Such a session waits as an ended one. Its client's resume hears
-  the session's end with why; a session of --plain, which has no layer, ends at
-  the stop. A binary that does not start after the probe gives the sessions
-  back to this one, which serves on. Its lines say how many sessions went, and
-  the new binary's first lines how many it took. Each road's own connection is
-  made again by the new binary, as the same, so that each client finds the node
+  node has the pair's road beside it, that road goes too. A node started with
+  --detach declines an upgrade while its parent still waits for readiness. Ask
+  again once it is in the background. The node first runs that binary once, as
+  podssh --version with PODSSH_HANDOVER=probe, for 10 s at most: a binary that
+  does not start, or does not say that it takes a node's sessions of this
+  version, leaves the node as it is. A line says why. Else the node stops its
+  socket as a stop does, each session's close saying that the node upgrades;
+  each link of the resumable layer stops at a record's end, each end-to-end
+  channel between two messages; and the node becomes the new binary in the same
+  process (execve). It keeps the same pid, words, environment and scope of
+  systemd, so a supervisor of --restart or a service manager sees no end. The
+  new binary keeps each session as one whose link was lost, with its offsets
+  and its replay buffer. The session keeps its channel's keys and nonces, its
+  tokens of one leg, and the very TCP connection to TARGET. The new binary then
+  goes online; each client resumes on a new leg as after any loss, and an sshd
+  behind a roost never sees its connection end. The sessions' state passes in
+  anonymous memory, never a path: memfd on Linux, a POSIX shared object
+  unlinked at once on macOS, else a private file of the cache unlinked at once.
+  Their sockets stay open across the exec alone. Some sessions cannot move: a
+  UDP flow, a target in this process, a channel that does not stop within 10 s.
+  Such a session waits as an ended one. Its client's resume hears the session's
+  end with why; a session of --plain, which has no layer, ends at the stop. A
+  binary that does not start after the probe gives the sessions back to this
+  one, which serves on. Its lines say how many sessions went, and the new
+  binary's first lines how many it took. Each road's own connection is made
+  again by the new binary, as the same, so that each client finds the node
   where it was: the iroh road's endpoint and the DERP road's home under the
   same key, so the ticket stays; this holds also for a key of --ephemeral-key,
   which passes with the sessions; the same door of the Piping Server, as its
@@ -6012,6 +6039,8 @@ podssh node
         with --exit, none is needed.
 
   Options:
+    -v, --verbose
+        show why an iroh fallback relay was passed over.
     --relay-addr HOST=IP
         use IP for HOST instead of DNS, HOST=IP[,...]; also env
         PODSSH_RELAY_ADDR (for hosts with no DNS).
@@ -10342,13 +10371,14 @@ podssh status
   at_ms, pid, stale (true when the node wrote nothing for 90 s, so it stopped
   without a word), and roads: each road, pair, derp, tunnel or iroh, with its
   state (online; connecting, as its loop connects again; or ended), since_ms,
-  why, the line of the road that put it in that state, or null, and via, the
-  road's path, or null. A road's reconnect, or null, holds 409_since_ms, when
-  the relay first answered 409 to the pair's road, until it is online. The iroh
-  road is online while its endpoint holds a connection to a home relay. Its via
-  names that relay, and whether direct paths may take UDP. A node writes it at
-  each change and each 30 s, and removes it when it stops. The list is empty
-  when no node runs here.
+  why, the road's last word on why it is not online, or null, and via, the
+  road's path, or null. last_failure is the last reason why the road was not
+  online. It stays once the road is online, and is null before the first. A
+  road's reconnect, or null, holds 409_since_ms, when the relay first answered
+  409 to the pair's road, until it is online. The iroh road is online while its
+  endpoint holds a connection to a home relay. Its via names that relay, and
+  whether direct paths may take UDP. A node writes it at each change and each
+  30 s, and removes it when it stops. The list is empty when no node runs here.
 
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
@@ -12365,18 +12395,21 @@ podssh mux
   A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on
   Windows, can stand still: it is stopped, or this host is very busy. start,
   exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS,
-  and say so each 5 s. stop NAME of a machine of a home waits for 10 s. Before
-  submission a timeout gives 75 and no_answer. After submission a timeout
-  without an answer gives 255, sent true and kind unknown. They never say that
-  no mux runs, and start makes no second one.
+  and say so each 5 s. stop NAME of a machine of a home waits for 10 s. An exec
+  sends its command only after it answered the mux that it can go. Before that
+  answer a timeout gives 75 and no_answer. A mux that ends gives not_running
+  there. Both have sent false: nothing ran. After it, the end is 255, sent true
+  and kind unknown. A mux of podssh 1.1.0-beta.5 or older asks for no answer:
+  each wait there is unknown. They never say that no mux runs, and start makes
+  no second one.
 
   A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows,
   and add and change of a machine. A session start, direct channel open or
   remote listener request that observes FILE at its final check is refused
   before writer handoff. exec gives 77 with the first line of FILE, and its
   reason_code is locked. At most 200 characters of it are given. A FILE that is
-  empty or cannot be read within 250 ms locks too, and the reason says so.
-  Stock ssh through the mux shows the line on its stderr and gives 255. A later
+  empty or cannot be read within 2 s locks too, and the reason says so. Stock
+  ssh through the mux shows the line on its stderr and gives 255. A later
   rename cannot recall an accepted request. Existing streams and SFTP sessions
   can carry more work. What runs goes on, and the connection stays. Once FILE
   is gone the next command runs, with no restart. The path is made whole when
@@ -12617,12 +12650,15 @@ podssh mux
   is unknown. A command of a connection that is lost already is not waited for.
   A lock refusal has sent false and leaves no entry in remaining. A command on
   a silent connection is unknown. A process of an older podssh cannot drain.
-  That gives 75, and nothing is changed: run podssh mux restart first. A
-  process that was killed forgets its commands. Keep previous reports and exec
-  results. Never resend an unknown command. A drain covers this mux and its
-  reachable predecessors. Detached children can outlive an SSH session. Wait
-  for the end before starting or adding the name again. On 75 the daemon may
-  still serve it.
+  That gives 75, and nothing is changed: run podssh mux restart first. The home
+  keeps the ID of each command that is out, in one small file of a fixed size
+  for each machine. If the process dies, drain reports these IDs as unknown. On
+  a full disk commands go on, and such a drain counts them in unnamed. A home
+  that takes no change at all refuses the command with 75, reason_code
+  command_record and sent false. Never resend an unknown command. A drain
+  covers this mux and its reachable predecessors. Detached children can outlive
+  an SSH session. Wait for the end before starting or adding the name again. On
+  75 the daemon may still serve it.
 
   A NEW VERSION: put the new program in the place of the old one, then run
   podssh mux restart with it. On Windows a program that runs can be renamed,
@@ -13175,6 +13211,30 @@ podssh serve
   end-to-end channel proved, so --no-e2e turns that login off. With a net held,
   serve NAME starts with no authorized key: the rules ssh are then its only way
   in.
+
+  When podssh node or podssh serve NAME has several roads, they start together,
+  and the first one that registers makes the node ready. The line starting
+  comes first, with the roads that it tries. The line serving comes with the
+  first road that stands, as a client can reach the node from there on. The
+  ready: line lists the pair, DERP, iroh or serve's tunnel as online,
+  connecting or ended, with a reason for each that is down. Online means
+  registered. The door is the same on each road, and is read at each login. The
+  roads share one keeper, so a session can resume on a road that joined later.
+  A road that is down is tried again by itself. The wait is 2 s, then twice as
+  long each time, to 5 minutes, each one drawn from its half up. While no road
+  stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The
+  pair keeps its own pace, 45 s at most. Only a relay that refuses it for load
+  (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks,
+  transit and croc, start once the pair and DERP had their first attempt. They
+  have 30 s for a session, which makes the node ready. A final refusal of the
+  edge ends the tunnel. With that road alone serve exits 0, and a new start
+  reads its credentials again. A Retry-After of the API is kept whole, and the
+  edge's to 5 minutes. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag gives 64. A
+  CA file or a proxy that the iroh road cannot use gives 78. After an upgrade
+  in place the node stays, and tries its roads again.
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each

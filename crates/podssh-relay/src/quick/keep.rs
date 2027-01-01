@@ -29,6 +29,9 @@ use super::serve::{Ended, Step, CLOSE_GRACE, DRAIN, UNREGISTER_WAIT};
 /// most.
 pub const RETRY_FIRST: Duration = Duration::from_secs(1);
 pub const RETRY_MOST: Duration = Duration::from_secs(30);
+/// The longest wait that the edge's refusal for now gets: the tunnel can be a
+/// node's one door, and a wait of a day, or a wrong one, would shut it.
+pub const REFUSED_MOST: Duration = Duration::from_secs(300);
 /// How long the first connection's races may fail with no registration, also
 /// where a road reached the edge, before the node ends: its name would not
 /// work (T-1159).
@@ -129,7 +132,9 @@ fn after(ended: &Ended, wait: &mut Duration) -> Result<String, Gone> {
             Err(Gone::Refused(format!("the edge refused the tunnel's connection: {cause}{}", speaks(ended))))
         }
         Ended::Refused { cause, after, .. } => {
-            *wait = (*after).clamp(RETRY_FIRST, RETRY_MOST);
+            // The edge's own time, to a bound; one of none, or a short one,
+            // never makes the tries faster than the node's own backoff.
+            *wait = (*after).min(REFUSED_MOST).max(*wait);
             let secs = wait.as_secs();
             Ok(format!("the edge refused the connection for now ({cause}){}; trying again in {secs} s", speaks(ended)))
         }
@@ -143,7 +148,7 @@ async fn pause(wait: &mut Duration, end: &mut watch::Receiver<bool>) {
         () = tokio::time::sleep(*wait) => {}
         _ = end.wait_for(|end| *end) => {}
     }
-    *wait = (*wait * 2).min(RETRY_MOST);
+    *wait = wait.saturating_mul(2).min(RETRY_MOST);
 }
 
 /// How a connection that registered went.
@@ -374,4 +379,21 @@ where
     };
     let (kept, ()) = tokio::join!(first, second);
     kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_edge_s_wait_is_kept_to_a_bound_and_never_under_the_node_s_own() {
+        for (asked, own, kept) in [(0, 4, 4), (60, 1, 60), (300, 30, 300), (86_400, 1, 300)] {
+            let after_it = Duration::from_secs(asked);
+            let refused = Ended::Refused { cause: "busy".into(), retry: true, after: after_it };
+            let mut wait = Duration::from_secs(own);
+            let line = after(&refused, &mut wait).unwrap();
+            assert_eq!(wait, Duration::from_secs(kept));
+            assert!(line.ends_with(&format!("; trying again in {kept} s")), "{line}");
+        }
+    }
 }

@@ -205,6 +205,11 @@ impl Home {
         with(&self.base(Who::Machine(name)), ".off")
     }
 
+    /// The directory of the ids of its commands that are out.
+    pub fn pending(&self, name: &str) -> PathBuf {
+        with(&self.base(Who::Machine(name)), ".pending")
+    }
+
     /// Why the last take-over was given up.
     pub fn why(&self, who: Who) -> PathBuf {
         with(&self.base(who), ".why")

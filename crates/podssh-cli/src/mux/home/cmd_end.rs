@@ -39,6 +39,7 @@ pub async fn remove(home: &Home, name: &str, drain: Option<u64>, said: &mut Said
     for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
         place::remove(&file);
     }
+    let _ = std::fs::remove_dir(home.pending(&name));
     // A predecessor may still hold a shared lock on this inode.
     home.forget_failure(Who::Machine(&name));
     Ok(tell(said, &format!("{name} is removed"), json!({"applied": ended.ran}), &ended, drain))
@@ -100,6 +101,7 @@ async fn able(home: &Home, name: &str, drain: Option<u64>, bound: Duration) -> D
 struct Journal {
     _turn: pod_core::lock::FileLock,
     path: std::path::PathBuf,
+    pending: std::path::PathBuf,
     before: Left,
 }
 
@@ -113,15 +115,14 @@ impl Journal {
         let mut pending = before.clone();
         pending.unnamed = pending.unnamed.saturating_add(1);
         save(&path, &pending)?;
-        Ok(Self { _turn: turn, path, before })
+        Ok(Self { _turn: turn, path, pending: home.pending(name), before })
     }
 
     fn finish(self, mut ended: Ended) -> Done<Ended> {
         let mut left = self.before;
         if let Some(report) = ended.left.as_mut() {
             report.add(left);
-            let files = super::pending::collect(&self.path.with_extension("pending"), report)
-                .map_err(|e| Fail::config(place::said(&e)))?;
+            let files = super::pending::collect(&self.pending, report).map_err(|e| Fail::config(place::said(&e)))?;
             save(&self.path, report)?;
             for file in files {
                 place::remove(&file);
@@ -219,7 +220,7 @@ async fn end_in(
         let now = Instant::now();
         let mut request = drain::request(name, drained.saturating_duration_since(now));
         request["journaled"] = true.into();
-        let unnamed = |lost: bool| Left { rows: Vec::new(), unnamed: u64::from(lost) };
+        let unnamed = |lost: bool| Left::unnamed(u64::from(lost));
         match wire::ask(home, who, &request, until.saturating_duration_since(now)).await {
             Ok(answer) if wire::yes(&answer) => {
                 let mut left = Left::of(&answer);
@@ -261,7 +262,7 @@ fn predecessor(path: &std::path::Path) -> bool {
 
 /// `remaining` and `unnamed`, and the code: 79 where a drain leaves any.
 fn tell(said: &mut Said<'_>, line: &str, mut fields: Value, ended: &Ended, _drain: Option<u64>) -> i32 {
-    let left = ended.left.clone().unwrap_or_else(|| Left { rows: Vec::new(), unnamed: 1 });
+    let left = ended.left.clone().unwrap_or_else(|| Left::unnamed(1));
     let told = ended.left.as_ref().map(Left::value);
     for field in ["remaining", "unnamed"] {
         fields[field] = told.as_ref().map_or(Value::Null, |told| told[field].clone());

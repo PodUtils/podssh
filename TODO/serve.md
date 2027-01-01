@@ -50,7 +50,7 @@ core: the handshake, a host key that does not change, and key authentication.
    `$HOME/.ssh/authorized_keys`. Lines with options wait for T-114. No usable
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
-5. The verb: rows in `crates/podssh-cli/src/flags.rs:405-488` and
+5. The verb: rows in `crates/podssh-cli/src/flags.rs:412-495` and
    `crates/podssh-cli/src/positionals.rs:8-351`, an arm beside
    `crates/podssh-cli/src/dispatch.rs:406-408`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
@@ -3044,7 +3044,7 @@ no reason (`docs/target-environment.md:88-89`).
 ## Premise
 
 - Read: no source in `crates/` reads `SHELL` or selects a shell; `serve` is
-  not a verb (`crates/podssh-cli/src/flags.rs:405-488`). The line numbers in
+  not a verb (`crates/podssh-cli/src/flags.rs:412-495`). The line numbers in
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
@@ -6280,7 +6280,7 @@ and said its fingerprint ("made now"), then exited 78 "no pair is stored". A run
 - Read, at `b562ec9`: serve makes or reads its host key (line 295 of `crates/podssh-cli/src/serve.rs`) before
   `run_node` (line 331 of the same file), whose `prepare` looks for the pair (line 223 of
   `crates/podssh-cli/src/node.rs`). A node with no pair may still take a road unasked: DERP's with a door (Q50,
-  `crates/podssh-cli/src/node_derp.rs:76`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
+  `crates/podssh-cli/src/node_derp.rs:78`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
 
 ## Approach
 

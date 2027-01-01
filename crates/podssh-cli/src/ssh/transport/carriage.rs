@@ -40,25 +40,29 @@ struct Facts {
     /// A spare that takes over tries its handshake before the resume loop.
     spare: bool,
     window: Option<Instant>,
-    // A relay leg can keep its socket after the pipe to the layer closes.
-    legs: Vec<tokio::task::AbortHandle>,
-    closing: bool,
-    finished: bool,
 }
 
-impl Facts {
-    fn release_legs(&mut self) {
-        if self.closing && self.finished {
-            self.legs.drain(..).for_each(|leg| leg.abort());
+// The task owns even the losing legs of a race. A failed login may
+// return no Carriage, or cancel the task before its last line runs.
+struct Running {
+    link: Arc<Link>,
+    legs: std::cell::RefCell<Vec<tokio::task::AbortHandle>>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        for leg in self.legs.get_mut().drain(..) {
+            leg.abort();
         }
     }
 }
 
 /// Remember even a losing leg whose JoinHandle the race already let go.
 pub(crate) fn leg<T>(task: &tokio::task::JoinHandle<T>) {
-    here(|facts| {
-        facts.legs.retain(|leg| !leg.is_finished());
-        facts.legs.push(task.abort_handle());
+    let _ = HERE.try_with(|running| {
+        let mut legs = running.legs.borrow_mut();
+        legs.retain(|leg| !leg.is_finished());
+        legs.push(task.abort_handle());
     });
 }
 
@@ -81,11 +85,11 @@ impl Link {
 
 tokio::task_local! {
     /// The link of the road whose task runs.
-    static HERE: Arc<Link>;
+    static HERE: Running;
 }
 
 fn here(tell: impl FnOnce(&mut Facts)) {
-    let _ = HERE.try_with(|link| tell(&mut link.facts()));
+    let _ = HERE.try_with(|running| tell(&mut running.link.facts()));
 }
 
 /// The layer carries the session of `client` from now on, in a road's task:
@@ -154,10 +158,7 @@ impl Carrying {
                 let _ = tokio::time::timeout(super::CARRIAGE_WAIT, work).await;
             }
         };
-        HERE.scope(self.link.clone(), running).await;
-        let mut facts = self.link.facts();
-        facts.finished = true;
-        facts.release_legs();
+        HERE.scope(Running { link: self.link, legs: Default::default() }, running).await;
         let _ = self.ended.send(());
     }
 }
@@ -200,9 +201,6 @@ impl Carriage {
 
     /// The stream was cut. Give the layer time to send CLOSE on its own runtime.
     pub(crate) fn close(&mut self) {
-        let mut facts = self.link.facts();
-        facts.closing = true;
-        facts.release_legs();
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
@@ -291,5 +289,36 @@ mod tests {
                 assert_eq!(link.away(), Some(Away { lost, until }));
             })
             .await;
+    }
+
+    // A failed race returns no stream to the mux. Its guard can also abort
+    // the parent while it waits for a greeting, before there is a Cut.
+    #[tokio::test(start_paused = true)]
+    async fn a_race_that_hands_over_no_stream_releases_its_legs() {
+        use tokio::io::AsyncReadExt;
+        for cancel in [false, true] {
+            let (road, carrying) = Carriage::new();
+            let (sock, mut peer) = tokio::io::duplex(16);
+            let (started, ready) = oneshot::channel();
+            let task = tokio::spawn(carrying.run(async move {
+                let child = tokio::spawn(async move {
+                    let _sock = sock;
+                    std::future::pending::<()>().await;
+                });
+                leg(&child);
+                started.send(()).unwrap();
+                if cancel {
+                    std::future::pending::<()>().await;
+                }
+            }));
+            ready.await.unwrap();
+            if cancel {
+                task.abort();
+            }
+            drop(road);
+            assert_eq!(task.await.is_err(), cancel);
+            let eof = tokio::time::timeout(super::super::CARRIAGE_WAIT, peer.read(&mut [0])).await;
+            assert_eq!(eof.expect("the failed race left a relay socket open").unwrap(), 0);
+        }
     }
 }

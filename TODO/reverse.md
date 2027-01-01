@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8198`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8259`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -898,13 +898,13 @@ Measured on `3ee70dc`, offline: `podssh operator mynode` gives exit 70;
 `PODSSH_OFFLINE`); `podssh ssh -T node://lab true` gives `"//lab" is not a port` and exit 64.
 
 Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/ssh/hop.rs:30-103`).
-`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:280-348`).
+`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:274-346`).
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:919-922`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:288-298`); `HostKeyAlias` exists
-(`crates/podssh-cli/src/ssh/resolve.rs:398`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8194-8198`).
+(`crates/podssh-cli/src/ssh/resolve.rs:397`). `podssh ssh` uses the exit codes of OpenSSH, and
+`podssh proxy` sysexits (`docs/cli.md:8255-8259`).
 
 ## Approach
 
@@ -912,14 +912,14 @@ host, never the relay's name (`SECURITY.md:288-298`); `HostKeyAlias` exists
    `operator::run` (T-080) on stdin and stdout: a byte pipe as `podssh proxy`
    (`crates/podssh-cli/src/pipe/relay.rs:123-266`). stdout carries data only; never 0 without `ready`.
 2. `podssh ssh node://[user@]NAME`: `parse_hop` reads `node://` as it reads `ssh://`; add
-   `Transport::Node` (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
+   `Transport::Node` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`).
 3. For a node, `connect_and_run` opens the operator leg and waits for `ready` (T-080), then gives
    russh the raw stream. Do not give the leg to `relay_stream::spawn` as it is: reuse its pump after
    `ready`, with text frames read as control.
 4. Host keys: record and check the node's key under the name `node://NAME`, which no DNS name can be;
    `-o HostKeyAlias` still wins.
 5. Refuse by name a node as a `-J` hop, and `-W` through a node; record them for later.
-6. Flags: `--pair-file FILE` for `operator` and `ssh` (`crates/podssh-cli/src/flags.rs:116-304`,
+6. Flags: `--pair-file FILE` for `operator` and `ssh` (`crates/podssh-cli/src/flags.rs:116-311`,
    lines 418-419 at `3cbf215`). Update the manual's examples and notes, `docs/cli.md` (lines 62-75 at `3cbf215`) and `docs/reverse.md`.
 
 ## Decision
@@ -1510,7 +1510,7 @@ podbox has the same, on by default (`NodeChannel`, `OperatorChannel`). The manua
 # T-088: End-to-end encryption between two podssh ends
 
 **Source:** GitHub #18 (report on warren; read in the report, not verified here);
-`docs/design.md:1764-1770`, `:1893-1897`.
+`docs/design.md:1767-1773`, `:1896-1900`.
 **Category:** feature
 **Milestone:** backlog
 **Priority:** P2
@@ -1529,8 +1529,8 @@ Read: the relay sees the target, the time and volume of the traffic, and the sta
 connection; after the key exchange it sees only ciphertext (`SECURITY.md:21-31`). It can drop, delay
 or add frames (`SECURITY.md:33-36`).
 
-Read: the road between two podssh ends carries SSH, `cp`, `pipe` and chat (`docs/design.md:1764-1770`);
-for chat, the operator chose the roads, end to end encrypted, after M6 (`docs/design.md:1896-1898`).
+Read: the road between two podssh ends carries SSH, `cp`, `pipe` and chat (`docs/design.md:1767-1773`);
+for chat, the operator chose the roads, end to end encrypted, after M6 (`docs/design.md:1899-1901`).
 The resumable layer of M6 runs under SSH (`docs/design.md:785-909`).
 
 Read in the report (GitHub #18, not verified here): warren uses `Noise_IK_25519_ChaChaPoly_BLAKE2s`
@@ -1926,7 +1926,7 @@ Measured: `grep -rni sshsig crates scripts docs Cargo.toml` finds nothing (exit 
 tests of primitives (`PodUtils/podssh:crates/podssh-ws/tests/crypto_vectors.rs:125-159`,
 `PodUtils/podssh:crates/podssh-ws/tests/signatures.rs:29-172`); the comment's `crypto_vectors.rs:192` is not one. Read: the
 issue's "rule 8" is rule 6 (`docs/architecture.md:343-348`), and its "section 2" sentence about an allowlist of
-keys is in section 7 (`docs/design.md:1727-1728`). Read in the report (not verified here): syq signs a grant in a
+keys is in section 7 (`docs/design.md:1730-1731`). Read in the report (not verified here): syq signs a grant in a
 fixed namespace and redeems it at most once with `flock`, `O_EXCL`, `linkat` and `fsync` (lines 55 at `22c3b88` and
 1416-1492 of `greaber/syq:src/delegation.rs`). The reporter's correction: a signed grant leaks as a token does
 (lines 11-12 at `22c3b88`); signing buys scope, single use and non-repudiation, not safety after a leak.
@@ -2679,9 +2679,9 @@ documents works; the form that a user expects is missing.
   (`crates/podssh-ws/src/names.rs:41`). The issue's prefix `podssh ssh:` is not this code's,
   which writes `podssh proxy:` (`crates/podssh-cli/src/proxy.rs:167`); not reproduced.
 - Read: `operator NAME` is "the ProxyCommand of OpenSSH for a node"
-  (`crates/podssh-cli/src/man/notes_pair.rs:364-366`), and `pipe` takes `node:NAME`
+  (`crates/podssh-cli/src/man/notes_pair.rs:363-365`), and `pipe` takes `node:NAME`
   (`crates/podssh-cli/src/pipe/address.rs:32-33`); the about of `proxy` is "ProxyCommand form: a
-  byte pipe, not an SSH client" (`crates/podssh-cli/src/flags.rs:425`), with no word of a node.
+  byte pipe, not an SSH client" (`crates/podssh-cli/src/flags.rs:432`), with no word of a node.
 - Read: `proxy` takes other schemes of its own, each with no PORT: `cf://HOST`, and the roads of
   `iap://`, `eice://`, `warp://` and `tor://` (`crates/podssh-cli/src/proxy.rs:148-163`).
 
@@ -2801,7 +2801,7 @@ cannot set.
 - Read: the rows of `operator` are "a pipe, with no `--timeout`"
   (`crates/podssh-cli/src/flags/operator.rs` line 9 at `d629249`, before T-613 gave it one), and
   have no ConnectTimeout; `ssh` has one
-  (`crates/podssh-cli/src/flags.rs:174-175`).
+  (`crates/podssh-cli/src/flags.rs:181-182`).
 - Read: `operator`'s waits are 30 s for each request of the relay
   (`crates/podssh-cli/src/operator.rs:165`, `crates/podssh-cli/src/pairs.rs:18`) and 20 s for the
   node's `ready` (`PodUtils/podssh:crates/podssh-relay/src/reverse/operator.rs:59`); `proxy`'s, 20 s for each
@@ -4742,15 +4742,15 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
 2026-11-05 (the drafting agent of T-679), read in the tree of this draft:
 
 - The Premise holds: each node starts with the signal ignored
-  (`crates/podssh-cli/src/node_upgrade/mod.rs:158` says "libc::signal(libc::SIGUSR2, libc::SIG_IGN);"),
+  (`crates/podssh-cli/src/node_upgrade/mod.rs:166` says "libc::signal(libc::SIGUSR2, libc::SIG_IGN);"),
   and at `e2507f4` the nodes of the iroh, DERP, Piping Server and OpenTunnel roads waited for the stop of
   Ctrl-C alone, each with a keeper of its own, and the quick tunnel's with the keeper of `Layered::new`.
 - The Approach's "the handover's bytes are the same" holds for the sessions, but two roads need more of
   the run to connect again as the same. A key of `--ephemeral-key` is made anew at each start
   (`PodUtils/podssh:crates/podssh-relay/src/identity/file.rs:97` says "Place::Ephemeral => Ok(Key { identity:
   make(entropy)?, path: None, made: true }),"), and it is the iroh road's endpoint
-  (`crates/podssh-cli/src/node_iroh.rs:281` says "options.secret = Some(key.secret.clone());") and the DERP road's
-  key at its server (`crates/podssh-cli/src/node_derp.rs:184` says "let (secret, dial) =
+  (`crates/podssh-cli/src/node_iroh.rs:279` says "options.secret = Some(key.secret.clone());") and the DERP road's
+  key at its server (`crates/podssh-cli/src/node_derp.rs:201` says "let (secret, dial) =
   (Arc::new(Secret::of_node(identity)), dial::tls(trust.clone(), proxy.clone()));"): a new key is a new ticket. A quick tunnel's name is new at each
   request (`crates/podssh-cli/src/node_quick.rs:4` says "The name is new each run"), which the node made
   at each start before (`crates/podssh-cli/src/node_quick.rs:275` says "asked = api::request(&trust,
@@ -4832,8 +4832,8 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/node.rs:139-157` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
-- `crates/podssh-cli/src/ssh/resolve.rs:295-296` takes a node destination before a plain host. The only read of
-  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:321`,
+- `crates/podssh-cli/src/ssh/resolve.rs:293-294` takes a node destination before a plain host. The only read of
+  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:319`,
   on the branch of a plain host.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
@@ -5322,7 +5322,7 @@ a TCP `HOST:PORT` only, so the service needs a TCP bridge, and the bridge cannot
 - Read: the grant gets the caller's key and the route's name (`routes.rs:43`), so the node has both.
 - Read: `podssh pipe` has `unix-connect:PATH`, with abstract names on Linux and AF_UNIX on Windows
   (`crates/podssh-cli/src/pipe/unix.rs:1-12`); a connect is no listener (rule 2).
-- Read: the TARGET words of the node are `HOST:PORT` and `ROUTE=TARGET` (`crates/podssh-cli/src/node_args.rs:13`).
+- Read: the TARGET words of the node are `HOST:PORT` and `ROUTE=TARGET` (`crates/podssh-cli/src/node_args.rs:15`).
 
 ## Approach
 
@@ -5802,7 +5802,7 @@ node says "no client may connect over the iroh road", though the net's members m
   no `--allow` (`Verdict::Refused` with `allow` none is `Err`); a net of `--net-url` whose copy is too old refuses each
   key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:365`).
 - Read: `node` (`crates/podssh-cli/src/channel.rs:303`) said `who_may` before the net's line in each case; the iroh
-  node did the same (`crates/podssh-cli/src/node_iroh.rs:347`).
+  node did the same (`crates/podssh-cli/src/node_iroh.rs:311`).
 
 ## Approach
 
@@ -6862,7 +6862,7 @@ service (`podssh serve NAME --install`) then needs a human with a new pair.
 - Read: the node's end for `NameInUse` says "another node serves this pair (409), or the relay held this node's lost
   socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:472`). T-416 chose the 30 s
   so that a second node of a pair that serves ends soon with words that say why (`## Decision` of T-416).
-- Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:184` from the
+- Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:224` from the
   pair's lines; it has the state `connecting` and the last line, and no field for the 409.
 - Not measured here (the owner's lab): the hold at 210, 360 and 600 s. UNVERIFIED.
 

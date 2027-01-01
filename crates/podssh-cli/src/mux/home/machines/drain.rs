@@ -45,6 +45,7 @@ impl Machines {
             warm.shut().await;
         }
         sent.settled(until).await;
+        sent.written().await;
         let left = sent.left();
 
         let mine = |served: &Served| served.draining == 0 && Arc::ptr_eq(&served.sent, &sent);
@@ -110,7 +111,7 @@ impl Machines {
     /// The process before this one ended with no word of what it had sent.
     pub fn inherit_unnamed(&self) {
         let names: Vec<String> = self.all().keys().cloned().collect();
-        names.iter().for_each(|name| self.inherit(name, Left { rows: Vec::new(), unnamed: 1 }));
+        names.iter().for_each(|name| self.inherit(name, Left::unnamed(1)));
     }
 
     /// What [`Machines::inherit`] kept of `name`, once.

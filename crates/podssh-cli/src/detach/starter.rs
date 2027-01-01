@@ -32,6 +32,12 @@ const WAITING: u8 = 0;
 const READY: u8 = 1;
 const OVER: u8 = 2;
 
+/// A replacement keeps the detached streams. Only the first binary can
+/// answer the starter on the original pipe.
+pub(crate) fn awaiting_ready() -> bool {
+    crate::detach::is_child() && !crate::node_upgrade::took() && STANDS.load(Ordering::SeqCst) == WAITING
+}
+
 fn pipe() -> MutexGuard<'static, ()> {
     PIPE.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -13,6 +13,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+use crate::mux::home::pending::Records;
+
 /// The entries of lost commands that are kept; of the older ones only the
 /// number is.
 const LOST_MOST: usize = 1000;
@@ -75,12 +77,26 @@ impl Row {
 pub(in crate::mux) struct Left {
     pub rows: Vec<Row>,
     pub unnamed: u64,
+    /// The files of [`crate::mux::home::pending`] that hold no more than this.
+    pub files: Vec<String>,
 }
 
 impl Left {
+    /// Commands that nobody can name, and no other.
+    pub(in crate::mux) fn unnamed(unnamed: u64) -> Left {
+        Left { unnamed, ..Left::default() }
+    }
+
+    /// One that two processes know of, as its file went from one to the other,
+    /// is named once.
     pub(in crate::mux) fn add(&mut self, more: Left) {
-        self.rows.extend(more.rows);
+        for row in more.rows {
+            if row.running || !self.rows.iter().any(|known| known.id == row.id) {
+                self.rows.push(row);
+            }
+        }
         self.unnamed = self.unnamed.saturating_add(more.unnamed);
+        self.files.extend(more.files);
     }
 
     pub(in crate::mux) fn is_empty(&self) -> bool {
@@ -88,12 +104,15 @@ impl Left {
     }
 
     pub(in crate::mux) fn value(&self) -> Value {
-        json!({"remaining": self.rows.iter().map(Row::value).collect::<Vec<_>>(), "unnamed": self.unnamed})
+        let rows: Vec<_> = self.rows.iter().map(Row::value).collect();
+        json!({"remaining": rows, "unnamed": self.unnamed, "files": self.files})
     }
 
     pub(in crate::mux) fn of(value: &Value) -> Left {
         // A broken report cannot certify that the machine is clear.
-        let mut left = Left { rows: Vec::new(), unnamed: value["unnamed"].as_u64().unwrap_or(1) };
+        let mut left = Left::unnamed(value["unnamed"].as_u64().unwrap_or(1));
+        let files = value["files"].as_array().into_iter().flatten();
+        left.files = files.filter_map(|name| name.as_str().map(String::from)).collect();
         if let Some(rows) = value["remaining"].as_array() {
             for row in rows {
                 match Row::of(row) {
@@ -122,7 +141,8 @@ struct State {
 pub(in crate::mux) struct Sent {
     pub(super) retiring: watch::Sender<bool>,
     pub(super) retired: Option<super::gate::Retired>,
-    pub(in crate::mux) pending_dir: Option<std::path::PathBuf>,
+    /// Their ids on disk, in a home.
+    pub(in crate::mux) records: Option<Arc<Records>>,
     state: Mutex<State>,
     changed: watch::Sender<()>,
 }
@@ -135,7 +155,7 @@ impl Default for Sent {
 
 impl Sent {
     pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<super::gate::Retired>) -> Self {
-        Self { retiring, retired, pending_dir: None, state: Mutex::default(), changed: watch::channel(()).0 }
+        Self { retiring, retired, records: None, state: Mutex::default(), changed: watch::channel(()).0 }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -186,6 +206,13 @@ impl Sent {
         }
     }
 
+    /// Until the disk knows what is over.
+    pub(in crate::mux) async fn written(&self) {
+        if let Some(records) = &self.records {
+            records.settle().await;
+        }
+    }
+
     /// A deleted home waits for commands, even ones with no local reader,
     /// but an idle SSH client must not keep the process alive.
     pub(super) async fn finished(&self) {
@@ -201,7 +228,10 @@ impl Sent {
             running: entry.started && !(entry.quiet)(),
         };
         let live = state.live.values().filter(|entry| !entry.over).map(row);
-        Left { rows: state.lost.iter().cloned().chain(live).collect(), unnamed: state.dropped }
+        let mut left = Left { rows: state.lost.iter().cloned().chain(live).collect(), ..Left::unnamed(state.dropped) };
+        drop(state);
+        left.add(self.records.as_ref().map(|records| records.found()).unwrap_or_default());
+        left
     }
 }
 

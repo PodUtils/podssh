@@ -29,6 +29,6 @@ pub(crate) async fn greeted<L: AsyncRead + Unpin>(link: L) -> Next<Rewound<L>> {
             Some(why) => Next::Retry(why.to_string()),
             None => Next::Link(greeted.rewound()),
         },
-        Err(e) => Next::Retry(e.to_string()),
+        Err(e) => Next::Retry(podssh_ws::text::said(&e)),
     }
 }

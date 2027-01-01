@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:204-220`,
-  `scripts/gate.sh:419-422`). The help omits the work record, interop, the man
+  `scripts/gate.sh:421-424`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:143-456`).
+   (`scripts/gate.sh:143-458`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -430,7 +430,7 @@ previous release, so a change that the notes forget is invisible to a user.
 Read:
 
 - The job `publish` reads the notes from `docs/releases/`, and fails without
-  them (`.github/workflows/release.yml:748-752`).
+  them (`.github/workflows/release.yml:760-764`).
   No notes file exists yet; T-250 writes the first. The notes drafted for a
   beta that the operator dropped are in git:
   `git show b1b111b:docs/releases/v0.1.0-beta.1.md`.
@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:963-1110`): the
+5. docs/development.md, "Release builds" (`docs/development.md:963-1112`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -670,9 +670,9 @@ Measured: `target/debug/podssh.exe --version` prints `podssh 0.1.0`, exit 0.
 Read:
 
 - The jobs `linux` and `windows` build the binaries, and `publish` adds
-  `SHA256SUMS` and publishes them (`.github/workflows/release.yml:58-767`).
+  `SHA256SUMS` and publishes them (`.github/workflows/release.yml:58-779`).
   The workflow has `contents: read` (`:45-46`); `publish` adds
-  `contents: write` (`:624-625`).
+  `contents: write` (`:574-575`).
 - The KTM tester could not tell from an artifact which commit made it, and
   moved the checkout one commit ahead (the KTM report, section 1a; read in
   the report).
@@ -753,7 +753,7 @@ github.com when the workflow is written). The Approach names `actions/attest-bui
   `actions/attest` v4.2.2 (commit `1e69f48acb82d1966a394da916b4c1698aa569d6`), pinned by that commit,
   as item 1 asks. (The wrapper is at commit `4d101475d8b20a2381f78447822ac1eab6504dd8`.)
 - Permissions for a binary (GitHub documentation): `id-token: write`, `contents: read` and
-  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:625`
+  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:575`
   says "contents: write"), which includes the read. The README of `actions/attest` also lists
   `artifact-metadata: write`, "necessary to create the artifact storage record"; that record needs
   `push-to-registry: true`, which is for images, so a file subject does not need it (Inferred): add
@@ -868,7 +868,7 @@ the release workflow of podssh.
 
 Read:
 
-- `.github/workflows/release.yml:655-660` writes `SHA256SUMS` with
+- `.github/workflows/release.yml:689-694` writes `SHA256SUMS` with
   `sha256sum`, and the job published it with the binaries (lines 370-382 at
   `cdf9308`). No signature was published.
 - The notes drafted for the dropped beta told the user that `SHA256SUMS`
@@ -4280,7 +4280,7 @@ two jobs of the release run an image of Docker Hub by the tag `latest`, with no 
   `gh release create` (lines 546-554). The audit put both runs before the attestation; the second
   is after it.
 - Read: the actions of the attestation and of cosign are pinned by commit
-  (`.github/workflows/release.yml` lines 434 and 469 at `1a3e7b6`; `.github/workflows/release-proofs.yml:116`, `:119`).
+  (`.github/workflows/release.yml` lines 434 and 469 at `1a3e7b6`; `.github/workflows/release-proofs.yml:132`, `:135`).
   Each other `uses:` names a tag: `actions/checkout@v7`, `actions/upload-artifact@v7` and
   `actions/download-artifact@v8` in each workflow; `taiki-e/install-action@v2` also in
   `.github/workflows/deny.yml` line 27 and `.github/workflows/fuzz.yml` line 32; `ilammy/setup-nasm@v1`
@@ -4307,7 +4307,7 @@ two jobs of the release run an image of Docker Hub by the tag `latest`, with no 
 ## Approach
 
 1. Each `uses:` of each workflow names a commit of 40 hexadecimal digits, with its tag in a
-   comment, as `actions/attest` is pinned (`.github/workflows/release.yml:668`): the commits of
+   comment, as `actions/attest` is pinned (`.github/workflows/release.yml:702`): the commits of
    T-210's list, read again at each release's API on the day of the change.
 2. A check in `scripts/check-repo.py`: each `uses:` under `.github/workflows/` names a commit. A
    copy with a planted `@v7` fails it, and its floor fails on an empty tree.
@@ -4542,7 +4542,7 @@ Each can stop a release, or the gate, for a reason outside podssh.
   Inferred: Alpine 3.24's rust is 1.89 or later, as the job built `v1.0.0-beta.2`.
 - Read: `pipx run check-jsonschema` names no version (`.github/workflows/build.yml` lines 175 and
   177 at `1a46970`).
-- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:698-734`).
+- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:731-751`).
   Inferred (the audit): an outage delays a release, and a run again repairs it.
 
 ## Approach
@@ -8982,7 +8982,7 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:425` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:439` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
@@ -9205,8 +9205,8 @@ link and at a change; where the crate's dialer hides it, the ask goes to podcrat
   `carry`/`carry_or_road` open the later links where podssh cannot see them).
 - So `-v` names what is known: ", over a WebSocket" or ", on the HTTP road"
   (`crates/podssh-cli/src/ssh/road_words.rs:25`), at the first link on the line of the session
-  (`crates/podssh-cli/src/relay_layer/ssh.rs:182`), and at a resume or a move whose new link's road differs from the
-  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:203`). The rule is one type,
+  (`crates/podssh-cli/src/relay_layer/ssh.rs:183`), and at a resume or a move whose new link's road differs from the
+  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:204`). The rule is one type,
   `road_words::Said`, with a unit test. Lost: `road_words::of` for a link, as the contract's road takes it: its rule
   names an empty road "the upgrade of HTTP/1.1", which for a link would be false wherever HTTP/2 or QUIC carried it, as
   against podssh's relay role with `PODSSH_H2` unset; a guess from `PODSSH_H2`/`PODSSH_QUIC` and the proxy (the opener's
@@ -9234,7 +9234,7 @@ upgrade (as `crates/podssh-cli/tests/http_road_layer_cli.rs` sets one up), which
 
 ## Correction
 
-The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:218`, was the whole line at
+The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:219`, was the whole line at
 `d087d298`), and the Approach's dialer does not give the road of a link: `pod-relay` drops it (Decision). podssh names
 the road as far as it sees it, and the rest is the ask to podcrates.
 
@@ -9365,7 +9365,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6390` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4612` and `docs/cli.md:6451` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9767,7 +9767,7 @@ features that podssh waits for, then move the copy or the line "Upstream read".
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9776,7 +9776,7 @@ The tests of the mux against a real `sshd`, the login test of T-1375 among them,
 ## Premise
 
 - Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:340`).
-- Read: the test box returns nothing where no `sshd` is (`crates/podssh-cli/src/mux/engine/link/ssh/tests.rs:44`).
+- Read: at `a05d49de7`, line 44 of `crates/podssh-cli/src/mux/engine/link/ssh/tests.rs` reported a skip where no `sshd` was available.
 - Measured, 2026-12-29: they passed 11 of 11 on a Linux guest, and two planted faults were caught.
 
 ## Approach
@@ -9786,6 +9786,11 @@ Add `--lib link::ssh::` with `PODSSH_TEST_SSHD=need` to `step_mux`, and make a s
 ## Prove
 
 The log of `gate (mux)` names the eleven tests as run; with no `sshd` the step fails.
+
+## Done
+
+2027-01-01: `step_mux` runs `cargo test -p podssh-cli --lib mux` with `PODSSH_TEST_SSHD=need`, the tests of `link::ssh` among them, and a missing
+`sshd` fails each of these. 182 tests take about 40 s beside the build; the step took 16 to 18 min of its 60 before. Not run in the CI's image yet.
 
 # T-1411: `scripts/pod-lab-serve-lane.sh` logs in as root and fails on a host whose root is locked
 

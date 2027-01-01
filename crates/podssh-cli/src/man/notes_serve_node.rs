@@ -3,6 +3,24 @@
 //! token, the health of each road in `podssh status`, and the variable of a
 //! test's stand-in of the edge.
 
+/// How the roads of a node start (T-1377), for the notes of `podssh node`.
+pub(super) const START: &str = "When podssh node or podssh serve NAME has several roads, they start together, and \
+     the first one that registers makes the node ready. The line starting comes first, with the roads that it tries. \
+     The line serving comes with the first road that stands, as a client can reach the node from there on. The ready: \
+     line lists the pair, DERP, iroh or serve's tunnel as online, connecting or ended, with a reason for each that is \
+     down. Online means registered. The door is the same on each road, and is read at each login. The roads share one \
+     keeper, so a session can resume on a road that joined later. A road that is down is tried again by itself. The \
+     wait is 2 s, then twice as long each time, to 5 minutes, each one drawn from its half up. While no road stands, a wait \
+     is 45 s at most. A failed DERP login waits at least 150 s. The pair keeps its own pace, 45 s at most. Only a \
+     relay that refuses it for load (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks, \
+     transit and croc, start once the pair and DERP had their first attempt. They have 30 s for a session, which \
+     makes the node ready. A final refusal of the edge ends the tunnel. With that road alone serve exits 0, and a new \
+     start reads its credentials again. A Retry-After of the API is kept whole, and the edge's to 5 minutes. A loss \
+     and a return each give one line. A stopped, expired or refused pair ends its own road. A held pair (409) is \
+     tried again. If every first attempt failed, the node says no road came online and why (69). A temporary refusal \
+     of a tunnel alone gives 75. A bad flag gives 64. A CA file or a proxy that the iroh road cannot use gives 78. \
+     After an upgrade in place the node stays, and tries its roads again.";
+
 pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that its node uses, as the rows of \
      node's own table: --relay-addr, --ca-file, --pair-file, --plain, --resume-deadline, --spares, --key, \
      --ephemeral-key, --allow, --no-e2e, --derp, --derp-server, --iroh, --iroh-relay, --quick-tunnel, --warp, \
@@ -27,8 +45,9 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
 pub const STATUS_ROADS: &str = "roads lists each node of this host by its label, as the node last wrote it: at_ms, \
      pid, stale (true when the node wrote nothing for 90 s, so it stopped without a word), and roads: each road, \
      pair, derp, tunnel or iroh, with its state (online; connecting, as its loop connects again; or ended), since_ms, \
-     why, the line of the road that put it in that state, or null, and via, the road's path, or null. \
-     A road's reconnect, or null, holds 409_since_ms, when the relay first answered 409 to the pair's road, until \
+     why, the road's last word on why it is not online, or null, and via, the road's path, or null. \
+     last_failure is the last reason why the road was not online. It stays once the road is online, and is null \
+     before the first. A road's reconnect, or null, holds 409_since_ms, when the relay first answered 409 to the pair's road, until \
      it is online. The iroh road \
      is online while its endpoint holds a connection to a home relay. Its via names that relay, and whether direct \
      paths may take UDP. A node writes it at each change and each 30 s, \

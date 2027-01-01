@@ -1,5 +1,5 @@
 //! Admission at the boundaries between a start, a lock and a drain.
-use super::{exec, ran, runtime, wait, writes, Heard, Lab, Line, SeqCst, LIMIT};
+use super::{exec, mux_home_kit, ran, runtime, wait, writes, Heard, Instant, Lab, Line, SeqCst, Who, LIMIT};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -41,7 +41,7 @@ fn a_lock_during_drain_keeps_the_admitted_command() {
     let drain = lab.command(&["stop", "guarded", "--drain", "4"]).spawn().unwrap();
     wait("the drain closed admission", LIMIT, || lab.log().contains("guarded: takes nothing any more").then_some(()));
     std::fs::write(&lock, "busy again").unwrap();
-    let (code, reply) = super::mux_home_kit::read(&drain.wait_with_output().unwrap());
+    let (code, reply) = mux_home_kit::read(&drain.wait_with_output().unwrap());
     std::fs::write(done, "").unwrap();
     assert_eq!(code, 79, "{reply}");
     assert_eq!(reply["unnamed"], 0);
@@ -126,8 +126,6 @@ fn an_expired_request_cannot_use_a_ready_session() {
 
 #[test]
 fn a_drain_remembers_a_command_after_its_owner_dies() {
-    use podssh_cli::mux::home::place::Who;
-
     let Some(lab) = Lab::new(1) else { return };
     lab.start();
     let rt = runtime();
@@ -200,4 +198,71 @@ fn a_slow_config_during_recovery_leaves_other_machines_running() {
     std::fs::write(&config, "").unwrap();
     drop(writer);
     assert!(other.status.success(), "a config read stopped the other machine");
+}
+
+/// `check --json`, and `stop --wait` on a process that stands still.
+#[test]
+fn a_program_can_check_and_can_bound_a_stop() {
+    let Some(lab) = Lab::new(1) else { return };
+    assert_eq!(lab.ask(&["check", "m1"]).0, 69, "a question starts nothing");
+    lab.start();
+    let value = lab.good(&["check", "m1"]);
+    assert_eq!((&value["schema"], &value["state"], &value["name"]), (&1.into(), &"up".into(), &"m1".into()), "{value}");
+    assert!(value["pid"].is_u64() && value["place"].is_string(), "{value}");
+    let (code, value) = lab.ask(&["check", "none"]);
+    assert_eq!((code, &value["ok"], &value["reason_code"]), (78, &false.into(), &"no_such_machine".into()), "{value}");
+    // Signal delivery is asynchronous. Start the clock only once the
+    // process has stopped, so a prompt answer cannot win that race.
+    let freeze = |pid| {
+        mux_home_kit::signal(pid, libc::SIGSTOP);
+        wait("process stopped", LIMIT, || {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+            (pod_core::proc_stat::after_name(&stat)?.first() == Some(&"T")).then_some(())
+        });
+    };
+    let pid = lab.pid(Who::All);
+    freeze(pid);
+    let began = Instant::now();
+    let (code, value) = lab.ask(&["stop", "--wait", "2", "m1"]);
+    let took = began.elapsed();
+    mux_home_kit::signal(pid, libc::SIGCONT);
+    assert_eq!((code, &value["reason_code"]), (75, &"busy_elsewhere".into()), "{value}");
+    assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(6), "{took:?}");
+    assert_eq!(lab.ask(&["stop", "--wait", "5", "m1"]).0, 79, "the earlier drain was unconfirmed");
+    lab.add("other", &[]);
+    lab.good(&["start", "--all", "--processes", "each", "--wait", "20"]);
+    let other = lab.pid(Who::Machine("other"));
+    freeze(other);
+    let result = lab.ask(&["stop", "--wait", "2", "m1"]);
+    mux_home_kit::signal(other, libc::SIGCONT);
+    assert_eq!(result.0, 0, "a stopped sibling held up this stop: {}", result.1);
+}
+
+/// The config goes bad while a fault of the program starts the machine again:
+/// each command hears why at once, and the next change brings it back.
+#[test]
+fn a_machine_whose_words_went_bad_says_so_and_comes_back() {
+    let Some(lab) = Lab::new(1) else { return };
+    let rt = runtime();
+    let (road, addr) = Line::of(&lab, "m1", &rt);
+    let config = lab.dir.join("config-to-read");
+    std::fs::write(&config, "").unwrap();
+    let mut words = lab.words(addr);
+    let option = words.iter().position(|word| word == "-F").unwrap();
+    words[option + 1] = config.to_str().unwrap().into();
+    lab.put(&["change", "m1"], &words);
+    lab.start();
+    std::fs::remove_file(&config).unwrap();
+    std::fs::write(&lab.panic, "m1").unwrap();
+    road.cut.store(true, SeqCst);
+    wait("the words are refused", LIMIT, || lab.log().contains("m1: refused").then_some(()));
+    road.cut.store(false, SeqCst);
+    let run = lab.typed(&["exec", "-n", "--wait", "10", "m1", &writes(&lab, "bad", "true")], b"");
+    let said = String::from_utf8_lossy(&run.stderr).into_owned();
+    assert!(run.status.code() == Some(78) && said.contains("config-to-read"), "{:?} {said}", run.status);
+    std::fs::write(&config, "").unwrap();
+    lab.good(&["change", "m1", "--ahead", "1"]);
+    lab.all_up();
+    assert!(lab.typed(&["exec", "-n", "m1", &writes(&lab, "good", "true")], b"").status.success());
+    assert_eq!(ran(&lab), ["good"]);
 }

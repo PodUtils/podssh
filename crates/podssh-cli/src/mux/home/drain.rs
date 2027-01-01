@@ -48,7 +48,7 @@ pub async fn run(host: &Arc<Host>, request: &Value) -> Value {
     let (mut left, before) = tokio::join!(host.machines.drain(name, until), before(host, name, until));
     // An unreachable predecessor can have pending opens as well as commands.
     // Report the known IDs even when that group cannot answer.
-    left.add(before.unwrap_or_else(|| Left { rows: Vec::new(), unnamed: 1 }));
+    left.add(before.unwrap_or_else(|| Left::unnamed(1)));
     left.add(host.machines.inherited(name));
     // A raw caller or an older client has no write-ahead stop record.
     // Preserve its reply before the first wait at which it could be lost.
@@ -66,7 +66,7 @@ pub async fn run(host: &Arc<Host>, request: &Value) -> Value {
 
 /// The same in the process before this one.
 async fn before(host: &Host, name: &str, until: Instant) -> Option<Left> {
-    let one = Left { rows: Vec::new(), unnamed: 1 };
+    let one = Left::unnamed(1);
     let line = host.before.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     if let Some(line) = line.filter(|line| line.knows && !line.is_over()) {
         let (reply, answer) = oneshot::channel();

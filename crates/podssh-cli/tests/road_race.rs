@@ -113,7 +113,7 @@ fn the_iroh_road_wins_when_both_answer_and_the_pair_s_road_when_iroh_cannot() {
         let line = wait_for(&lines, "").expect("the node's ticket, and its pair's road online");
         if line.contains("ticket iroh:") {
             ticket_line = Some(line);
-        } else if line.contains("online") {
+        } else if line.contains("online: the relay takes this pair's sessions") {
             online = true;
         }
     }

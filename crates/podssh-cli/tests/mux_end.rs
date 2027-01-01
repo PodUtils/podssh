@@ -3,6 +3,8 @@
 //! (`src/mux/home/cmd_end.rs`, `src/mux/engine/sent.rs`).
 #![cfg(target_os = "linux")]
 
+#[path = "mux_end/answer.rs"]
+mod answer;
 #[path = "mux_end/join.rs"]
 mod join;
 #[path = "mux_end/line.rs"]
@@ -391,44 +393,6 @@ fn the_new_process_knows_what_the_old_one_lost() {
     wait("the old process ended", LIMIT, || (!mux_home_kit::alive(old)).then_some(()));
     let (code, value) = lab.ask(&["remove", "m1", "--drain", "5"]);
     assert_eq!((code, named(&value)), (79, vec!["lost".to_string()]), "{value}\n{}", lab.log());
-}
-
-/// `check --json`, and `stop --wait` on a process that stands still.
-#[test]
-fn a_program_can_check_and_can_bound_a_stop() {
-    let Some(lab) = Lab::new(1) else { return };
-    assert_eq!(lab.ask(&["check", "m1"]).0, 69, "a question starts nothing");
-    lab.start();
-    let value = lab.good(&["check", "m1"]);
-    assert_eq!((&value["schema"], &value["state"], &value["name"]), (&1.into(), &"up".into(), &"m1".into()), "{value}");
-    assert!(value["pid"].is_u64() && value["place"].is_string(), "{value}");
-    let (code, value) = lab.ask(&["check", "none"]);
-    assert_eq!((code, &value["ok"], &value["reason_code"]), (78, &false.into(), &"no_such_machine".into()), "{value}");
-    // Signal delivery is asynchronous. Start the clock only once the
-    // process has stopped, so a prompt answer cannot win that race.
-    let freeze = |pid| {
-        mux_home_kit::signal(pid, libc::SIGSTOP);
-        wait("process stopped", LIMIT, || {
-            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-            (pod_core::proc_stat::after_name(&stat)?.first() == Some(&"T")).then_some(())
-        });
-    };
-    let pid = lab.pid(Who::All);
-    freeze(pid);
-    let began = Instant::now();
-    let (code, value) = lab.ask(&["stop", "--wait", "2", "m1"]);
-    let took = began.elapsed();
-    mux_home_kit::signal(pid, libc::SIGCONT);
-    assert_eq!((code, &value["reason_code"]), (75, &"busy_elsewhere".into()), "{value}");
-    assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(6), "{took:?}");
-    assert_eq!(lab.ask(&["stop", "--wait", "5", "m1"]).0, 79, "the earlier drain was unconfirmed");
-    lab.add("other", &[]);
-    lab.good(&["start", "--all", "--processes", "each", "--wait", "20"]);
-    let other = lab.pid(Who::Machine("other"));
-    freeze(other);
-    let result = lab.ask(&["stop", "--wait", "2", "m1"]);
-    mux_home_kit::signal(other, libc::SIGCONT);
-    assert_eq!(result.0, 0, "a stopped sibling held up this stop: {}", result.1);
 }
 
 /// A home that is moved for a while keeps its mux; one that is deleted loses

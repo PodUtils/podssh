@@ -73,6 +73,8 @@ pub const AGAIN: i32 = i32::MIN;
 static TAKEN: Mutex<Option<Vec<Handed>>> = Mutex::new(None);
 /// Whether this process took a node's place.
 static TOOK: AtomicBool = AtomicBool::new(false);
+/// Whether this process served until an upgrade whose binary did not start.
+static SERVED: AtomicBool = AtomicBool::new(false);
 /// The binary that passed its probe, and its line, once an upgrade is asked.
 static ASKED: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
 /// The keeper of the node's sessions, for the handover.
@@ -131,6 +133,12 @@ pub fn handed_by_parent() -> bool {
 /// a detached run's terminal and streams were left already.
 pub fn took() -> bool {
     TOOK.load(Ordering::SeqCst)
+}
+
+/// Whether this start goes on with a node that ran already, in the binary
+/// before this one or in this one: it holds that node's sessions.
+pub(crate) fn goes_on() -> bool {
+    took() || SERVED.load(Ordering::SeqCst)
 }
 
 /// A keeper whose sessions a handover can take.
@@ -280,6 +288,10 @@ pub(crate) async fn stop() {
 /// it passed, and the node stops for it.
 #[cfg(any(unix, windows))]
 async fn ready() -> bool {
+    if crate::detach::starter::awaiting_ready() {
+        say("an upgrade was asked before the node was ready: ask again once it is in the background".into());
+        return false;
+    }
     // serve's helper of the sessions cannot go across the execve (T-1074).
     if let Some(why) = crate::serve_privsep::upgrade_refused() {
         say(format!("an upgrade was asked, but {why}: the node goes on with this binary"));
@@ -331,6 +343,8 @@ pub(crate) fn upgrading() -> bool {
 /// any other end.
 pub(crate) async fn after() -> Option<i32> {
     let (binary, _line) = lock(&ASKED).take()?;
+    SERVED.store(true, Ordering::SeqCst);
+    crate::node_health::hand_over();
     let keeper = lock(&KEEPER).clone();
     let handed = match keeper {
         Some(keeper) => keeper.hand_over().await,

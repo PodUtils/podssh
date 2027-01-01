@@ -14,7 +14,10 @@
 //!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
 //! goes to the server: a client that did not hear it knows that nothing ran,
-//! and so does one that gets a refusal after it.
+//! and so does one that gets a refusal after it. To a client that answers, the
+//! request goes only after its [`Kind::Go`], so that it knows the same where
+//! this process is killed or the local stream breaks. The session is held
+//! meanwhile; the lock file and the stop are looked at after the answer.
 //! A command that was not sent waits for a connection as long as its client
 //! lets it, and goes to the next one where this one broke. One that was sent
 //! is never sent again: a connection that is lost then ends it with 255 and a
@@ -42,6 +45,13 @@ use crate::mux::outcome::UNKNOWN;
 
 /// How much of a client's input is kept while its command waits.
 const KEEP: usize = 256 * 1024;
+
+/// What a client may send ahead of its answer, which comes behind it: more
+/// than one of podssh ever does.
+const AHEAD: usize = 2 << 20;
+/// How long a client may take for its answer: its command holds a session of
+/// the server meanwhile.
+const ANSWER: Duration = Duration::from_secs(10);
 
 /// How often a client hears that its command's machine does not answer.
 const SILENT_EVERY: Duration = Duration::from_secs(5);
@@ -77,6 +87,23 @@ impl<R: AsyncRead + Unpin> Inbox<R> {
         }
     }
 
+    fn keep(&mut self, frame: (Kind, Vec<u8>)) {
+        self.bytes += frame.1.len();
+        self.kept.push_back(frame);
+    }
+
+    /// Until the client's [`Kind::Go`]; what came before it is kept, past the
+    /// room that it has else.
+    async fn answer(&mut self) -> Result<(), Gone> {
+        loop {
+            match self.read().await? {
+                (Kind::Go, _) => return Ok(()),
+                frame if self.bytes + self.kept.len() * size_of::<(Kind, Vec<u8>)>() < AHEAD => self.keep(frame),
+                _ => return Err(Gone),
+            }
+        }
+    }
+
     /// `work`, with the client's frames kept meanwhile.
     pub(super) async fn beside<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Gone> {
         tokio::pin!(work);
@@ -86,9 +113,7 @@ impl<R: AsyncRead + Unpin> Inbox<R> {
                 biased;
                 out = &mut work => return Ok(out),
                 frame = self.read(), if room => {
-                    let frame = frame?;
-                    self.bytes += frame.1.len();
-                    self.kept.push_back(frame);
+                    self.keep(frame?);
                 }
             }
         }
@@ -109,6 +134,11 @@ where
         let wait = Duration::from_secs(seconds);
         Instant::now() + wait - (wait / 10).min(Duration::from_millis(250))
     });
+    // Before any wait: a client that lost this process knows what it means.
+    if ask.answers && frame::write(wr, Kind::Asks, &[]).await.is_err() {
+        return;
+    }
+    let mut answered = !ask.answers;
     let (reader, writer, taken, place) = loop {
         let (say, lines) = lines();
         let session = saying(pool.lease(ask.id.clone(), deadline, say), lines, ask.told, wr);
@@ -117,8 +147,24 @@ where
             Ok(Ok(lease)) => lease,
             Ok(Err(why)) => return no(wr, why).await,
         };
-        if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
+        if ask.told && (ask.answers, answered) != (true, true) && frame::write(wr, Kind::Sent, &[]).await.is_err() {
             return lease.leave();
+        }
+        if !answered {
+            let why = tokio::select! {
+                biased;
+                answer = inbox.answer() => answer.map(|()| None),
+                () = pool::until(deadline) => Ok(Some(super::places::expired())),
+                () = tokio::time::sleep(ANSWER) => Ok(Some(unanswered())),
+            };
+            match why {
+                Ok(None) => answered = true,
+                Ok(Some(why)) => {
+                    lease.leave();
+                    return no(wr, why).await;
+                }
+                Err(Gone) => return lease.leave(),
+            }
         }
         // The last look, with nothing between it and the request. The reply
         // takes the word before it back.
@@ -151,6 +197,8 @@ where
         pool::leave(writer, reader, place, Runs::Nothing);
         match sent {
             Err(Gone) => return,
+            // Nothing of it was written: the next connection takes it.
+            Ok(Err(why)) if why.code == "connection_lost" => continue,
             Ok(Err(why)) => return no(wr, why).await,
             Ok(Ok(_)) => continue,
         }
@@ -209,6 +257,11 @@ where
             pool::leave(writer, reader, place, runs);
         }
     }
+}
+
+fn unanswered() -> Refused {
+    let text = format!("the client did not answer within {} s that it still waits; nothing was sent", ANSWER.as_secs());
+    Refused::new("no_answer", Of::Retry, text)
 }
 
 /// Tell the client why its command was not sent.

@@ -5546,6 +5546,67 @@ commands. The rules behind them:
   session for its deadline; a line says so too, and the client still does
   not resume. `ssh` and the copies refuse the flag with a destination that
   is no node (64), and so does a `pipe` with no side of a node.
+- **A node starts with the roads that answer** (T-1377). `node` and
+  `serve NAME` start their roads together: the pair's, `--derp`, `--iroh`,
+  and serve's tunnel. The line `starting ...` comes first, and names the
+  roads that the node tries. The first road that stands readies the node,
+  and only then the line `serving ...` comes: a client can reach the node
+  from there on, and a start that no road carries never says it. One line
+  `ready:` then names each road, `online`, `connecting` or `ended`, with a
+  reason for each that is down. A script waits for `serving`, for `ready:`
+  or for a line `online ...`. A node of its pair's road alone says `serving`
+  as it starts, before its line `online`, and waits for that road for as
+  long as it runs.
+  Online means that the relay registered the node. The door is the same on
+  each road, whenever it comes up: it is read at each login.
+- **A road that is down is tried again** by itself, first after 1 to 2 s,
+  then twice as long each time, to 150 to 300 s, with a new draw for each
+  road and round. While no road stands, it waits 45 s at most. A failed
+  login at a DERP server waits 150 s at least. The pair's road keeps its own
+  pace, 45 s at most, but for a relay that refuses it for load (429, or 503
+  for a minute): that one is left alone for 60 to 120 s, or until a reload
+  gives the road another pair. One keeper holds the sessions of all, so a
+  session goes on over a road that came up later. A road gives one line at
+  its first failure or its loss (`derp lost: ...`) and its own line `online
+  ...` when it stands. Its tries say nothing; `last_failure` of `podssh
+  status` has the last reason, also once the road stands again.
+- **A node ends at its start** only when the first attempt of each road
+  failed: `no road came online`, with each reason, and 69, also when the
+  pair was refused, so that a supervisor tries the other roads again. A
+  first attempt is 30 s for the pair, one sweep of the list for DERP, and
+  one round of its relays for iroh. For the tunnel it is the request to the
+  API, then 25 s for the edge. A temporary refusal of the API for a tunnel
+  alone gives 75. In `v1.1.0-beta.5`, `serve NAME` with a pair and
+  `--tunnel-token-file` waited for its pair's relay for ever at such a
+  start; it needs a supervisor now, as each other node of several roads
+  does. A flag that cannot be used gives 64. A setting that the iroh road
+  cannot use gives 78: a CA file that does not read, or a proxy that no
+  relay of its list goes with. After the first registration the node stays,
+  also when it loses all of its roads; so does a node that an upgrade in
+  place started. A pair that was stopped, expired or refused ends its own
+  road, with one line. A pair that another node holds (`409`) is tried
+  again.
+- **Three ends of a start have another exit code** than in
+  `v1.1.0-beta.5`, each 69 now, for a supervisor or a unit file that reads
+  75 or 78. A proxy whose name does not resolve, on the iroh road: 78 before.
+  A tunnel that the API refuses for now, beside another road: 75 before
+  (still 75 for a tunnel alone). A tunnel of `serve` that never reached the
+  edge, or that the edge refused beside a pair that was refused too: 0
+  before.
+- **The last fallbacks** (transit and croc) start once the pair and DERP had
+  their first attempt. They have 30 s for a session, which readies the node.
+  Neither is in the line `ready:` or in `podssh status` as a road that is
+  down. **A final refusal of the edge** ends the tunnel's road. With that
+  road alone serve exits 0, and a new start reads the token's file again. A
+  `Retry-After` of the API is kept whole; a wait that the edge asks for is
+  kept to 5 minutes.
+- **The iroh road's relays.** The node takes the first relay of the list that
+  answers `/ping` and takes the upgrade. One that refuses the upgrade (401,
+  403, 404, or the version) is passed over. One whose upgrade did not tell
+  is dialed after those, the fastest ping first. Then the relays with no
+  `/ping` are tried in one endpoint. The first round says each relay that it
+  passes over. A fallback that the proxy setting rules out is said with
+  `node -v` alone.
 - **`node --iroh` needs no pair** (T-163, a build with the feature
   `iroh`). Its key is the node's key of each road (`--iroh-key` and
   `--iroh-ephemeral` are `--key` and `--ephemeral-key` by their earlier
@@ -8515,7 +8576,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
     `rm`, `remove`, `check`, `status` and `stop` work.
   - A relative FILE is read from the directory where `start`, `add` or `change` runs, and kept as a whole path;
     `none` is no file. Write FILE under another name and rename it, so that its line is whole from the first
-    moment. A lock-file read gets 250 ms on its own thread. A timeout or 32 occupied readers counts as locked.
+    moment. A lock-file read gets 2 s on its own thread, 250 ms for a status. A timeout counts as locked, for this
+    machine alone. Where a retiring process cannot read the registry in that time it gives 75 and `busy_elsewhere`.
   - `check` writes `locked` in place of `running`, and gives 77 with the line on stderr. The rows of `status` have
     `lock_file`, `locked` and `lock_reason` (LINE alone); `state` stays that of the connection. A `start` with a
     lock file that finds a mux without that one gives 78 and changes nothing. `add` and `change` give 75 where the
@@ -8525,11 +8587,16 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **A mux that stands still** (`crates/podssh-cli/src/mux/client/reach.rs`):
   a socket or a pipe that is there and gives no answer is waited for, with a
   line after 6 s and then every 5 s, for 60 s or `--wait SECONDS`; then 75,
-  `reason_code` `no_answer` when no command was submitted. A bounded exec first asks the local mux to answer.
-  Once submitted the wait also covers the exit status and a blocked stdout or stderr.
-  If its deadline expires without a definitive reply, it gives 255, `sent` true and `kind` `unknown`.
-  It is never "no mux" (69), and no second one is
-  made.
+  `reason_code` `no_answer` while no command can have gone. A bounded exec first asks the local mux to answer.
+  Its wait also covers the exit status and a blocked stdout or stderr.
+  It is never "no mux" (69), and no second one is made.
+- **Whether a command went** (`crates/podssh-cli/src/mux/client_exec/exchange.rs`, `crates/podssh-cli/src/mux/engine/exec.rs`):
+  once a session is there the mux says so, and sends the command only after the client answered. Until the client
+  wrote that answer nothing ran, whatever ended the wait: a deadline gives 75 and `no_answer`, and a mux that was
+  killed `not_running` (69 in a home), both with `sent` false. Such a command may be given again. From the answer on
+  an end with no reply gives 255, `sent` true and `kind` `unknown`. A client that does not answer within 10 s gives its session back (75, `no_answer`).
+  The lock file and the stop are looked at after the answer. A mux of `v1.1.0-beta.5` or older asks for no answer: what was
+  submitted there is unknown until its reply. Its client gives no answer, and is served as before.
 - `exec --result FILE`: an old FILE is removed before anything is sent, and
   one JSON object is written at
   the end, under another name and then renamed: `schema` (1), `id` (engine `--id NAME` or random, else null), `ok`, `sent`
@@ -8538,8 +8605,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   `error`, `reason_code` and `kind` where podssh failed. `kind` is `retry`
   and `refused` only where nothing ran; after the send it is `unknown`. A
   field with no value is `null`. A usage error writes one too, also one that
-  the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
-  before it does, so `sent` is never false for a command that ran. A FILE
+  the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine sends the command only after the client's
+  answer, so `sent` is never false for a command that ran. A FILE
   that cannot be written is 73 before anything is sent. Where the disk fills up while the command runs, a command that gave 0
   gives 74, with a line. A Unix control master that cannot confirm the start
   after submission gives the client 255, `sent` true and `kind` `unknown`.
@@ -8798,8 +8865,10 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   asked. If a predecessor cannot confirm the drain, 79 includes an unnamed group. Where such a process serves the machine itself, `--drain` gives 75
   and changes nothing. An orphaned live predecessor counts as an unknown group when the owner cannot be reached.
   The off mark records pending uncertainty before asking the daemon. A later stop preserves it until an explicit start or add.
-  Keep the results from earlier stops and from any process that died. A fresh daemon
-  cannot identify commands lost before it started. A drain covers the current mux and reachable predecessors,
+  Keep the results from earlier stops. The IDs of the commands that are out stand in `m/m-NAME.pending/*.ids` of the
+  home (`crates/podssh-cli/src/mux/home/pending.rs`), 256 rows for each process and no flush to the disk: a drain names them after the death of their
+  process. Of more than 256 only the number is kept, in `unnamed`. Where the disk is full, `unnamed` says after such a
+  death that nobody can name them; a home that takes no change at all gives 75 and `command_record`. A drain covers the current mux and reachable predecessors,
   through the end of each SSH session. Detached children can outlive that session. Never retry an unknown command.
   Give no new start or add for that name until the end returns. On 75 the change may be on disk without
   confirmation from the daemon. Keep the lease until the outcome is known.

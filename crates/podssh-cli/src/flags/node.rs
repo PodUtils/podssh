@@ -123,6 +123,7 @@ pub const EXIT_FLAGS: &[FlagRow] = &[
 /// `node` (T-083, T-163): the flags of a pair, and those of the iroh road,
 /// which a build has with the feature `iroh` only.
 pub const NODE_FLAGS: &[FlagRow] = &[
+    row(Some('v'), "verbose", None, FlagKind::Supported, "show why an iroh fallback relay was passed over", None),
     row(None, "relay-addr", Some("HOST=IP"), FlagKind::Supported,
         "use IP for HOST instead of DNS, HOST=IP[,...]; also env PODSSH_RELAY_ADDR (for hosts with no DNS)", None),
     row(None, "ca-file", Some("FILE"), FlagKind::Supported,

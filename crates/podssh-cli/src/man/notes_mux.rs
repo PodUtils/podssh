@@ -118,12 +118,14 @@ pub const MUX: &[&str] = &[
      in the middle. With no mux, stdout stays empty and one line on stderr says so.",
     "A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on Windows, can stand still: it is \
      stopped, or this host is very busy. start, exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS, and \
-     say so each 5 s. stop NAME of a machine of a home waits for 10 s. Before submission a timeout gives 75 and no_answer. After submission a timeout without an answer gives 255, sent true and kind unknown. They never say that no mux \
+     say so each 5 s. stop NAME of a machine of a home waits for 10 s. An exec sends its command only after it answered the mux that it can go. Before that answer a timeout gives 75 and no_answer. \
+     A mux that ends gives not_running there. Both have sent false: nothing ran. After it, the end is 255, sent true and kind unknown. \
+     A mux of podssh 1.1.0-beta.5 or older asks for no answer: each wait there is unknown. They never say that no mux \
      runs, and start makes no second one.",
     "A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows, and add and change of a machine. \
      A session start, direct channel open or remote listener request that observes FILE at its final check is refused before writer handoff. exec gives 77 with the \
      first line of FILE, and its reason_code is locked. At most 200 characters of it are given. A FILE that is empty \
-     or cannot be read within 250 ms locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
+     or cannot be read within 2 s locks too, and the reason says so. Stock ssh through the mux shows the line on its stderr and \
      gives 255. A later rename cannot recall an accepted request. Existing streams and SFTP sessions can carry more work. What runs goes on, and the connection stays. \
      Once FILE is gone the next command runs, with no restart. The path is made whole when start, add or change runs; \
      none is no file. check says locked and gives 77, and status has lock_file, locked and lock_reason. A start that \

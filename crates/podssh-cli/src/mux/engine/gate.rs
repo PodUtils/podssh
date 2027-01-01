@@ -4,14 +4,15 @@
 //! at the moment that a command goes out; nothing of it is kept. What runs
 //! goes on, and so does the connection.
 
-use podssh_ssh::warm::upstream::Permission;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use podssh_ssh::warm::upstream::{Kind, Refused};
-use tokio::sync::watch;
+use podssh_ssh::warm::upstream::{Kind, Permission, Refused};
+use tokio::sync::{watch, Semaphore};
 
 /// The word of the contract for a refusal by the file.
 pub(in crate::mux) const LOCKED: &str = "locked";
@@ -28,69 +29,113 @@ const NO_REASON: &str = "the lock file gives no reason";
 /// not. One that cannot be looked for or read counts as there: who locks a
 /// machine must not lose to a right that is missing or a disk that fails.
 pub(in crate::mux) fn locked(path: &Path) -> Option<String> {
-    let path = path.to_owned();
-    bounded(move || read_lock(&path), READ_LIMIT)
+    Readers::default().begin(path).end()
 }
 
+/// For who must answer soon, as a status.
 const READ_LIMIT: Duration = Duration::from_millis(250);
+/// For a command: a host that is very busy is no lock.
+const LOOK_LIMIT: Duration = Duration::from_secs(2);
+const LATE: &str = "lock file read timed out";
+/// The looks of one machine at the same moment: more take turns.
+const AT_ONCE: usize = 8;
 
-static READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+/// The threads that read the files of one machine. Each has its own, so that
+/// a file on a disk that answers nothing holds the looks of no other machine;
+/// and while one of them is late no second one is sent after it.
+#[derive(Clone)]
+pub(in crate::mux) struct Readers {
+    late: Arc<AtomicUsize>,
+    turns: Arc<Semaphore>,
+}
 
-fn bounded(read: impl FnOnce() -> Option<String> + Send + 'static, limit: Duration) -> Option<String> {
-    let until = std::time::Instant::now() + limit;
-    let slot = loop {
-        if let Ok(slot) = READERS.try_acquire() {
-            break slot;
-        }
-        let left = until.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
-            return Some("all lock file readers are busy".into());
-        }
-        std::thread::sleep(left.min(Duration::from_millis(2)));
-    };
-    let (send, recv) = std::sync::mpsc::sync_channel(1);
-    if let Err(why) = reader(move || {
-        let _slot = slot;
-        let _ = send.send(read());
-    }) {
-        return Some(why.into());
+impl Default for Readers {
+    fn default() -> Readers {
+        Readers { late: Arc::default(), turns: Arc::new(Semaphore::new(AT_ONCE)) }
     }
-    recv.recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
-        .unwrap_or_else(|_| Some("lock file read timed out".into()))
 }
 
-async fn observe<T: Send + 'static>(
-    read: impl FnOnce() -> T + Send + 'static,
-    limit: Duration,
-) -> Result<T, &'static str> {
-    observe_with(&READERS, read, limit).await
+/// Where a read is: it runs, it ended, or it runs on past its time.
+const RUNS: u8 = 0;
+const ENDED: u8 = 1;
+const IS_LATE: u8 = 2;
+
+/// One read, held by whoever waits for it. Given up past its time it counts
+/// as late until it ends; one that nobody needs any more before that does not.
+struct Reading {
+    late: Arc<AtomicUsize>,
+    state: Arc<AtomicU8>,
+    due: Instant,
 }
 
-async fn observe_with<T: Send + 'static>(
-    slots: &'static tokio::sync::Semaphore,
-    read: impl FnOnce() -> T + Send + 'static,
-    limit: Duration,
-) -> Result<T, &'static str> {
-    // A burst of callers can share a small set of readers. Time spent
-    // waiting for a slot counts against the same deadline as the read.
-    let work = async {
-        let slot = slots.acquire().await.map_err(|_| "lock file readers stopped")?;
-        let (send, recv) = tokio::sync::oneshot::channel();
-        reader(move || {
-            let _slot = slot;
-            let _ = send.send(read());
-        })?;
-        recv.await.map_err(|_| "lock file reader ended")
-    };
-    tokio::time::timeout(limit, work).await.map_err(|_| "lock file read timed out")?
+impl Drop for Reading {
+    fn drop(&mut self) {
+        if Instant::now() < self.due {
+            return;
+        }
+        self.late.fetch_add(1, Ordering::SeqCst);
+        if self.state.compare_exchange(RUNS, IS_LATE, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            self.late.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
 }
 
-fn reader(work: impl FnOnce() + Send + 'static) -> Result<(), &'static str> {
-    std::thread::Builder::new()
-        .name("mux-lock".into())
-        .spawn(work)
-        .map(drop)
-        .map_err(|_| "cannot start a lock file reader")
+impl Readers {
+    fn start(&self, due: Instant, work: impl FnOnce() + Send + 'static) -> Result<Reading, &'static str> {
+        if self.late.load(Ordering::SeqCst) > 0 {
+            return Err(LATE);
+        }
+        let (late, state) = (self.late.clone(), Arc::new(AtomicU8::new(RUNS)));
+        let reading = Reading { late: late.clone(), state: state.clone(), due };
+        let read = move || {
+            work();
+            if state.swap(ENDED, Ordering::SeqCst) == IS_LATE {
+                late.fetch_sub(1, Ordering::SeqCst);
+            }
+        };
+        let began = std::thread::Builder::new().name("mux-lock".into()).spawn(read);
+        began.map(|_| reading).map_err(|_| "cannot start a lock file reader")
+    }
+
+    /// Begin a look at `path`, for a thread that may wait.
+    pub(in crate::mux) fn begin(&self, path: &Path) -> Look {
+        let (send, answer) = std::sync::mpsc::sync_channel(1);
+        let path = path.to_owned();
+        let due = Instant::now() + READ_LIMIT;
+        Look(self.start(due, move || drop(send.send(read_lock(&path)))).map(|reading| (answer, reading)))
+    }
+
+    /// What `read` gives, within `limit`.
+    async fn read<T: Send + 'static>(
+        &self,
+        read: impl FnOnce() -> T + Send + 'static,
+        limit: Duration,
+    ) -> Result<T, &'static str> {
+        let due = Instant::now() + limit;
+        let work = async {
+            let _turn = self.turns.acquire().await.map_err(|_| LATE)?;
+            let (send, answer) = tokio::sync::oneshot::channel();
+            let _reading = self.start(due, move || drop(send.send(read())))?;
+            answer.await.map_err(|_| "lock file reader ended")
+        };
+        tokio::time::timeout(limit, work).await.map_err(|_| LATE)?
+    }
+}
+
+/// A look that goes on.
+pub(in crate::mux) struct Look(Result<(Receiver<Option<String>>, Reading), &'static str>);
+
+impl Look {
+    /// What it saw, within [`READ_LIMIT`] of its begin: see [`locked`].
+    pub(in crate::mux) fn end(self) -> Option<String> {
+        match self.0 {
+            Ok((answer, reading)) => {
+                let left = reading.due.saturating_duration_since(Instant::now());
+                answer.recv_timeout(left).unwrap_or_else(|_| Some(LATE.into()))
+            }
+            Err(why) => Some(why.into()),
+        }
+    }
 }
 
 fn read_lock(path: &Path) -> Option<String> {
@@ -148,10 +193,19 @@ pub(in crate::mux) fn refusal(why: &str) -> Refused {
     Refused::new(LOCKED, Kind::Refused, text(why))
 }
 
+/// Nobody can say whether the machine may still be used, and no lock was seen.
+pub(in crate::mux) fn unread() -> Refused {
+    let text = "the registry of the home was not read in time; nothing was sent";
+    Refused::new("busy_elsewhere", Kind::Retry, text)
+}
+
 pub(in crate::mux) struct Gate {
     path: watch::Sender<Option<PathBuf>>,
     retiring: watch::Sender<bool>,
     retired: Option<Retired>,
+    readers: Readers,
+    /// Those of the registry, whose disk may be another.
+    registry: Readers,
 }
 
 impl Default for Gate {
@@ -162,12 +216,18 @@ impl Default for Gate {
 
 impl Gate {
     pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<Retired>) -> Self {
-        Self { path: watch::channel(None).0, retiring, retired }
+        let (readers, registry) = Default::default();
+        Self { path: watch::channel(None).0, retiring, retired, readers, registry }
     }
 
     /// The file from now on.
     pub(in crate::mux) fn set(&self, file: Option<PathBuf>) {
         self.path.send_replace(file);
+    }
+
+    /// A look at the file for a status, begun now.
+    pub(in crate::mux) fn look(&self) -> Option<(PathBuf, Look)> {
+        self.file().map(|file| (file.clone(), self.readers.begin(&file)))
     }
 
     pub(in crate::mux) fn file(&self) -> Option<PathBuf> {
@@ -179,7 +239,7 @@ impl Gate {
         if *self.retiring.borrow() {
             return Err(super::places::ending());
         }
-        match self.file().and_then(|file| locked(&file)) {
+        match self.look().and_then(|(_, look)| look.end()) {
             Some(why) => Err(Refused::new(LOCKED, Kind::Refused, text(&why))),
             None => Ok(()),
         }
@@ -195,10 +255,10 @@ impl Gate {
             let retired = *role.borrow_and_update();
             let mut set = self.path.subscribe();
             let file = set.borrow_and_update().clone();
-            let until = tokio::time::Instant::now() + READ_LIMIT;
+            let until = tokio::time::Instant::now() + LOOK_LIMIT;
             let (path, permission) = if retired {
                 let read = self.retired.clone().ok_or_else(super::places::ending)?;
-                observe(move || read(), READ_LIMIT).await.map_err(refusal)??
+                self.registry.read(move || read(), LOOK_LIMIT).await.map_err(|_| unread())??
             } else {
                 (file, None)
             };
@@ -206,7 +266,7 @@ impl Gate {
             // hold the registry lock for the lifetime of a stalled mount.
             if let Some(path) = path {
                 let left = until.saturating_duration_since(tokio::time::Instant::now());
-                if let Some(why) = observe(move || read_lock(&path), left).await.map_err(refusal)? {
+                if let Some(why) = self.readers.read(move || read_lock(&path), left).await.map_err(refusal)? {
                     return Err(refusal(&why));
                 }
             }
@@ -248,29 +308,42 @@ impl Gate {
 mod tests {
     use super::*;
 
+    /// Many looks at once take turns, and each is a look of its own.
     #[tokio::test]
-    async fn a_busy_reader_is_waited_for_within_the_budget() {
-        static SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-        let first = SLOT.acquire().await.unwrap();
-        let next = observe_with(&SLOT, || 7, Duration::from_secs(1));
-        tokio::pin!(next);
-        assert!(futures_util::poll!(&mut next).is_pending());
-        drop(first);
-        assert_eq!(next.await, Ok(7));
+    async fn a_burst_of_looks_waits_for_its_turns() {
+        let readers = Readers::default();
+        let looks = (0..200).map(|n| {
+            let readers = readers.clone();
+            async move { readers.read(move || n, Duration::from_secs(20)).await }
+        });
+        let seen = futures_util::future::join_all(looks).await;
+        assert_eq!(seen, (0..200).map(Ok).collect::<Vec<_>>());
     }
 
+    /// One disk that answers nothing: its machine hears so in time, then at
+    /// once and with no thread more, and the looks of the others go on.
     #[tokio::test]
-    async fn a_stalled_reader_has_a_deadline() {
-        let (release, wait) = std::sync::mpsc::channel();
-        let why = observe(
-            move || {
-                let _ = wait.recv_timeout(Duration::from_secs(2));
-            },
-            Duration::from_millis(20),
-        )
-        .await;
-        assert_eq!(why, Err("lock file read timed out"));
-        let _ = release.send(());
+    async fn a_file_that_stalls_holds_only_its_own_machine() {
+        let (stalled, well) = (Readers::default(), Readers::default());
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let why = stalled.read(move || wait.recv().is_ok(), Duration::from_millis(20)).await;
+        assert_eq!(why, Err(LATE));
+        let ran = Arc::new(AtomicUsize::new(0));
+        for _ in 0..1000 {
+            let ran = ran.clone();
+            let why = stalled.read(move || ran.fetch_add(1, Ordering::SeqCst), Duration::from_secs(20)).await;
+            assert_eq!(why, Err(LATE));
+        }
+        assert_eq!(ran.load(Ordering::SeqCst), 0, "a thread for each look at a dead disk");
+        assert_eq!(stalled.begin(Path::new("none")).end().as_deref(), Some(LATE));
+        assert_eq!(well.read(|| 7, Duration::from_secs(20)).await, Ok(7));
+        drop(release);
+        let back = async {
+            while stalled.read(|| (), Duration::from_secs(20)).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), back).await.expect("it looks again once the disk answers");
     }
 
     fn scratch() -> PathBuf {

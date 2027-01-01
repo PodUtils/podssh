@@ -5,6 +5,7 @@
 
 mod drain;
 mod retired;
+mod rows;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,10 +18,10 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::log::Log;
+use super::pending::Records;
 use super::place::Home;
 use super::registry::{Machine, Registry, Settings as KeptSettings, Tunnel};
 use super::slots::{pause, Slots};
-use super::status::{MachineStatus, TunnelStatus};
 use crate::mux::engine::link::{self, BoxFuture, Phase, Settings, Ticket};
 use crate::mux::engine::sent::{Left, Sent};
 use crate::mux::engine::told::Teller;
@@ -306,7 +307,7 @@ impl Machines {
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
         let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
-        sent.pending_dir = Some(self.home.off(&machine.name).with_extension("pending"));
+        sent.records = Some(Records::of(self.home.pending(&machine.name)));
         let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
         let watch = warm.as_ref().ok().map(|warm| self.watch(&machine.name, warm.clone()));
@@ -351,7 +352,7 @@ impl Machines {
                 tokio::time::sleep(pause(faults)).await;
                 let Some(machine) = own.all().get(&name).map(|served| served.machine.clone()) else { return };
                 let snapshot = machine.clone();
-                let Ok(Ok(ways)) = tokio::task::spawn_blocking(move || ways(&snapshot)).await else { return };
+                let Ok(ways) = tokio::task::spawn_blocking(move || ways(&snapshot)).await else { return };
                 let mut all = own.all();
                 let Some(served) = all.get_mut(&name) else { return };
                 if !served.warm.as_ref().is_ok_and(|current| Arc::ptr_eq(current, &warm)) {
@@ -360,6 +361,16 @@ impl Machines {
                 if served.machine != machine || served.draining > 0 || served.sent.is_shut() {
                     continue;
                 }
+                let ways = match ways {
+                    Ok(ways) => ways,
+                    // Its words went bad meanwhile: who asks hears it, and the
+                    // next reload tries again.
+                    Err(why) => {
+                        log.say(&format!("{name}: refused: {why}"));
+                        served.warm = Err(why);
+                        return;
+                    }
+                };
                 warm = own.warm(&machine, ways, served.sent.clone());
                 served.warm = Ok(warm.clone());
                 served.restarts += 1;
@@ -384,37 +395,6 @@ impl Machines {
             own.into_iter().any(|own| super::registry::same(own, name))
         };
         all.get(name).or_else(|| all.values().find(named)).map(|served| served.warm.clone())
-    }
-
-    pub fn rows(&self) -> Vec<MachineStatus> {
-        let all: Vec<_> = self.all().values().map(|s| (s.machine.clone(), s.warm.clone(), s.restarts)).collect();
-        let row = |(machine, warm, restarts): (Machine, Result<Arc<Warm>, String>, u64)| match warm {
-            Ok(warm) => {
-                let row = serde_json::from_value(warm.row().into()).unwrap_or_else(|_| MachineStatus::of(&machine));
-                MachineStatus { host_key: machine.fingerprint(), restarts, ..row }
-            }
-            Err(why) => MachineStatus::without(&machine, "refused", "config_bad", &why),
-        };
-        all.into_iter().map(row).collect()
-    }
-
-    pub fn tunnels(&self) -> Vec<TunnelStatus> {
-        let read = |row| serde_json::from_value(row).ok();
-        let rows = |served: &Served| -> Vec<TunnelStatus> {
-            match &served.warm {
-                Ok(warm) => warm.tunnels().rows().into_iter().filter_map(read).collect(),
-                Err(why) => {
-                    let of = |tunnel| TunnelStatus {
-                        state: "refused".into(),
-                        reason_code: Some("config_bad".into()),
-                        last_error: Some(why.clone()),
-                        ..TunnelStatus::of(tunnel)
-                    };
-                    served.tunnels.iter().map(of).collect()
-                }
-            }
-        };
-        self.all().values().flat_map(rows).collect()
     }
 
     /// Somebody wants `name`, or each machine: one that is not connected is
@@ -477,7 +457,9 @@ impl Machines {
     pub async fn end(&self) {
         let warms = self.warms();
         // With each goes what would start it again.
-        self.all().clear();
+        let all = std::mem::take(&mut *self.all());
         futures_util::future::join_all(warms.iter().map(|warm| warm.end())).await;
+        // The next process must not find a command that is over.
+        futures_util::future::join_all(all.values().map(|served| served.sent.written())).await;
     }
 }
