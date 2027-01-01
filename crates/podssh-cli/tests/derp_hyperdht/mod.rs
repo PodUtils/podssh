@@ -14,7 +14,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for, Lab, Node, GREETING};
+use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
 
 /// The private DHT, ended when this drops (its stdin closes).
 struct Testnet {
@@ -86,8 +86,7 @@ fn a_derp_node_with_a_pair_serves_a_client_through_hyperdht_s_road() {
     let mut child = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
     let lines = lines_of(&mut child);
     let _node = Node(child);
-    wait_for(&lines, "ticket derp:");
-    wait_for(&lines, "waits for its operators in HyperDHT");
+    wait_for_each(&lines, &["ticket derp:", "waits for its operators in HyperDHT"]);
 
     let mut client = lab.ssh(&["-v", "--derp-server", &servers, "node://tester@lab", "greet"]);
     client.envs(env.iter().copied()).env("PODSSH_DERP", "no");

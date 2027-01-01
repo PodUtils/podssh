@@ -17,7 +17,7 @@ use base64::Engine as _;
 use sha2::{Digest, Sha256};
 
 use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for, Lab, Node, GREETING};
+use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
 
 /// The relay, ended when this drops.
 struct Strelay {
@@ -123,8 +123,7 @@ fn a_derp_node_with_a_pair_serves_a_client_through_syncthing_s_relay() {
     let mut child = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
     let lines = lines_of(&mut child);
     let _node = Node(child);
-    wait_for(&lines, "ticket derp:");
-    wait_for(&lines, "waits for its operators on Syncthing's relay");
+    wait_for_each(&lines, &["ticket derp:", "waits for its operators on Syncthing's relay"]);
 
     let mut client = lab.ssh(&["-v", "--derp-server", &servers, "node://tester@lab", "greet"]);
     client.envs(env.iter().copied()).env("PODSSH_DERP", "no");

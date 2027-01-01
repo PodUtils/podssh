@@ -14,7 +14,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use crate::derp_croc::store_pair;
-use crate::{lines_of, run_within, wait_for, Lab, Node, GREETING};
+use crate::{lines_of, run_within, wait_for_each, Lab, Node, GREETING};
 
 #[test]
 fn a_derp_node_with_a_pair_serves_a_client_through_zerotier_s_road() {
@@ -59,8 +59,7 @@ fn serve_and_reach(lab: &Lab, env: &[(&str, &str)], limit: Duration) {
     let mut child = cmd.stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
     let lines = lines_of(&mut child);
     let _node = Node(child);
-    wait_for(&lines, "ticket derp:");
-    let waits = wait_for(&lines, "the node waits at");
+    let waits = wait_for_each(&lines, &["ticket derp:", "the node waits at"]);
     assert!(waits.iter().any(|l| l.contains("on the network ff")), "{waits:#?}");
 
     let mut client = lab.ssh(&["-v", "--derp-server", &servers, "node://tester@lab", "greet"]);

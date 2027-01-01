@@ -210,6 +210,19 @@ fn wait_within(lines: &mpsc::Receiver<String>, needle: &str, limit: Duration) ->
     }
 }
 
+/// The lines up to the last of `needles` to come: the roads of a node start
+/// together, so their lines come in any order.
+#[allow(dead_code)]
+fn wait_for_each(lines: &mpsc::Receiver<String>, needles: &[&str]) -> Vec<String> {
+    let mut seen = Vec::new();
+    for needle in needles {
+        if !seen.iter().any(|line: &String| line.contains(needle)) {
+            seen.extend(wait_for(lines, needle));
+        }
+    }
+    seen
+}
+
 /// The word that starts at `derp:` in the line of `seen` that holds `needle`.
 fn ticket_in(seen: &[String], needle: &str) -> String {
     let line = seen.iter().find(|l| l.contains(needle)).unwrap_or_else(|| panic!("no {needle:?}: {seen:#?}"));
