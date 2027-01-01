@@ -1711,7 +1711,7 @@ Who checks a download by `SHA256SUMS` learns nothing about `THIRD-PARTY-LICENSES
 ## Premise
 
 - Measured, 2026-12-30: `v1.1.0-beta.5` has 17 files and 13 lines in `SHA256SUMS`. Without a line are these two, `SHA256SUMS` itself and its
-  signature. The line that writes it names `podssh-*` and `release-index.json` alone (`.github/workflows/release.yml:635`).
+  signature. At `f2c296501`, line 635 of `.github/workflows/release.yml` named `podssh-*` and `release-index.json` alone.
 - podcrates says that the same is true for podnet.
 
 ## Approach

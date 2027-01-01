@@ -167,7 +167,7 @@ access is by an allowlist of keys or a relay token (`docs/design.md:1730-1731`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
 `crates/podssh-cli/src/ts.rs:190`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
@@ -681,7 +681,7 @@ not verified here: iroh-ssh checks that a local sshd answers before it accepts
 Recommendation: the client records the host key of sshd under the name that
 the user gives to `podssh ssh` (the roost's name), as OpenSSH does for a host
 with a `ProxyCommand`. `podssh ssh` names a host this way today
-(`crates/podssh-ssh/src/run.rs:358-368`). The alternative, the address of sshd
+(`crates/podssh-ssh/src/run.rs:364-374`). The alternative, the address of sshd
 behind the roost (`127.0.0.1`), lost: each roost would share one name, and one
 key would replace another.
 
@@ -4422,7 +4422,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:94`).
   `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:232-233` says so too.
 - Read: the road of a run is chosen for the first hop's host
-  (`crates/podssh-cli/src/ssh/resolve.rs:280`), and each later hop runs in a `direct-tcpip`
+  (`crates/podssh-cli/src/ssh/resolve.rs:274`), and each later hop runs in a `direct-tcpip`
   channel of the session before it (`crates/podssh-ssh/src/run.rs:183-195`;
   `crates/podssh-ssh/src/forward.rs:14-23`).
 - Read: the `cf://` road opens the WebSocket of `cloudflared access tcp` through `HTTPS_PROXY`,
@@ -6052,7 +6052,7 @@ does not depend on them.
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:94`), the dial
   (`crates/podssh-cli/src/ssh/transport.rs:317-369`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
-  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:314-317`.
+  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:312-315`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
   forward road comes first, then the direct road (`docs/design.md:51`), which at `8554930` said
   "`--direct`, or when a probe shows it works"; the triage of GitHub #69 to #72 named this entry
@@ -6231,7 +6231,7 @@ relay's path and token.
   nothing of other clients.
 - Read: a relay is a host and a port (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:83-89`), and its forward
   path is `/connect/<host>/<port>` (`:188-201`); a run has one road, of five kinds
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`).
 - Read: `validate` refuses a query other than the relay's knobs, and `connect` always sends a token
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:74-113`, now `crates/podssh-ws/src/client.rs:61-90`); a token goes only to the deployment that
   minted it (`docs/decisions.md:122`).
@@ -6549,8 +6549,8 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`), and `-J` refuses a node only (`:96-102`). The road is
-  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:280`); with `--direct` it
-  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:314-317`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
+  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:274`); with `--direct` it
+  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:312-315`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
   chooses it (`crates/podssh-ssh/src/prompt.rs:1-12`).
 - Read: through the agent proxy of a cloud container, a CONNECT to `ssh.github.com:443` got `200`,
@@ -6678,7 +6678,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`); a destination can also name a road by its scheme,
-  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:20-87`).
+  `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`).
 - Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:256-261`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:207-235`), with no ALPN and no client certificate
@@ -7167,7 +7167,7 @@ ask, and nothing does so.
   (`crates/podssh-cli/src/node_iroh.rs:355-356`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:130-132`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
-  (`crates/podssh-cli/src/ssh/transport_kind.rs:21-87`), in a file of 488 of its 500 lines.
+  (`crates/podssh-cli/src/ssh/transport_kind.rs:25-91`), in a file of 488 of its 500 lines.
 - Read: the race of T-164 orders two roads (`PodUtils/podssh:crates/podssh-relay/src/session/race.rs:59-61`), and
   the race of the command line is in a build with the feature `iroh` only
   (`crates/podssh-cli/src/ssh/iroh.rs:8-11`).
@@ -11557,7 +11557,7 @@ connection held ahead in the process and its renewal, and typed errors for 64, 6
 Also, from the gap list of ToolKit's wrappers (2026-12-31): the headers and a cookie come from a command, the relay dials lazily
 (`?dial=lazy`), a redirect is refused, a proxy with a CA of its own works, and a keepalive goes while a send is blocked. The same road
 as a `ProxyCommand` form `wss:URL` with header files serves a portal that is not podportal, so that no helper process runs for each
-machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:53`).
+machine (the only such road today is `exec:`, `crates/podssh-cli/src/ssh/exec_proxy.rs:69`).
 
 ## Prove
 
@@ -11603,7 +11603,7 @@ Read hostc's version 7 as T-1093 read 6, and write its messages beside those of 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11628,3 +11628,6 @@ A session over `--carrier dns:FILE` is whole and the client ends with 0. The nod
 2026-12-31: PodUtils/podcrates `v0.101.0` is out and holds the change in `pod-link`, so the entry is not blocked. Left: take the tag
 and run the test of the Prove.
 
+## Done
+
+2026-12-31, `de47f2596` took podcrates v0.101.0 and enabled the DNS close test in the regular suite.

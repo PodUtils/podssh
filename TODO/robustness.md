@@ -860,7 +860,7 @@ Read:
   checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:845-865`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
   (`crates/podssh-ssh/src/options.rs:415`, enforced at
-  `crates/podssh-ssh/src/run.rs:398-401`); a reply, 30 s
+  `crates/podssh-ssh/src/run.rs:404-407`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:46-50`).
 - The gate's container gets no added capability
@@ -1775,7 +1775,7 @@ Read at `2042200`:
 - podssh writes text with no level past its own process: `crates/podssh-ssh/src/line.rs:22-24` writes a
   line to stderr, and `crates/podssh-ssh/src/log.rs:35-40` holds a level and stderr or a file; the
   level stops in the process.
-- `crates/podssh-cli/src/flags.rs:303` says "podssh does not write to syslog", for `-y`.
+- `crates/podssh-cli/src/flags.rs:310` says "podssh does not write to syslog", for `-y`.
 - The unit that the install writes restarts the node (node_install/text.rs:155, moved to `pod-unit` in T-820)
   and stops on 64 and 78 (`RestartPreventExitStatus=64 78`, now rendered by `pod-unit`): a fault of the journal
   must never become one of those.
@@ -2309,7 +2309,7 @@ the channel failed: An existing connection was forcibly closed by the remote hos
   podssh took `pod-relay` of PodUtils/podcrates at v0.27.0, that crate's `reverse::operator`) writes a frame's
   bytes to the local side only while not `draining`; `end_of_input` (lines 326 to 336 there) sets `draining`
   once the input ends when `node_ends` is set,
-  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:433`).
+  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:447`).
 
 ## Approach
 
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:476`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:482`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 

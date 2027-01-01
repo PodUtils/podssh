@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:204-220`,
-  `scripts/gate.sh:419-422`). The help omits the work record, interop, the man
+  `scripts/gate.sh:421-424`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:143-456`).
+   (`scripts/gate.sh:143-458`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -672,7 +672,7 @@ Read:
 - The jobs `linux` and `windows` build the binaries, and `publish` adds
   `SHA256SUMS` and publishes them (`.github/workflows/release.yml:58-779`).
   The workflow has `contents: read` (`:45-46`); `publish` adds
-  `contents: write` (`:624-625`).
+  `contents: write` (`:574-575`).
 - The KTM tester could not tell from an artifact which commit made it, and
   moved the checkout one commit ahead (the KTM report, section 1a; read in
   the report).
@@ -753,7 +753,7 @@ github.com when the workflow is written). The Approach names `actions/attest-bui
   `actions/attest` v4.2.2 (commit `1e69f48acb82d1966a394da916b4c1698aa569d6`), pinned by that commit,
   as item 1 asks. (The wrapper is at commit `4d101475d8b20a2381f78447822ac1eab6504dd8`.)
 - Permissions for a binary (GitHub documentation): `id-token: write`, `contents: read` and
-  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:625`
+  `attestations: write`. `publish` has `contents: write` today (`.github/workflows/release.yml:575`
   says "contents: write"), which includes the read. The README of `actions/attest` also lists
   `artifact-metadata: write`, "necessary to create the artifact storage record"; that record needs
   `push-to-registry: true`, which is for images, so a file subject does not need it (Inferred): add
@@ -4542,7 +4542,7 @@ Each can stop a release, or the gate, for a reason outside podssh.
   Inferred: Alpine 3.24's rust is 1.89 or later, as the job built `v1.0.0-beta.2`.
 - Read: `pipx run check-jsonschema` names no version (`.github/workflows/build.yml` lines 175 and
   177 at `1a46970`).
-- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:698-734`).
+- Read: the signatures use Sigstore's public instance (`.github/workflows/release.yml:731-751`).
   Inferred (the audit): an outage delays a release, and a run again repairs it.
 
 ## Approach
@@ -9205,8 +9205,8 @@ link and at a change; where the crate's dialer hides it, the ask goes to podcrat
   `carry`/`carry_or_road` open the later links where podssh cannot see them).
 - So `-v` names what is known: ", over a WebSocket" or ", on the HTTP road"
   (`crates/podssh-cli/src/ssh/road_words.rs:25`), at the first link on the line of the session
-  (`crates/podssh-cli/src/relay_layer/ssh.rs:182`), and at a resume or a move whose new link's road differs from the
-  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:203`). The rule is one type,
+  (`crates/podssh-cli/src/relay_layer/ssh.rs:183`), and at a resume or a move whose new link's road differs from the
+  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:204`). The rule is one type,
   `road_words::Said`, with a unit test. Lost: `road_words::of` for a link, as the contract's road takes it: its rule
   names an empty road "the upgrade of HTTP/1.1", which for a link would be false wherever HTTP/2 or QUIC carried it, as
   against podssh's relay role with `PODSSH_H2` unset; a guess from `PODSSH_H2`/`PODSSH_QUIC` and the proxy (the opener's
@@ -9234,7 +9234,7 @@ upgrade (as `crates/podssh-cli/tests/http_road_layer_cli.rs` sets one up), which
 
 ## Correction
 
-The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:218`, was the whole line at
+The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:219`, was the whole line at
 `d087d298`), and the Approach's dialer does not give the road of a link: `pod-relay` drops it (Decision). podssh names
 the road as far as it sees it, and the rest is the ask to podcrates.
 
@@ -9767,7 +9767,7 @@ features that podssh waits for, then move the copy or the line "Upstream read".
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9776,7 +9776,7 @@ The tests of the mux against a real `sshd`, the login test of T-1375 among them,
 ## Premise
 
 - Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:340`).
-- Read: the test box returns nothing where no `sshd` is (`crates/podssh-cli/src/mux/engine/link/ssh/tests.rs:44`).
+- Read: at `a05d49de7`, line 44 of `crates/podssh-cli/src/mux/engine/link/ssh/tests.rs` reported a skip where no `sshd` was available.
 - Measured, 2026-12-29: they passed 11 of 11 on a Linux guest, and two planted faults were caught.
 
 ## Approach

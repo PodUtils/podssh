@@ -52,7 +52,7 @@ Read on 2026-12-31; the next session may resume on another host.
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.100.0` (taken 2026-12-30, T-684;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.101.0` (taken 2026-12-31, T-684;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -109,7 +109,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1374 entries: 119 open, 25 partial, 26 blocked, 1204 done.
+`TODO/INDEX.md` holds 1381 entries: 106 open, 31 partial, 26 blocked, 1218 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -119,26 +119,17 @@ Finish each entry, close it in place, update this page in the same commit, then 
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
 
-After a red gate and a test that fails at random:
+After fixing a red gate or a test that fails at random, finish the jump and its measurements (T-1444 to T-1449), then the Windows network change and wake (T-1434), then the dial cap (T-1436).
+Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below. Check the busy restart (T-1450) before the release.
 
-**First what `v1.1.0-beta.5` left**, in this order: podcrates `v0.101.0`, whose `pod-link` keeps the newest acknowledgement of the DNS road
-(T-1419, not blocked: the tag is out; then its ignored test of `carrier_dns` runs again); the finds of the last readers, a false "not sent" first (T-1420, then T-1421 to
-T-1423).
-
-Then `v1.1.0-beta.6`, in this order (2026-12-31):
-
-1. The mux for programs, a draft (State, item 8), with a Windows that notices a new network and a wake (T-1434) and a dial cap that is a setting (T-1436): the lock file (T-1349) and dot-bridge's four wishes: a remove that drains and names what
-   is under way (T-1383), the promise in the manual (T-1384), the sessions ahead closed first (T-1385), no start of a mux that somebody
-   ended (T-1386). `mux connect` starts the mux (T-1350), and #466 (T-1348). Then `KnownHostsCommand` (T-1351).
-2. A node that starts on the roads that answer (T-1377), a draft too.
-3. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
-4. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
+1. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
+2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
-5. All roads on by default, and "fewer than three stand" shown (T-1379).
-6. Each last resort proven alone (T-1380).
-7. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
+3. All roads on by default, and "fewer than three stand" shown (T-1379).
+4. Each last resort proven alone (T-1380).
+5. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
    slow start of a download (T-1405).
-8. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
+6. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
    T-1352, T-1363 and T-1364.
 
 **The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
@@ -148,11 +139,11 @@ and a copy of 1 GB, on two guests.
 
 1. Copies between two machines, with resume (T-1425, with T-1309 and T-1311).
 2. `job` in the place of ToolKit's own (T-1306, T-1305).
-3. The default backend: `mux exec -t`, `KnownHostsCommand`, an `exec:` road in a file, `connect` that starts the mux (T-1352, T-1351,
-   T-1300, T-1350), with one document of what this podssh can do (T-1427) and one line for each failure (T-1364).
+3. The default backend: `mux exec -t`, `KnownHostsCommand`, an `exec:` road in a file (T-1352, T-1351,
+   T-1300), with one document of what this podssh can do (T-1427) and one line for each failure (T-1364).
 4. A server from a roster, and a key taken away with no signal (T-1432, T-1431).
 5. The way in with no helper process (T-1358), and what an `exec:` road tells (T-1429, T-1442).
-6. The wrapper around the mux: T-1349, T-1383 to T-1386, T-1355, T-1426, T-1428.
+6. The wrapper around the mux: T-1355, T-1426, T-1428.
 7. Several ways and jumps (T-1353, T-1430).
 8. Events, and 60 machines with tunnels (T-1310, T-1368).
 9. Parity with the older tools: the names `ssh`, `scp`, `sftp` (T-1418), scripts and limits (T-1307, T-1308), one call for many
@@ -171,7 +162,7 @@ Behind it:
 
 **The rest of the warm SSH** (GitHub #461 to #463, and dot-bridge's needs), beside that order by priority: T-1300 (partial: a file of
 ssh_config names a program), T-1305, T-1306, T-1354 (the burst and the first login), T-1355 to T-1357, T-1307, T-1308, T-1310,
-T-1299 (after its security review), T-1332 to T-1339, T-1342, T-1369, T-1370, and the other entries of 2026-12-29 (T-1388 to T-1411) by
+T-1299 (after its security review), T-1332 to T-1339, T-1342, T-1369, T-1370, and the other entries of 2026-12-29 (T-1388 to T-1391, T-1393 to T-1409 and T-1411) by
 their priority.
 
 **The rules of the order**, first to last:

@@ -183,7 +183,7 @@ leave a short or wrong file under the destination's name.
 ## Approach
 
 1. `CpArgs` in a new module crates/podssh-cli/src/cp/, read as `SshArgs` is
-   (`crates/podssh-cli/src/ssh/args.rs:326-492`). An operand is remote when a
+   (`crates/podssh-cli/src/ssh/args.rs:264-437`). An operand is remote when a
    `:` comes before any `/`; on Windows, `C:\x` is local. Fewer than two
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
@@ -755,7 +755,7 @@ relay's limits, and logs in as the first session did".
 
 **Source:** ROADMAP M5 ("Across hosts, `mv` is copy, verify, delete; podssh
 says first that it is not atomic"); the description of `mv` in
-`crates/podssh-cli/src/flags.rs:446-447`.
+`crates/podssh-cli/src/flags.rs:453-454`.
 **Category:** feature
 **Milestone:** M5
 **Priority:** P2
@@ -773,7 +773,7 @@ user must know this before the move starts.
 
 - Measured on `3ee70dc`, offline: `podssh mv --timeout 30s a b` exits 70
   (`'mv' is not implemented yet; nothing was done.`).
-- Read: `mv` shares `CP_FLAGS` (`crates/podssh-cli/src/flags.rs:446-447`),
+- Read: `mv` shares `CP_FLAGS` (`crates/podssh-cli/src/flags.rs:453-454`),
   so the operands and options of T-134 apply.
 - Measured (T-133's offline probe): `posix-rename@openssh.com` replaces in
   one step; `SSH_FXP_RENAME` refuses an existing target.
@@ -2018,7 +2018,7 @@ host, and the copy back then destroys that change with no word.
 
 ## Approach
 
-1. A new verb `edit` in `VERBS` (`crates/podssh-cli/src/flags.rs:409-488`),
+1. A new verb `edit` in `VERBS` (`crates/podssh-cli/src/flags.rs:416-495`),
    with the connection flags that T-134 gives `cp`. It needs a terminal on
    stdin and stdout; else exit 64.
 2. Download with T-134 into a new directory of mode 0700 in the cache
@@ -2997,7 +2997,7 @@ the names, with no word.
 - Read: `ls` takes `-1afhlnrSt` and keeps `l`, `n` and `a` alone
   (`crates/podssh-cli/src/sftp/commands.rs`, lines 201-205 at `582b1bf`): `-n` is `-l`, and `-f`,
   `-h`, `-r`, `-S` and `-t` do nothing. `docs/cli.md` (line 1916 at `582b1bf`) names `ls [-la]`.
-- Read: the about of `sftp` says "as OpenSSH's sftp" (`crates/podssh-cli/src/flags.rs:445`); the
+- Read: the about of `sftp` says "as OpenSSH's sftp" (`crates/podssh-cli/src/flags.rs:452`); the
   issue names it the README's.
 - Read: `Sftp::read_dir` keeps the name and the attributes of each entry, and drops the long name
   that the server sends with each (`crates/podssh-ssh/src/sftp/mod.rs`, lines 71-78 and 426-441
@@ -3871,7 +3871,7 @@ Planted: the new field read as required: the test of `scp` with no terminal fail
 
 2026-11-03, the draft: item 4's 255 is `ssh`'s code. `podssh scp` exits with `cp`'s sysexits
 (EXIT STATUS), and a handshake that ConnectTimeout ends is a hop that could not be reached
-(`crates/podssh-ssh/src/run.rs:406` says "Err(timed_out) => return Err(HopError::Unreachable(timed_out)),"),
+(`crates/podssh-ssh/src/run.rs:412` says "Err(timed_out) => return Err(HopError::Unreachable(timed_out)),"),
 which a copy takes as a server that cannot be reached, 69
 (`crates/podssh-cli/src/cp/link.rs:258`). Read, not measured; the test asks for 69 within 10 s.
 The field of the row is `FlagRow::optional` (`crates/podssh-cli/src/flags.rs`), set by
@@ -4567,7 +4567,7 @@ pty_envelope` 11, `--test zmodem` 23; `scripts/interop-pty.py` against OpenSSH 9
 
 - `crates/podssh-cli/src/tree.rs:168` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
   `podssh help COMMAND` prints the help of COMMAND; the manual's options list and its `--help` said only `--help COMMAND`
-  (`crates/podssh-cli/src/flags.rs:492`).
+  (`crates/podssh-cli/src/flags.rs:499`).
 
 ## Approach
 
@@ -5945,7 +5945,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:182` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:176` says "-p {p}: not a port").
 
 ## Approach
 

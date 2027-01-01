@@ -6548,7 +6548,7 @@ keep it for the whole run (`crates/podssh-cli/src/cp/link.rs`, line 161 at `6a62
 `ssh::roads::connect` runs SSH itself over the layered stream, its roads borrowing the run's
 locals (`crates/podssh-cli/src/ssh/roads.rs`, lines 238-246 at `6a62cdc`). So the copies need the race in a task of
 its own, which owns what the roads borrow. Measured: `Transport` is `Clone`
-(`crates/podssh-cli/src/ssh/transport_kind.rs:21`), and each road's future is `Send` already (the type
+(`crates/podssh-cli/src/ssh/transport_kind.rs:25`), and each road's future is `Send` already (the type
 `Going` with `+ Send` compiled with no change elsewhere). The Approach's item 1 is then: the body
 of `connect` as a function that hands the layered stream to a closure in the place of
 `podssh_ssh::run`; `connect` passes SSH, and a copy's `reach` spawns it with a clone of the
@@ -17055,7 +17055,7 @@ road's FILE was not.
 ## Premise
 
 - Read: the settings file is refused when others can change it, by `crate::ssh::config::owner_alone_writes`
-  (`crates/podssh-cli/src/ssh/config.rs:358`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:227`).
+  (`crates/podssh-cli/src/ssh/config.rs:359`), which `read_checked` calls (`crates/podssh-cli/src/settings.rs:227`).
 - Read at `b981f5f`: `read` of `crates/podssh-cli/src/carrier_dns.rs` opened FILE and read it with no check of its
   owner or mode.
 
@@ -19636,7 +19636,7 @@ the owner then goes to the public relay and to public resolvers.
 - Measured by podnet, 2026-12-25 (b3): `podssh ssh box3` on a member with the old list: `relay: refused: box3... does not
   resolve`, then DNS (2 of 2).
 - Read: an unknown bare word is a host, with a hint joined to the failure only
-  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:164-168`,
+  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:158-162`,
   `crates/podssh-cli/src/ssh/unknown_name.rs:1-5`).
 
 ## Approach
@@ -19787,7 +19787,7 @@ Still to prove on the release tag are the two outages above. The signed hint and
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 

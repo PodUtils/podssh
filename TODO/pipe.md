@@ -26,7 +26,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
-  row (`crates/podssh-cli/src/flags.rs:409-488`).
+  row (`crates/podssh-cli/src/flags.rs:416-495`).
 - Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:123-266`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
@@ -37,7 +37,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 ## Approach
 
-1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:409-488`, two
+1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:416-495`, two
    required positionals (`crates/podssh-cli/src/positionals.rs:7-351`), a
    `Parsed::Pipe` variant (`crates/podssh-cli/src/parsed.rs:10-281`), a
    dispatch arm, and `pipe` in `DISPATCHED`
@@ -187,7 +187,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-cli/src/pipe/relay.rs:243-272`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
-   (`crates/podssh-cli/src/ssh/resolve.rs:185-189`,
+   (`crates/podssh-cli/src/ssh/resolve.rs:179-183`,
    `crates/podssh-cli/src/ssh/hop.rs:30-103`). Make
    `crates/podssh-ssh/src/run.rs:179-196` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
@@ -200,7 +200,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    (`iroh:@FILE`), never from argv.
 6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8259`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
-   `crates/podssh-ssh/src/run.rs:327-460` a typed error, so that 77 is not
+   `crates/podssh-ssh/src/run.rs:333-466` a typed error, so that 77 is not
    guessed from a message.
 7. In the same commit: `docs/cli.md`, `docs/design.md:1441-1450`, the notes,
    the examples, `docs/STATUS.md`.
@@ -593,7 +593,7 @@ running on the server (`docs/design.md:918-922`).
 ## Approach
 
 1. Flags `--persist` and `--persist-name NAME` (default `podssh`; letters,
-   digits, `_` and `-`, 32 at most) in `crates/podssh-cli/src/flags.rs:116-304`.
+   digits, `_` and `-`, 32 at most) in `crates/podssh-cli/src/flags.rs:116-311`.
    With a command, `-W`, `-N`, `-s` or `RemoteCommand`, exit 64.
 2. The probe, after the login: one exec runs `command -v tmux`. No tmux:
    exit 255 with "the server has no tmux on PATH; --persist needs it". T-193
@@ -610,7 +610,7 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8859-8861`). After the attach, send the window size again.
+   (`docs/cli.md:8971-8973`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
    (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-228`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
@@ -775,7 +775,7 @@ the examples must refuse it.
 ## Correction
 
 2026-10-12: the Prove's plant no longer fails. T-038 made `-L` a flag of
-`podssh ssh` (`crates/podssh-cli/src/flags.rs:259` says "forward-local"),
+`podssh ssh` (`crates/podssh-cli/src/flags.rs:266` says "forward-local"),
 so an example with `podssh ssh -L 5901:127.0.0.1:5901 user@host` parses. The
 plant that the test of the examples must refuse gives `-L` to the
 ProxyCommand's `podssh proxy`, which has no such flag:
