@@ -11,10 +11,11 @@ use std::path::Path;
 
 use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
+use serde_json::json;
 
 use super::frame::{self, Ended, Why};
 use super::took::runs_already;
-use super::{place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
@@ -116,7 +117,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
     let code = through(args, command, err);
     if let Some(file) = &args.result {
         let (ended, sent) = ended(code, args.host());
-        let wrote = super::outcome::write(file, &ended, sent, err);
+        let wrote = super::outcome::write(file, None, &ended, sent, err);
         return if code == 0 { wrote } else { code };
     }
     code
@@ -221,17 +222,30 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
 /// `check`: `running`, the master's pid and its socket on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
-    let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
-    match alive(&path, err) {
-        Some((pid, binding)) => {
+    let json = args.machines.json;
+    let found = place::find(host);
+    let answer = found.as_ref().and_then(|path| Some((path, alive(path, err)?)));
+    match answer {
+        Some((path, (pid, binding))) => {
             if !admits(args, binding.as_deref()) {
                 return super::binding::refusal(err);
             }
+            if json {
+                let fields = json!({"name": host, "state": "up", "connected": true, "pid": pid, "place": path});
+                return super::client::checked(fields, 0, out);
+            }
             let _ = writeln!(out, "running\t{pid}\t{}", path.display());
-            said_flags(args, &path, host, err);
+            said_flags(args, path, host, err);
             0
         }
-        None => say_no_mux(host, &format!("nothing answers on {}", path.display()), err),
+        None => {
+            let why = found.map_or("no socket".into(), |path| format!("nothing answers on {}", path.display()));
+            if !json {
+                return say_no_mux(host, &why, err);
+            }
+            let fields = json!({"error": no_mux(host, &why), "reason_code": "not_running", "kind": "refused"});
+            super::client::checked(fields, EXIT_FAILURE, out)
+        }
     }
 }
 

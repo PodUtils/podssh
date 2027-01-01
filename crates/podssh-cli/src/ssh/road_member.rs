@@ -110,6 +110,7 @@ impl MemberRoads {
         // role, is no token here.
         let handle =
             operator::start(&config, leg_end).await.map_err(|e| format!("{at}: {}", podssh_ws::text::said(&e)))?;
+        crate::ssh::transport::carriage::leg(&handle);
         *layered::lock(&self.legs) = Some(handle);
         Ok(Road::Pair(link))
     }

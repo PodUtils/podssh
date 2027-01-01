@@ -11,6 +11,10 @@ use podssh_ws::Trust;
 pub struct Program {
     /// Its file, then its arguments, each token replaced.
     pub words: Vec<String>,
+    pub share: bool,
+    pub carrier: bool,
+    pub env: Vec<String>,
+    pub env_file: Option<String>,
     /// The mux that starts it, which it reads in `PODSSH_MUX_MACHINE`.
     pub machine: Option<String>,
     /// How long it has until the server's first byte.

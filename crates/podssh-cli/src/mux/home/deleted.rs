@@ -1,0 +1,140 @@
+//! Whether the directory of a home was deleted under what runs in it: nobody
+//! reaches such a mux any more, and it would keep its logins for ever. The
+//! process keeps the directory open and asks the system about that one, not
+//! about the path: a home that was moved, or whose path leads nowhere for a
+//! moment, is no deleted one, and an error is no answer.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How often it is looked at.
+const LOOK: Duration = Duration::from_secs(30);
+
+/// The directory of a home, as this process found it at its start.
+#[derive(Clone)]
+pub struct Kept(Option<Arc<Dir>>);
+
+impl Kept {
+    pub fn of(dir: &Path) -> Kept {
+        Kept(Dir::open(dir).map(Arc::new))
+    }
+
+    /// Resolves once the directory is deleted. A disk that does not answer
+    /// holds a thread of its own, and nothing else.
+    pub async fn deleted(&self) {
+        let Some(dir) = &self.0 else { return std::future::pending().await };
+        loop {
+            tokio::time::sleep(LOOK).await;
+            let dir = dir.clone();
+            if tokio::task::spawn_blocking(move || dir.is_deleted()).await.unwrap_or(false) {
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+struct Dir(std::fs::File);
+
+#[cfg(unix)]
+impl Dir {
+    fn open(dir: &Path) -> Option<Dir> {
+        std::fs::File::open(dir).ok().map(Dir)
+    }
+
+    fn is_deleted(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        // A directory has a link as long as it has a name.
+        self.0.metadata().is_ok_and(|meta| meta.is_dir() && meta.nlink() == 0) || self.is_named_deleted()
+    }
+
+    /// Some file systems count no links of a directory; Linux says it beside.
+    #[cfg(target_os = "linux")]
+    fn is_named_deleted(&self) -> bool {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::ffi::OsStrExt;
+        let shown = std::fs::read_link(format!("/proc/self/fd/{}", self.0.as_raw_fd()));
+        // One that is there under such a name is none.
+        shown.is_ok_and(|path| {
+            path.as_os_str().as_bytes().ends_with(b" (deleted)") && matches!(path.try_exists(), Ok(false))
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn is_named_deleted(&self) -> bool {
+        false
+    }
+}
+
+/// Ask about the open directory itself. A path can disappear on a
+/// disconnected drive or come to name a replacement directory.
+#[cfg(windows)]
+struct Dir(std::fs::File);
+
+#[cfg(windows)]
+impl Dir {
+    fn open(dir: &Path) -> Option<Dir> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES};
+        // The default sharing mode allows deletion.
+        std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dir)
+            .ok()
+            .map(Dir)
+    }
+
+    fn is_deleted(&self) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FileStandardInfo, GetFileInformationByHandleEx, FILE_STANDARD_INFO,
+        };
+        let mut info = FILE_STANDARD_INFO::default();
+        // SAFETY: the file stays open and the buffer has the type and size
+        // required by FileStandardInfo.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                self.0.as_raw_handle(),
+                FileStandardInfo,
+                std::ptr::from_mut(&mut info).cast(),
+                std::mem::size_of::<FILE_STANDARD_INFO>() as u32,
+            )
+        };
+        ok != 0 && info.Directory && info.DeletePending
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+struct Dir;
+
+#[cfg(not(any(unix, windows)))]
+impl Dir {
+    fn open(_: &Path) -> Option<Dir> {
+        None
+    }
+    fn is_deleted(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_directory_that_was_deleted_is() {
+        let base = std::env::temp_dir().join(format!("podssh-mux-gone-{:016x}", rand::random::<u64>()));
+        let (one, two) = (base.join("one"), base.join("two"));
+        std::fs::create_dir_all(&one).unwrap();
+        let kept = Dir::open(&one).unwrap();
+        assert!(!kept.is_deleted());
+        std::fs::rename(&one, &two).unwrap();
+        assert!(!kept.is_deleted(), "it was moved");
+        std::fs::create_dir(&one).unwrap();
+        std::fs::remove_dir(&two).unwrap();
+        assert!(kept.is_deleted(), "another one has its name");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

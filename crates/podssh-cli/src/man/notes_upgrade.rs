@@ -5,7 +5,8 @@
 pub(super) const NODE: &str = "SIGUSR2 asks a node to take the binary now at its path, as podssh update leaves \
      it, with its sessions: a node of the pair's road, with or without the transit road beside it. It holds too \
      for a node of --iroh, --derp, --quick-tunnel, the Piping Server road or the OpenTunnel road. Where such a \
-     node has the pair's road beside it, that road goes too. The node first runs \
+     node has the pair's road beside it, that road goes too. A node started with --detach declines an \
+     upgrade while its parent still waits for readiness. Ask again once it is in the background. The node first runs \
      that binary once, as podssh --version with PODSSH_HANDOVER=probe, for 10 s at most: a binary that does not \
      start, or does not say that it takes a node's sessions of this version, leaves the node as it is. A line \
      says why. Else the node stops its socket as a stop does, each session's close saying that the node \

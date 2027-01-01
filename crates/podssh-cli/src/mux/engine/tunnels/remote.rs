@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 use super::carry::carry;
 use super::held::Port;
 use super::{side, Aim, Hub, Trouble, Tunnel, Word, FREE_LIMIT};
+use crate::mux::engine::gate::LOCKED;
 use crate::mux::engine::link::Conn;
 use crate::mux::engine::pool::WarmConn;
 
@@ -58,9 +59,11 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) -> bool
             Ok(conn) => conn,
             Err(refused) => {
                 let word = if refused.kind == Kind::Retry { Word::Waiting } else { Word::Refused };
+                let locked = refused.code == LOCKED;
                 tunnel.stands(word, Some(refused.into()), &hub.log);
                 tokio::select! {
                     changed = link.changed() => if changed.is_err() { break },
+                    () = hub.pool.gate.opens(), if locked => {}
                     () = stopped(&mut stop) => break,
                 }
                 continue;
@@ -178,7 +181,7 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) -> bool
     if port == 0 || !(unsure && !tunnel.is_lent() || hub.marks.left(port)) {
         return !unsure;
     }
-    match tokio::time::timeout(DIAL_LIMIT, hub.pool.current(None, Arc::new(|_| {}))).await {
+    match tokio::time::timeout(DIAL_LIMIT, hub.pool.connected(None, Arc::new(|_| {}))).await {
         Ok(Ok(conn)) => side::look(&hub.marks, &conn, port).await == Port::Free,
         _ => false,
     }
@@ -227,14 +230,19 @@ async fn ask(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, at: &At
         if port > 0 {
             hub.marks.asks(conn.side.number, port);
         }
+        let place = Box::new(super::super::places::Listener {
+            sent: hub.pool.sent.clone(),
+            gate: hub.pool.gate.clone(),
+            receipt: None,
+        });
         let (owner, sink) = (owner.clone(), sink(tunnel, conn, hub));
         let refused = if forbidden {
-            match conn.side.listen_by_helper(&hub.marks, at, owner, sink).await {
+            match conn.side.listen_by_helper(&hub.marks, at, owner, sink, place).await {
                 Ok((listener, helper)) => return Ok(got(listener, Some(helper))),
                 Err(refused) => refused,
             }
         } else {
-            match conn.side.listen(at, owner, sink).await {
+            match conn.side.listen(at, owner, sink, place).await {
                 Ok(listener) => return Ok(got(listener, None)),
                 Err(refused) => refused,
             }
@@ -287,23 +295,32 @@ fn sink(tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, hub: &Arc<Hub>) -> Sink {
     Arc::new(move |mut arrival: Arrival| {
         // A reply that drops refuses the channel.
         let Some(conn) = conn.upgrade() else { return };
-        let work = conn.work();
-        match tunnel.aim() {
-            Aim::Give(sink) => {
-                arrival.work = Box::new(work);
-                sink(arrival);
+        let (hub, tunnel) = (hub.clone(), tunnel.clone());
+        tokio::spawn(async move {
+            if let Err(refused) = hub.pool.gate.check_async().await {
+                return tunnel.failed(refused.text);
             }
-            Aim::Here(target) => {
-                let (tunnel, hub) = (tunnel.clone(), hub.clone());
-                tokio::spawn(async move {
-                    let _work = work;
-                    if let Err(why) = arrived(&tunnel, &hub, arrival, target).await {
-                        tunnel.failed(why);
-                    }
-                });
+            if hub.pool.sent.is_shut() {
+                return tunnel.failed(super::super::places::ending().text);
             }
-            Aim::There(_) => {}
-        }
+            let work = conn.work();
+            match tunnel.aim() {
+                Aim::Give(sink) => {
+                    arrival.work = Box::new(work);
+                    sink(arrival);
+                }
+                Aim::Here(target) => {
+                    let (tunnel, hub) = (tunnel.clone(), hub.clone());
+                    tokio::spawn(async move {
+                        let _work = work;
+                        if let Err(why) = arrived(&tunnel, &hub, arrival, target).await {
+                            tunnel.failed(why);
+                        }
+                    });
+                }
+                Aim::There(_) => {}
+            }
+        });
     })
 }
 

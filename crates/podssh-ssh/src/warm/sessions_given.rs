@@ -10,6 +10,10 @@ use super::{live, Given, Kinded, Open, Shared};
 /// would leave the server's limit used up by sessions of nobody.
 pub(super) fn deliver<O: Open>(shared: &Arc<Shared<O>>, channel: Kinded<O::Channel>) {
     let mut state = shared.lock();
+    if state.over.is_some() {
+        drop(state);
+        return O::close(channel.1);
+    }
     state.again = None;
     state.spares.push_back(channel);
     drop(state);

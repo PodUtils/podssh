@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 use podssh_relay::derp::Dialer;
 use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::{in_turn, Start, HEAD_START};
-use podssh_relay::session::resume::{self, Note};
+use podssh_relay::session::resume::Note;
 use podssh_relay::session::{client, Ask, End, Ended, OsEntropy};
 use podssh_ssh::{Log, EXIT_FAILURE};
 use podssh_ws::{text::said, Trust};
@@ -441,7 +441,6 @@ where
             None => None,
         }
     };
-    let mut entropy = OsEntropy;
     // A line an hour before the pair expires, as on the pair's road alone
     // (T-155): the transit road brings each run with a pair here (T-436).
     let expires_ms = part.as_ref().map(|part| part.expires_ms);
@@ -453,7 +452,7 @@ where
     };
     let carried = async {
         let app = crate::hangup::ending(layer_app, hangup.as_ref()).telling(over.clone());
-        let mut layer = Box::pin(resume::run(client, app, connect, note, &mut entropy));
+        let mut layer = Box::pin(crate::layered::roads::run(client, app, connect, note));
         let run = async {
             tokio::select! {
                 outcome = &mut layer => outcome,

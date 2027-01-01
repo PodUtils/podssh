@@ -6,6 +6,8 @@ use clap::ArgMatches;
 /// What `podssh node` was asked to do.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NodeArgs {
+    /// Show the reason when a relay-specific proxy cannot be used.
+    pub verbose: bool,
     /// `--access-host`: the hosts of Cloudflare Access (T-718).
     pub access_hosts: Vec<String>,
     /// The label of a stored pair.
@@ -182,6 +184,7 @@ impl NodeArgs {
     pub fn from_matches(matches: &ArgMatches, refused: Vec<(String, &'static str, &'static str)>) -> NodeArgs {
         let get = |id: &str| matches.get_one::<String>(id).cloned();
         NodeArgs {
+            verbose: matches.get_count("verbose") > 0,
             access_hosts: matches
                 .try_get_many::<String>("access-host")
                 .ok()

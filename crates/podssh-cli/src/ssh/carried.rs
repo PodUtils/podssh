@@ -153,7 +153,7 @@ pub async fn reach(
     let (ours, theirs) = tokio::io::duplex(PIPE);
     let (started, has_started) = oneshot::channel();
     let (task_shown, task_log) = (shown.clone(), log.clone());
-    let layer = Carriage::spawn(async move {
+    let mut layer = Carriage::spawn(async move {
         let config = client.config();
         let (link, leg_end) = tokio::io::duplex(PIPE);
         let leg = match operator::start(&config, leg_end).await {
@@ -180,7 +180,8 @@ pub async fn reach(
             task_log.error(&format!("{task_shown}: {why}"));
         }
     });
-    match has_started.await {
+    let answer = layer.opening(has_started).await;
+    match answer {
         Ok(Ok(())) => {
             Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
         }

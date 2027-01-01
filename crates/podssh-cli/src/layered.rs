@@ -13,7 +13,7 @@ use std::time::Duration;
 use podssh_relay::reverse::closes::resumes;
 use podssh_relay::reverse::{legs, OperatorConfig, OperatorLimits, Outcome as LegOutcome, RelayClose};
 use podssh_relay::session::client::{self, Found};
-use podssh_relay::session::resume::{self, Next, Note};
+use podssh_relay::session::resume::{Next, Note};
 use podssh_relay::session::{
     deadline, hearing, replay, Ask, End, Ended, Hearing, OsEntropy, Settings, KEEP, SHELL_FEATURES,
 };
@@ -25,6 +25,8 @@ use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::task::JoinHandle;
 
 use crate::relay_settings::Refusal;
+#[path = "resume_roads.rs"]
+pub(crate) mod roads;
 
 /// Each direction of the pipe between the layer and a leg.
 const PIPE: usize = 256 * 1024;
@@ -55,9 +57,8 @@ pub struct Carried {
     /// key, a changed node key, a message that failed its check. It says
     /// more than the layer and the leg.
     pub channel: Option<(crate::exitmap::Fault, String)>,
-    /// The end-to-end channel ended cut, before its end (T-753): the last
-    /// bytes can be missing, so an end that reads as clean is no clean end.
-    pub cut: bool,
+    /// A link or channel was lost before the session ended. A definite leg error takes precedence.
+    pub cut: Option<String>,
     /// A signal ended the session that the node took, and it did not end in
     /// the time after it (T-586): its `CLOSE` went, and no answer is waited
     /// for, as nobody reads its bytes any more.
@@ -196,7 +197,7 @@ pub fn folded(note: &Note, silence: Option<&Silence>) -> bool {
 /// greeting first (`podssh ssh --upgrade`, T-167).
 pub enum Begin {
     Link(DuplexStream),
-    Started(Box<client::Client<DuplexStream>>),
+    Started(Box<client::Client<client::Rewound<DuplexStream>>>),
 }
 
 impl From<DuplexStream> for Begin {
@@ -223,6 +224,7 @@ pub async fn carry<A>(
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
+    carriage::leg(&first);
     let legs = crate::leg_end::Legs::new(first);
     let layer =
         crate::relay_layer::pair_offer::of_legs(if shell.is_some() { ssh_settings() } else { settings() }, config);
@@ -232,14 +234,16 @@ where
     let begun = async {
         match link.into() {
             Begin::Started(client) => Ok(*client),
-            Begin::Link(link) => client::start(link, Ask::New, layer, &mut OsEntropy).await,
+            Begin::Link(link) => {
+                client::start(client::Rewound::new(Vec::new(), link), Ask::New, layer, &mut OsEntropy).await
+            }
         }
     };
     // On the heap: with the signal's wait around it, the future of the
     // session outgrew a worker thread's stack in a debug build (T-586).
     let Some(started) = crate::hangup::unless(hangup.as_ref(), Box::pin(begun)).await else {
         let why = "a signal ended the session before the node took it".to_string();
-        return Carried { why: Some(why), leg: None, channel: None, cut: false, signalled: false };
+        return Carried { why: Some(why), leg: None, channel: None, cut: None, signalled: false };
     };
     let client = match started {
         Ok(client) => client,
@@ -248,7 +252,7 @@ where
                 why: Some(podssh_ws::text::said(&e)),
                 leg: last(&legs.active).await,
                 channel: None,
-                cut: false,
+                cut: None,
                 signalled: false,
             }
         }
@@ -286,9 +290,8 @@ where
             say(line_of(note));
         }
     };
-    let mut entropy = OsEntropy;
     let app = crate::hangup::ending(app, hangup.as_ref());
-    let session = Box::pin(resume::run(client, app, connect, note, &mut entropy));
+    let session = Box::pin(crate::layered::roads::run(client, app, connect, note));
     let run = async move {
         tokio::pin!(session);
         tokio::select! {
@@ -297,13 +300,22 @@ where
         }
     };
     let Some(outcome) = crate::hangup::bounded(hangup.as_ref(), Box::pin(run)).await else {
-        return Carried { why: None, leg: None, channel: None, cut: false, signalled: true };
+        return Carried { why: None, leg: None, channel: None, cut: None, signalled: true };
     };
     // A loss that --no-resume did not carry over (T-612); the leg says how.
-    if let Some(line) = crate::no_resume::ended(&outcome) {
-        say(Line::Always(line));
+    let loss = crate::no_resume::ended(&outcome);
+    let signalled = hangup.as_ref().is_some_and(|signal| signal.has_come());
+    // SSH reports the loss here. A stream command reports it when judging the leg.
+    if let Some(line) = loss.as_ref().filter(|_| shell.is_some() && !signalled) {
+        say(Line::Always(line.clone()));
     }
-    Carried { why: why_ended(outcome), leg: last(&legs.active).await, channel: None, cut: false, signalled: false }
+    Carried {
+        why: why_ended(outcome),
+        leg: last(&legs.active).await,
+        channel: None,
+        cut: loss.filter(|_| !signalled),
+        signalled: false,
+    }
 }
 
 /// [`carry`], with the end-to-end channel of T-088 around `app` (none with
@@ -365,7 +377,9 @@ where
         if let Err(e) = outcome {
             // A signal's end closes the channel early too: that end is the user's.
             let signalled = crate::hangup::taken().is_some_and(|hangup| hangup.has_come());
-            carried.cut = matches!(e, podssh_relay::e2e::Error::Cut) && !signalled;
+            if matches!(e, podssh_relay::e2e::Error::Cut) && !signalled {
+                carried.cut = Some(podssh_ws::text::said(&e));
+            }
             carried.channel = crate::channel::judged(&e, me.as_deref());
         }
         carried
@@ -419,7 +433,7 @@ async fn next_leg(
     config: &OperatorConfig<'_>,
     legs: &Mutex<Option<JoinHandle<LegOutcome>>>,
     previous: Option<JoinHandle<LegOutcome>>,
-) -> Next<DuplexStream> {
+) -> Next<client::Rewound<DuplexStream>> {
     if let Some(handle) = previous {
         if let Ok(Ok(outcome)) = tokio::time::timeout(LEG_WAIT, handle).await {
             if let Some(stop) = stops(&outcome) {
@@ -433,8 +447,9 @@ async fn next_leg(
     let config = OperatorConfig { limits: OperatorLimits { node_ends: Some(NODE_ENDS), ..config.limits }, ..*config };
     match legs::start(&config, leg_end).await {
         Ok(handle) => {
+            carriage::leg(&handle);
             *lock(legs) = Some(handle);
-            Next::Link(link)
+            crate::layered::roads::greeted(link).await
         }
         Err(e) if is_final(&e) => Next::Stop(podssh_ws::text::said(&e)),
         Err(e) => Next::Retry(podssh_ws::text::said(&e)),

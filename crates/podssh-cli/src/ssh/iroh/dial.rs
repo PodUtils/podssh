@@ -211,10 +211,7 @@ pub(super) async fn connect(
     };
     let (code, carried, failed) = tokio::join!(
         polls.watched("SSH", podssh_ssh::run(ssh_end, opts, None, log.clone())),
-        polls.watched(
-            "the iroh road's layer",
-            pod_iroh::client::carry_heard(&dialer, layer_app, settings, note, hearing)
-        ),
+        polls.watched("the iroh road's layer", carry_heard(&dialer, layer_app, settings, note, hearing)),
         polls.watched("the end-to-end channel", session)
     );
     drop(polls);
@@ -296,25 +293,7 @@ pub(super) async fn reach(
         };
         // As in carry_heard, but keep the negotiated deadline before the
         // resume loop takes ownership of the client.
-        let carry = async {
-            use podssh_relay::session::resume::{self, Next};
-            use podssh_relay::session::{client, Ask, Ended};
-
-            let first = dialer.link().await?;
-            let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
-                Ok(client) => carriage::begins(client, &settings),
-                Err(_) if dialer.refused().await => return Err(Failure::Refused),
-                Err(e) => return Err(Failure::Failed(podssh_ws::text::said(&e))),
-            };
-            let connect = |_: &Ended| async {
-                match dialer.link().await {
-                    Ok(stream) => Next::Link(stream),
-                    Err(Failure::Refused) => Next::Stop(Failure::Refused.to_string()),
-                    Err(Failure::Failed(why)) => Next::Retry(why),
-                }
-            };
-            Ok(resume::run(client, layer_app, connect, note, &mut OsEntropy).await)
-        };
+        let carry = carry_heard(&dialer, layer_app, settings, note, Arc::default());
         let (carried, failed) = tokio::join!(carry, session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, Some(&me))) {
             log.error(&format!("{shown}: {why}"));
@@ -327,4 +306,36 @@ pub(super) async fn reach(
     });
     let stream: Box<dyn crate::ssh::transport::Duplex> = Box::new(ssh_end);
     Ok(crate::ssh::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(layer) })
+}
+
+/// Both the interactive session and a handed-off stream use the same dial and greeting bounds.
+async fn carry_heard<A, N>(
+    dialer: &Dialer,
+    layer_app: A,
+    settings: podssh_relay::session::Settings,
+    note: N,
+    hearing: Arc<Hearing>,
+) -> Result<podssh_relay::session::client::Outcome, Failure>
+where
+    A: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+    N: FnMut(Note),
+{
+    use podssh_relay::session::resume::Next;
+    use podssh_relay::session::{client, Ask, Ended};
+
+    let first = dialer.link().await?;
+    let client = match client::start(client::Rewound::new(Vec::new(), first), Ask::New, settings, &mut OsEntropy).await
+    {
+        Ok(client) => carriage::begins(client.with_hearing(hearing), &settings),
+        Err(_) if dialer.refused().await => return Err(Failure::Refused),
+        Err(e) => return Err(Failure::Failed(podssh_ws::text::said(&e))),
+    };
+    let connect = |_: &Ended| async {
+        match dialer.link().await {
+            Ok(stream) => crate::layered::roads::greeted(stream).await,
+            Err(Failure::Refused) => Next::Stop(Failure::Refused.to_string()),
+            Err(Failure::Failed(why)) => Next::Retry(why),
+        }
+    };
+    Ok(crate::layered::roads::run(client, layer_app, connect, note).await)
 }

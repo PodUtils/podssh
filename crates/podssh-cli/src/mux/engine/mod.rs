@@ -10,18 +10,21 @@
 //! client, at a signal, and as [`Judge`] says.
 //!
 //! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
-//! before they are asked for), `inner.rs` (more of them, over connections
-//! inside the first), `exec.rs` (one command), `tunnels.rs` (`-R`, `-L` and
-//! `-D`), `status.rs` (what `status` answers). All that they know is in
-//! [`Warm`], and in no variable of the process.
+//! before they are asked for), `gate.rs` (the lock file), `inner.rs` (more of
+//! them, over connections inside the first), `exec.rs` (one command),
+//! `tunnels.rs` (`-R`, `-L` and `-D`), `status.rs` (what `status` answers).
+//! All that they know is in [`Warm`], and in no variable of the process.
 
 mod exec;
+pub(in crate::mux) mod gate;
 pub(in crate::mux) mod host_watch;
 mod inner;
 mod inner_way;
 pub(in crate::mux) mod link;
+mod places;
 mod pool;
 mod replayed;
+pub(in crate::mux) mod sent;
 mod silent;
 mod status;
 pub(in crate::mux) mod told;
@@ -30,13 +33,14 @@ mod up;
 pub(in crate::mux) mod warm;
 
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::{Log, EXIT_FAILURE};
-use serde_json::{json, Map};
+use serde_json::json;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
@@ -45,6 +49,7 @@ use self::link::{Phase, Settings, State};
 use self::warm::Warm;
 use super::binding::{self, Binding};
 use super::frame::{self, Frames, Kind, Op};
+use super::home::deleted::Kept;
 use super::local::Listener;
 use crate::detach::starter;
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL};
@@ -55,6 +60,7 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 
 /// What the engine needs.
 pub(super) struct Plan {
+    pub beside: super::beside::Beside,
     pub resolved: Resolved,
     pub log: Arc<Log>,
     /// Where it listens: a socket or a pipe.
@@ -70,8 +76,12 @@ pub(super) struct Plan {
     pub once: bool,
     /// It is a mux of a home, which waits for a machine that is away.
     pub home: bool,
+    /// The directory of that home.
+    pub kept: Option<Kept>,
     /// The dial places that it shares with the other muxes of its home.
     pub slots: Arc<dyn link::Slots>,
+    /// `--lock-file`: no new work while it is there.
+    pub lock_file: Option<PathBuf>,
     /// The key of its SSH server, for stock `ssh`; none closes such a client.
     pub ssh_key: Option<PrivateKey>,
     /// `--wait`: it ends where it has no connection by then.
@@ -82,7 +92,24 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { mut resolved, log, place, host, binding, idle, ahead, once, home, slots, ssh_key, wait, starter } = plan;
+    let Plan {
+        beside,
+        mut resolved,
+        log,
+        place,
+        host,
+        binding,
+        idle,
+        ahead,
+        once,
+        home,
+        kept,
+        slots,
+        lock_file,
+        ssh_key,
+        wait,
+        starter,
+    } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -90,6 +117,12 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
+    // Once bound, a later stop can reach this listener. An earlier stop
+    // wins here, before any connection or tunnel starts.
+    if beside.is_stopped() {
+        let _ = writeln!(err, "podssh mux: the mux of {host} was stopped");
+        return crate::exitmap::sysexits::EX_UNAVAILABLE;
+    }
     let (gateway_ports, unlink) = (resolved.gateway_ports, resolved.stream_local_unlink);
     let listening = match resolved.local.is_empty() {
         true => Ok(Vec::new()),
@@ -119,7 +152,9 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
         derp.connect = Some(derp.connect.map_or(limit, |connect| connect.min(limit)));
     }
     let judge = Judge { once, home, ready: false, away: false };
-    let warm = Warm::start(vec![resolved], settings, ahead, !home, slots, log.clone());
+    let ends = Ends { idle, kept };
+    let warm = Warm::start(vec![resolved], settings, ahead, !home, slots, Arc::default(), log.clone());
+    warm.lock_by(lock_file);
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }
@@ -127,7 +162,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let about = Arc::new(About { binding, port, ready: AtomicBool::new(false) });
     let first = First { wait, starter };
     let code = tokio::select! {
-        code = turn(&warm, &about, &mut listener, judge, first, idle, &log) => code,
+        code = turn(&warm, &about, &mut listener, judge, first, ends, &log) => code,
         never = host_watch::follow(|| warm.woke()) => match never {},
     };
     warm.end().await;
@@ -147,6 +182,14 @@ struct About {
 struct First {
     wait: Option<Duration>,
     starter: watch::Receiver<bool>,
+}
+
+/// What ends a mux later, beside its connection.
+struct Ends {
+    /// So long with no client.
+    idle: Option<Duration>,
+    /// The home was deleted: nobody reaches this mux any more.
+    kept: Option<Kept>,
 }
 
 /// What a change of the connection means for the mux around it.
@@ -220,7 +263,7 @@ async fn turn(
     listener: &mut Listener,
     mut judge: Judge,
     mut first: First,
-    idle_for: Option<Duration>,
+    Ends { idle: idle_for, kept }: Ends,
     log: &Arc<Log>,
 ) -> i32 {
     let (stop, mut stopped) = mpsc::channel::<()>(1);
@@ -232,8 +275,20 @@ async fn turn(
     let mut signals = crate::agent::serve::Stop::new();
     let mut say = |line: &str| log.info(&format!("mux: {line}"));
     let mut state = warm.watch();
+    let deleted = async {
+        match &kept {
+            Some(kept) => kept.deleted().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(deleted);
     loop {
         tokio::select! {
+            () = &mut deleted => {
+                log.info("mux: its home was deleted; it ends once its commands ended");
+                warm.finish().await;
+                return 0;
+            }
             accepted = listener.accept(&mut say) => match accepted {
                 Ok(stream) => {
                     clients.spawn(client(stream, warm.clone(), about.clone(), stop.clone()));
@@ -311,7 +366,7 @@ where
     let answer = match binding::opened(&body, host, about.binding.as_ref()) {
         Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check | Op::Status) => {
-            let mut fields = warm.row();
+            let mut fields = warm.status().await;
             fields.insert("host".into(), json!(host));
             fields.insert("port".into(), json!(about.port));
             fields.insert("ready".into(), json!(about.ready.load(Ordering::SeqCst)));
@@ -321,7 +376,10 @@ where
             frame::ok(fields)
         }
         Ok(Op::Stop) => {
-            let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(Map::new())).await;
+            // Before the answer: whoever has it relies on this.
+            warm.shut().await;
+            let fields = super::home::answer::fields(warm.remaining());
+            let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(fields)).await;
             let _ = stop.send(()).await;
             return;
         }

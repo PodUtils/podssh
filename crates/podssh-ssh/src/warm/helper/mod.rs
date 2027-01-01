@@ -252,14 +252,31 @@ fn no(at: &str, frame: &Frame) -> Refused {
 
 impl Far for Helper {
     fn listen<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<u32, No>> {
+        Box::pin(async move { self.listen_guarded(at, &mut ()).await })
+    }
+
+    fn listen_guarded<'a>(
+        &'a self,
+        at: &'a At,
+        place: &'a mut dyn super::upstream::Place,
+    ) -> BoxFuture<'a, Result<u32, No>> {
         Box::pin(async move {
             let At::Port(_, port) = at else {
                 return Err(No::Because(cannot("it listens on no socket path")));
             };
             let own = self.shared.number();
             // Its connections can come before this task reads the answer.
-            self.inner.listens(own, *port);
-            let answer = self.shared.ask(kind::LISTEN, own, &port.to_be_bytes()).await;
+            let permit = self.shared.mux.out.reserve().await.map_err(|_| No::Lost)?;
+            let (give, take) = oneshot::channel();
+            let frame = wire::frame(kind::LISTEN, own, &port.to_be_bytes());
+            super::upstream::hand_over(place, || {
+                self.inner.listens(own, *port);
+                self.shared.waits().insert(own, give);
+                permit.send(frame);
+            })
+            .await
+            .map_err(No::Because)?;
+            let answer = take.await.ok();
             match answer {
                 Some(frame) if frame.kind == kind::LISTENS => {
                     let given = number(&frame.data).map_or(*port, |(port, _)| port);

@@ -14,7 +14,10 @@
 //!
 //! A client whose request says `told` also gets [`Kind::Message`] and
 //! [`Kind::Sent`], and more than the status at the end ([`Ended`]); one of an
-//! older podssh does not know them. A first byte `S` in place of a request,
+//! older podssh does not know them. One that says `answers` too hears
+//! [`Kind::Asks`] first, and its command goes out only after its
+//! [`Kind::Go`]: until it wrote that, it knows that nothing ran, however the
+//! stream ends. A first byte `S` in place of a request,
 //! the start of `SSH-2.0-`, is a client that speaks SSH.
 
 use std::io;
@@ -56,8 +59,14 @@ pub enum Kind {
     Winch = 9,
     /// The name of a signal for the command, with no `SIG`.
     Signal = 10,
-    /// The command goes out now: from here on it may run.
+    /// The command goes out now: from here on it may run. To a client that
+    /// answers: it goes out at its [`Kind::Go`].
     Sent = 11,
+    /// The first word to a client that answers: no command goes out with no
+    /// [`Kind::Go`]. An older daemon does not say it.
+    Asks = 12,
+    /// The client's answer to [`Kind::Sent`]: from here on it may run.
+    Go = 13,
 }
 
 impl Kind {
@@ -74,6 +83,8 @@ impl Kind {
             9 => Kind::Winch,
             10 => Kind::Signal,
             11 => Kind::Sent,
+            12 => Kind::Asks,
+            13 => Kind::Go,
             _ => return None,
         })
     }
@@ -187,10 +198,21 @@ pub struct Exec {
     pub command: String,
     /// The client knows the kinds past [`Kind::Exit`].
     pub told: bool,
+    /// The client answers [`Kind::Sent`] with [`Kind::Go`].
+    pub answers: bool,
     pub pty: Option<Pty>,
     /// How many seconds it may wait to be sent; with none, as long as it
     /// takes.
     pub within: Option<u64>,
+    /// The name that a drain gives it; with none the daemon makes one.
+    pub id: Option<String>,
+}
+
+/// Whether `id` can name a command: no line and no document needs a quote
+/// for it.
+pub fn good_id(id: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    (1..=64).contains(&id.len()) && id.bytes().all(plain)
 }
 
 /// What a client asks of the daemon.
@@ -233,11 +255,17 @@ pub fn request_value(op: &Op) -> Value {
             if exec.told {
                 value["told"] = true.into();
             }
+            if exec.answers {
+                value["answers"] = true.into();
+            }
             if let Some(pty) = &exec.pty {
                 value["pty"] = json!({"term": pty.term, "size": pty.size, "modes": pty.modes});
             }
             if let Some(within) = exec.within {
                 value["within"] = within.into();
+            }
+            if let Some(id) = &exec.id {
+                value["id"] = id.as_str().into();
             }
             value
         }
@@ -281,9 +309,12 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
         "up" => Ok(Op::Up { within: within(&value) }),
         "exec" => match text("command") {
             Some(command) if !command.is_empty() => {
-                let told = value.get("told").and_then(Value::as_bool).unwrap_or(false);
+                let says = |name: &str| value.get(name).and_then(Value::as_bool).unwrap_or(false);
+                let told = says("told");
+                let answers = told && says("answers");
                 let pty = value.get("pty").map(parse_pty).transpose()?;
-                Ok(Op::Exec(Exec { command, told, pty, within: within(&value) }))
+                let id = text("id").filter(|id| good_id(id));
+                Ok(Op::Exec(Exec { command, told, answers, pty, within: within(&value), id }))
             }
             _ => Err("exec with no command".into()),
         },

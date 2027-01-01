@@ -50,11 +50,6 @@ pub fn pids(k: &Kit) -> Vec<i32> {
     text.lines().map(|pid| pid.parse().unwrap()).collect()
 }
 
-pub fn lives(pid: i32) -> bool {
-    // SAFETY: signal 0 asks only whether the pid is there.
-    unsafe { libc::kill(pid, 0) == 0 }
-}
-
 /// The machine's row, asked for as `list` asks who serves: with no key.
 pub fn row(k: &Kit) -> serde_json::Value {
     use std::io::{Read, Write};

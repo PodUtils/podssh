@@ -15,8 +15,8 @@ mod way;
 use std::process::{Child, Output};
 use std::time::{Duration, Instant};
 
-use kit::{kit, object, ran, text, until, waited, Kit};
-use way::{lives, pids, row, start, start_words, way};
+use kit::{kit, lives, object, ran, text, until, waited, Kit};
+use way::{pids, row, start, start_words, way};
 
 fn signal(pid: i32, signal: i32) {
     // SAFETY: a signal to a process that this test's own mux started.
@@ -378,4 +378,25 @@ fn a_home_holds_what_its_muxes_keep() {
     assert!(text(&out.stderr).contains("runs already") && !text(&out.stderr).contains("port"), "{}", text(&out.stderr));
     let out = k.start(&["-p", "9"]);
     assert!(text(&out.stderr).contains(&format!("it runs for port {port}, not for port 9")), "{}", text(&out.stderr));
+}
+
+/// The home of a mux of one host is deleted: nobody reaches that mux any
+/// more, so it ends once the command that runs there ended.
+#[test]
+fn a_mux_ends_with_its_deleted_home() {
+    let Some(k) = kit("gone", "") else { return };
+    k.started(&[]);
+    let pid = k.pid();
+    let mark = k.dir.join("ran");
+    let command = format!("touch {}; sleep 35; exit 7", mark.display());
+    let runs = k.mux(&["exec", "-n", &k.host, &command]).spawn().unwrap();
+    until("it runs", || mark.exists());
+    std::fs::remove_dir_all(k.home()).unwrap();
+    let began = Instant::now();
+    assert_eq!(waited(runs, "the command that runs").status.code(), Some(7));
+    // A detached mux can wait for init to reap it. Signal zero still
+    // succeeds during that wait, though the process has already exited.
+    until("the mux ends", || !lives(pid));
+    assert!(began.elapsed() < Duration::from_secs(40), "{:?}", began.elapsed());
+    assert!(!k.home().exists(), "nobody made the home again");
 }

@@ -1,12 +1,12 @@
-//! The commands that change or show a home: `add`, `change`, `remove`,
-//! `status`, `start`, `stop` and `restart`.
+//! The commands that change or show a home: `add`, `change`, `status`,
+//! `start` and `restart`; `remove` and `stop` are in `cmd_end.rs`.
 
 use serde_json::{json, Map};
 
 use super::answer::{Done, Fail, Said};
 use super::client;
-use super::place::{self, Home, Who};
-use super::registry::{check_key, same, Machine, Processes, Registry, Settings};
+use super::place::{self, Home};
+use super::registry::{check_key, Machine, Processes, Registry, Settings};
 use super::status::{self, MachineStatus};
 use super::HomeFlags;
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
@@ -27,8 +27,14 @@ fn time(flag: &str, text: &str) -> Done<u64> {
     }
 }
 
+/// The settings that a mux of one host has too.
+pub struct More {
+    pub ahead: Option<u32>,
+    pub lock_file: Option<String>,
+}
+
 /// The settings of the command line over `settings`.
-fn settings(flags: &HomeFlags, ahead: Option<u32>, mut settings: Settings) -> Done<Settings> {
+fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Settings> {
     if let Some(text) = &flags.silent_limit {
         settings.silent_given = true;
         settings.silent_limit_s = time("--silent-limit", text)?;
@@ -36,7 +42,10 @@ fn settings(flags: &HomeFlags, ahead: Option<u32>, mut settings: Settings) -> Do
     if let Some(text) = &flags.dial_limit {
         settings.dial_limit_s = time("--dial-limit", text)?;
     }
-    settings.spares = ahead.unwrap_or(settings.spares);
+    settings.spares = more.ahead.unwrap_or(settings.spares);
+    if let Some(text) = &more.lock_file {
+        settings.lock_file = mux::given::lock_file(text).map_err(Fail::usage)?;
+    }
     Ok(settings)
 }
 
@@ -56,6 +65,25 @@ fn check_way(words: &[String]) -> Done<()> {
     if !ssh.command.is_empty() {
         return Err(Fail::usage("a machine takes the words of podssh ssh up to the host, and no command"));
     }
+    if ssh.jump_proxy.is_some()
+        || ssh.jump_host_key.is_some()
+        || ssh.jump_login.is_some()
+        || ssh.login_method.is_some()
+        || ssh.share_carrier
+        || !ssh.dial_env.is_empty()
+        || ssh.dial_env_file.is_some()
+    {
+        // Refuse an incomplete carrier or fallback before saving it. The
+        // program and private environment are opened only by the dialer.
+        let mut way = *ssh;
+        (way.no_command, way.pinned, way.past_mux) = (true, true, true);
+        crate::ssh::resolve::resolve(&way, &crate::ssh::resolve::Env::from_process()).map_err(Fail::usage)?;
+        return check_forwards(&way);
+    }
+    check_forwards(&ssh)
+}
+
+fn check_forwards(ssh: &crate::ssh::args::SshArgs) -> Done<()> {
     let forwards = [&ssh.remote_forwards, &ssh.local_forwards, &ssh.dynamic_forwards];
     if ssh.detach || ssh.persist || forwards.iter().any(|f| !f.is_empty()) {
         return Err(Fail::usage("-R, -L, -D, --detach and --persist are not for a machine: podssh mux tunnel add"));
@@ -99,7 +127,7 @@ fn host_key(given: &str) -> Done<String> {
 pub async fn add(
     home: &Home,
     flags: &HomeFlags,
-    ahead: Option<u32>,
+    more: &More,
     name: &str,
     words: Vec<String>,
     said: &mut Said<'_>,
@@ -117,7 +145,7 @@ pub async fn add(
         args: words,
         fallbacks: fallbacks(&flags.fallbacks)?,
         host_key: host_key(given)?,
-        settings: settings(flags, ahead, Settings::default())?,
+        settings: settings(flags, more, Settings::default())?,
         other: Map::new(),
     };
     let registry = Registry::change(home, |registry| {
@@ -131,6 +159,7 @@ pub async fn add(
     })?;
     place::remove(&home.off(name));
     let applied = client::tell(home, &registry).await?;
+    knows_lock(home, &registry, name, more, applied).await?;
     Ok(said.done(json!({"applied": applied}), &changed(name, "added", applied)))
 }
 
@@ -142,7 +171,7 @@ fn changed(name: &str, what: &str, applied: bool) -> String {
 pub async fn change(
     home: &Home,
     flags: &HomeFlags,
-    ahead: Option<u32>,
+    more: &More,
     name: &str,
     words: Vec<String>,
     said: &mut Said<'_>,
@@ -152,7 +181,8 @@ pub async fn change(
     }
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
-    let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && ahead.is_none();
+    let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();
+    let nothing = nothing && more.lock_file.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
     }
@@ -165,7 +195,7 @@ pub async fn change(
             registry.machines[at].aliases = new;
         }
         let machine = &mut registry.machines[at];
-        machine.settings = settings(flags, ahead, machine.settings.clone())?;
+        machine.settings = settings(flags, more, machine.settings.clone())?;
         if !words.is_empty() {
             machine.args = words;
         }
@@ -178,33 +208,27 @@ pub async fn change(
         Ok(machine.name.clone())
     })?;
     // The process sees which entry differs, and touches no other machine.
-    let applied = client::tell(home, &Registry::load(home)?).await?;
+    let registry = Registry::load(home)?;
+    let applied = client::tell(home, &registry).await?;
+    knows_lock(home, &registry, &name, more, applied).await?;
     Ok(said.done(json!({"applied": applied}), &changed(&name, "changed", applied)))
 }
 
-pub async fn remove(home: &Home, name: &str, said: &mut Said<'_>) -> Done<i32> {
-    let (name, registry) = Registry::change(home, |registry| {
-        let at = registry.at(name)?;
-        let machine = registry.machines.remove(at);
-        registry.tunnels.retain(|t| !same(&t.machine, &machine.name));
-        Ok((machine.name, registry.clone()))
-    })?;
-    let ran = client::tell(home, &registry).await?;
-    stop_own(home, &name).await?;
-    for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
-        place::remove(&file);
+/// Who gives a lock file relies on it, and the process that runs can be of a
+/// podssh that knows none: it says what it has.
+async fn knows_lock(home: &Home, registry: &Registry, name: &str, more: &More, runs: bool) -> Done<()> {
+    let of = |settings: &Settings| settings.lock_file.clone();
+    let Some(file) = registry.find(name).and_then(|machine| of(&machine.settings)) else { return Ok(()) };
+    if more.lock_file.is_none() || !runs {
+        return Ok(());
     }
-    home.forget_failure(Who::Machine(&name));
-    Ok(said.done(json!({"applied": ran}), &format!("{name} is removed")))
-}
-
-/// Wait for the end of the machine's own process, where it has one.
-async fn stop_own(home: &Home, name: &str) -> Done<()> {
-    let left = super::guard::stop_all(home, &[Some(name.to_string())], || 0).await;
-    if left.is_empty() {
-        Ok(())
-    } else {
-        Err(Fail::busy(format!("the process of {name} did not end")))
+    let state = status::collect(home, registry).await;
+    match state.machines.iter().find(|machine| machine.name == name) {
+        Some(row) if row.state != "no_answer" && row.lock_file.as_ref() == Some(&file) => Ok(()),
+        _ => Err(Fail::busy(
+            "the lock file is kept, and the process that runs did not say that it has it: podssh mux restart puts \
+             this podssh in its place",
+        )),
     }
 }
 
@@ -218,12 +242,20 @@ pub async fn start(
     said: &mut Said<'_>,
 ) -> Done<i32> {
     let registry = Registry::change(home, |registry| {
-        registry.processes = match flags.processes.as_deref() {
+        let requested = match flags.processes.as_deref() {
             None => registry.processes,
+            Some("solo") => Processes::Solo,
             Some("one") => Processes::One,
             Some("each") => Processes::Each,
-            Some(other) => return Err(Fail::usage(format!("--processes {other}: one or each"))),
+            Some(other) => return Err(Fail::usage(format!("--processes {other}: one, each or solo"))),
         };
+        if requested != registry.processes
+            && [requested, registry.processes].contains(&Processes::Solo)
+            && home.runs(registry.names().iter().map(String::as_str))
+        {
+            return Err(Fail::busy("stop --all before changing to or from --processes solo"));
+        }
+        registry.processes = requested;
         Ok(registry.clone())
     })?;
     match name {
@@ -270,26 +302,6 @@ async fn connected(home: &Home, names: &[String], wait: u64, said: &mut Said<'_>
         }
         _ => Ok(()),
     }
-}
-
-/// `stop --all`, or `stop NAME`.
-pub async fn stop(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<i32> {
-    // A damaged registry must not keep a home running.
-    let registry = Registry::load(home);
-    let Some(name) = name else {
-        let ran = client::stop(home, &registry.map(|r| r.names()).unwrap_or_default()).await?;
-        let line = if ran { "stopped" } else { "nothing ran" };
-        return Ok(said.done(json!({"was_running": ran}), line));
-    };
-    let registry = registry?;
-    let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
-    let ran = !home.off(&name).exists() && home.held(registry.who(&name));
-    place::mark(&home.off(&name))
-        .map_err(|e| Fail::config(format!("{}: {}", home.off(&name).display(), place::said(&e))))?;
-    client::tell(home, &registry).await?;
-    stop_own(home, &name).await?;
-    let line = if ran { format!("{name} is stopped") } else { format!("{name} did not run") };
-    Ok(said.done(json!({"was_running": ran}), &line))
 }
 
 /// `restart`: this program in the place of the one that runs.
@@ -345,12 +357,13 @@ fn line(m: &MachineStatus) -> String {
         (m.retiring, "an older process ends its commands"),
         (m.way.as_deref() == Some("fallback"), "over a fallback way"),
     ];
+    let locked = m.lock_reason.as_ref().map(|why| format!("locked: {why}"));
     let more = more.into_iter().filter(|(is, _)| *is).map(|(_, text)| text.to_string());
     let waits = m.waits_for_road.iter().map(|w| {
         let since = w.since.as_deref().unwrap_or("-");
         crate::mux::engine::told::waits(w.connection, since, w.until.as_deref(), w.commands as usize)
     });
-    let notes: Vec<String> = m.waiting_reason.clone().into_iter().chain(waits).chain(more).collect();
+    let notes: Vec<String> = locked.into_iter().chain(m.waiting_reason.clone()).chain(waits).chain(more).collect();
     format!("{}\t{}\t{since}\t{trip}\t{}", m.name, m.state, notes.join("; ")).trim_end().to_string()
 }
 
@@ -362,10 +375,10 @@ mod tests {
     #[test]
     fn an_explicit_default_silence_limit_survives_a_change() {
         let flags = HomeFlags { silent_limit: Some("10m".into()), ..HomeFlags::default() };
-        let chosen = settings(&flags, None, Settings::default()).unwrap();
+        let chosen = settings(&flags, &More { ahead: None, lock_file: None }, Settings::default()).unwrap();
         let saved = serde_json::to_vec(&chosen).unwrap();
         let read = serde_json::from_slice(&saved).unwrap();
-        let changed = settings(&HomeFlags::default(), Some(2), read).unwrap();
+        let changed = settings(&HomeFlags::default(), &More { ahead: Some(2), lock_file: None }, read).unwrap();
         assert_eq!(changed.silent_limit_s, 600);
         assert!(changed.silent_given);
         assert!(!Settings::default().silent_given);

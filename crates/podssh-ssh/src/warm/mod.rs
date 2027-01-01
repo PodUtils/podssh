@@ -17,6 +17,7 @@
 //! - [`hang_up`]: the end of a command whose client went.
 //! - [`host_block`]: the lines of `~/.ssh/config` that lead stock OpenSSH here.
 
+pub mod bounded;
 pub mod connect;
 pub mod endpoint;
 pub mod hang_up;

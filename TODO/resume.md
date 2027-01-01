@@ -842,7 +842,7 @@ sockets are not measured (T-061). russh sends a keepalive each 60 s and ends
 the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:373-414`).
 Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 `-o ServerAliveInterval=0` prints the warning of
-`crates/podssh-cli/src/ssh/resolve.rs:362-380` (the `warnings` of keepalives), and `podssh ssh` exits 255.
+`crates/podssh-cli/src/ssh/resolve.rs:361-379` (the `warnings` of keepalives), and `podssh ssh` exits 255.
 
 ## Approach
 
@@ -856,7 +856,7 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 3. Carry the `ACK` of T-152 in each `PONG`. The cost is about 20 bytes each
    way each 10 s: under 0.2 MiB in 12 h.
 4. On the resumable road, do not print the warning of
-   `crates/podssh-cli/src/ssh/resolve.rs:362-380` (the `warnings` of keepalives).
+   `crates/podssh-cli/src/ssh/resolve.rs:361-379` (the `warnings` of keepalives).
 5. In the same commit: "Liveness" and "Idle limit" in the manual
    (`crates/podssh-cli/src/man/facts.rs:408-423`,
    `crates/podssh-cli/src/man/facts.rs:444-453`), the note at
@@ -1199,7 +1199,7 @@ road, and the same faults end a session of the forward road with 255
 # T-157: Throughput on each road and relay, by a committed method
 
 **Source:** ROADMAP M6 (throughput on each road and relay, in and out of a
-sandbox, before a default depends on it); `docs/design.md:1732-1752`; the two
+sandbox, before a default depends on it); `docs/design.md:1735-1755`; the two
 sandbox reports of 2026-10-08; GitHub #18 (warren's method) and GitHub #23
 (sshping: throughput up and down).
 **Category:** measurement
@@ -1223,7 +1223,7 @@ proxy (4 runs). Read in the report, not verified here: the script's target
 (thinkbroadband) gave `1011 write failed` and 0 bytes, and the relay's
 `/trace` showed that the relay could not reach it.
 Read: no iroh figure exists for a relay through a CONNECT proxy
-(`docs/design.md:1732-1752`). A session carries 64 MiB at most, both directions
+(`docs/design.md:1735-1755`). A session carries 64 MiB at most, both directions
 together (`docs/relay.md:696`).
 
 ## Approach
@@ -1355,7 +1355,7 @@ new SSH login to a far end that kept the shell (T-159). Read: podssh knows
 the escapes `~.`, `~R`, `~?` and `~~`, and another character after `~` goes
 to the server with the `~` (`crates/podssh-ssh/src/escape.rs:1-9`,
 `crates/podssh-ssh/src/escape.rs:90-138`). The flag table has 469 lines, near
-the limit of 500 (the table of `ssh`: `crates/podssh-cli/src/flags.rs:116-304`).
+the limit of 500 (the table of `ssh`: `crates/podssh-cli/src/flags.rs:116-311`).
 
 ## Approach
 
@@ -2324,8 +2324,8 @@ a full-screen program is written into its screen.
 
 ## Premise
 
-- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:419`) and a
-  resume (`crates/podssh-cli/src/layered.rs:430`). The heartbeat each 10 s, and a link dead after
+- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:433`) and a
+  resume (`crates/podssh-cli/src/layered.rs:444`). The heartbeat each 10 s, and a link dead after
   30 s with nothing from the far end (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:62`,
   `PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:65`). The forward road's checks
   (`docs/design.md:763`).
@@ -2434,8 +2434,8 @@ that gives `Line` to a terminal in raw mode; in the model, the control
 ## Correction
 
 The first item of the Premise cites the layer's lines at lines of `next_leg`, which opens a new
-leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layer_told.rs:146`) and a resume
-(`crates/podssh-cli/src/layer_told.rs:157`). What the item says of them holds.
+leg. The lines are in `line_of`: a loss (`crates/podssh-cli/src/layer_told.rs:147`) and a resume
+(`crates/podssh-cli/src/layer_told.rs:158`). What the item says of them holds.
 
 ## Done
 
@@ -3318,7 +3318,7 @@ again: the next frame replaces it.
    also go through the Noise channel of T-088, or carry a MAC of their own, this entry decides.
 6. Only when both ends name it in the layer's features, after the UDP probe.
 
-**The donor study (2026-11-18, PodUtils/podssh#317), report 20.** (hashicorp/yamux at its pinned commit). Each session is its own QUIC stream with a lane by priority (`docs/design.md:1703-1711`), so no multiplexer of podssh's own owns a per-lane window, and yamux's credit rule (hashicorp/yamux:stream.go, the update at a half window) is not needed. If this entry puts screen frames and keys beside the session's bytes on one stream, three rules of yamux are the checks: a frame longer than what was advertised ends the session, with its own reason code (not a reset of one lane); the end of a lane is ordered behind its queued bytes; and a keepalive reply is written on a path that does not queue behind data, with the miss reported as a write stall (the 60 s bound of T-598) and not as a dead peer. Datagrams, as this entry plans them, need none of these. Revisit if a second ask for several lanes in one stream comes: it is an ask of podcrates (`pod-session`), not code of podssh.
+**The donor study (2026-11-18, PodUtils/podssh#317), report 20.** (hashicorp/yamux at its pinned commit). Each session is its own QUIC stream with a lane by priority (`docs/design.md:1706-1714`), so no multiplexer of podssh's own owns a per-lane window, and yamux's credit rule (hashicorp/yamux:stream.go, the update at a half window) is not needed. If this entry puts screen frames and keys beside the session's bytes on one stream, three rules of yamux are the checks: a frame longer than what was advertised ends the session, with its own reason code (not a reset of one lane); the end of a lane is ordered behind its queued bytes; and a keepalive reply is written on a path that does not queue behind data, with the miss reported as a write stall (the 60 s bound of T-598) and not as a dead peer. Datagrams, as this entry plans them, need none of these. Revisit if a second ask for several lanes in one stream comes: it is an ask of podcrates (`pod-session`), not code of podssh.
 
 ## Prove
 
@@ -4611,7 +4611,7 @@ an ordinary use of its documented ProxyCommand form ends that.
   refused. The tester did not count the held sessions, as the issue says.
 - Read: a session whose target ended can take no more bytes into its buffer, and is charged as
   much as a live one.
-- Read: `--resume-deadline` takes 1 minute to 72 h (`crates/podssh-cli/src/layered.rs:131`), and
+- Read: `--resume-deadline` takes 1 minute to 72 h (`crates/podssh-cli/src/layered.rs:132`), and
   `--plain` is a node with no layer.
 - Not the cap of GitHub #84 (T-461): that is the relay's 64 MiB for one session.
 
@@ -4707,7 +4707,7 @@ Read while drafting, 2026-11-03:
   channel above the layer, the end of stdin is the channel's `END`, a half-close
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs` at `cbaa806`, lines 127-129), and the layer's `CLOSE` follows only once
   the TARGET ends too. So a signal ends the layer's own input, the channel's ciphertext, in
-  `crates/podssh-cli/src/layered.rs:290`, and the `CLOSE` goes at once, whatever the TARGET does.
+  `crates/podssh-cli/src/layered.rs:293`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
   session has 2 s in all (`crates/podssh-cli/src/hangup.rs:30`), the node's answer and the leg's
@@ -5159,7 +5159,7 @@ Read at `2042200`:
 - Sessions of the layer with no channel above it: the relay role's road for a standard sshd
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
   host that the user named and that offers it (Q96, `docs/decisions.md:45`); and a node's sessions with
-  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:149`).
+  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:150`).
 - The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:307-310` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
   (`docs/relay.md:588-591`). So `podssh proxy` to a target that reads until its end loses the answer on
@@ -5380,15 +5380,15 @@ same setting.
 
 ## Premise
 
-- Read, at `47e1eba`: `crates/podssh-cli/src/ssh/resolve.rs:352` decides `resumable` from
+- Read, at `47e1eba`: `crates/podssh-cli/src/ssh/resolve.rs:351` decides `resumable` from
   `Transport::Node`, `Transport::Iroh` and `Transport::Derp`. `Transport::Cloudflare` is not in the
   list.
-- The warning at `crates/podssh-cli/src/ssh/resolve.rs:372-377` sits inside `if resumable`.
+- The warning at `crates/podssh-cli/src/ssh/resolve.rs:371-376` sits inside `if resumable`.
 - `crates/podssh-cli/src/ssh/cloudflare.rs:199` branches on `greeted.layer()`;
   `crates/podssh-cli/src/ssh/cloudflare.rs:239` returns `layer: Some(done)`. The greeting is known
   only after the connection, so the list at `resolve.rs:375` cannot decide it.
 - The guard at `crates/podssh-cli/src/ssh/tries.rs:52` removes the keepalives only when
-  `resolved.alive_default` holds, which `crates/podssh-cli/src/ssh/resolve.rs:474` sets when the user
+  `resolved.alive_default` holds, which `crates/podssh-cli/src/ssh/resolve.rs:473` sets when the user
   named no interval.
 - T-300 chose "SSH's keepalives off there unless `ServerAliveInterval` is given"
   (`TODO/roads.md:2031-2032`). T-154's Correction (`TODO/resume.md:891-895`) says that the resumable
@@ -6115,9 +6115,9 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:336`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:126` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:462`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:127` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:477`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
-- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:146`).
+- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:147`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
   (`docs/decisions.md`). None says that they carry an established session.
 - Not measured here (the owner's lab): the 284.3 s, the 18.1 s and the forward's 90 s. UNVERIFIED until the lab
@@ -6451,7 +6451,7 @@ It skipped four live tests. The operator reported a cut with exit 69.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6471,6 +6471,10 @@ greet resumes nothing.
 
 `cargo test -p podssh-cli --lib ssh::roads::` with a paused clock: a silent transit relay, then a fallback that needs 10 s, in one round.
 
+## Done
+
+2027-01-01, `9040446d4` allowed time for a road to dial and greet. `b6bed35f1` kept time for another fallback after a silent relay.
+
 # T-1423: A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given
 
 **Source:** a reading of the repairs of `v1.1.0-beta.5`, 2026-12-30, no issue
@@ -6478,7 +6482,7 @@ greet resumes nothing.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6496,3 +6500,7 @@ A loss overrides a clean end of the leg.
 ## Prove
 
 `cargo test -p podssh-cli --test operator_cut` with both flags: 69.
+
+## Done
+
+2026-12-31, `4edf614bc` returned the lost session even when its leg closed cleanly.

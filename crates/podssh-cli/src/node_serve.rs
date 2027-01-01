@@ -54,7 +54,7 @@ pub(crate) fn name_tunnel(tunnel: api::Tunnel) {
 }
 
 /// The named tunnel of serve's token, when there is one: a copy for each
-/// start of the road, as an upgrade that failed starts it again.
+/// start of the road. A process restart reads the token file anew.
 pub(crate) fn named() -> Option<api::Tunnel> {
     let kept = NAMED.get()?;
     let (hostname, account_tag) = (kept.hostname.clone(), kept.account_tag.clone());

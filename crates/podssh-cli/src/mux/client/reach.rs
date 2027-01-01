@@ -49,6 +49,23 @@ impl Patience {
         Patience { host: host.to_string(), began: now, heard: now, line: now + SAY_FIRST, limit: STILL, end }
     }
 
+    pub(in crate::mux) fn for_exec(host: &str, within: Option<Duration>, deadline: Option<std::time::Instant>) -> Self {
+        let mut patience = Self::new(host, within);
+        if let Some(wait) = within {
+            let end = deadline.map(Instant::from_std).unwrap_or_else(|| patience.began + wait.min(MOST));
+            // The final result still needs time to reach the caller's stderr.
+            patience.end = Some(end - crate::mux::given::report_time(wait));
+            if wait >= Duration::from_secs(2) {
+                patience.line = patience.line.min(patience.began + wait / 2);
+            }
+        }
+        patience
+    }
+
+    pub(in crate::mux) fn bounded(&self) -> bool {
+        self.end.is_some()
+    }
+
     /// The mux said something.
     pub(in crate::mux) fn heard(&mut self) {
         self.heard = Instant::now();
@@ -162,8 +179,18 @@ pub(in crate::mux) async fn ask(
     within: Option<Duration>,
     say: &mut dyn FnMut(String),
 ) -> Result<Map<String, Value>, Failed> {
-    let mut patience = Patience::new(host, within);
-    let mut stream = reach(at, host, &mut patience, say).await?;
+    ask_before(at, host, request, &mut Patience::new(host, within), say).await
+}
+
+/// A control request sharing its caller's deadline with the work that follows.
+pub(in crate::mux) async fn ask_before(
+    at: &Found,
+    host: &str,
+    request: &[u8],
+    patience: &mut Patience,
+    say: &mut dyn FnMut(String),
+) -> Result<Map<String, Value>, Failed> {
+    let mut stream = reach(at, host, patience, say).await?;
     let wrote = {
         let writing = frame::write(&mut stream, Kind::Request, request);
         tokio::pin!(writing);
@@ -179,7 +206,7 @@ pub(in crate::mux) async fn ask(
     }
     let mut frames = Frames::default();
     loop {
-        let got = owed(&mut frames, &mut stream, &mut patience, say).await?;
+        let got = owed(&mut frames, &mut stream, patience, say).await?;
         patience.heard();
         match got {
             Ok(Some((Kind::Reply, body))) => {

@@ -2039,6 +2039,27 @@ podssh ssh
         user to log in as; also user@host.
     -i, --identity-file FILE
         identity file, repeatable; also -oIdentityFile=.
+    --jump-login none
+        use only the SSH none method on the first jump, without keys or an
+        agent.
+    --login-method none
+        use only the SSH none method at the destination, without keys or an
+        agent.
+    --jump-proxy exec:COMMAND
+        start a program directly for the first hop of -J, with --jump-login
+        none and --jump-host-key.
+    --jump-host-key SHA256:HASH|any
+        require this first-hop fingerprint for --jump-proxy, or explicitly
+        accept any carrier key.
+    --dial-env NAME[=VALUE]
+        repeat to set public values or require an inherited name for exec:
+        (inherits the parent environment except PODSSH_MUX_MACHINE).
+    --dial-env-file FILE
+        read private NAME=VALUE lines from this absolute path on every exec:
+        dial, suppress program stderr, store only the path.
+    --share-carrier
+        mux home: share one matching exec: jump across at most 32 channels,
+        without PODSSH_MUX_MACHINE.
     -J, --jump-host HOSTS
         log in through these hosts first: [user@]host[:port][,...];
         ssh+tls://[user@]host[:port] is SSH inside TLS.
@@ -4896,17 +4917,17 @@ podssh node
   target over 65,507 bytes is dropped, and the node says how many when the flow
   ends.
 
-  The node runs until Ctrl-C or SIGTERM (exit 0), or until the relay ends the
-  pair: stopped, expired, refused, or served by another node; each has its code
-  in EXIT STATUS. A pair lives 72 hours at most: the node says its expiry 24
-  hours, 6 hours and 1 hour before it, with the command that makes the next
-  pair. That command is podssh relay pair NAME (see podssh relay). At the
-  expiry the node goes on with the pair stored under NAME since, if one expires
-  later; else it exits 77. A node of --pair-file needs a new FILE and a new
-  start. Where its relay renews pairs (podssh relay serve), the node renews its
-  own at the start of its last 24 hours instead. Then it tries each hour until
-  a renewal took, with its tokens the same, and says each renewal; the store
-  keeps the new expiry, and the lines above are said only where the relay
+  A pair-only node runs until Ctrl-C or SIGTERM (exit 0), or until the relay
+  ends the pair: stopped, expired, refused, or served by another node; each has
+  its code in EXIT STATUS. A pair lives 72 hours at most: the node says its
+  expiry 24 hours, 6 hours and 1 hour before it, with the command that makes
+  the next pair. That command is podssh relay pair NAME (see podssh relay). At
+  the expiry the node goes on with the pair stored under NAME since, if one
+  expires later; else it exits 77. A node of --pair-file needs a new FILE and a
+  new start. Where its relay renews pairs (podssh relay serve), the node renews
+  its own at the start of its last 24 hours instead. Then it tries each hour
+  until a renewal took, with its tokens the same, and says each renewal; the
+  store keeps the new expiry, and the lines above are said only where the relay
   renews none. A stopped node deletes the stored pair only while it is the
   node's own. A broken connection to the relay is made again, and a line says
   how it ended: the relay is restarting (1012, as podssh relay serve closes
@@ -4986,23 +5007,48 @@ podssh node
   a person's) ends at once with 0. It says so only on a terminal. A lock that
   this file system cannot take is said, and the run goes on without one.
 
+  When podssh node or podssh serve NAME has several roads, they start together,
+  and the first one that registers makes the node ready. The line starting
+  comes first, with the roads that it tries. The line serving comes with the
+  first road that stands, as a client can reach the node from there on. The
+  ready: line lists the pair, DERP, iroh or serve's tunnel as online,
+  connecting or ended, with a reason for each that is down. Online means
+  registered. The door is the same on each road, and is read at each login. The
+  roads share one keeper, so a session can resume on a road that joined later.
+  A road that is down is tried again by itself. The wait is 2 s, then twice as
+  long each time, to 5 minutes, each one drawn from its half up. While no road
+  stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The
+  pair keeps its own pace, 45 s at most. Only a relay that refuses it for load
+  (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks,
+  transit and croc, start once the pair and DERP had their first attempt. They
+  have 30 s for a session, which makes the node ready. A final refusal of the
+  edge ends the tunnel. With that road alone serve exits 0, and a new start
+  reads its credentials again. A Retry-After of the API is kept whole, and the
+  edge's to 5 minutes. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag gives 64. A
+  CA file or a proxy that the iroh road cannot use gives 78. After an upgrade
+  in place the node stays, and tries its roads again.
+
   With --iroh, in a build with the feature iroh, as each release binary is, the
   node serves TARGET over the iroh road, with no pair: QUIC between keys,
   through an iroh relay and HTTPS_PROXY, and directly when UDP works. The
-  relays are n0's public ones, or those of --iroh-relay, and the first that
-  answers is the node's (see THE RELAY). The node's key is the same on both
-  roads (see above); --iroh-key and --iroh-ephemeral are --key and
+  relays are those of the built-in list, or of --iroh-relay. The first one that
+  answers and takes the node's session is the node's (see THE RELAY). A relay
+  that wants a token is passed over, with a line. The node's key is the same on
+  both roads (see above); --iroh-key and --iroh-ephemeral are --key and
   --ephemeral-key by their earlier names. When it starts, the node prints its
-  key's fingerprint and its ticket (iroh:...) on stderr, and a new ticket when
-  its home relay changes; a client dials the ticket with podssh ssh
-  iroh:TICKET. On n0's relays, the node also keeps a record of its roads at
-  n0's server of pkarr: its home relay and, with --derp, its DERP home. A
-  client with an older ticket, or with the node's key alone, finds them there
-  (see iroh record in THE RELAY). When the pair NAME is stored and good, or
-  --pair-file gives one, the node serves the pair's road too. One keeper of
-  sessions serves both: a session resumes on either road, and podssh ssh
-  node://NAME --iroh-ticket TICKET races them. When the pair's road ends, the
-  node says why, and the iroh road goes on.
+  key's fingerprint on stderr. Its ticket (iroh:...) follows once a relay took
+  the node, and a new one when its home relay changes; a client dials the
+  ticket with podssh ssh iroh:TICKET. On n0's relays, the node also keeps a
+  record of its roads at n0's server of pkarr: its home relay and, with --derp,
+  its DERP home. A client with an older ticket, or with the node's key alone,
+  finds them there (see iroh record in THE RELAY). When the pair NAME is stored
+  and good, or --pair-file gives one, the node serves the pair's road too. One
+  keeper of sessions serves both: a session resumes on either road, and podssh
+  ssh node://NAME --iroh-ticket TICKET races them. When the pair's road ends,
+  the node says why, and the iroh road goes on.
 
   A client of the iroh road gets in only when its key, or the key's
   fingerprint, is a line of the file of --allow. --iroh-allow is its earlier
@@ -5789,30 +5835,32 @@ podssh node
   leaves it, with its sessions: a node of the pair's road, with or without the
   transit road beside it. It holds too for a node of --iroh, --derp,
   --quick-tunnel, the Piping Server road or the OpenTunnel road. Where such a
-  node has the pair's road beside it, that road goes too. The node first runs
-  that binary once, as podssh --version with PODSSH_HANDOVER=probe, for 10 s at
-  most: a binary that does not start, or does not say that it takes a node's
-  sessions of this version, leaves the node as it is. A line says why. Else the
-  node stops its socket as a stop does, each session's close saying that the
-  node upgrades; each link of the resumable layer stops at a record's end, each
-  end-to-end channel between two messages; and the node becomes the new binary
-  in the same process (execve). It keeps the same pid, words, environment and
-  scope of systemd, so a supervisor of --restart or a service manager sees no
-  end. The new binary keeps each session as one whose link was lost, with its
-  offsets and its replay buffer. The session keeps its channel's keys and
-  nonces, its tokens of one leg, and the very TCP connection to TARGET. The new
-  binary then goes online; each client resumes on a new leg as after any loss,
-  and an sshd behind a roost never sees its connection end. The sessions' state
-  passes in anonymous memory, never a path: memfd on Linux, a POSIX shared
-  object unlinked at once on macOS, else a private file of the cache unlinked
-  at once. Their sockets stay open across the exec alone. Some sessions cannot
-  move: a UDP flow, a target in this process, a channel that does not stop
-  within 10 s. Such a session waits as an ended one. Its client's resume hears
-  the session's end with why; a session of --plain, which has no layer, ends at
-  the stop. A binary that does not start after the probe gives the sessions
-  back to this one, which serves on. Its lines say how many sessions went, and
-  the new binary's first lines how many it took. Each road's own connection is
-  made again by the new binary, as the same, so that each client finds the node
+  node has the pair's road beside it, that road goes too. A node started with
+  --detach declines an upgrade while its parent still waits for readiness. Ask
+  again once it is in the background. The node first runs that binary once, as
+  podssh --version with PODSSH_HANDOVER=probe, for 10 s at most: a binary that
+  does not start, or does not say that it takes a node's sessions of this
+  version, leaves the node as it is. A line says why. Else the node stops its
+  socket as a stop does, each session's close saying that the node upgrades;
+  each link of the resumable layer stops at a record's end, each end-to-end
+  channel between two messages; and the node becomes the new binary in the same
+  process (execve). It keeps the same pid, words, environment and scope of
+  systemd, so a supervisor of --restart or a service manager sees no end. The
+  new binary keeps each session as one whose link was lost, with its offsets
+  and its replay buffer. The session keeps its channel's keys and nonces, its
+  tokens of one leg, and the very TCP connection to TARGET. The new binary then
+  goes online; each client resumes on a new leg as after any loss, and an sshd
+  behind a roost never sees its connection end. The sessions' state passes in
+  anonymous memory, never a path: memfd on Linux, a POSIX shared object
+  unlinked at once on macOS, else a private file of the cache unlinked at once.
+  Their sockets stay open across the exec alone. Some sessions cannot move: a
+  UDP flow, a target in this process, a channel that does not stop within 10 s.
+  Such a session waits as an ended one. Its client's resume hears the session's
+  end with why; a session of --plain, which has no layer, ends at the stop. A
+  binary that does not start after the probe gives the sessions back to this
+  one, which serves on. Its lines say how many sessions went, and the new
+  binary's first lines how many it took. Each road's own connection is made
+  again by the new binary, as the same, so that each client finds the node
   where it was: the iroh road's endpoint and the DERP road's home under the
   same key, so the ticket stays; this holds also for a key of --ephemeral-key,
   which passes with the sessions; the same door of the Piping Server, as its
@@ -6041,6 +6089,8 @@ podssh node
         with --exit, none is needed.
 
   Options:
+    -v, --verbose
+        show why an iroh fallback relay was passed over.
     --relay-addr HOST=IP
         use IP for HOST instead of DNS, HOST=IP[,...]; also env
         PODSSH_RELAY_ADDR (for hosts with no DNS).
@@ -10371,13 +10421,14 @@ podssh status
   at_ms, pid, stale (true when the node wrote nothing for 90 s, so it stopped
   without a word), and roads: each road, pair, derp, tunnel or iroh, with its
   state (online; connecting, as its loop connects again; or ended), since_ms,
-  why, the line of the road that put it in that state, or null, and via, the
-  road's path, or null. A road's reconnect, or null, holds 409_since_ms, when
-  the relay first answered 409 to the pair's road, until it is online. The iroh
-  road is online while its endpoint holds a connection to a home relay. Its via
-  names that relay, and whether direct paths may take UDP. A node writes it at
-  each change and each 30 s, and removes it when it stops. The list is empty
-  when no node runs here.
+  why, the road's last word on why it is not online, or null, and via, the
+  road's path, or null. last_failure is the last reason why the road was not
+  online. It stays once the road is online, and is null before the first. A
+  road's reconnect, or null, holds 409_since_ms, when the relay first answered
+  409 to the pair's road, until it is online. The iroh road is online while its
+  endpoint holds a connection to a home relay. Its via names that relay, and
+  whether direct paths may take UDP. A node writes it at each change and each
+  30 s, and removes it when it stops. The list is empty when no node runs here.
 
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
@@ -12333,9 +12384,10 @@ podssh mux
   When stdout cannot take the output, a command that gave 0 gives 74, with one
   line, as in podssh ssh. A reader that went away, as head does, is no failure:
   the command's status stays. -t asks for a pty, on Unix only. With a mux of a
-  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS says how
-  long the command may wait to be sent. Past it exec gives 75, and nothing ran.
-  With no such option it waits as long as it takes.
+  home and on Windows, --wait SECONDS or -o ConnectTimeout=SECONDS bounds the
+  wait for the result and blocked output. Expiry before submission gives 75.
+  After submission an uncertain result gives 255, kind unknown. With no such
+  option it waits as long as it takes.
 
   A CLIENT THAT IS KILLED: when podssh mux exec is killed, its command ends
   too, as does that of an ssh that goes through the mux. It gets HUP, and TERM
@@ -12383,16 +12435,37 @@ podssh mux
   where a command goes out now. A mux of a home, and each on Windows, that is
   not connected has its state in place of running: connecting, silent or down
   (75), or refused (77, or 78 for a bad setting), and the reason is on stderr.
-  podssh mux list writes a line of four fields for each mux of this user: its
-  host as start named it, running and the pid, and its place. A mux that does
-  not answer has no-answer and - in the middle. With no mux, stdout stays empty
-  and one line on stderr says so.
+  A lock gives 77 and its reason. check --json writes one document in place of
+  the line: ok, state, pid and place, and error, reason_code and kind where ok
+  is false. podssh mux list writes a line of four fields for each mux of this
+  user: its host as start named it, running and the pid, and its place. A mux
+  that does not answer has no-answer and - in the middle. With no mux, stdout
+  stays empty and one line on stderr says so.
 
   A MUX THAT DOES NOT ANSWER: the process of a mux of a home, or of one on
   Windows, can stand still: it is stopped, or this host is very busy. start,
   exec, check, stop and connect wait for it for 60 s, or for --wait SECONDS,
-  and say so each 5 s. Then they give 75, and exec's reason_code is no_answer:
-  nothing ran. They never say that no mux runs, and start makes no second one.
+  and say so each 5 s. stop NAME of a machine of a home waits for 10 s. An exec
+  sends its command only after it answered the mux that it can go. Before that
+  answer a timeout gives 75 and no_answer. A mux that ends gives not_running
+  there. Both have sent false: nothing ran. After it, the end is 255, sent true
+  and kind unknown. A mux of podssh 1.1.0-beta.5 or older asks for no answer:
+  each wait there is unknown. They never say that no mux runs, and start makes
+  no second one.
+
+  A LOCK FILE: start --lock-file FILE, for a mux of a home and each on Windows,
+  and add and change of a machine. A session start, direct channel open or
+  remote listener request that observes FILE at its final check is refused
+  before writer handoff. exec gives 77 with the first line of FILE, and its
+  reason_code is locked. At most 200 characters of it are given. A FILE that is
+  empty or cannot be read within 2 s locks too, and the reason says so. Stock
+  ssh through the mux shows the line on its stderr and gives 255. A later
+  rename cannot recall an accepted request. Existing streams and SFTP sessions
+  can carry more work. What runs goes on, and the connection stays. Once FILE
+  is gone the next command runs, with no restart. The path is made whole when
+  start, add or change runs; none is no file. check says locked and gives 77,
+  and status has lock_file, locked and lock_reason. A start that finds a mux
+  without FILE gives 78. Write FILE under another name first, then rename it.
 
   THE HOST: each subcommand names the host as start named it: the mux of
   example.org and the mux of user@example.org are two. A host of at most 64
@@ -12439,10 +12512,24 @@ podssh mux
   value that it reads. Then ssh NAME uses the connection of the mux, with a
   terminal and with no login at HOST. So do scp, sftp, rsync, git and an editor
   that calls ssh. -L, -D and -W work too. NAME is HOST with no login name where
-  none is given. The mux must run. With none, ssh says so and gives 255. A
-  command waits for a machine that is away as long as it takes: the
-  ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS writes a
-  limit into the block, and ssh gives 255 past it.
+  none is given. A command waits for a machine that is away as long as it
+  takes: the ConnectTimeout of ssh ends at the mux. ssh-config --wait SECONDS
+  writes a limit into the block, and ssh gives 255 past it.
+
+  A BLOCK THAT STARTS ITS MUX: give ssh-config the flags of start, as in podssh
+  mux ssh-config -i KEY -p PORT HOST. Its block has them behind --start. Then
+  an ssh or an editor that finds no mux starts one, and many at once start one.
+  That start asks nothing. A password, a passphrase or a new host key needs a
+  podssh mux start by hand. It ends after --wait SECONDS, or after 60 s with
+  none. Then ssh shows the reason in one line and gives 255. A mux that podssh
+  mux stop HOST ended stays so until podssh mux start HOST. An automatic start
+  cannot clear the mark. A single-host stop that cannot write it gives 73.
+  Without --start in the block, ssh says that no mux runs. ssh-config
+  --no-start writes such a block. With --lock-file FILE in the block no mux
+  starts while FILE is there. Paths are written whole. A URL with a password is
+  refused (64), as is -o SetEnv. A start passes over each Host block of
+  ssh_config that leads to a mux. So your own block of the same host can stand
+  below.
 
   The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
   and stdout to the mux, which is an SSH server there. No key is asked, as the
@@ -12453,11 +12540,13 @@ podssh mux
   MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. So
   a command goes out in one round trip in place of two. --ahead N of start sets
   how many, from 0 to 8. No process starts on the host for a session with no
-  command. An open session counts for the server's limit, MaxSessions of sshd.
-  At that limit a command takes one of the open ones, or waits for a session to
-  end. exec then says each 5 s why it waits. A server that opens no session at
-  all is said at once (255). On Unix with no home a command at the limit gets
-  the server's refusal (255), as from OpenSSH's master.
+  command. In a home and on Windows, each command beside another first waits
+  for its own SSH ping reply. A break after an answer can still catch a command
+  in flight. An open session counts for the server's limit, MaxSessions of
+  sshd. At that limit a command takes one of the open ones, or waits for a
+  session to end. exec then says each 5 s why it waits. A server that opens no
+  session at all is said at once (255). On Unix with no home a command at the
+  limit gets the server's refusal (255), as from OpenSSH's master.
 
   MORE COMMANDS THAN THE SERVER TAKES: a mux of a home, and each mux on
   Windows, opens more SSH connections to the server inside the first. It does
@@ -12473,9 +12562,10 @@ podssh mux
   THE RESULT OF EXEC: --result FILE removes an old FILE before anything is
   sent, and writes one JSON object to it at the end, under another name first.
   Each end writes it, a usage error (64) too. A FILE that cannot be written
-  gives 73, and nothing was sent. sent says whether the command was sent: false
-  is that surely nothing ran. exit_code or signal are the command's. lost is
-  true when the connection was lost after it was sent: it may still run. error,
+  gives 73, and nothing was sent. id is the engine command name (--id or
+  random), else null. sent says whether the command was sent: false is that
+  surely nothing ran. exit_code or signal are the command's. lost is true when
+  the connection was lost after it was sent: it may still run. error,
   reason_code and kind say why podssh failed. kind is retry (nothing ran, try
   again), refused (nothing ran, and it will not until something changes),
   unknown (it was sent and may have run: do not send it again by yourself) or
@@ -12484,16 +12574,32 @@ podssh mux
   exec gives 255 and kind unknown. The command itself can exit with 69, 75 or
   77. Check the result before deciding whether anything ran.
 
+  FIRST JUMP: after -- of add or change, or inside each --fallback, use -J
+  USER@HOP --jump-proxy exec:PROGRAM --jump-login none --jump-host-key
+  SHA256:HASH. Double quotes group the program and its arguments inside a
+  fallback. Use any instead of the hash only if the program identifies the
+  carrier. The machine's own pin still applies. With --share-carrier up to 32
+  matching ways use separate channels on one connection. They lose it together
+  and reconnect independently. Their program receives no PODSSH_MUX_MACHINE.
+
+  DIAL ENVIRONMENT: the program inherits its parent's environment except for
+  PODSSH_MUX_MACHINE. A home saves --dial-env name=value literally. Use it only
+  for public values. For --dial-env NAME set NAME before starting the guard
+  again. For secrets use --dial-env-file FILE with a private absolute path.
+  Each dial reads FILE again, one literal name=value per line, UTF-8 up to 64
+  KiB. The home stores only its path. A file or a required inherited variable
+  suppresses the program's stderr.
+
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
   of the SSH server came through it. ConnectTimeout bounds that wait, else 240
-  s. Its stderr is shown, and its last line is the reason of a failure. Its
-  exit code 75 says to try again; 77 (not allowed) and 78 (a wrong setting) say
-  that something must change first. It ends with its connection and with the
-  mux, also with one that is killed (on Linux and Windows; elsewhere it reads
-  the end of its stdin). The program of a mux has no terminal, and on Windows
-  no window: one that needs a person ends with 77 or 78 and says so in its last
-  line.
+  s. Unless suppressed its stderr is shown, and its last line is the reason of
+  a failure. Its exit code 75 says to try again; 77 (not allowed) and 78 (a
+  wrong setting) say that something must change first. It ends with its
+  connection and with the mux, also with one that is killed (on Linux and
+  Windows; elsewhere it reads the end of its stdin). The program of a mux has
+  no terminal, and on Windows no window: one that needs a person ends with 77
+  or 78 and says so in its last line.
 
   A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward
   add asks the mux for a listener. PODSSH_LISTEN set to no refuses both before
@@ -12512,7 +12618,8 @@ podssh mux
   back, and the home keeps the choice. A guard starts a process again when it
   ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is
   killed, the machines go on, and their process, or the next call, starts a new
-  one.
+  one. When DIR is deleted, each process checks every 30 s. On deletion it
+  refuses new commands and lets running commands finish.
 
   podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST
   keeps a machine: the words after -- are those of podssh ssh. NAME is free
@@ -12529,11 +12636,15 @@ podssh mux
 
   podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME
   take a machine by its name or by an alias. exec and connect start a home that
-  was not stopped and does not run. A name that no machine has gives 78.
-  --fallback WORDS is a further way. After three failures of a way the next one
-  is tried. While a further way serves, the first is tried again after 2
-  minutes, then ever less often, up to 30 minutes. status says first or
-  fallback. A home dials four machines at a time.
+  was not stopped and does not run. With --no-start they start nothing. Where
+  nothing of the home runs, exec then gives 69 and connect says so. A command
+  that still waits when its process ends gives 69 too, and is not sent by the
+  next process. sent is false in its result. ssh-config --no-start writes the
+  flag into its block. A name that no machine has gives 78. --fallback WORDS is
+  a further way. After three failures of a way the next one is tried. While a
+  further way serves, the first is tried again after 2 minutes, then ever less
+  often, up to 30 minutes. status says first or fallback. A home dials four
+  machines at a time.
 
   podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L
   and -D the local ones. It is there again after each break and each start.
@@ -12557,6 +12668,48 @@ podssh mux
   of systemd. Where there is neither, it changes nothing and says which line to
   put where (78).
 
+  For a named, registered machine, stop or remove returns 0 only with an empty
+  report from the covered processes. Exit 79 names unresolved requests and
+  counts unnamed groups. The mux checks the lock after PTY and environment
+  setup and reservation of the writer slot. A later lock cannot recall the
+  request.
+
+  A retiring process checks the current registered lock path before admitting
+  work on an existing SSH connection. A live predecessor with no reachable
+  owner counts as an unknown group. A stopped machine keeps an interrupted
+  drain in its off mark until an explicit start or add.
+
+  THE END OF A MACHINE: once podssh mux remove NAME or podssh mux stop NAME
+  returns 0, no queued command is sent any more. Each queued exec gives 69 with
+  sent false and reason_code not_running. This holds for a process that restart
+  just replaces too. It holds also for podssh mux stop HOST of a mux in a home
+  or on Windows. A command that was sent before can still run, and on a slow
+  line it can still start. The document names each one whose end nobody saw.
+  remaining has its id, its age_ms, its state and started. state is running
+  where the machine answers and took the command, else unknown. started false:
+  the machine never said that it took the command, so it can start later.
+  unnamed is the number of further ones that nobody can name. A lost process
+  counts as one, and so does each loss beyond the last 1000 of a machine. Give
+  each exec a unique --id NAME.
+
+  remove NAME --drain SECONDS, and stop NAME --drain SECONDS, wait for the
+  commands that were sent, and take nothing new. They return once each has
+  ended, or at the end of the time, and then end the connection in any case. 0:
+  each command ended, and none starts any more. 79: remaining or unnamed says
+  what may still run or start. reason_code is then drain_incomplete, and kind
+  is unknown. A command of a connection that is lost already is not waited for.
+  A lock refusal has sent false and leaves no entry in remaining. A command on
+  a silent connection is unknown. A process of an older podssh cannot drain.
+  That gives 75, and nothing is changed: run podssh mux restart first. The home
+  keeps the ID of each command that is out, in one small file of a fixed size
+  for each machine. If the process dies, drain reports these IDs as unknown. On
+  a full disk commands go on, and such a drain counts them in unnamed. A home
+  that takes no change at all refuses the command with 75, reason_code
+  command_record and sent false. Never resend an unknown command. A drain
+  covers this mux and its reachable predecessors. Detached children can outlive
+  an SSH session. Wait for the end before starting or adding the name again. On
+  75 the daemon may still serve it.
+
   A NEW VERSION: put the new program in the place of the old one, then run
   podssh mux restart with it. On Windows a program that runs can be renamed,
   not replaced: rename podssh.exe to another name, put the new one in its
@@ -12571,13 +12724,14 @@ podssh mux
   FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok. exec
   takes no --json, as stdout is its command's: --result FILE writes its
   document. When ok is false there are also error, reason_code and kind: retry,
-  refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing
-  runs, also from status and tunnel list, whose document is whole then; 75 try
-  again; 77 a host that refuses, or a home or a name of another user; 78 a
-  configuration, such as a missing host key. DIR/mux.log has the events of each
-  process, 2 MiB at most with one older file. It has the reasons of failures,
-  which can name a host, and no option of a machine. podssh mux exec --home DIR
-  NAME COMMAND runs a command on a machine by its name.
+  refused, unknown or usage. The exit codes of a home: 0 done; 64 usage; 69
+  nothing runs, also from status and tunnel list, whose document is whole then;
+  75 try again; 77 a host that refuses, a machine that is locked, or a home or
+  a name of another user; 78 a configuration, such as a missing host key; 79 a
+  drain that left commands. DIR/mux.log has the events of each process, 2 MiB
+  at most with one older file. It has the reasons of failures, which can name a
+  host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND
+  runs a command on a machine by its name.
 
   Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm | remove | list] [HOST
       [COMMAND...] | NAME [-- WORDS...]]
@@ -12607,6 +12761,14 @@ podssh mux
     --no-reconnect
         start: the mux ends with its connection; without it a mux of a home,
         and each on Windows, makes a lost connection again.
+    --start
+        connect: where no mux of HOST runs, start one with the flags of start
+        given here, ask nothing, and give up after --wait SECONDS (default 60);
+        one that was stopped stays so; ssh-config writes it into its block.
+    --no-start
+        exec, connect and ssh-config: start no mux; where none of HOST runs, or
+        it ends while the command waits, exec gives 69 and nothing was sent;
+        ssh-config writes it into its block.
     --home DIR
         the muxes of the installation at DIR, in place of this user's own:
         start makes the directory, and no two installations meet; also env
@@ -12615,11 +12777,21 @@ podssh mux
         start, and add and change of a home: how many sessions the mux keeps
         open for the next commands, from 0 to 8 (default 3): a command that
         finds one open takes one round trip in place of two.
+    --lock-file FILE
+        start with --home or on Windows, ssh-config for such a start, and add
+        and change of a home: while FILE exists, each new command, forward and
+        stream is refused with 77 before anything is sent, and the first line
+        of FILE says why; none: no such file.
     --wait SECONDS
         start: give up with 75 when the machine is not connected by then, and
         leave nothing (a home of machines goes on); exec: how long the command
         may wait to be sent, as -o ConnectTimeout; check and stop: how long a
-        mux that does not answer is waited for (default 60).
+        mux that does not answer is waited for (default 60; stop NAME of a
+        machine of a home: 10).
+    --id NAME
+        exec: a name for the command, of 1 to 64 letters, digits, dots,
+        underscores and hyphens (default: 16 random hex digits): the result
+        says it, and remove and stop name by it what may still run.
     --result FILE
         exec: write one JSON object to FILE at the end: whether the command was
         sent, its status or its signal, and why podssh failed.
@@ -12650,6 +12822,27 @@ podssh mux
     -F, --config CONFIG
         start: read this ssh_config file in place of ~/.ssh/config; none reads
         no file.
+    --jump-login none
+        use only the SSH none method on the first jump, without keys or an
+        agent.
+    --login-method none
+        use only the SSH none method at the destination, without keys or an
+        agent.
+    --jump-proxy exec:COMMAND
+        start a program directly for the first hop of -J, with --jump-login
+        none and --jump-host-key.
+    --jump-host-key SHA256:HASH|any
+        require this first-hop fingerprint for --jump-proxy, or explicitly
+        accept any carrier key.
+    --dial-env NAME[=VALUE]
+        repeat to set public values or require an inherited name for exec:
+        (inherits the parent environment except PODSSH_MUX_MACHINE).
+    --dial-env-file FILE
+        read private NAME=VALUE lines from this absolute path on every exec:
+        dial, suppress program stderr, store only the path.
+    --share-carrier
+        mux home: share one matching exec: jump across at most 32 channels,
+        without PODSSH_MUX_MACHINE.
     -J, --jump-host HOSTS
         start: log in through these hosts first: [user@]host[:port][,...].
     -v, --verbose
@@ -12687,15 +12880,19 @@ podssh mux
         start: node://NAME: no resume; the mux's session ends with its link,
         and the node keeps nothing of it after a loss.
     --json
-        the commands of the machines of a home: one JSON document on stdout, of
-        the contract's version 1.
+        the commands of the machines of a home, and check: one JSON document on
+        stdout, of the contract's version 1.
+    --drain SECONDS
+        remove and stop NAME: take nothing new, and wait this long, from 0 to
+        86400, for the commands that were sent; 79 names those that may still
+        run or start.
     --all
         start and stop with --home: each machine of the home, and the guard
         over them.
-    --processes one|each
-        start --all: one process for all machines of the home (the default,
-        with little memory), or each machine in one of its own; the home keeps
-        it.
+    --processes one|each|solo
+        start --all: one engine for all machines (default), or each in its own.
+        Solo runs without a separate supervisor or live takeover. The home
+        keeps the choice.
     --host-key KEY
         add and change: the one host key that is taken from the machine: a
         public key's line, or a file that holds it.
@@ -13064,6 +13261,30 @@ podssh serve
   end-to-end channel proved, so --no-e2e turns that login off. With a net held,
   serve NAME starts with no authorized key: the rules ssh are then its only way
   in.
+
+  When podssh node or podssh serve NAME has several roads, they start together,
+  and the first one that registers makes the node ready. The line starting
+  comes first, with the roads that it tries. The line serving comes with the
+  first road that stands, as a client can reach the node from there on. The
+  ready: line lists the pair, DERP, iroh or serve's tunnel as online,
+  connecting or ended, with a reason for each that is down. Online means
+  registered. The door is the same on each road, and is read at each login. The
+  roads share one keeper, so a session can resume on a road that joined later.
+  A road that is down is tried again by itself. The wait is 2 s, then twice as
+  long each time, to 5 minutes, each one drawn from its half up. While no road
+  stands, a wait is 45 s at most. A failed DERP login waits at least 150 s. The
+  pair keeps its own pace, 45 s at most. Only a relay that refuses it for load
+  (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks,
+  transit and croc, start once the pair and DERP had their first attempt. They
+  have 30 s for a session, which makes the node ready. A final refusal of the
+  edge ends the tunnel. With that road alone serve exits 0, and a new start
+  reads its credentials again. A Retry-After of the API is kept whole, and the
+  edge's to 5 minutes. A loss and a return each give one line. A stopped,
+  expired or refused pair ends its own road. A held pair (409) is tried again.
+  If every first attempt failed, the node says no road came online and why
+  (69). A temporary refusal of a tunnel alone gives 75. A bad flag gives 64. A
+  CA file or a proxy that the iroh road cannot use gives 78. After an upgrade
+  in place the node stays, and tries its roads again.
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each
@@ -16548,6 +16769,10 @@ EXIT STATUS
       --policy cannot be read or used, or the server's algorithms do not meet
       it. podssh serve: the file of --policy cannot be used, or judges no
       client. podssh doctor: the file of --policy cannot be used.
+  79
+      podssh mux remove and stop with --drain: the machine is ended, and a
+      command that was sent to it may still run there, or start. The answer
+      names each.
   130
       SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in
       flight stops, and each partial copy stays with its record; the same

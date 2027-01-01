@@ -4,6 +4,7 @@
 //! process of a home puts these around it, and gives it the streams of the
 //! clients.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -19,9 +20,10 @@ use super::link::ssh::SshDialer;
 use super::link::{BoxFuture, Link, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
+use super::sent::Sent;
 use super::told::Teller;
 use super::tunnels::{answer, Bind, Tunnels};
-use super::{exec, status, up};
+use super::{exec, gate, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
 use crate::ssh::resolve::{Resolved, Transport};
@@ -91,6 +93,7 @@ impl Warm {
         ahead: usize,
         wait_for_node: bool,
         slots: Arc<dyn Slots>,
+        sent: Arc<Sent>,
         log: Arc<Log>,
     ) -> Arc<Warm> {
         let bind = ways.first().map_or_else(Bind::default, bind_of);
@@ -99,7 +102,7 @@ impl Warm {
         let mut ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
         ssh.wait_for_node = wait_for_node;
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
-        let pool = Arc::new(Pool::new(link, &name, &log));
+        let pool = Arc::new(Pool::new(link, &name, sent, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
         let tunnels = Tunnels::new(&pool, bind, &log);
         pool.listens_with(&tunnels);
@@ -183,11 +186,31 @@ impl Warm {
 
     /// The machine's row of the status.
     pub(in crate::mux) fn row(&self) -> Map<String, Value> {
+        self.row_with(self.look())
+    }
+
+    /// Begin the look at the lock file for [`row_with`](Self::row_with): many
+    /// machines are looked at side by side.
+    pub(in crate::mux) fn look(&self) -> Option<(PathBuf, gate::Look)> {
+        self.pool.gate.look()
+    }
+
+    pub(in crate::mux) fn row_with(&self, look: Option<(PathBuf, gate::Look)>) -> Map<String, Value> {
+        let look = look.map(|(file, look)| (file.to_string_lossy().into_owned(), look.end()));
+        let lock = look.map_or((None, None), |(file, reason)| (Some(file), reason));
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let (settings, host_key) = (&set.0, set.1.as_deref());
         let mut state = self.state();
         state.connections += self.pool.inner_connections();
-        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
+        let counts = self.pool.counts();
+        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts, lock })
+    }
+
+    pub(in crate::mux) async fn status(self: &Arc<Self>) -> Map<String, Value> {
+        let warm = self.clone();
+        tokio::task::spawn_blocking(move || warm.row()).await.unwrap_or_else(|_| {
+            Map::from_iter([("locked".into(), true.into()), ("lock_reason".into(), "status reader ended".into())])
+        })
     }
 
     /// Other settings from now on ([`Link::change`]).
@@ -198,6 +221,11 @@ impl Warm {
         let ssh = SshDialer::new(ways).with_session(ahead > 0);
         let warmer = Warmer { ssh, ahead, far: Arc::default() };
         self.pool.link.change(warmer, drop_now);
+    }
+
+    /// The lock file from now on ([`gate`]): the connection stays as it is.
+    pub(in crate::mux) fn lock_by(&self, file: Option<PathBuf>) {
+        self.pool.gate.set(file);
     }
 
     /// This host's network changed, or it slept ([`Link::woke`]): one
@@ -221,6 +249,23 @@ impl Warm {
     /// Make no new connection ([`Link::retire`]).
     pub(in crate::mux) fn retire(&self) {
         self.pool.link.retire();
+    }
+
+    /// From here on nothing that waits is sent, and each client that waited
+    /// has heard it; what runs goes on.
+    pub(in crate::mux) async fn shut(&self) {
+        self.pool.shut().await;
+        self.retire();
+    }
+
+    pub(super) fn remaining(&self) -> serde_json::Value {
+        self.pool.sent.left().value()
+    }
+
+    /// The home was deleted. No time limit cuts a running command.
+    pub(in crate::mux) async fn finish(&self) {
+        self.shut().await;
+        self.pool.sent.finished().await;
     }
 
     /// End each connection, and the listeners.

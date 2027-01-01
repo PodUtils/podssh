@@ -107,3 +107,65 @@ impl Login {
         options.algorithms = settings.algorithms.chosen();
     }
 }
+
+/// An empty list leaves just the initial none request. It also suppresses
+/// the shortcut which signs with a previously accepted key before that request.
+pub(super) fn explicit(args: &super::args::SshArgs, destination: &mut Options) -> Result<(), String> {
+    fn only_none(options: &mut Options) {
+        options.methods.clear();
+        options.identity_files.clear();
+        options.certificate_files.clear();
+        options.agent = podssh_ssh::Agent::Off;
+        options.forward_agent = podssh_ssh::Agent::Off;
+        options.publickey_off = Some("only none was requested".into());
+    }
+    if let Some(method) = &args.jump_login {
+        if method != "none" {
+            return Err("--jump-login takes none".into());
+        }
+        let hop = destination.jump_options.first_mut().ok_or("--jump-login needs a jump host")?;
+        only_none(hop);
+        if let Some(key) = args.jump_host_key.as_deref() {
+            hop.user_known_hosts.clear();
+            hop.global_known_hosts.clear();
+            hop.no_user_known_hosts = Some("the carrier has its own host key rule");
+            hop.strict_host_key_checking = if key == "any" {
+                StrictHostKeyChecking::No
+            } else {
+                hop.host_key_fingerprints = podssh_ssh::hostkey::parse_fingerprints(key)?;
+                StrictHostKeyChecking::Yes
+            };
+        }
+    }
+    if let Some(method) = &args.login_method {
+        if method != "none" {
+            return Err("--login-method takes none".into());
+        }
+        only_none(destination);
+    }
+    Ok(())
+}
+
+#[test]
+fn jump_none_is_scoped() {
+    use super::{args::SshArgs, resolve::resolve};
+    let env = Env { user: Some("user".into()), ..Env::default() };
+    for first in [true, false] {
+        let args = SshArgs {
+            destination: Some("target".into()),
+            jump: Some("hop,next".into()),
+            direct: true,
+            identity_files: vec!["identity".into()],
+            jump_login: first.then(|| "none".into()),
+            login_method: (!first).then(|| "none".into()),
+            ..Default::default()
+        };
+        let opts = resolve(&args, &env).unwrap().options;
+        for (i, login) in opts.jump_options.iter().chain([&opts]).enumerate() {
+            let none = i == if first { 0 } else { 2 };
+            assert_eq!(login.methods.is_empty(), none);
+            assert_eq!(login.identity_files.is_empty(), none);
+            assert_eq!(matches!(login.agent, podssh_ssh::Agent::Off), none);
+        }
+    }
+}
