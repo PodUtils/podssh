@@ -397,3 +397,7 @@ fn bounded(going: Going<'_>, bound: Duration) -> Going<'_> {
 #[cfg(test)]
 #[path = "road_resume_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "road_resume_round.rs"]
+mod round;

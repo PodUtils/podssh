@@ -122,12 +122,13 @@ pub(crate) fn release(log: &podssh_ssh::Log) {
 /// cut before its end is a failure (69), in pod-e2e's own words (T-753). A
 /// signal that ended the session is the user's end, not a cut.
 pub(crate) fn unless_cut(carried: &crate::layered::Carried, clean: Option<(i32, String)>) -> Option<(i32, String)> {
-    match clean {
-        None if carried.cut && !carried.signalled => {
-            Some((crate::exitmap::Fault::RelayUnreachable.code(), podssh_relay::e2e::Error::Cut.to_string()))
-        }
-        verdict => verdict,
-    }
+    clean.or_else(|| {
+        carried
+            .cut
+            .as_ref()
+            .filter(|_| !carried.signalled)
+            .map(|why| (crate::exitmap::Fault::RelayUnreachable.code(), why.clone()))
+    })
 }
 
 /// A count of bytes in MiB, or in KiB under one MiB (a relay's small cap

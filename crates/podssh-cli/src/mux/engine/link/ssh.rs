@@ -243,11 +243,10 @@ async fn dial(
     let target = podssh_ws::dial::authority(&first.host, first.port);
     let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
     let link = reached.layer.as_ref().map(transport::Carriage::link);
-    transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
     // silent server.
-    let cut = Cut(wire.clone());
+    let cut = Cut(wire.clone(), reached.layer);
     let hops = podssh_ssh::run::connect_hops(wire.watch(reached.stream), &options, log).await.map_err(|e| {
         let unsaid = vec![podssh_ws::text::said(&e)];
         (failed::login(e, &ends, lines.take()), unsaid)
@@ -349,7 +348,7 @@ impl SshConn {
         let (program, target) = (Said::new(false), self.ends.target.clone());
         let ends = Ends { relay: None, proxy: None, program, target };
         let wire = Wire::new();
-        let cut = Cut(wire.clone());
+        let cut = Cut(wire.clone(), None);
         let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
         let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
         Ok(SshConn {

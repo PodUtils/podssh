@@ -76,7 +76,7 @@ async fn a_slow_leg_that_outspeaks_its_spare_gives_the_session_its_end() {
     };
     let (link, leg) = duplex(4096);
     let first = operator::start(&config, leg).await.unwrap();
-    let client = client::start(link, Ask::New, layer, &mut OsEntropy).await.unwrap();
+    let client = client::start(client::Rewound::new(Vec::new(), link), Ask::New, layer, &mut OsEntropy).await.unwrap();
     let (app, mut local) = duplex(4096);
     local.write_all(&REQUEST).await.unwrap();
     let lines = Mutex::new(Vec::new());

@@ -114,6 +114,7 @@ pub(super) async fn pair_link(
     let (link, leg_end) = tokio::io::duplex(PIPE);
     match legs::start(config, leg_end).await {
         Ok(handle) => {
+            crate::ssh::transport::carriage::leg(&handle);
             *layered::lock(&roads.legs) = Some(handle);
             Ok(Road::Pair(link))
         }

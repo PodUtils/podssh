@@ -107,13 +107,14 @@ pub(crate) async fn reach(
     // connections of HTTP/2 are shared, and live on the runtime that made them.
     // The session's record goes with the road to its thread (T-822).
     let here = podssh_ssh::outcome::here();
-    let (layer, carrying) = Carriage::new();
+    let (mut layer, carrying) = Carriage::new();
     let job: super::one_thread::Job = Box::new(move || Box::pin(here.run_in(carrying.run(carried(road, tell)))));
     if let Err(why) = super::one_thread::submit(job) {
         log.info(&format!("{why}: {}", super::WITHOUT));
         return None;
     }
-    match told.await {
+    let answer = layer.opening(told).await;
+    match answer {
         Ok(Begun::Layer(stream)) => Some(Ok(Reached {
             stream: Box::new(stream),
             relay: None,
