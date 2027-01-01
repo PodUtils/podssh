@@ -40,7 +40,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
-(`crates/podssh-cli/src/tree.rs:133`). No fuzz target exists. libFuzzer is
+(`crates/podssh-cli/src/tree.rs:134`). No fuzz target exists. libFuzzer is
 C++, and the message of commit `a378863` says that `rust:1-alpine` has no C++
 compiler.
 
@@ -5935,7 +5935,7 @@ Read at `25d667a`:
    connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.
 5. `job start` and `submit` write and flush the ID, and on a failure say "podssh job: job ID runs on HOST (or is
    queued on HOST), but stdout could not take its ID: WHY" in place of the plain line
-   (`crates/podssh-cli/src/job/mod.rs:276`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
+   (`crates/podssh-cli/src/job/mod.rs:277`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
    stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:93`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal

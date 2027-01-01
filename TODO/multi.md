@@ -1777,7 +1777,7 @@ session built it and ran each check below.
 - The planted defect: `stop` ends each tmux session whose name starts
   with `podssh-job-`. The test
   `two_jobs_run_and_a_stop_of_one_leaves_the_other` failed with it, at
-  `crates/podssh-cli/tests/job_far.rs:112`, and passed again without it. The checks `job.openssh.stop` and
+  `crates/podssh-cli/tests/job_far.rs:114`, and passed again without it. The checks `job.openssh.stop` and
   `job.dropbear.stop` of the interop wait for T-251.
 
 # T-195: Hand an error report to a program that the user names, for triage by an AI or a script
@@ -2140,7 +2140,7 @@ session built it and ran each check below.
   showed one job running and two queued, which the planted runner shows
   too. It now looks until the last job ended, and asks that the two jobs
   of 3 s took 5.5 s at least; with the plant it failed at its check of
-  one slot (`crates/podssh-cli/tests/job_queue.rs:50`), and it passed again
+  one slot (`crates/podssh-cli/tests/job_queue.rs:51`), and it passed again
   without it. The check `job.queue.slots` of the interop waits for T-251.
 
 # T-322: The emergency stop of the broadcast has a key that the user chooses
@@ -3195,17 +3195,17 @@ output comes in steps.
 ## Premise
 
 - Read: the far script's `log` prints the file `out` once
-  (`crates/podssh-cli/src/job/far.sh:330-342`), and the client streams those bytes as they come
+  (`crates/podssh-cli/src/job/far.sh:334-346`), and the client streams those bytes as they come
   (`crates/podssh-cli/src/job/far.rs`, lines 121-169 at `477b47c`), in one call
   (`crates/podssh-cli/src/job/mod.rs`, lines 262-272 at `477b47c`).
 - Read: `job wait` reads the state over one connection each 5 s until the job ends, and exits with
   its status, or 75 once `--timeout` passed (`crates/podssh-cli/src/job/queue.rs:18`,
-  `crates/podssh-cli/src/job/mod.rs:142-157`).
+  `crates/podssh-cli/src/job/mod.rs:143-158`).
 - Read: each step of a call has 30 s, each piece of the answer too
-  (`crates/podssh-cli/src/job/far.rs:33-35`), so a call that waits longer for a quiet job's next
+  (`crates/podssh-cli/src/job/far.rs:40-42`), so a call that waits longer for a quiet job's next
   byte fails.
 - Read: a call sends the far script on stdin and runs as one exec on the connection
-  (`crates/podssh-cli/src/job/far.rs:91-106`): a call is a channel, not a connection.
+  (`crates/podssh-cli/src/job/far.rs:98-113`): a call is a channel, not a connection.
 
 ## Approach
 
@@ -3522,7 +3522,7 @@ session on 2026-11-03.
   podssh-cli --test flag_table`: 9; `--lib session::`, 17; `--lib man`, 66; `--lib help`, 9.
 - Planted: `scripts/plants/t506-empty-silent.plant` (the line of an empty list never written):
   `sh scripts/plant-each.sh --here t506-empty-silent`: caught, the test of the empty list failed.
-- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:486-490`
+- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:487-491`
   (`TODO/cli.md`) and the citations of `docs/cli.md` were moved by hand; `cargo todo remap` from the
   tree before the draft confirmed them. rustfmt of `podssh-cli` (`exchange` of `session/client.rs`)
   and clippy of `podssh-cli` with `-D warnings`, all targets: clean.
@@ -3621,7 +3621,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
   `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:36`),
-  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
+  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:63`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
   (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
@@ -5272,7 +5272,7 @@ change of a forward.
 ## Premise
 
 - Read: `job log --follow --jsonl` gives one object for each output line and a last `end` with the state and the
-  status (`crates/podssh-cli/src/job/follow.rs:88`), and the verbs of `job` are start, submit, list, log, wait, fetch
+  status (`crates/podssh-cli/src/job/follow.rs:100`), and the verbs of `job` are start, submit, list, log, wait, fetch
   and stop (`crates/podssh-cli/src/job/args.rs:12`).
 - Read: the forwards and their states are in the result (`crates/podssh-cli/src/ssh/result.rs:44`).
 
@@ -5327,7 +5327,7 @@ user asks for it.
 
 ## Premise
 
-- Read: no hook of a job exists; `job` has `--timeout` for `wait` only (`crates/podssh-cli/src/job/args.rs:201`).
+- Read: no hook of a job exists; `job` has `--timeout` for `wait` only (`crates/podssh-cli/src/job/args.rs:213`).
 - The sequence OSC 7501 is the terminal's (Rex's); a program reports `state=blocked:kind=permission` and the terminal
   shows it. podssh passes a program's bytes through and reads none of it today.
 - A webhook is an outbound connection to a URL that the user names: rule 2 of `AGENTS.md` allows one connection that
@@ -6401,9 +6401,9 @@ output and the real exit code.
 
 ## Premise
 
-- `job` with `--no-tmux` writes stdout and stderr into one file (`crates/podssh-cli/src/job/far_notmux.sh:152`).
-- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:160`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
-  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:165`).
+- `job` with `--no-tmux` writes stdout and stderr into one file (`crates/podssh-cli/src/job/far_notmux.sh:164`) by default.
+- `log --follow` gives up after 5 new connections (`crates/podssh-cli/src/job/follow.rs:172`, `crates/podssh-cli/src/job/queue.rs:21`), and lost job and
+  no connection both give 255 (`crates/podssh-cli/src/job/follow.rs:177`).
 - Nothing reads the boot id of the far host.
 
 ## Approach
@@ -6416,9 +6416,17 @@ A boot id that differs means "gone" (a code of its own).
 
 ## Prove
 
+Read each stream with its saved status. Resume inside a chunk, at EOF and after reconnect.
 Cut the connection for 45 s while a command prints for 90 s: all output arrives once, with the right exit code.
 Restart the machine in the middle: the answer is "gone", not silence. Both against a stock sshd with PID 1 that reaps
 nothing. Run with `cargo test -p podssh-cli`.
+
+## Correction
+
+Detached jobs now support separate streams and byte resume. Use `job start --split` and select
+`job log --stdout` or `--stderr` with `--since OFFSET`. Keep the next offset of each complete
+record per stream. The default stays one file for speed. The foreground form, input, a retry
+budget and reboot detection remain open.
 
 # T-1306: Long jobs cannot all be started, listed, read and stopped in a form a program reads
 
@@ -6436,8 +6444,8 @@ without tmux needs `--no-tmux`, so users still write `setsid ... </dev/null >log
 
 ## Premise
 
-- `--json` is of `list` only (`crates/podssh-cli/src/flags/job.rs:33`, `crates/podssh-cli/src/job/list.rs:72`).
-- A job starts in tmux unless `--no-tmux` is given (`crates/podssh-cli/src/flags/job.rs:36`).
+- `--json` is of `list` only (`crates/podssh-cli/src/flags/job.rs:45`, `crates/podssh-cli/src/job/list.rs:72`).
+- A job starts in tmux unless `--no-tmux` is given (`crates/podssh-cli/src/flags/job.rs:48`).
 
 ## Approach
 
@@ -6448,6 +6456,13 @@ and the runner without tmux where tmux is absent.
 
 On a host with no tmux, start, list, log, wait and stop work with no flag beyond the job's own, each with a JSON
 object that a test reads. Run with `cargo test -p podssh-cli`.
+
+## Correction
+
+Start, list, status, activity and stop now give schema 1 replies. A start with no conclusive
+reply gives unknown and its id. Log gives byte records with `--since` and line events with
+heartbeats under `--follow --jsonl`. Wait still needs a JSON result. The reason for a lost job
+and automatic fallback when tmux is absent remain open.
 
 # T-1308: `each` has no time limit for a host or for the whole run, and no input
 
@@ -6519,7 +6534,7 @@ also when a mux of the host runs.
 
 ## Premise
 
-- `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:64`), `cp`
+- `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:71`), `cp`
   through another (`crates/podssh-cli/src/cp/link.rs:137`), `each` through a third (`crates/podssh-cli/src/each/host.rs:200`).
 - MCP forces `ControlMaster=no` and `ControlPath=none` (`crates/podssh-cli/src/mcp/tools.rs:204`).
 

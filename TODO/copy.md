@@ -4565,7 +4565,7 @@ pty_envelope` 11, `--test zmodem` 23; `scripts/interop-pty.py` against OpenSSH 9
 
 ## Premise
 
-- `crates/podssh-cli/src/tree.rs:168` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
+- `crates/podssh-cli/src/tree.rs:169` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
   `podssh help COMMAND` prints the help of COMMAND; the manual's options list and its `--help` said only `--help COMMAND`
   (`crates/podssh-cli/src/flags.rs:492`).
 

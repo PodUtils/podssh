@@ -381,11 +381,11 @@ Measured offline:
 Read: `parse` returns at the first word when it is `-h`, `--help`, `-V` or
 `--version` (`crates/podssh-cli/src/tree.rs` lines 266-272 at `56b466b`), and never reads the
 rest. For a verb, clap reads each word before `--help` is answered
-(`crates/podssh-cli/src/tree.rs:245-254`), so an unknown word is refused there.
+(`crates/podssh-cli/src/tree.rs:246-255`), so an unknown word is refused there.
 
 ## Approach
 
-1. At `crates/podssh-cli/src/tree.rs:156-170`: `-h` or `--help` alone is
+1. At `crates/podssh-cli/src/tree.rs:157-171`: `-h` or `--help` alone is
    `Parsed::Help("")`. With one more word that names a verb
    (`crate::flags::verb_for`), it is `Parsed::Help` of that verb, as
    `podssh VERB --help` is. Any other word is `Parsed::Usage`:
@@ -983,14 +983,14 @@ Read then: each value flag but `-i` and `-o` was `ArgAction::Set`.
 ## Approach
 
 1. The value flags of `ssh` keep each value (`ArgAction::Append`,
-   `crates/podssh-cli/src/tree.rs:79-89`).
+   `crates/podssh-cli/src/tree.rs:80-90`).
 2. `SshArgs::from_matches` picks the value as OpenSSH does: the first `-p` and
    `-l`, the last `-e`, `-E` and `-F`, and the first value of each `-o`
    keyword (`crates/podssh-cli/src/ssh/args.rs:323-488`).
 3. `ONCE` and `repeated` refuse a second `-J`, `-W`, `--relay-host`,
    `--relay-addr` or `--ca-file` with exit 64 before anything connects
    (`crates/podssh-cli/src/ssh/args.rs:248-318`, called at
-   `crates/podssh-cli/src/tree.rs:486-490`).
+   `crates/podssh-cli/src/tree.rs:487-491`).
 4. `docs/cli.md:1099-1104` and a note of the manual
    (`crates/podssh-cli/src/man/notes_ssh_more.rs:125-127`) state the rule.
 
@@ -1427,7 +1427,7 @@ as plain keys (`docs/STATUS.md`, section "Components"). T-027 covers that side.
 
 1. Rows: `-s CA`, `-I ID`, `-n PRINCIPALS`, `-V INTERVAL`, `-z SERIAL`,
    `-O OPTION` (repeatable), `-h` (a host certificate) and `-L`. `-h` is free:
-   a verb declares only `--help` (`crates/podssh-cli/src/tree.rs:99-108`). `-V`
+   a verb declares only `--help` (`crates/podssh-cli/src/tree.rs:100-109`). `-V`
    is a validity here, not the version: say so in `--help`, as the help says
    it for `-P` (`crates/podssh-cli/src/help/notes.rs:27-51`).
 2. Read the CA key as `-y` reads a private key (a passphrase by prompt or
@@ -1517,7 +1517,7 @@ the `sshd` login check fails.
 - At `8290fe1` the gate's step release failed in CI: in the box, `-V -5m:+1h` was refused with 64,
   as clap read a value that starts with `-` as flags, where getopt takes the next word; the checks
   of an expired certificate and of another principal then passed with no certificate made. The next
-  commit lets `-V` take such a value (`takes_hyphen_value`, `crates/podssh-cli/src/tree.rs:58-63`), tests it
+  commit lets `-V` take such a value (`takes_hyphen_value`, `crates/podssh-cli/src/tree.rs:59-64`), tests it
   (`a_validity_may_start_with_a_hyphen`; planted, the old parse failed it with 64), and counts
   each of the two refusals only once its certificate is made.
 
@@ -1883,7 +1883,7 @@ Its refusals name the real remedies (`docs/cli.md:8798-8800`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:408-435`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
-(`crates/podssh-cli/src/tree.rs:230-233`).
+(`crates/podssh-cli/src/tree.rs:231-234`).
 
 ## Approach
 
@@ -3598,8 +3598,8 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
   (`crates/podssh-cli/src/man/data.rs:124-126`); the rows of `job --help` do not
-  (`crates/podssh-cli/src/flags/job.rs:12-29`).
-- Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:138-143`), which the
+  (`crates/podssh-cli/src/flags/job.rs:12-41`).
+- Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:150-155`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:420-421`).
 - Read (L-25): a file that is a link is refused with "is a symbolic link, which podssh does not
   follow here" (`PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, lines 37-38 at `38f424c`);
@@ -3646,7 +3646,7 @@ Read at `38f424c` (2026-11-03): the notes of `proxy` are in `crates/podssh-cli/s
 since T-431, and the premise's line of `crates/podssh-cli/src/man/notes.rs` holds the notes of
 `mv`; the about of `job` is at `crates/podssh-cli/src/flags.rs:411-412`. The manual's notes of
 `job` already gave the 8 hex digits and the 75 of `fetch` (`crates/podssh-cli/src/man/notes_job.rs:6`,
-`:76`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
+`:75`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
 notes under a verb's options went to a file of their own, `crates/podssh-cli/src/help/notes.rs`.
 Inferred: where `/dev/fd/63` is no link (macOS's `/dev/fd`), the file that opens is the pipe,
 refused as no regular file; that refusal names the same way out.
@@ -6196,7 +6196,7 @@ output and exited 0 with no line. T-965 gave 74 to keygen, doctor, man, status, 
   failed as `Flow::Gone`, a reader that went away, so a full disk ended the pipe with its child's status.
 - Read, at `b562ec9`: `job log --follow` said its failed write and ended 255 (`gone` in
   `crates/podssh-cli/src/job/follow.rs`), not 74.
-- Read: `job wait` writes nothing to stdout (`crates/podssh-cli/src/job/queue.rs:82`): its exit 0 lost nothing.
+- Read: `job wait` writes nothing to stdout (`crates/podssh-cli/src/job/queue.rs:96`): its exit 0 lost nothing.
 - `run` and `ssh HOST CMD` write the channel's data in `podssh-ssh`: T-1047.
 
 ## Approach

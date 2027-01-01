@@ -1,55 +1,5 @@
 Proposed job entries for this area. The lead assigns permanent numbers.
 
-# T-NEW-JOB-1: Keep separate job streams
-
-**Source:** Job keeper replacement request
-**Category:** feature
-**Milestone:** backlog
-**Priority:** P2
-**Effort:** M
-**Status:** partial
-
-## Problem
-
-A consumer needs the original error and output streams.
-
-## Premise
-
-The runner redirects both streams to out.
-
-## Approach
-
-Drain each stream into its own file and append to the combined log.
-
-## Prove
-
-Read each stream and check the combined byte count and the saved exit status.
-
-# T-NEW-JOB-2: Resume a byte stream
-
-**Source:** Job keeper replacement request
-**Category:** feature
-**Milestone:** backlog
-**Priority:** P2
-**Effort:** M
-**Status:** partial
-
-## Problem
-
-A program must resume after losing its connection.
-
-## Premise
-
-Follow counts bytes internally. A new client cannot specify its position.
-
-## Approach
-
-Expose a cursor with binary-safe chunks and reject offsets beyond the file.
-
-## Prove
-
-Resume each stream inside a chunk, at EOF and after reconnect.
-
 # T-NEW-JOB-3: Track ownership through stop
 
 **Source:** Job keeper replacement request
@@ -69,11 +19,11 @@ A reparented process may leave its session and erase every user-space marker. A 
 
 ## Approach
 
-Check runner birth on Linux and report uncertainty on stop. Full containment requires a delegated cgroup or a native supervisor which adopts orphans before starting the command.
+Check runner birth on Linux and report uncertainty on stop. The runner marks each command and stop rescans for marked processes, including those in other sessions. Clearing the environment defeats the mark. Full containment requires a delegated cgroup or a native supervisor which adopts orphans before starting the command.
 
 ## Prove
 
-Exercise a stale runner record and keep stop results conservative.
+Exercise a stale runner record and keep stop results conservative. In job_machine, check that status, activity and stop see an orphan after a second fork and setsid, and that stop observes its exit.
 
 # T-NEW-JOB-4: Inspect jobs and machine activity
 
@@ -90,7 +40,7 @@ A scheduler needs machine-readable facts before it releases a host.
 
 ## Premise
 
-The list has a command, state, start and shell status.
+T-1306 covers JSON replies. Activity across jobs and safe machine release also need evidence of what survived.
 
 ## Approach
 
@@ -100,7 +50,7 @@ Include measured sizes, child identity and end time. Report unknown when release
 
 Read old and new job records, including a command with tabs.
 
-# T-NEW-JOB-5: Reserve start requests and version replies
+# T-NEW-JOB-5: Reserve start requests
 
 **Source:** Job keeper replacement request
 **Category:** feature
@@ -119,7 +69,7 @@ An interrupted start can leave a running command without its reply.
 
 ## Approach
 
-Atomically reserve caller IDs and retain receipts when a job is removed.
+Atomically reserve caller IDs and retain receipts when a job is removed. Include the layout, launch options and limit in the request comparison. T-1306 covers the versioned replies.
 
 ## Prove
 
@@ -144,7 +94,7 @@ The other keeper has bounded reads and rotating storage, setup receipts and leas
 
 ## Approach
 
-Add bounded reads. Keep deployment and lease policy in the caller. The report records parity and remaining gaps.
+Bound each page with --limit. Rotate two parts per stream with --log-max and report the gap at an expired cursor. Keep deployment and lease policy in the caller. The report records parity and remaining gaps.
 
 ## Prove
 

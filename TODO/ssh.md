@@ -3644,7 +3644,7 @@ script that reads the first line gets the fact.
   refusal, OpenSSH's words of a master.
 - An exec whose connection ended is `ExecError::Lost`, no longer `Refused`: `podssh job` read a
   refusal as "runs no command for podssh job: it needs a shell", and `cp` as an answer of the
-  server, where a link that broke is the fault (`crates/podssh-cli/src/job/far.rs:196`,
+  server, where a link that broke is the fault (`crates/podssh-cli/src/job/far.rs:208`,
   `crates/podssh-cli/src/cp/byexec.rs:68-69`); `--persist`'s probe then connects again.
 - The tests' server ends the connection in two ways: a DISCONNECT with words (`gone-said-...`,
   #104's gateway as a server that says why) and a cut with no word (`gone-...`, through T-461's

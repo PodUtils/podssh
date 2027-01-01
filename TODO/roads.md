@@ -4162,7 +4162,7 @@ the task (`transport::settle`); five commands do not.
 - Read: `crates/podssh-cli/src/ssh/transport.rs` gives each road's stream
   in `Reached`, with the layer's task in `Reached::layer`, and `settle`
   waits for it up to `CARRIAGE_WAIT`.
-- Read: `crates/podssh-cli/src/job/far.rs:64-88`,
+- Read: `crates/podssh-cli/src/job/far.rs:71-95`,
   `crates/podssh-cli/src/pipe/ssh.rs:68-92`,
   `crates/podssh-cli/src/health/mod.rs:183-191`,
   `crates/podssh-cli/src/containers/mod.rs:196-207` and
