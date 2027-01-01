@@ -14255,7 +14255,7 @@ a hop of a chain, so a person cannot chain a node and a second jump host. `podss
 - `crates/podssh-cli/src/ssh/jump.rs:106`-`148`: the first hop can be `cf://`, `iap://`, `eice://`,
   `upterm://` as a `Tunnel`; a node is not a variant.
 - `crates/podssh-cli/src/ssh/node.rs:1`-`40`: `node://[user@]NAME[/ROUTE]` already makes a stream through
-  the operator's leg (`reach`, T-084), and `docs/relay.md:675` names `-J node://NAME` for IPv6 egress.
+  the operator's leg (`reach`, T-084), and `docs/relay.md:676` names `-J node://NAME` for IPv6 egress.
 - `crates/podssh-cli/src/mcp/allow.rs:1`-`40`: `--allow-host` patterns match `[USER@]HOST`; no rule
   names the `node://` form.
 
@@ -19321,7 +19321,7 @@ A machine that needs a pair for stock tools needs a new pair and a new code each
   again in an hour. A new pair already stored was not taken by the running node, and the client needed a new code. The
   end itself at 72 h was not seen (the pair was stopped in its place).
 - Read: podssh's relay role renews by the stop token; the default relay has no such request
-  (`crates/podssh-cli/src/relay_renew.rs:2-7`, `docs/relay.md:804`).
+  (`crates/podssh-cli/src/relay_renew.rs:2-7`, `docs/relay.md:805`).
 - Read: a pair at a relay member is not taken again at its expiry (`crates/podssh-cli/src/node_members.rs:94-96`).
 
 ## Approach

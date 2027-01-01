@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1383 entries: 106 open, 26 partial, 26 blocked, 1225 done.**
+**1386 entries: 105 open, 26 partial, 26 blocked, 1229 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 18 | 8 | 6 | 187 | 219 |
-| P2 | 65 | 15 | 9 | 473 | 562 |
-| P3 | 23 | 3 | 11 | 557 | 594 |
-| **All** | 106 | 26 | 26 | 1225 | 1383 |
+| P1 | 19 | 8 | 6 | 187 | 220 |
+| P2 | 62 | 15 | 9 | 477 | 563 |
+| P3 | 24 | 3 | 11 | 557 | 595 |
+| **All** | 105 | 26 | 26 | 1229 | 1386 |
 
 ## Entries
 
@@ -1346,7 +1346,7 @@ repository and CI).
 | [T-1337](ssh.md) | P2 | M | M10 | defect | open | A tunnel of a mux came back late in one run, and its question to the server can stay unanswered |
 | [T-1338](ssh.md) | P3 | S | M10 | defect | open | Three tests with a limit of time fail on a busy host, and two test files of Windows run only where they were built |
 | [T-1339](ssh.md) | P2 | M | M10 | measurement | open | The full binary for Linux x86_64 grew from 21 to 47 MB |
-| [T-1340](ssh.md) | P2 | S | M10 | measurement | open | How often a command beside a download is slow on Windows is not known |
+| [T-1340](ssh.md) | P2 | S | M10 | measurement | done | How often a command beside a download is slow on Windows is not known |
 | [T-1341](ssh.md) | P1 | S | M10 | defect | done | A slow reader of a fast server held three windows of memory |
 | [T-1342](ssh.md) | P3 | M | M10 | defect | open | The window grows to 16 MiB also where the reader is the slow part |
 | [T-1343](multi.md) | P1 | S | M10 | defect | done | A command that comes some seconds after a silent break is lost |
@@ -1457,8 +1457,8 @@ repository and CI).
 | [T-1448](ssh.md) | P2 | M | M10 | feature | done | Share a matching outer login in one mux process |
 | [T-1449](ssh.md) | P2 | S | M10 | measurement | done | Compare a warm command and thirty starts |
 | [T-1450](multi.md) | P2 | S | M10 | defect | open | At a restart on a busy host each waiting command reads the registry for itself |
-| [T-1451](ssh.md) | P2 | S | M10 | defect | open | How long a reply may take is the longest key exchange of the process |
-| [T-1452](ssh.md) | P2 | S | M10 | defect | open | The mux opens no further connection to a Windows server with its usual shell |
+| [T-1451](ssh.md) | P2 | S | M10 | defect | done | How long a reply may take is the longest key exchange of the process |
+| [T-1452](ssh.md) | P2 | S | M10 | defect | done | The mux opens no further connection to a Windows server with its usual shell |
 | [T-1453](ssh.md) | P1 | S | M10 | defect | open | GitHub's gate passes some 80 programs of the relay's tests without running them |
 | [T-1454](ssh.md) | P3 | S | M10 | defect | open | On Windows a relay that is down for a moment loses the resumable layer for a day |
-| [T-1455](ssh.md) | P2 | S | M10 | defect | open | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |
+| [T-1455](ssh.md) | P2 | S | M10 | defect | done | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |

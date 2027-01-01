@@ -586,7 +586,7 @@ running on the server (`docs/design.md:918-922`).
   (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
   each session (`crates/podssh-ssh/src/session.rs:195-286`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
-  (`docs/relay.md:809-815`). Sandbox A measured the cap at 67,107,943 bytes,
+  (`docs/relay.md:810-816`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:552-553`).
 - Read: tmux is never assumed (`docs/target-environment.md:116-118`).
 
@@ -728,8 +728,8 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
   `connect()` itself needs a listener (`docs/design.md:1487-1490`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
-  (`docs/relay.md:696`), then Close 1009 (`docs/relay.md:816`); public
-  targets only (`docs/relay.md:698`). Through the proxy of sandbox A: 0.5 to
+  (`docs/relay.md:697`), then Close 1009 (`docs/relay.md:817`); public
+  targets only (`docs/relay.md:699`). Through the proxy of sandbox A: 0.5 to
   0.7 MB/s (`docs/STATUS.md:551`).
 - Not measured: no RDP, VNC or Telnet client ran through podssh. Each claim
   about a client below is to verify.
@@ -899,14 +899,14 @@ and sandhole. Read in the reports, not verified here.
 
 A developer in a sandbox runs a web application and wants a URL for it. The
 relay carries TCP to public targets and reverse sessions to named nodes
-(`docs/relay.md:894-936`). It has no endpoint that takes public HTTPS for a
+(`docs/relay.md:895-937`). It has no endpoint that takes public HTTPS for a
 name, and podssh alone cannot add one.
 
 ## Premise
 
 - Read: the relay is the operator's Cloudflare Worker, another project, and
   its document is the contract (`docs/relay.md:3-16`). It has no publish
-  endpoint (`docs/relay.md:572-609`, `docs/relay.md:894-959`).
+  endpoint (`docs/relay.md:572-609`, `docs/relay.md:895-960`).
 - Read: on the measured sandbox, `connect()` to loopback fails with EACCES
   (`docs/target-environment.md:22`). A node there cannot reach a server on
   127.0.0.1; it can reach a Unix socket (T-176) or a program (`exec:`,
@@ -922,7 +922,7 @@ When the relay's operator adds the endpoint:
 
 1. The relay's operator publishes it in the contract first: a name, a public
    host name, and each incoming connection as a reverse session
-   (`open {id}`, `ready {id}`; `docs/relay.md:902-922`).
+   (`open {id}`, `ready {id}`; `docs/relay.md:903-923`).
 2. podssh uses the node runner (T-079) and `podssh node` (T-083):
    `podssh node NAME TARGET --publish`, TARGET each address of T-174 to
    T-176. podssh parses no HTTP: the bytes pass, WebSocket upgrades too.
@@ -957,7 +957,7 @@ read, moved here as `cargo todo check` refuses a Blocker on an open entry:
 
 Lifted on 2026-11-02 by Q63: see below.
 
-The Premise holds for the default deployment (`docs/relay.md:894-959`), and for the measured
+The Premise holds for the default deployment (`docs/relay.md:895-960`), and for the measured
 sandbox (`docs/target-environment.md:22`). By Q63 (2026-11-02, `docs/decisions.md`;
 docs/mesh.md, section 5) this entry is podssh's work, and becomes `podssh funnel TARGET`,
 Tailscale's funnel in podssh: a local HTTP service at a public `https://` name, through the quick
@@ -1220,7 +1220,7 @@ and with which limits.
   SSH exec channel, and says that USB/IP needs kernel modules on the server.
 - Read: an exec channel carries binary data with equal digests
   (`docs/STATUS.md:267`), and `pipe` carries a TCP stream (T-174, T-175).
-- Read: through the relay, a session ends at 64 MiB (`docs/relay.md:696`);
+- Read: through the relay, a session ends at 64 MiB (`docs/relay.md:697`);
   the traffic of a USB disk reaches that in seconds.
 - Read: podssh cannot load a module or attach a device, and never assumes a
   privilege (`AGENTS.md:416-417`). The recipe uses the user's own `usbip` and
@@ -1427,7 +1427,7 @@ the request's target, would be the proxy that such a program points at.
   gate's scan of listeners allows the listener of `pipe` (`scripts/check-repo.py:100-124`).
 - Read: the SOCKS side of `-D` answers once the server's channel opened, so that a client learns
   whether its target was reached (`crates/podssh-ssh/src/socks.rs:1-5`). The relay refuses a target
-  of its policy with a `403` that names it, `not in the ALLOW list` (`docs/relay.md:677-682`).
+  of its policy with a `403` that names it, `not in the ALLOW list` (`docs/relay.md:678-683`).
 - Read: a secret of the resumable layer is compared in constant time
   (`PodUtils/podssh:crates/podssh-relay/src/session/secret.rs:218-222`).
 
@@ -1532,7 +1532,7 @@ live relay behind it.
 2026-10-31: three citations of the Premise name other lines, as they did when the entry was
 written (read at `8207d29`). The ruling on a listener that the user asks for is
 `docs/decisions.md:105`; `docs/decisions.md:100` is the ruling on `exec:`. The relay's `403` of its
-policy is `docs/relay.md:685-687`; `docs/relay.md:677-682` is the form of a token and its header.
+policy is `docs/relay.md:686-688`; `docs/relay.md:678-683` is the form of a token and its header.
 The rest reads as cited. Nothing in the Approach changes.
 
 ## Done
