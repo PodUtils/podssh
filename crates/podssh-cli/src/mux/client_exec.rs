@@ -56,11 +56,6 @@ struct End {
     killed: bool,
 }
 
-/// Whether an `exec` of a command with these flags has a terminal of its own.
-pub(super) fn has_terminal(ssh: &crate::ssh::args::SshArgs) -> bool {
-    term::wanted(ssh, false).0
-}
-
 /// `exec`: COMMAND through the engine, or the login shell where there is none;
 /// its exit status, or 255.
 pub(super) fn exec(args: &MuxArgs, command: Option<&str>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
