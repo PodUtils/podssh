@@ -476,3 +476,20 @@ fn a_sweep_waits_by_what_its_servers_answered() {
         assert_eq!(crate::node_derp::least_wait(missed), SECOND * secs, "{missed:?}");
     }
 }
+
+/// A pair beside a tunnel, started before the network is there, waits for it; it ends with 69 only where both ended.
+#[test]
+fn a_node_that_waits_ends_only_with_its_last_road() {
+    for waits in [false, true] {
+        let start = Start::new(Arc::new(|_| {}), &[(PAIR, true), (TUNNEL, true)]).waiting(waits);
+        start.failed(PAIR, 69, "no answer");
+        start.tunnel_limit();
+        assert_eq!(start.end.borrow().is_some(), !waits, "waits {waits}");
+        // The caller asks once no road is left to try.
+        assert_eq!(start.ended().unwrap_err().code, 69);
+    }
+    let start = Start::new(Arc::new(|_| {}), &[(PAIR, true), (TUNNEL, true)]).waiting(true);
+    start.failed(PAIR, 69, "no answer");
+    start.change(TUNNEL, true, "online");
+    assert!(start.ended().is_ok(), "one that served gives no failure");
+}

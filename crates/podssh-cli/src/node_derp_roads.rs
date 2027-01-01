@@ -154,7 +154,9 @@ where
             ("croc", croc.is_some()),
         ],
     )
-    .with_serving(serving);
+    .with_serving(serving)
+    // serve NAME's pair beside a tunnel waits for the network of a host that starts, with no supervisor.
+    .waiting(pair.is_ok() && tunnel.is_some() && servers.is_none());
     let fallback_open = |name| {
         let (open, start) = (open.clone(), start.clone());
         move || {

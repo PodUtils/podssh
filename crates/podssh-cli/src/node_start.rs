@@ -78,6 +78,8 @@ pub(crate) struct Start {
     /// An upgrade in place: this start holds the sessions of a node that ran,
     /// which no outage of its roads ended, so none ends it here either.
     goes_on: bool,
+    /// Its first roads may all fail, as before the network of a host that starts is up: it tries on.
+    waits: bool,
     pair_delay: watch::Sender<Duration>,
     primary: watch::Sender<(bool, bool)>,
     /// Whether a road stands now, for the waits of the others.
@@ -101,7 +103,7 @@ impl Start {
         let goes_on = crate::node_upgrade::goes_on();
         let (pair_delay, end, standing) =
             (watch::channel(Duration::ZERO).0, watch::channel(None).0, watch::channel(false).0);
-        Self { roads, goes_on, primary, pair_delay, standing, end, say }
+        Self { roads, goes_on, waits: false, primary, pair_delay, standing, end, say }
     }
 
     /// A road came or went: a fallback, whose end nothing tells, counts for none.
@@ -382,18 +384,11 @@ impl Start {
     /// is only unreachable now: a refused pair beside a silent DERP server is
     /// no reason to stay down.
     fn settle(&self, roads: &Roads) -> bool {
-        if roads.ready || self.goes_on || roads.each.values().any(|road| road.failed.is_none()) {
+        if self.goes_on || self.waits {
             return false;
         }
-        let mut codes = roads.each.values().filter_map(|road| road.failed);
-        let code = if roads.each.len() > 1 {
-            Fault::RelayUnreachable.code()
-        } else {
-            codes.next().unwrap_or_else(|| Fault::RelayUnreachable.code())
-        };
-        let why = roads.each.iter().map(|(name, r)| format!("{name}: {}", r.why.as_deref().unwrap_or("no answer")));
-        let why = format!("no road came online: {}", why.collect::<Vec<_>>().join("; "));
-        self.end.send_replace(Some((code, why)));
+        let Some(end) = Self::none_stood(roads) else { return false };
+        self.end.send_replace(Some(end));
         true
     }
 
@@ -447,7 +442,9 @@ impl Start {
     /// The refusal of a start whose roads each ended for good. They end in the
     /// poll that finds it, before [`Start::refusal`] is asked again.
     pub fn ended(&self) -> Result<(), Refusal> {
-        match self.end.borrow().clone() {
+        let end = self.end.borrow().clone();
+        // One that waits is over only here, where no road is left to try.
+        match end.or_else(|| self.waits.then(|| Self::none_stood(&self.roads())).flatten()) {
             Some((code, message)) => Err(Refusal { code, message }),
             None => Ok(()),
         }

@@ -103,3 +103,25 @@ impl super::Start {
         }
     }
 }
+
+impl super::Start {
+    /// Whether this node waits for its roads however long none answers.
+    pub fn waiting(self, waits: bool) -> Self {
+        Self { waits, ..self }
+    }
+
+    /// The code and the words of a start of which each road failed.
+    pub(super) fn none_stood(roads: &super::Roads) -> Option<(i32, String)> {
+        if roads.ready || roads.each.values().any(|road| road.failed.is_none()) {
+            return None;
+        }
+        let mut codes = roads.each.values().filter_map(|road| road.failed);
+        let code = if roads.each.len() > 1 {
+            crate::exitmap::Fault::RelayUnreachable.code()
+        } else {
+            codes.next().unwrap_or_else(|| crate::exitmap::Fault::RelayUnreachable.code())
+        };
+        let why = roads.each.iter().map(|(name, r)| format!("{name}: {}", r.why.as_deref().unwrap_or("no answer")));
+        Some((code, format!("no road came online: {}", why.collect::<Vec<_>>().join("; "))))
+    }
+}
