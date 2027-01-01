@@ -18,7 +18,7 @@ use podssh_probe::relay_facts::{
 };
 use podssh_probe::Facts;
 
-const SPEC_COPY: &str = include_str!("spec/relay-spec-2026-12-25-r1.txt");
+const SPEC_COPY: &str = include_str!("spec/relay-spec-2027-01-02-r2.txt");
 
 fn facts() -> Facts {
     Facts::load().expect("the facts file is embedded and must parse")
@@ -58,9 +58,9 @@ fn spec_copy_matches_the_pin() {
 fn every_structural_fact_holds_on_the_pinned_document() {
     let facts = facts();
     assert!(!facts.facts.is_empty(), "a gate with no facts asserts nothing");
-    match assert_facts(SPEC_COPY, &facts, Some("2026-12-25-r1")) {
+    match assert_facts(SPEC_COPY, &facts, Some("2027-01-02-r2")) {
         Verdict::Ok { version, pinned, lines, .. } => {
-            assert_eq!(version.as_deref(), Some("2026-12-25-r1"));
+            assert_eq!(version.as_deref(), Some("2027-01-02-r2"));
             assert_eq!(pinned, facts.pin.version);
             assert_eq!(lines, facts.pin.spec_lines);
         }
@@ -75,9 +75,9 @@ fn every_structural_fact_holds_on_the_pinned_document() {
 fn the_node_frame_cap_arithmetic_is_the_one_the_relay_publishes() {
     let facts = facts();
     let relation = &facts.relations[0];
-    let left = read_operand(&relation.src, SPEC_COPY).expect("spec line 185 publishes two numbers");
-    let right = read_operand(&relation.dst, SPEC_COPY).expect("spec line 185 publishes one");
-    // Group 1 of line 185 is the TOTAL cap, not the id length. Its prose is
+    let left = read_operand(&relation.src, SPEC_COPY).expect("spec line 206 publishes two numbers");
+    let right = read_operand(&relation.dst, SPEC_COPY).expect("spec line 206 publishes one");
+    // Group 1 of line 206 is the TOTAL cap, not the id length. Its prose is
     // "over 65568 (32-byte id plus 65536 payload)": the 65568 is before the '('.
     assert_eq!(left, vec![("cap".to_string(), 65568), ("payload".to_string(), 65536)]);
     assert_eq!(right, vec![("cap".to_string(), 65568)]);
@@ -186,7 +186,7 @@ fn an_unreadable_relay_is_unknown_and_never_ok() {
     // could not be read must not produce `ok`, and must not produce `Failed`
     // either — those are different facts with different remedies.
     for observed in
-        [Observed { version: None, document: None }, Observed { version: Some("2026-12-25-r1".into()), document: None }]
+        [Observed { version: None, document: None }, Observed { version: Some("2027-01-02-r2".into()), document: None }]
     {
         match verdict_from(&observed, &facts()) {
             Verdict::Unknown { why } => assert!(!why.is_empty(), "???? must say why"),
@@ -305,7 +305,7 @@ fn a_heading_whose_version_changed_still_names_its_section() {
     // The close codes' heading carries the document's version; a section is
     // named by the heading's first words, so a new version keeps it.
     let renamed = SPEC_COPY
-        .replace("## Reverse close codes (version 2026-12-25-r1)", "## Reverse close codes (version 2027-01-01-r1)");
+        .replace("## Reverse close codes (version 2027-01-02-r2)", "## Reverse close codes (version 2027-02-01-r1)");
     assert_ne!(renamed, SPEC_COPY, "the plant must change the heading");
     let moved = moved_of(&insert_before(&renamed, 161, "A line that the relay inserted.\n"));
     assert!(moved.iter().any(|m| m.fact_id == "bad-multiplex-frame-is-1009" && m.to == 186), "{moved:?}");

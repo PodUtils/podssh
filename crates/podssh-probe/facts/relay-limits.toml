@@ -1,13 +1,15 @@
 # The relay's limits, as /relays.json?host=github.com&port=22 gives them under
-# "limits" (T-342), read on 2026-12-25. scripts/check-relay-limits.py compares
+# "limits" (T-342), read on 2027-01-01. scripts/check-relay-limits.py compares
 # the live document's with these on each push and each day, and a change
 # fails, as a fact of the document does: read the change, then move these and
 # what podssh makes of them (crates/podssh-relay/src/relay.rs, and the forward cap of
 # crates/podssh-ws/src/frame.rs). A session takes a larger frame cap, or
 # smaller budgets, from its cached /relays.json at run time.
-connect_timeout_ms = 10000
-idle_timeout_ms = 180000
-max_session_ms = 43200000
+# 10000, 180000 and 43200000 until 2027-01-02-r2. podssh keeps the smaller ones:
+# its keepalives, its own budget of a session and its relay role go by them.
+connect_timeout_ms = 30000
+idle_timeout_ms = 86400000
+max_session_ms = 604800000
 # 2^53 - 1, the largest whole number of a Worker: no cap, where 67108864 was
 # until 2026-12-20-r1. podssh keeps its own budget under 64 MiB for now.
 max_session_bytes = 9007199254740991

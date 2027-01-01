@@ -6,8 +6,8 @@ relay hosts. [carriers.md](carriers.md) studies the carriers that need no such r
 
 - The live contract: <https://tcp.ssh.relay.ajam.dev/llms-full.txt>
 - The pinned copy that the tests use:
-  [`crates/podssh-probe/tests/spec/relay-spec-2026-12-25-r1.txt`](../crates/podssh-probe/tests/spec/relay-spec-2026-12-25-r1.txt)
-- The version checked: `2026-12-25-r1` (read 2026-12-25). podssh's relay role
+  [`crates/podssh-probe/tests/spec/relay-spec-2027-01-02-r2.txt`](../crates/podssh-probe/tests/spec/relay-spec-2027-01-02-r2.txt)
+- The version checked: `2027-01-02-r2` (read 2027-01-01). podssh's relay role
   serves [`2026-10-03-r2`](../crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt);
   the last section of this page says what changed since.
 
@@ -609,7 +609,8 @@ X-Relay-Token: <forward token>
   stream** in both directions. There is no session-id prefix, no control
   message and no subprotocol. Frame boundaries mean nothing; the receiver
   joins the bytes into a stream.
-- The relay connects to the target **before** the upgrade (time-out 10 s).
+- The relay connects to the target **before** the upgrade (time-out 30 s; 10 s
+  before its version 2027-01-02, and at podssh's own role).
   Thus a target that cannot be reached gives a plain HTTP `502`, not a
   WebSocket close.
 - The relay sends a **zero-length binary frame every 25 s** as a keepalive.
@@ -743,8 +744,8 @@ What podssh does about it (T-253):
 
 | Limit | Value |
 | --- | --- |
-| Idle cut | 180 000 ms with no **payload**; the relay's keepalives do not reset it |
-| Session length | 720 min (12 h) |
+| Idle cut | 24 h with no **payload** since its version 2027-01-02; 180 s before it, and at podssh's own role. The relay's keepalives do not reset it |
+| Session length | 7 days since its version 2027-01-02; 12 h before it, at podssh's own role, and for the split HTTP road, which also ends after 10 min with no request |
 | Session volume | None by default since its version 2026-12-25 (`max_session_bytes` of `/relays.json` is 9007199254740991); 64 MiB, both directions together, before it and where a relay publishes nothing |
 | Attempts with no token | 120 per minute per address (mint, pair, upgrades with no token) |
 | Targets | Public TCP only. The relay refuses RFC 1918, CGNAT, link-local, unique-local, multicast and documentation ranges, internal suffixes, and names that resolve to private addresses. podssh's relay role refuses the clouds' metadata addresses too (Azure's `168.63.129.16` beside the link-local `169.254.169.254`, T-721), and a node's exit applies the same check. It refuses Cloudflare ranges on the direct road, and port 25 (the contract says "on the direct road"; `/relays.json` says "on every road", 2026-10-08). podssh's relay role dials the private ranges of its `--routes` too, or each address with `--allow-private` (T-635). |
@@ -773,8 +774,8 @@ front of the role, counts in all alone. After a failed `accept` (most often
 the descriptors spent) the listener pauses 100 ms, where it once retried at
 once and took a whole core.
 
-Because of the idle cut, an idle SSH session must send traffic at least
-every 180 s: `ServerAliveInterval=60` with `podssh proxy`, and the client's
+Because of the idle cut of an older relay and of podssh's own role, and of each
+proxy on the way, an idle SSH session sends traffic at least every 180 s: `ServerAliveInterval=60` with `podssh proxy`, and the client's
 keepalives (on by default) with `podssh ssh`. To a node, the resumable
 layer sends a record each way when a side sent nothing for 10 s, which is
 payload to the relay, and a link that carries nothing for 30 s is replaced
@@ -841,7 +842,7 @@ is not a number as `0`, with no message.
   | Code | Reasons |
   | --- | --- |
   | `1000` | `target closed`; `client half-closed, target idle for 15s`; `client closed before the target was dialed` |
-  | `1001` | `idle timeout` (180 s with no payload); `session time cap` (12 h) |
+  | `1001` | `idle timeout` (180 s with no payload; 24 h since 2027-01-02); `session time cap` (12 h; 7 days since 2027-01-02) |
   | `1009` | `session byte cap` (64 MiB, **both directions together**); `frame larger than 262144 bytes` |
   | `1011` | `connect failed: ...`; `target closed before sending anything`; `wrong target banner ...`; `client send failed: ...`; `write failed: ...`; `client error` |
   | `1013` | `client receive backlog`; `target write backlog` (2 MiB queued) |
@@ -2328,3 +2329,23 @@ session was made, so each limit here is what the relay says, not a measure.
   answer `409` for a name that is taken: ask again.
 - The document holds the last probe of each middleware, so two reads of one
   version differ in that line. The pin's SHA-256 is that of the copy.
+
+Read on 2027-01-01 from the same documents at `2027-01-02-r2`, which the main relay
+serves since 2027-01-01 21:00Z and its regional hosts from 2027-01-02 on:
+
+- **Longer times.** A session may last 7 days and be quiet for 24 h; the relay
+  waits 30 s for a target, and 60 s for a node's `ready`. After a client's Close
+  it reads the target until that one closes or is silent for 24 h, where the
+  client sent a byte. podssh keeps its own times, which are shorter: its
+  keepalives find a line that died, and it takes a published limit only where
+  it is the smaller one.
+- **The split HTTP road** ends a session after 10 min with no request and after
+  12 h in all, and holds 512 sessions, 128 for one address; the next gets `429`.
+- **A node takes its name back** with `?replace=1`, once in 5 s. A `409` names
+  the age of the socket that holds the name in `X-Relay-Node-Age`.
+- **A pair's node renews it** with its own token at `POST /v1/renew/<name>`.
+- **A pair's place**: `location_hint` in the body of `/v1/pair`, one of nine.
+- **`?taken=frame`** gives a client the bytes that the target took, in text
+  frames; a client that does not ask gets none.
+- **New closes**: `1001 node replaced`, `1008 not a member of the net`, `1000
+  client gone, target idle for 15s`, `1013 target write stalled`.
