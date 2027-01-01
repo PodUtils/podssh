@@ -319,8 +319,8 @@ pub(crate) fn unexpected(host: &str, line: &str) -> String {
 /// One call on one connection: `start`, `list`, `log` or `stop`.
 async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &mut dyn Write) -> Result<(), String> {
     match action {
-        Action::Start { command, plain, request_id, json } => {
-            machine::start(handle, host, command, *plain, request_id.as_deref(), *json, out).await
+        Action::Start { command, plain, request_id, json, split } => {
+            machine::start(handle, host, command, (*plain, *split), request_id.as_deref(), *json, out).await
         }
         Action::List { json: true } | Action::Activity | Action::Status(_) => {
             let id = match action {

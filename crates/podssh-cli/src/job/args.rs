@@ -41,6 +41,7 @@ pub struct JobArgs {
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
     pub since: Option<String>,
     pub limit: Option<String>,
+    pub split: bool,
     pub request_id: Option<String>,
     pub stdout: bool,
     pub stderr: bool,
@@ -80,6 +81,7 @@ impl JobArgs {
             no_tmux: flag("no-tmux"),
             since: one("since"),
             limit: one("limit"),
+            split: flag("split"),
             request_id: one("id"),
             stdout: flag("stdout"),
             stderr: flag("stderr"),
@@ -101,6 +103,7 @@ pub enum Action {
     /// Start the command now: its words joined with spaces, as OpenSSH
     /// joins them, for sh on the host; `plain` with `--no-tmux` (T-481).
     Start {
+        split: bool,
         request_id: Option<String>,
         json: bool,
         command: String,
@@ -242,6 +245,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
+        (args.split, "--split", &["start"][..]),
         (args.request_id.is_some(), "--id", &["start"][..]),
         (args.json, "--json", &["list", "start", "stop", "status", "activity"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
@@ -294,6 +298,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
     let (words, plain) = (args.words.as_slice(), args.no_tmux);
     match (sub, words) {
         ("start", _) => Ok(Action::Start {
+            split: args.split,
             command: command(sub, words, args.dashed)?,
             plain,
             json: args.json,

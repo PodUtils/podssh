@@ -144,7 +144,7 @@ intmux() {
 
 # Start the job of directory $1 as its kind asks: in tmux, or with no tmux.
 launch() {
-    if [ "$(kind_of "$1")" = plain ]; then
+    if [ "${2:-$(kind_of "$1")}" = plain ]; then
         loose "$1"
     else
         intmux "$1"
@@ -226,12 +226,15 @@ start | submit)
             exit 0
         }
     fi
+    layout=${6:-combined}
     reserve_start "$1" "$2" "$3" "$kind" "${5:-once}"
     mkdir "$1" || {
         say "failed to make $q/$1"
         exit 0
     }
-    prepare_logs "$1" || { say "failed to prepare the job logs"; exit 0; }
+    if [ "$layout" = split ]; then
+        : >"$1/stdout" && : >"$1/stderr" || { say "failed to prepare the job logs"; exit 0; }
+    fi
     printf '%s\n' "$3" >"$1/cmd" || {
         rm -rf "$1"
         say "failed to write $q/$1/cmd"
@@ -243,7 +246,7 @@ start | submit)
         [ "$2" = - ] || printf '%s\n' "$2" >slots
         runner_up "$kind"
         say "queued ${1#*-}"
-    elif launch "$1"; then
+    elif launch "$1" "$kind"; then
         if [ "${5:-}" = reserve ] && ! put "$receipt" accepted yes; then
             say "uncertain ${1#*-}"
             exit 0
@@ -266,7 +269,6 @@ job)
     start_command
     wait "$kid"
     s=$?
-    drain_logs
     record_end
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"

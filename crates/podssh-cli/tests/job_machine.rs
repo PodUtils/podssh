@@ -65,7 +65,8 @@ fn exercise(shell: &Path) {
     };
     let json = |verb, args: &[&str]| -> Value { serde_json::from_slice(&successful(call(verb, args))).unwrap() };
     let id = "1234abcd";
-    let start = ["--id", id, "--json", "--no-tmux", "--", "echo run >> count; printf abc; printf xyz >&2; exit 7"];
+    let start =
+        ["--split", "--id", id, "--json", "--no-tmux", "--", "echo run >> count; printf abc; printf xyz >&2; exit 7"];
     // Drop the answer after the far shell receives the request.
     fs::write(dir.join("drop-reply"), []).unwrap();
     let unknown = call("start", &start);
@@ -96,7 +97,7 @@ fn exercise(shell: &Path) {
 
 #[test]
 fn job_machine_on_the_available_shells() {
-    let shells: Vec<_> = ["dash", "busybox"].iter().filter_map(|name| on_path(name)).collect();
+    let shells: Vec<_> = ["dash", "bash", "busybox"].iter().filter_map(|name| on_path(name)).collect();
     if shells.is_empty() {
         exercise(&on_path("sh").unwrap());
     }

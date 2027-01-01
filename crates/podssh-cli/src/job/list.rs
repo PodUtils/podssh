@@ -106,7 +106,7 @@ pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
         result.push(serde_json::json!({
             "id": job.id, "command": job.command, "started_ms": job.started_ms,
             "state": job.state, "status": job.status, "pid": number(1)?,
-            "pid_start_ticks": number(2)?, "ended_s": number(3)?, "bytes": number(4)?,
+            "pid_start_ticks": number(2)?, "ended_s": number(3)?, "bytes": number(4)?.or_else(|| number(5)??.checked_add(number(6)??)),
             "stdout_bytes": number(5)?, "stderr_bytes": number(6)?,
             "exit_code": job.status.filter(|s| *s < 128), "signal": null,
         }));

@@ -16,6 +16,8 @@ pub const JOB_FLAGS: &[FlagRow] = &[
     // The output as it comes, on one connection (T-485).
     row(None, "follow", None, FlagKind::Supported,
         "log: the output as it comes, on one connection, until the job ends; its status is then the exit", None),
+    row(None, "split", None, FlagKind::Supported,
+        "start: write standard output and standard error to separate files", None),
     row(None, "id", Some("ID"), FlagKind::Supported,
         "start: use these eight hex digits as the durable request and job ID", None),
     row(None, "limit", Some("BYTES"), FlagKind::Supported,

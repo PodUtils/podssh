@@ -467,10 +467,12 @@ fn a_blocked_job_is_told_by_the_protocol_alone_and_posts_its_hook() {
 #[test]
 fn separate_logs_keep_the_commands_status_and_both_streams() {
     let mut tools = plain_tools(true);
-    tools.extend(["mkfifo", "tee", "wc", "tail"]);
+    tools.extend(["wc", "tail"]);
     let bin = bin_of("split-bin", &tools, &[]);
     let far = Far::new("split", bin.display().to_string(), None);
-    let id = start_plain(&far, "printf hello; printf error >&2; exit 23");
+    let (code, out, err) = far.job("start", &["--split", "--no-tmux", "--", "printf hello; printf error >&2; exit 23"]);
+    assert_eq!(code, 0, "{err}");
+    let id = out.trim().to_string();
     assert_eq!(far.job("wait", &[&id, "--timeout", "20s"]).0, 23);
     for (stream, want) in [("--stdout", "hello"), ("--stderr", "error")] {
         let (code, data, err) = far.job("log", &[&id, stream]);
@@ -490,5 +492,5 @@ fn separate_logs_keep_the_commands_status_and_both_streams() {
     }
     let (code, data, err) = far.job("log", &[&id]);
     assert_eq!(code, 0, "{err}");
-    assert!(matches!(data.as_str(), "helloerror" | "errorhello"));
+    assert_eq!(data, "stdout\nhello\nstderr\nerror");
 }

@@ -2560,7 +2560,7 @@ job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or 
 
 job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.
 
-job log accepts --stdout or --stderr, including with --follow. With mkfifo and tee the runner keeps both streams and a combined log in arrival order at the copiers. Older jobs and minimal hosts have only the combined log.
+job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.
 
 `podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]` keeps jobs
 on a far host that go on after the connection ends (T-193), and a queue of

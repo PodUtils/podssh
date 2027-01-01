@@ -13,7 +13,7 @@ fn args(words: &[&str], dashed: bool) -> JobArgs {
 #[test]
 fn each_action_is_read_from_its_words() {
     let start = action(&args(&["start", "web1", "sleep", "300"], true)).unwrap();
-    let want = Action::Start { json: false, request_id: None, command: "sleep 300".into(), plain: false };
+    let want = Action::Start { split: false, json: false, request_id: None, command: "sleep 300".into(), plain: false };
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
     assert_eq!(
@@ -99,7 +99,7 @@ fn no_tmux_makes_a_plain_start_or_submit() {
     start.no_tmux = true;
     assert_eq!(
         action(&start),
-        Ok(Action::Start { json: false, request_id: None, command: "make".into(), plain: true })
+        Ok(Action::Start { split: false, json: false, request_id: None, command: "make".into(), plain: true })
     );
     let mut submit = args(&["submit", "web1", "make"], true);
     submit.no_tmux = true;

@@ -131,7 +131,7 @@ loose() {
     lw=alone
     command -v setsid >/dev/null 2>&1 && lw=lead
     away sh "$q/jobs.sh" - plain "$1" "$lw"
-    put "$1" pid.start "$!" || : # The runner may already have executed the command.
+    printf '%s\n' "$!" >"$1/pid.start" || : # The runner may already have executed the command.
 }
 
 # Whether this shell leads its process group, as /proc shows it: the group
@@ -145,36 +145,15 @@ leads() {
     [ "$3" = "$$" ]
 }
 
-# Keep the old combined file for existing clients. Each copier opens it
-# with append, so concurrent writes cannot overwrite one another.
-prepare_logs() {
-    if command -v tee >/dev/null && command -v mkfifo >/dev/null &&
-        mkfifo "$1/o.pipe" "$1/e.pipe"; then
-        : >"$1/stdout" && : >"$1/stderr"
-    fi
-}
-
 start_command() {
-    copy_out=
-    if [ -p "$d/o.pipe" ] && [ -p "$d/e.pipe" ]; then
-        (trap '' TERM; exec tee "$d/stdout" <"$d/o.pipe" >>"$d/out") &
-        copy_out=$!
-        (trap '' TERM; exec tee "$d/stderr" <"$d/e.pipe" >>"$d/out") &
-        copy_err=$!
-        sh -c "$c" </dev/null >"$d/o.pipe" 2>"$d/e.pipe" &
+    if [ -f "$d/stdout" ]; then
+        sh -c "$c" </dev/null >"$d/stdout" 2>"$d/stderr" &
     else
         sh -c "$c" </dev/null >"$d/out" 2>&1 &
     fi
     kid=$!
-    born=$(birth "$kid" 2>/dev/null) && put "$d" child.birth "$born"
-    put "$d" child.pid "$kid"
-}
-
-drain_logs() {
-    [ -n "$copy_out" ] || return 0
-    wait "$copy_out"
-    wait "$copy_err"
-    rm -f "$d/o.pipe" "$d/e.pipe"
+    born=$(birth "$kid" 2>/dev/null) && printf '%s\n' "$born" >"$d/child.birth"
+    printf '%s\n' "$kid" >"$d/child.pid"
 }
 
 # The runner of the job of directory $1 with no tmux ($2: lead when setsid
@@ -187,9 +166,9 @@ drain_logs() {
 # status at the end, under a new name first.
 runplain() {
     d=$q/$1
-    c=$(cat "$d/cmd") || exit 1
-    born=$(birth "$$" 2>/dev/null) && put "$d" runner.birth "$born"
-    put "$d" pid "$$"
+    IFS= read -r c <"$d/cmd" || exit 1
+    born=$(birth "$$" 2>/dev/null) && printf '%s\n' "$born" >"$d/runner.birth"
+    printf '%s\n' "$$" >"$d/pid"
     g=
     [ "$2" = lead ] && leads && g=yes
     # A stop that came before the start: nothing runs.
@@ -230,7 +209,6 @@ runplain() {
         n=$((n + 1))
     done
     kill -KILL "$tick" 2>/dev/null
-    drain_logs
     record_end
     put "$d" status "$s"
     printf 'done\n' >"$d/state"
