@@ -1278,7 +1278,7 @@ Read:
   `stty`, `vi`, `less`, `top`, `seq`, `sed` and `/tmp`.
 - The code for Windows: `crates/podssh-ssh/src/terminal/windows.rs`,
   `crates/podssh-ssh/src/prompt.rs:132`, and the `cfg(not(unix))` branches of
-  `crates/podssh-relay/src/cache.rs:265-462`.
+  `crates/podssh-relay/src/cache.rs:264-371`.
 
 ## Approach
 
@@ -7460,14 +7460,14 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   with `O_NOFOLLOW` and `create_new` and given `mode` whatever the umask; `Err` leaves the path as it was and no
   temporary file. pod-core's own cache write calls it with `0o600, false` and takes any `Ok` as written.
 - podssh's writes of a whole private file through a temporary one and a rename (five, not two):
-  - `crates/podssh-cli/src/net/store.rs:160` `fn replace` (the file of `PODSSH_NET`): `let tmp =
+  - `crates/podssh-cli/src/net/store.rs:234` `fn replace` (the file of `PODSSH_NET`): `let tmp =
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
   - `crates/podssh-cli/src/share/file.rs:309` `fn replace` (a node's share file): the same body, the rename at line
     315.
-  - `crates/podssh-relay/src/cache.rs:234` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
+  - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
     `std::fs::rename(&tmp, &final_path)` (line 240).
-  - `crates/podssh-relay/src/serve/reverse/pairs.rs:462` `pub(crate) fn write_private` (the relay role's file of pairs,
+  - `crates/podssh-relay/src/serve/reverse/pairs.rs:451` `pub(crate) fn write_private` (the relay role's file of pairs,
     and through `crates/podssh-relay/src/serve/usage.rs:305` its file of counts): the rename at line 466.
   - `crates/podssh-cli/src/detach/lock.rs:331` `fn write_record` (`detached/NAME.json`, mode 0600): `if
     written.is_err() || std::fs::rename(&part, path).is_err()` (line 333), with no sync at all.
@@ -8982,7 +8982,7 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:439` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/keepers.rs:46` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
@@ -9071,7 +9071,7 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 
 Read at the code, 2026-12-10:
 
-1. `crates/podssh-cli/src/ssh/transport.rs:231` writes "the relay host H opened the session{road}" with `Opened::road()`
+1. `crates/podssh-cli/src/ssh/transport.rs:232` writes "the relay host H opened the session{road}" with `Opened::road()`
    of `pod-relay` (`h2_road.rs:83`): cleartext, HTTP/2 and QUIC are named, and `Road::Http1(NotChosen)` (the host's TLS
    chose http/1.1) gives `None`, so the common session names no road. Premise holds for the road; the "shape" of a
    session is `Road::words()` of a shaped or shared HTTP/2 stream, which `-v` shows already (`h2_road.rs:84`).
@@ -9083,7 +9083,7 @@ Read at the code, 2026-12-10:
    user's trust; `tls_wrap.rs:24` and `ech.rs:206` know `trust` and called `connect_error` without it.
 4. `crates/podssh-cli/src/flags/session.rs`: no `pair-file` row, though `flags/mux.rs:50` and `ssh` have one; the
    child of `start` gets `args.argv` whole (`session/start.rs:61`), so the parser is the only gap.
-5. `crates/podssh-cli/src/channel.rs:234` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
+5. `crates/podssh-cli/src/channel.rs:181` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
    carries no reason, to `channel_said::not_allowed`, which always advised `net add`. The client knows its key and the
    net document that this process installed (`e2e::net::installed()`, `Docs::shares_with`).
 

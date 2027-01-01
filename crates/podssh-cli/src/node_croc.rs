@@ -18,9 +18,9 @@ use podssh_relay::croc::{self, far, Bridge, Dialer, Rooms, Setting};
 use podssh_relay::pair::{self, OperatorPart, Pair};
 use podssh_relay::reverse;
 use podssh_relay::session::keep::Keeper;
+use podssh_relay::session::pipe::Pipe;
 use podssh_ssh::Log;
 use podssh_ws::{ProxyChoice, Trust};
-use tokio::io::DuplexStream;
 
 use crate::node_expiry::Say;
 use crate::relay_settings::Refusal;
@@ -136,16 +136,11 @@ impl Beside {
 /// `pair_road` with croc's relay road and ZeroTier's of `beside` beside it,
 /// under `keeper`, until the pair's road ends: its end is the node's, as the
 /// roads' rooms and network are the pair's. With none, the pair's road alone.
-pub(crate) async fn alongside<P, O, F>(
-    pair_road: P,
-    beside: Beside,
-    open: O,
-    keeper: Arc<Keeper<DuplexStream>>,
-) -> P::Output
+pub(crate) async fn alongside<P, O, F>(pair_road: P, beside: Beside, open: O, keeper: Arc<Keeper<Pipe>>) -> P::Output
 where
     P: Future + Unpin,
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     let filehost = crate::node_filehost::alongside(pair_road, beside.filehost, open.clone(), keeper.clone());
     let smee = crate::node_smee::alongside(Box::pin(filehost), beside.smee, open.clone(), keeper.clone());
@@ -163,12 +158,12 @@ pub(crate) async fn with_croc<P, O, F>(
     mut pair_road: P,
     road: Option<far::Node>,
     open: O,
-    keeper: Arc<Keeper<DuplexStream>>,
+    keeper: Arc<Keeper<Pipe>>,
 ) -> P::Output
 where
     P: Future + Unpin,
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     let Some(road) = road else { return pair_road.await };
     let (settings, budget) = (crate::layered::settings(), reverse::layered::NODE_BUDGET);

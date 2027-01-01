@@ -14,8 +14,9 @@ use podssh_relay::e2e::{self, ends, hold, Ask as Asking, Refusal as NodeRefusal}
 use podssh_relay::identity::{allow, file, Identity, KeyName, PublicKey};
 use podssh_relay::reverse::routes::Routes;
 use podssh_relay::reverse::{Handler, Opening, SessionId};
+use podssh_relay::session::pipe::{pair, Pipe};
 use podssh_relay::session::OsEntropy;
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
+use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
@@ -48,6 +49,8 @@ pub struct Operator {
     pub identity: Arc<Identity>,
     pub expect: Expect,
     pub route: Option<String>,
+    /// When the node let this operator in.
+    pub yes: Arc<Yes>,
 }
 
 /// The channel of a client, as its command line asks it.
@@ -117,7 +120,7 @@ impl Ask {
     /// `fallback` does. `None` with `--no-e2e`.
     pub fn with(&self, identity: Arc<Identity>, fallback: Expect) -> Option<Operator> {
         let expect = self.node_key.clone().map_or(fallback, Expect::Named);
-        (!self.off).then_some(Operator { identity, expect, route: self.route.clone() })
+        (!self.off).then_some(Operator { identity, expect, route: self.route.clone(), yes: Arc::default() })
     }
 
     /// The operator's channel: this client's key, loaded or made, and the
@@ -129,7 +132,7 @@ impl Ask {
         }
         let identity = client_identity(self.client_key.as_deref(), say)?;
         let expect = self.node_key.clone().map_or(fallback, Expect::Named);
-        Ok(Some(Operator { identity, expect, route: self.route.clone() }))
+        Ok(Some(Operator { identity, expect, route: self.route.clone(), yes: Arc::default() }))
     }
 }
 
@@ -166,62 +169,6 @@ pub fn check(
         Expect::Ticket(named) => Err(format!("the node has the key {key}, not {named}, which its ticket names")),
         Expect::Pinned(label) => pinned::check(&label, key, say),
     }
-}
-
-/// The stream that the layer, or the relay's leg, carries for `app`: with a
-/// channel, the channel's end, and its session to run beside; with none,
-/// `app` itself.
-pub fn around<A: Bytes + 'static>(
-    app: A,
-    channel: Option<Operator>,
-    say: impl Fn(String) + Send + 'static,
-) -> (Box<dyn Bytes>, Option<Session>) {
-    let (stream, session, _told) = around_told(app, channel, say);
-    (stream, session)
-}
-
-/// The lines of the channel that `-v` shows while the session runs: the
-/// node answered the net's offer with no document (T-643), and each write of
-/// the channel that waited 20 s, to the application or to the layer (T-780).
-/// It ends when the session ends.
-pub type Told = tokio::sync::mpsc::UnboundedReceiver<String>;
-
-/// [`around`], with the handshake's [`Told`] line for the caller to say at
-/// its verbose level.
-pub fn around_told<A: Bytes + 'static>(
-    app: A,
-    channel: Option<Operator>,
-    say: impl Fn(String) + Send + 'static,
-) -> (Box<dyn Bytes>, Option<Session>, Told) {
-    let (tell, told) = tokio::sync::mpsc::unbounded_channel();
-    let Some(Operator { identity, expect, route }) = channel else { return (Box::new(app), None, told) };
-    // The net's documents for this channel (T-429): a client takes in silence.
-    crate::net::admit::install(false);
-    // A grant of --grant (T-226), or a bearer of --bearer minted for this
-    // channel's binding (T-834), for this run's first channel alone.
-    let say = crate::bearer::shared(say);
-    let grant = crate::grants::take(&identity.public(), &*say);
-    let proof = crate::bearer::proof(grant, identity.public(), say.clone());
-    // The node's key, checked, opens the session for the bound of
-    // --ConnectTimeout (T-589).
-    crate::connect_bound::channel_follows();
-    let checked = check(expect, move |line: String| say(line));
-    let checked = move |key: &PublicKey| {
-        let verdict = checked(key);
-        if verdict.is_ok() {
-            crate::connect_bound::opened();
-            crate::e2e_peer::saw(key);
-        }
-        verdict
-    };
-    let tell = move |event: podssh_relay::e2e::Event| {
-        let _ = tell.send(event.text);
-    };
-    let docs = podssh_relay::e2e::net::installed();
-    let (cipher, session) = ends::operator_bound(app, identity, checked, route, proof, docs, tell);
-    // Its end, for the line of `podssh verify-access` (T-1077).
-    let session = async move { crate::e2e_peer::ended(session.await) };
-    (Box::new(cipher), Some(Box::pin(session)), told)
 }
 
 /// What a failed channel says, when it says more than the layer: its fault
@@ -280,9 +227,14 @@ pub fn node_place(label: &str, named: Option<&str>, ephemeral: bool) -> Result<f
 }
 
 /// The node's key at `place`, made when missing; a key that cannot be used
-/// is a fault of this host's set-up.
+/// is a fault of this host's set-up. What the node knows of its net lies
+/// beside the file.
 pub fn load_node_key(place: &file::Place) -> Result<file::Key, Refusal> {
-    file::load(place, &mut OsEntropy).map_err(|why| Refusal::config(format!("the node's key: {why}")))
+    let key = file::load(place, &mut OsEntropy).map_err(|why| Refusal::config(format!("the node's key: {why}")))?;
+    if let Some(path) = &key.path {
+        crate::net::latch::know(&key.identity.public(), path);
+    }
+    Ok(key)
 }
 
 /// A node's channel, with its start lines on `err`: its key, and who may
@@ -396,7 +348,7 @@ pub fn who_may(allow: Option<&Path>) -> String {
 /// session (T-164): with the channel, the pipe's far end answers its
 /// handshake and reaches the target once the operator's key is let in; with
 /// none, the target is reached first, and the pipe carries its bytes.
-pub async fn piped<A, O, F>(channel: Option<ends::Node>, open: O) -> Result<DuplexStream, String>
+pub async fn piped<A, O, F>(channel: Option<ends::Node>, open: O) -> Result<Pipe, String>
 where
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     O: FnOnce() -> F + Send + 'static,
@@ -404,7 +356,7 @@ where
 {
     let Some(node) = channel else {
         let mut target = open().await?;
-        let (ours, mut theirs) = tokio::io::duplex(PIPE);
+        let (ours, mut theirs) = pair(PIPE);
         tokio::spawn(async move {
             let _ = tokio::io::copy_bidirectional(&mut theirs, &mut target).await;
         });
@@ -412,7 +364,7 @@ where
     };
     // Its own node, so that its later questions are those of an open session (T-1319).
     let node = crate::net::door::seated(&node);
-    let (ours, theirs) = tokio::io::duplex(PIPE);
+    let (ours, theirs) = pair(PIPE);
     // A handover finds the channel by the layer's id of its session (T-668).
     tokio::spawn(hold::holding(async move { ends::serve_node(theirs, &node, open).await }));
     Ok(ours)
@@ -420,11 +372,7 @@ where
 
 /// A session of a node as a pipe, as [`piped`] makes it, but with `routes`
 /// (T-089), which choose its target by the route that the operator named.
-pub async fn piped_by<A, O, F>(
-    channel: Option<ends::Node>,
-    routes: Option<Routes>,
-    open: O,
-) -> Result<DuplexStream, String>
+pub async fn piped_by<A, O, F>(channel: Option<ends::Node>, routes: Option<Routes>, open: O) -> Result<Pipe, String>
 where
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     O: FnOnce() -> F + Send + 'static,
@@ -432,7 +380,7 @@ where
 {
     let (Some(node), Some(routes)) = (channel.clone(), routes) else { return piped(channel, open).await };
     let node = crate::net::door::seated(&node);
-    let (ours, theirs) = tokio::io::duplex(PIPE);
+    let (ours, theirs) = pair(PIPE);
     tokio::spawn(hold::holding(async move {
         // A route to a Unix socket beside the TCP ones (T-714).
         let open = move |key: PublicKey, ask: Asking| async move {
@@ -453,9 +401,9 @@ pub struct Piped<H: Handler> {
 }
 
 impl<H: Handler> Handler for Piped<H> {
-    type Stream = DuplexStream;
+    type Stream = Pipe;
 
-    fn open(&self, id: SessionId) -> Opening<DuplexStream> {
+    fn open(&self, id: SessionId) -> Opening<Pipe> {
         let (inner, channel, routes) = (self.inner.clone(), self.channel.clone(), self.routes.clone());
         Box::pin(async move { piped_by(channel, routes, move || inner.open(id)).await })
     }
@@ -485,3 +433,11 @@ impl<H: Handler> Handler for Piped<H> {
 mod pinned;
 #[path = "channel_said.rs"]
 pub mod said;
+// The two ends of a channel around an application; and the node's yes, which
+// `--hold-stdin` and an exit wait for.
+#[path = "channel_ends.rs"]
+mod around;
+#[path = "channel_yes.rs"]
+mod yes;
+pub use around::{around, early, late, Ends, Told};
+pub use yes::Yes;

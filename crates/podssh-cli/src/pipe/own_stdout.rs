@@ -9,10 +9,10 @@ use std::task::{ready, Context, Poll};
 
 use tokio::io::AsyncWrite;
 
-use crate::flushing::Flushing;
+use crate::flushing::{Flushing, Stdout};
 
 pub(super) struct OwnStdout {
-    inner: Flushing<tokio::io::Stdout>,
+    inner: Flushing<Stdout>,
     closed: bool,
 }
 

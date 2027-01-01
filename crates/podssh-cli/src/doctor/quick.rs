@@ -128,7 +128,9 @@ async fn inside_warp(found: &edge::Edge, why: String) -> String {
         Ok(trust) => trust,
         Err(e) => return format!("{why}; the edge's roots: {}", podssh_ws::text::said(&e)),
     };
-    match podssh_relay::quick::edge_warp::connect(warp.net(), found, &trust).await {
+    let answered = podssh_relay::quick::edge_warp::connect(warp.net(), found, &trust).await;
+    crate::ssh::cloud::warp::end().await;
+    match answered {
         Ok(_) => format!(
             "{why}; inside WARP's tunnel ({}) the edge answered TLS, so podssh node --quick-tunnel takes HTTP/2 \
              inside it",

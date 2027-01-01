@@ -49,6 +49,7 @@ pub(super) const UPDATE: &str = "Once the binary is replaced, each node of --det
      pid. The node takes the new binary with its sessions (see the notes of podssh node); a line names each. The new \
      binary first reads the settings and the net that the node's variables name, as a start does. Where one cannot be \
      read, the node goes on with its own binary, and its line says which and that update --rollback goes back; a \
-     restart takes the new binary all the same, so put the file right before one. A node \
+     restart takes the new binary all the same, so put the file right before one. A net's document that is not there \
+     is no such fault where the node has a URL of its net (podssh node --net-url): the new binary fetches it. A node \
      that is no run of --detach, as a unit of systemd, takes it by the signal USR2. kill or systemctl kill sends it \
      to its process or its unit; until then, and after --rollback, a node goes on with its own binary.";

@@ -19,7 +19,7 @@ use podssh_relay::derp::dial::Dial;
 use podssh_relay::derp::{self, Dialer, Link, Server, Ticket};
 use podssh_relay::session::client::{self, Outcome};
 use podssh_relay::session::resume::{self, Next, Note};
-use podssh_relay::session::{Ask, Ended, Hearing, OsEntropy, Settings};
+use podssh_relay::session::{Ended, Hearing, OsEntropy, Settings};
 use podssh_ws::text::said;
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -117,11 +117,12 @@ pub(crate) async fn first(dialer: &Dialer, bound: Bound) -> Result<Link, String>
 
 /// pod-derp's `carry_heard` from a `first` link that the caller got with
 /// [`first`]: the layer's handshake on it, then a new link after each lost
-/// one, until the session ends.
+/// one, until the session ends. `early` is the first message of the channel
+/// around `app`, which goes with the opening of the layer.
 pub(crate) async fn carry<A, N>(
     dialer: &Dialer,
     first: Link,
-    app: A,
+    (app, early): (A, &[u8]),
     settings: Settings,
     note: N,
     hearing: Arc<Hearing>,
@@ -130,7 +131,7 @@ where
     A: AsyncRead + AsyncWrite + Unpin + Send,
     N: FnMut(Note),
 {
-    let client = client::start(first, Ask::New, settings, &mut OsEntropy).await.map_err(|e| said(&e))?;
+    let client = client::start_early(first, settings, &mut OsEntropy, early).await.map_err(|e| said(&e))?;
     let client = crate::ssh::transport::carriage::begins(client.with_hearing(hearing), &settings);
     let connect = |_: &Ended| async move {
         match dialer.link().await {

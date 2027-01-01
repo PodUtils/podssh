@@ -163,7 +163,7 @@ pub async fn client(n: u64, mut client: End, proxy: Rc<Proxy>, settings: Rc<Sett
         return;
     }
     let (a, b) = if listener_is_a { (client, other) } else { (other, client) };
-    let code = super::report(pump::pump(a, b).await, &prefix, &mut err).await;
+    let code = super::report_client(pump::pump(a, b).await, &prefix, &mut err).await;
     if code != 0 {
         let _ = writeln!(err, "{prefix}: ended with {code}");
     }

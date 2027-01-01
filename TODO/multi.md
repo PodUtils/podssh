@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:9056-9171`); they cannot define a group.
+  (`docs/cli.md:9057-9172`); they cannot define a group.
 
 ## Approach
 
@@ -525,7 +525,7 @@ and read the screen, over several of its own calls. Each run of
 4. One JSON line for each request and each answer, with a version first.
 5. The background podssh ends with its session, after `stop`, or after 1 h
    with no request, and removes its socket. Credentials never cross it.
-6. In the same commit: `docs/cli.md`, the notes, `SECURITY.md:299-334` (a
+6. In the same commit: `docs/cli.md`, the notes, `SECURITY.md:303-338` (a
    local socket that runs commands), `docs/STATUS.md`. T-039 can use the
    same background process.
 
@@ -904,7 +904,7 @@ short numbered list helps a person; a script must still get the usage error.
 - Measured: `podssh ssh </dev/null` exits 64 with "missing destination"
   (`crates/podssh-cli/src/ssh/resolve.rs:90`).
 - Read: `run_ssh` gets no terminal state
-  (`crates/podssh-cli/src/dispatch.rs:439-441`), and the entry point of the
+  (`crates/podssh-cli/src/dispatch.rs:441-443`), and the entry point of the
   tests has none on purpose (`crates/podssh-cli/src/dispatch.rs:30-38`,
   `PodUtils/podcrates:crates/pod-manual/src/pager.rs`, its `Tty`).
 - Read: the names can come only from the `Host` lines of ssh_config (T-043,
@@ -1812,7 +1812,7 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:139-171`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:435-486`.
+  `crates/podssh-cli/src/dispatch.rs:437-488`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
   status (`docs/cli.md:8255-8258`), which is not a failure of podssh.
 
@@ -1840,7 +1840,7 @@ a ticket, or a tool that asks an AI.
 6. podssh calls no AI service and no network address for this: the program
    decides what to do with the report.
 7. In the same commit: `docs/cli.md` (the hook), the notes of the manual,
-   `SECURITY.md:211-219` (what the report holds), `docs/STATUS.md`.
+   `SECURITY.md:215-223` (what the report holds), `docs/STATUS.md`.
 
 ## Decision
 
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-232`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-234`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-232`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-234`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -3522,7 +3522,7 @@ session on 2026-11-03.
   podssh-cli --test flag_table`: 9; `--lib session::`, 17; `--lib man`, 66; `--lib help`, 9.
 - Planted: `scripts/plants/t506-empty-silent.plant` (the line of an empty list never written):
   `sh scripts/plant-each.sh --here t506-empty-silent`: caught, the test of the empty list failed.
-- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:486-490`
+- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:487-491`
   (`TODO/cli.md`) and the citations of `docs/cli.md` were moved by hand; `cargo todo remap` from the
   tree before the draft confirmed them. rustfmt of `podssh-cli` (`exchange` of `session/client.rs`)
   and clippy of `podssh-cli` with `-D warnings`, all targets: clean.
@@ -3624,7 +3624,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:259`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
-  (`crates/podssh-cli/src/ssh/transport.rs:289-299`). `ssh/node.rs:160` runs the whole session of a node
+  (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
 - Read: `--persist` refuses the same three (`crates/podssh-cli/src/ssh/persist.rs:68`); it stays as it is.
 - Not measured: a node whose TARGET is not an sshd. `job` needs the host's own `sh`; a node whose TARGET is a

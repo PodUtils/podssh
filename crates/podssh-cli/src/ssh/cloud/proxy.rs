@@ -96,7 +96,11 @@ pub fn run(args: &ProxyArgs, err: &mut dyn Write) -> Option<i32> {
             return Some(EXIT_NOT_IMPLEMENTED);
         }
     };
-    let code = runtime.block_on(pipe(&road, &trust, err));
+    let code = runtime.block_on(async {
+        let code = pipe(&road, &trust, err).await;
+        super::warp::end().await;
+        code
+    });
     // A read on stdin may still be blocked in a helper thread.
     runtime.shutdown_background();
     Some(code)

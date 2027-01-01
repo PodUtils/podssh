@@ -1,7 +1,7 @@
 //! A far end's sessions handed to the binary that takes its place (T-668):
 //! `pod-session` of PodUtils/podcrates. The move of a target is podssh's
 //! trait: the pipe to the end-to-end channel (`crate::e2e::hold`) is
-//! tokio's `DuplexStream`, which cannot take a trait of another crate; and
+//! `pod-session`'s `Pipe`, which cannot take a trait of another crate; and
 //! a target of `--no-e2e`, the stream of `pod-relay`'s dial with the bytes
 //! that the check of an sshd gave back.
 

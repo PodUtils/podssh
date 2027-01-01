@@ -291,7 +291,9 @@ and the relay never sees it (`crates/podssh-relay/src/grant/`):
    missing lets no grant in. A member that `podssh net rm` removed is no
    issuer any more, and no grant and no bearer lets its key in, whoever
    signed it: the node asks the net's list of removed keys before it reads
-   the credential, so that the grant is not spent (T-1372). A key that
+   the credential, so that the grant is not spent (T-1372). The node takes
+   a grant while the net's document is here and in force (`docs/cli.md`,
+   "podssh net"). A key that
    `--allow` names too keeps what its line gives. `ssh-keygen -L -f
    GRANT` shows the serial. A node that runs with no `--revoked` must be
    started again with it.

@@ -47,9 +47,15 @@ pub fn trust() -> podssh_ws::Trust {
     }
 }
 
+/// The program of this build, or the file that stands for it on the system
+/// where a build of another host is tested (`PODSSH_TEST_BINARY`).
+pub fn program() -> String {
+    std::env::var("PODSSH_TEST_BINARY").unwrap_or_else(|_| env!("CARGO_BIN_EXE_podssh").to_string())
+}
+
 /// `podssh ARGS` with HOME and the cache under `home`, on the network.
 pub fn command(home: &Path, args: &[&str]) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+    let mut cmd = Command::new(program());
     cmd.args(args);
     // The ssh_config of the machine that runs the test must not change it.
     cmd.env("PODSSH_SSH_CONFIG", "none");

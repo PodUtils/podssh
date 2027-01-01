@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use podssh_relay::e2e::Ask;
 use podssh_relay::identity::PublicKey;
 
-use super::admit::{self, Asks, Netted, Verdict};
+use super::admit::{self, Asks, Verdict};
+use super::netted::{names, net_gone, Netted};
 use crate::net::door;
 
 /// The rule for the open sessions of one node.
@@ -40,17 +41,17 @@ impl Stays {
     pub(crate) fn asks(&self, peer: &PublicKey, ask: &Ask, by_token: bool) -> Result<(), String> {
         let held = door::net_was();
         let doc = held.as_ref().map(|held| &held.signed.doc);
-        if doc.is_some_and(|doc| admit::names(doc, &self.me)) {
+        if doc.is_some_and(|doc| names(doc, &self.me)) {
             self.netted.saw(&self.me);
         }
-        let was = self.net_alone || self.netted.was(&self.me);
+        let was = self.net_alone || self.netted.was_here(&self.me);
         let said = match doc {
             // No list read in this run, as in a binary that took the sessions
             // while the file was away: it says nothing against one.
             None if was => return Ok(()),
             None => Verdict::Outside,
             Some(doc) => match admit::by_doc(doc, &self.me, peer, Asks::of(ask), i64::MIN) {
-                Verdict::Outside if was => Verdict::Refused(admit::net_gone(&self.me)),
+                Verdict::Outside if was => Verdict::Refused(net_gone(&self.me, None)),
                 said => said,
             },
         };
@@ -88,10 +89,10 @@ impl Stays {
     pub(crate) fn holder(&self, peer: &PublicKey, ask: &Ask) -> Result<(), String> {
         let Some(held) = door::net_was() else { return Ok(()) };
         let doc = &held.signed.doc;
-        if admit::names(doc, &self.me) {
+        if names(doc, &self.me) {
             self.netted.saw(&self.me);
         }
-        let removed = doc.removed_key(peer).is_some() && self.netted.was(&self.me);
+        let removed = doc.removed_key(peer).is_some() && self.netted.was_here(&self.me);
         let listed = self.allow.as_deref().and_then(|path| door::allows(path, peer, ask));
         match removed && !matches!(listed, Some(Ok(()))) {
             true => Err(admit::not_member(doc, peer)),

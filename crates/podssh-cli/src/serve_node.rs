@@ -201,7 +201,13 @@ pub(crate) fn unlisted_hint(args: &ServeArgs, files: &[(std::path::PathBuf, bool
 /// Each other serve keeps the refusal of a set with no key (78).
 pub(crate) fn with_net_login(args: &ServeArgs, sources: crate::serve_keys::Sources) -> crate::serve_keys::Sources {
     let node = args.name.is_some() && args.gateway.is_none() && !args.node.node.no_e2e;
-    if node && crate::net::store::on() && matches!(crate::net::store::held(), Ok(Some(_))) {
+    // One whose document went starts too: a member that connects brings it.
+    let had = || {
+        let own = crate::node::key_flags(&args.node.node).ok()?;
+        let place = crate::channel::node_place(args.name.as_deref()?, own.key.as_deref(), own.ephemeral).ok()?;
+        crate::net::netted::gone(&crate::net::latch::know_at(&place)?)
+    };
+    if node && crate::net::store::on() && (matches!(crate::net::store::held(), Ok(Some(_))) || had().is_some()) {
         sources.net_login()
     } else {
         sources

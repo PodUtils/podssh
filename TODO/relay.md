@@ -161,7 +161,7 @@ token header (`PodUtils/podssh:crates/podssh-ws/src/client.rs:294-305`); `https_
 
 Recommendation: remove the `--timeout` and `--jsonl` rows of `relay`
 (`crates/podssh-cli/src/flags/relay.rs:9-147`), and bound each request in the code, as `doctor`
-does. With the row, the gate of `crates/podssh-cli/src/dispatch.rs:406-433` stops
+does. With the row, the gate of `crates/podssh-cli/src/dispatch.rs:408-435` stops
 `podssh relay status` in each script that leaves `--timeout` out. Keeping the gate lost for that
 reason: the command is bounded anyway.
 
@@ -275,7 +275,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 1. After a host fails with an error that another host can repair (`another_host_may_help`,
    `PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`), write a record (host, time, class) into a private
    file `relay-failures-KEY.json` with `cache::store_file`
-   (`crates/podssh-relay/src/cache.rs:79-113`). Remove the record when the host succeeds.
+   (`crates/podssh-relay/src/cache.rs:78-112`). Remove the record when the host succeeds.
 2. At the start of `open` (`PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`), move each host whose
    record is younger than a fixed window (10 min) to the end of the list, in its old order.
    Never remove a host: each host is still tried.
@@ -522,7 +522,7 @@ relay sends no keepalives on reverse sockets, and a quiet socket becomes dormant
    reason of the close, or "open at 240 s".
 3. At 240 s, send one byte each way: a hibernated socket can stay open and not deliver.
 4. Stop the pair at the end (`POST /v1/stop/NAME`). Tokens go only in headers; never print one,
-   and above all not the `stop_token` (`docs/reverse.md:693-702`).
+   and above all not the `stop_token` (`docs/reverse.md:695-704`).
 5. Answer the question in `docs/relay.md` lines 189-195 at `cd75137`, record the result in `docs/STATUS.md` with
    the date and the command, and correct `docs/reverse.md` lines 24-29 at `cd75137` if the result differs.
 
@@ -911,7 +911,7 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
    then the platform's temporary directory (`std::env::temp_dir`) with the user's tag; then the
    working directory. No path literal stays in `cache.rs`.
 3. Probe each as now: a missing directory is made with mode 0700
-   (`crates/podssh-relay/src/cache.rs:401-418`), and one that refuses a write is skipped. When the
+   (`crates/podssh-relay/src/cache.rs:342-359`), and one that refuses a write is skipped. When the
    directory of `PODSSH_CACHE_DIR` is skipped, say so once on stderr, with the reason.
 4. Take the environment as a parameter, as `dial::proxy_from_vars` does
    (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:109-123`), so that the tests can set it.
@@ -1644,10 +1644,10 @@ the user's own file is read. Planted: a check that returns `true`; a test fails.
 
 ## Done
 
-2026-10-11. On Windows `closed` (`crates/podssh-relay/src/cache.rs:436-462`) reads the owner and
-the access list of the opened file (`crates/podssh-relay/src/cache/closed_win.rs:51-56`) and judges
-them by the rules of the Decision (`crates/podssh-relay/src/cache/closed.rs:45-65`); podssh's
-directories and files are made private (`crates/podssh-relay/src/cache/closed_win.rs:225-368`).
+2026-10-11. On Windows `closed` reads the owner and the access list of the opened file and judges
+them by the rules of the Decision; podssh's directories and files are made private. The code is
+pod-core's since podcrates `v0.102.0` (PodUtils/podcrates:crates/pod-core/src/files/closed_win.rs and
+`dir_win.rs`), which checks and changes a directory on one open handle.
 `SECURITY.md` and the manual's FILES say so.
 - `cargo test -p podssh-relay --lib -- closed`: the 4 tests of the rules passed, on Windows: an
   owner that is the user, SYSTEM or the Administrators; another owner, and no list, refused; a
@@ -2838,8 +2838,8 @@ session on 2026-11-03.
   WebSocket road (`PodUtils/podssh:crates/podssh-relay/src/open.rs:223`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:268`).
 - `crates/podssh-cli/src/relay_ends.rs`: what a cut is (`cut_by`, `cut`), and `Told`, the relay
   stream that tells the record how its session ended once SSH lets it go, which
-  `crates/podssh-cli/src/ssh/transport.rs:243` spawns. `podssh proxy`
-  (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
+  `crates/podssh-cli/src/ssh/transport.rs:244` spawns. `podssh proxy`
+  (`crates/podssh-cli/src/proxy.rs:433`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
   lately (`crates/podssh-cli/src/status.rs:281-291`); `podssh doctor`'s line `failed relays` says
@@ -3166,7 +3166,7 @@ URL written into each result, and a download target that is no test target of `A
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
   (`crates/podssh-cli/src/doctor/relay_checks.rs:237-273`); `--quick` keeps the relay's sections and
-  `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:246-256`).
+  `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:247-257`).
 - Read: `podssh relay trace` asks the relay to dial a target and gives its own times
   (`crates/podssh-cli/src/relay_diag.rs:191-194`); `relay info` gives the pool
   (`crates/podssh-cli/src/relay_diag.rs:142-144`).
@@ -4242,7 +4242,7 @@ Read at `2042200`:
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
-  through only inside one (`crates/podssh-cli/src/node_exit.rs:243-247`). `Range::parse` takes a
+  through only inside one (`crates/podssh-cli/src/node_exit.rs:256-260`). `Range::parse` takes a
   prefix with host bits and reads it as its network (the same file, lines 131 to 147 at `c3a9b89`):
   `10.0.0.5/8` is `10.0.0.0/8`, with no word.
 
@@ -4369,8 +4369,8 @@ Read at `2042200`:
   replaces; the issue's own Risks say so.
 - The key is known at the mint: `crates/podssh-relay/src/serve/mod.rs:399-403` takes the key that
   proved itself, and drops it after its line.
-- The role keeps one private file already, by an atomic writer (`crates/podssh-relay/src/serve/reverse/pairs.rs:462`)
-  and a SHA-256 of each token (`:461`).
+- The role keeps one private file already, by an atomic writer (`crates/podssh-relay/src/serve/reverse/pairs.rs:451`)
+  and a SHA-256 of each token (`:450`).
 - The brake counts requests for each address (`crates/podssh-relay/src/serve/brake.rs:28` says
   "pub const PER_MINUTE: usize = 120;"), never bytes.
 
@@ -4413,7 +4413,7 @@ plant), and a session cut at its key's budget, which the Approach does not ask a
 client's shell in the middle. A request that never became a session (a refusal, a target out of
 reach) charges nothing and counts no session: the count starts at the upgrade. Each link of the layer
 is a session of its own, its frames of the layer among its payload, as for its cap of 64 MiB. The file
-is read up to 16 MiB, not the cache's 64 KiB (`crates/podssh-relay/src/cache.rs:53`), which holds a few
+is read up to 16 MiB, not the cache's 64 KiB (`crates/podssh-relay/src/cache.rs:52`), which holds a few
 hundred keys: a role whose own file grew past it would not start. `--quota` is whole MiB from 1 to
 16777216; `--quota` and `--usage` beside `--mint anyone` or `nobody`, which count no key, are usage
 errors (64). The relay behind a quick tunnel counts in memory, with no budget; lost: `--quota` for
@@ -4647,7 +4647,7 @@ Read at `2042200`:
   cut (Inferred from the code; not measured). With `--cleartext no` it meets TLS, which fails at once.
 - The node's check of a standard sshd peeks for the version line in the same way
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/sshd.rs:1-5`), each 20 ms (`:32`); the word is the node's
-  (`crates/podssh-cli/src/flags/node.rs:140`).
+  (`crates/podssh-cli/src/flags/node.rs:144`).
 - The role's policy refuses a loopback target (`crates/podssh-relay/src/serve/policy.rs:172-175`), so an
   sshd of this host is no target of `/connect/`.
 - `TODO/serve.md:2389-2390` plans the same choice for `podssh serve --listen` (T-124, step 5).
@@ -4817,7 +4817,7 @@ Read at `2042200`:
 - A list fetched over HTTPS exists for Shadowsocks: a cap of 1 MiB
   (`crates/podssh-cli/src/shadowsocks/subscription.rs:24`), a day kept (`:26`), 20 s (`:28`), three
   redirects (`:30`), `https://` alone (`:65`), through `podssh_ws::client::https_get`
-  (`PodUtils/podssh:crates/podssh-ws/src/client.rs:294`), kept by `crates/podssh-relay/src/cache.rs:81`.
+  (`PodUtils/podssh:crates/podssh-ws/src/client.rs:294`), kept by `crates/podssh-relay/src/cache.rs:80`.
 
 ## Approach
 
@@ -8727,7 +8727,7 @@ progress line said already can be named twice.
 
 The Premise's `open.rs:68` documents `words`, but the print of the end goes through `Heard::words` (T-1126), which
 already drops a line that a shown note said, by a match of words (`crates/podssh-relay/src/open.rs`, `Heard::words`;
-its callers: `crates/podssh-cli/src/ssh/transport.rs:250`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
+its callers: `crates/podssh-cli/src/ssh/transport.rs:251`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
 says only that `pod-relay` emitted a note, and a note that the log level hides (`-o LogLevel=ERROR`) leaves its line to
 the end, so the mark alone cannot replace the sink's own knowledge of what was shown.
 

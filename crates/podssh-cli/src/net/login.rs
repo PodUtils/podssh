@@ -90,7 +90,12 @@ pub fn verdict(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<Gr
         return Err(None);
     }
     let closed = super::remote::door_closed();
-    let held = store::held();
+    // As the door reads it: the last document that the node saw, or a later
+    // one.
+    let held = match store::held() {
+        Ok(None) => Ok(None),
+        _ => store::door_of(me),
+    };
     if let Ok(Some(held)) = &held {
         super::door::saw_net(held);
     }

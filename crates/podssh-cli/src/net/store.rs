@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use podssh_relay::cache::{self, Others};
+use podssh_relay::identity::PublicKey;
 
+use super::latch::{self, Known};
 use super::sign::{self, Signed};
 
 /// The variable that names the file, or turns the net off.
@@ -42,7 +44,7 @@ pub fn place() -> Result<Place, String> {
 #[cfg(test)]
 thread_local! {
     /// The place that a test gives to its own thread.
-    pub(super) static TEST_PLACE: std::cell::RefCell<Option<Place>> = const { std::cell::RefCell::new(None) };
+    pub(crate) static TEST_PLACE: std::cell::RefCell<Option<Place>> = const { std::cell::RefCell::new(None) };
 }
 
 fn place_of(value: Option<&str>) -> Result<Place, String> {
@@ -80,6 +82,30 @@ pub fn door() -> Result<Option<Held>, String> {
     door_at(&place()?)
 }
 
+/// [`door`] of the node `me`, which reads the last document that the node saw
+/// of its net, or a later one.
+pub fn door_of(me: &PublicKey) -> Result<Option<Held>, String> {
+    let read = || latest(door()?, |signed| latch::newer(me, signed));
+    // A newer one that came between the two reads.
+    read().or_else(|_| read())
+}
+
+/// The document at `place`, for the open sessions of each node here.
+pub(crate) fn latest_at(place: &Place) -> Result<Option<Held>, String> {
+    latest(held_at(place)?, latch::newer_here)
+}
+
+fn latest(held: Option<Held>, newer: impl Fn(&Signed) -> Option<Known>) -> Result<Option<Held>, String> {
+    match held.as_ref().and_then(|held| Some((held, newer(&held.signed)?))) {
+        Some((held, known)) => Err(format!(
+            "{}: {}",
+            held.path.display(),
+            NotTaken::Before { offered: held.signed.doc.serial, last: known.serial, file: known.file }
+        )),
+        None => Ok(held),
+    }
+}
+
 fn door_at(place: &Place) -> Result<Option<Held>, String> {
     match (held_at(place)?, place) {
         (None, Place::File(path)) => Err(format!("{ENV} names {}, and no such file is here", path.display())),
@@ -90,9 +116,33 @@ fn door_at(place: &Place) -> Result<Option<Held>, String> {
 /// The document held at `place`: a node that reads its net from a URL
 /// (`super::remote`) names its place once, and a test names its own.
 pub fn held_at(place: &Place) -> Result<Option<Held>, String> {
-    let Some((path, text)) = read(place)? else { return Ok(None) };
-    let signed = sign::verify_signed(text.as_bytes()).map_err(|why| format!("{}: {why}", path.display()))?;
-    Ok(Some(Held { signed, path }))
+    match look(place)? {
+        Look::None => Ok(None),
+        Look::Held(held) => Ok(Some(*held)),
+        Look::Spoilt(why) => Err(why),
+    }
+}
+
+/// What is at a place.
+enum Look {
+    None,
+    Held(Box<Held>),
+    /// The file reads and is no whole document of its owner: why.
+    Spoilt(String),
+}
+
+/// `Err` when the file cannot be read now, which says nothing of the document.
+fn look(place: &Place) -> Result<Look, String> {
+    let Some((path, bytes)) = read(place)? else { return Ok(Look::None) };
+    Ok(match sign::verify_signed(&bytes) {
+        Ok(signed) => Look::Held(Box::new(Held { signed, path })),
+        Err(why) => Look::Spoilt(format!("{}: {why}", path.display())),
+    })
+}
+
+/// Whether the file at `place` is there and is no whole document.
+pub(crate) fn spoilt(place: &Place) -> bool {
+    matches!(look(place), Ok(Look::Spoilt(_)))
 }
 
 /// The document held, or none: for an end that reads the net beside its
@@ -102,28 +152,52 @@ pub fn held_or_none() -> Option<Held> {
     held().ok().flatten()
 }
 
+/// Whether the net is on and no whole document is there: it went, it is
+/// damaged, or none came.
+pub(crate) fn lacks() -> bool {
+    lacks_or(|_| false)
+}
+
+/// [`lacks`], or the last one that a node here saw is not there.
+pub(crate) fn lacks_latest() -> bool {
+    lacks_or(|held| latch::newer_here(&held.signed).is_some())
+}
+
+fn lacks_or(old: impl Fn(&Held) -> bool) -> bool {
+    let Some(place) = place().ok().filter(|place| *place != Place::Off) else { return false };
+    match look(&place) {
+        Ok(Look::None | Look::Spoilt(_)) => true,
+        Ok(Look::Held(held)) => old(&held),
+        Err(_) => false,
+    }
+}
+
 /// Why the document's file could not be read now, apart from what it holds.
 pub(crate) fn unread() -> Option<String> {
     read(&place().ok()?).err()
 }
 
-/// The text of the document's file, and its path.
-fn read(place: &Place) -> Result<Option<(PathBuf, String)>, String> {
+/// The bytes of the document's file, which a damaged one has too, and its path.
+fn read(place: &Place) -> Result<Option<(PathBuf, Vec<u8>)>, String> {
     match place {
         Place::Off => Ok(None),
         // Others may read a named file, which holds public keys only; nobody
         // else may change it, as an allowlist is read.
-        Place::File(path) => Ok(cache::read_own(path, Others::Read)?.map(|text| (path.clone(), text))),
+        Place::File(path) => Ok(own(path)?.map(|bytes| (path.clone(), bytes))),
         Place::Cache => {
             for dir in cache::candidate_dirs() {
                 let path = dir.join(FILE);
-                if let Some(text) = cache::read_own(&path, Others::Read)? {
-                    return Ok(Some((path, text)));
+                if let Some(bytes) = own(&path)? {
+                    return Ok(Some((path, bytes)));
                 }
             }
             Ok(None)
         }
     }
+}
+
+fn own(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    cache::read_own_bytes(path, Others::Read, cache::MAX_FILE)
 }
 
 /// One writer at a time in this process: the sessions of a node may each
@@ -186,6 +260,8 @@ pub enum NotTaken {
     OtherOwner(String),
     /// A serial that is not higher than the one held.
     Older { offered: u64, held: u64 },
+    /// This host saw a newer one, or another of this serial, as `file` says.
+    Before { offered: u64, last: u64, file: PathBuf },
     /// It ended at this time.
     Expired(i64),
     /// The first document, of an owner that `--owner` does not name: its
@@ -204,6 +280,18 @@ impl std::fmt::Display for NotTaken {
             NotTaken::Older { offered, held } => {
                 write!(f, "its serial {offered} is not higher than {held}, the serial held here")
             }
+            NotTaken::Before { offered, last, file } if offered == last => write!(
+                f,
+                "its serial {offered} is the last one seen here, as {} says, and this is another document of that serial; \
+                 its owner signs the next one with podssh net renew",
+                file.display()
+            ),
+            NotTaken::Before { offered, last, file } => write!(
+                f,
+                "its serial {offered} is older than {last}, the last one seen here, as {} says; where the net's owner \
+                 began the net again, stop the node, remove that file and start the node",
+                file.display()
+            ),
             NotTaken::Expired(at) => write!(f, "it ended at {}", crate::pairs::utc(at * 1000)),
             NotTaken::NotNamed { owner, named } => write!(f, "its owner is {owner}, and --owner names {named}"),
             NotTaken::Bad(why) => f.write_str(why),
@@ -225,19 +313,66 @@ pub fn take_at(
     owner: Option<&podssh_relay::identity::KeyName>,
     now: i64,
 ) -> Result<Taken, NotTaken> {
+    let first = |shown: &str| match owner.filter(|named| named.fingerprint() != shown) {
+        Some(named) => Err(NotTaken::NotNamed { owner: shown.to_string(), named: named.fingerprint() }),
+        None => Ok(()),
+    };
+    taken(place, signed, now, &first, None)
+}
+
+/// [`take_at`] of a document that no user of this host gave: where none is
+/// held, it must be of the owner `owner`, a fingerprint, and lack nothing that
+/// the `last` one known had. So it also takes the place of a damaged one.
+pub(crate) fn take_known(
+    place: &Place,
+    signed: &Signed,
+    owner: &str,
+    last: Option<Known>,
+    now: i64,
+) -> Result<Taken, NotTaken> {
+    let first = |shown: &str| match shown != owner {
+        true => Err(NotTaken::OtherOwner(shown.to_string())),
+        false => Ok(()),
+    };
+    taken(place, signed, now, &first, Some(last))
+}
+
+/// The rule of [`take`]; `first` says whether a document of this owner may be
+/// the first one here. With `known`, the last one known or none, it may be so
+/// over a damaged one too.
+fn taken(
+    place: &Place,
+    signed: &Signed,
+    now: i64,
+    first: &dyn Fn(&str) -> Result<(), NotTaken>,
+    known: Option<Option<Known>>,
+) -> Result<Taken, NotTaken> {
     let _one = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let offered = &signed.doc;
     if offered.expires <= now {
         return Err(NotTaken::Expired(offered.expires));
     }
     let shown = sign::owner_fingerprint(&offered.owner);
-    let held = held_at(place).map_err(NotTaken::Bad)?;
+    let held = match look(place).map_err(NotTaken::Bad)? {
+        Look::Held(held) => Some(*held),
+        Look::Spoilt(why) if known.is_none() => {
+            return Err(NotTaken::Bad(format!("{why}: move that file away, then take the new document again")));
+        }
+        Look::None | Look::Spoilt(_) => None,
+    };
+    let known = known.flatten();
+    let beaten = |known: &Known| match known.beats(signed) {
+        true => Err(NotTaken::Before { offered: offered.serial, last: known.serial, file: known.file.clone() }),
+        false => Ok(()),
+    };
     let before = match &held {
         Some(held) => {
             let mine = &held.signed;
             if mine.owner_id() != signed.owner_id() {
                 return Err(NotTaken::OtherOwner(shown));
             }
+            // The one held need not be the last one.
+            known.iter().filter(|known| known.beats(mine)).try_for_each(beaten)?;
             if mine.bytes == signed.bytes {
                 return Ok(Taken::Same);
             }
@@ -247,14 +382,14 @@ pub fn take_at(
             Some(mine.doc.serial)
         }
         None => {
-            if let Some(named) = owner.filter(|named| named.fingerprint() != shown) {
-                return Err(NotTaken::NotNamed { owner: shown, named: named.fingerprint() });
-            }
+            first(&shown)?;
+            known.iter().try_for_each(beaten)?;
             None
         }
     };
     let (path, note) = write(place, signed).map_err(NotTaken::Bad)?;
     crate::net::door::look_now();
+    latch::note_each(signed);
     // The names that this document took out (T-1163), after it is kept.
     if let Some(old) = &held {
         super::gone::note(place, &old.signed.doc, offered);

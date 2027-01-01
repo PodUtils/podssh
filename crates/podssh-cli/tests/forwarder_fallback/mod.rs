@@ -36,6 +36,11 @@ fn the_relay_s_answer_about_the_target_ends_the_run_with_no_fallback() {
     let cases = [
         (502, format!("relay: cannot reach {target}: connection refused"), unreached),
         (400, "blocked address range".to_string(), policy.clone()),
+        (
+            400,
+            "forward: private, loopback and link-local addresses are refused".to_string(),
+            "private, loopback and link-local addresses are refused".to_string(),
+        ),
         (403, format!("forward: {target} not in the ALLOW list"), policy),
     ];
     for (status, body, says) in cases {
@@ -50,14 +55,19 @@ fn the_relay_s_answer_about_the_target_ends_the_run_with_no_fallback() {
         no_forwarder(&w, &status.to_string());
     }
     // podssh proxy, the same: the relay's refusal by policy, 77.
-    *w.stands.relay.lock().unwrap() = Some((400, "blocked address range".to_string()));
     let (ca, port) = (w.proxy.ca_file.display().to_string(), w.sshd.to_string());
     let args = ["proxy", "--ca-file", ca.as_str(), "127.0.0.1", port.as_str()].map(String::from);
-    let (code, out, err) = run(podssh(&w, &args, &[TOKEN]), Vec::new());
-    assert_eq!(code, Some(77), "{err}");
-    assert!(out.is_empty() && err.contains(&format!("the relay's policy does not allow {target}")), "{err}");
-    assert!(!err.contains("podssh sends"), "{err}");
-    no_forwarder(&w, "proxy");
+    let refused = "forward: private, loopback and link-local addresses are refused";
+    let rows =
+        [("blocked address range", format!("the relay's policy does not allow {target}")), (refused, refused.into())];
+    for (body, says) in rows {
+        *w.stands.relay.lock().unwrap() = Some((400, body.to_string()));
+        let (code, out, err) = run(podssh(&w, &args, &[TOKEN]), Vec::new());
+        assert_eq!(code, Some(77), "{err}");
+        assert!(out.is_empty() && err.contains(&says), "{err}");
+        assert!(!err.contains("podssh sends"), "{err}");
+        no_forwarder(&w, "proxy");
+    }
 }
 
 /// A refused token says nothing of the target, and a forwarder takes no

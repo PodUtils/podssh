@@ -17,6 +17,7 @@ use podssh_relay::quick::register::Connector;
 use podssh_relay::quick::{api, token};
 use podssh_relay::reverse::framing::SessionId;
 use podssh_relay::reverse::Handler;
+use podssh_relay::session::pipe::Pipe;
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::DuplexStream;
 use tokio::sync::watch;
@@ -76,7 +77,7 @@ pub(crate) fn description() -> String {
 pub(crate) async fn run(
     warp: bool,
     trust: Trust,
-    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    handler: Arc<dyn Handler<Stream = Pipe>>,
     say: Say,
     mut stopped: watch::Receiver<bool>,
     start: Start,
@@ -183,7 +184,7 @@ pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Beside,
 /// asked for is said, and told to `podssh status`; the other roads go on.
 pub(crate) async fn serve(
     beside: Beside,
-    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    handler: Arc<dyn Handler<Stream = Pipe>>,
     say: Say,
     stopped: watch::Receiver<bool>,
     start: &Start,
@@ -261,7 +262,7 @@ fn retry_edge(kept: Result<(), Gone>, from_before: bool, start: &Start) -> Optio
 async fn keep_one(
     tunnel: &api::Tunnel,
     warp: bool,
-    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    handler: Arc<dyn Handler<Stream = Pipe>>,
     ids: Arc<AtomicU64>,
     (say, first, start): (Say, First, Start),
     until: watch::Receiver<bool>,
@@ -299,7 +300,9 @@ async fn keep_one(
     });
     let told = crate::node_health::tunnel_say(say, Some(start));
     let keep = Keep { connector, visit, roads, say: told, ready, connections: crate::node_quick::CONNECTIONS };
-    keep::keep(keep, until).await
+    let kept = keep::keep(keep, until).await;
+    crate::ssh::cloud::warp::end().await;
+    kept
 }
 
 #[cfg(test)]

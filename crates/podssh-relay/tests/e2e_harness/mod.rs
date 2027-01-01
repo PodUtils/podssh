@@ -126,8 +126,8 @@ pub fn run(
 
 /// The stand-in relay between `a` and `b`, each direction on its own task.
 pub fn stand_in(
-    a: DuplexStream,
-    b: DuplexStream,
+    a: impl AsyncRead + AsyncWrite + Send + 'static,
+    b: impl AsyncRead + AsyncWrite + Send + 'static,
     up: (Fault, Arc<AtomicUsize>),
     down: Fault,
     carried: Arc<Mutex<Vec<u8>>>,

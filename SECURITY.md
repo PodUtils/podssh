@@ -79,6 +79,10 @@ login key is; a removed member is refused by each node that holds the newer
 document, with a grant or a bearer too (T-1372), and loses its open session
 within seconds (T-1319). A line of the node's own `--allow` wins over the
 document. A document that ended lets nobody new in by the net.
+A node keeps beside its key which net is its door, and reads the
+net's document from a member or from `--net-url`. While the document is
+missing the door stays shut, until it is there or the node's own user
+takes the net away.
 
 The net's membership opens a node's door, never its login, but one grant
 (T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy

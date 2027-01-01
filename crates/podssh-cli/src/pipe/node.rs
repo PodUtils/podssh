@@ -121,6 +121,7 @@ pub async fn open_as(label: &str, shown: String, args: &SshArgs, say: &mut dyn F
         },
     };
     let carried = matches!(legs, Legs::Carrier(_));
+    crate::moved::far(channel.as_ref());
     let (ours, theirs) = tokio::io::duplex(PIPE);
     let (started, has_started) = oneshot::channel();
     let (task_label, task_shown) = (label.to_string(), shown.clone());

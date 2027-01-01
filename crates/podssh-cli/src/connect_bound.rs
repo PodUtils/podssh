@@ -3,7 +3,8 @@
 //! bytes after it, as a pipe may wait. Each step keeps its own limit too, and
 //! the first limit to pass ends the wait. A watch on a thread of its own ends
 //! the run once the bound passed with no session open: one line names the
-//! step that waited, and the exit is 69, a far end out of reach. So no road
+//! step that waited, and the exit is 69, a far end out of reach (74 once
+//! bytes of stdin went, `crate::moved`). So no road
 //! needs a bound of its own, and a session that opened is never cut. The
 //! steps say where the open is ([`step`]), and the road says when it opened
 //! ([`opened`]); with no watch, both do nothing. A process runs one command,
@@ -220,11 +221,13 @@ fn end_at(run: u64, deadline: Instant, limit: Duration, verb: &'static str, name
     state.passed = true;
     let step = state.step.clone();
     drop(state);
-    podssh_ssh::err_line!("podssh {verb}: {step} within {} ({name})", crate::cp::words::limit(limit));
+    let line = format!("{step} within {} ({name})", crate::cp::words::limit(limit));
+    let (code, line) = crate::moved::judged(EX_UNAVAILABLE, line);
+    podssh_ssh::err_line!("podssh {verb}: {line}");
     for stop in STOPS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         stop();
     }
-    std::process::exit(EX_UNAVAILABLE);
+    std::process::exit(code);
 }
 
 /// The words of the step that the open waits for now; nothing with no watch.

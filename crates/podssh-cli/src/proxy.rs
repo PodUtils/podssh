@@ -63,8 +63,7 @@ pub struct ProxyArgs {
     /// `--hysteria`: the file of Hysteria 2 servers in place of the relay,
     /// where UDP passes (T-580).
     pub hysteria: Option<String>,
-    /// `--tuic`: the file of TUIC servers in place of the relay, where UDP
-    /// passes (T-581).
+    /// `--tuic`: the file of TUIC servers, as `--hysteria` (T-581).
     pub tuic: Option<String>,
     /// `--wstunnel` and `--wstunnel-secret-file`: a wstunnel server in place
     /// of the relay (T-441).
@@ -77,6 +76,8 @@ pub struct ProxyArgs {
     /// `--exit NAME` and `--client-key FILE`: the pipe starts at this exit
     /// of the net, in place of the relay (T-431).
     pub exit: crate::exit::Flags,
+    /// `--hold-stdin`: nothing of stdin is read before the far end said yes.
+    pub hold_stdin: bool,
     /// `--idle-warn SECONDS`: the lead of the warning before the relay's
     /// idle cut (T-463), unparsed.
     pub idle_warn: Option<String>,
@@ -98,7 +99,9 @@ pub fn run_proxy(args: &ProxyArgs, err: &mut dyn Write) -> i32 {
         Err(refusal) => return refusal.report("proxy", err),
     };
     crate::stop_signal::proxy_log(log.clone(), started, start_ms);
+    crate::moved::hold(args.hold_stdin);
     let code = proxy(args, err);
+    let code = crate::moved::settled("proxy", code, err);
     let line = crate::session_log::proxy_line(start_ms, started.elapsed().as_millis() as u64, code);
     if let Some(line) = line.filter(|_| log != crate::session_log::Place::Off) {
         if let Err(why) = crate::session_log::append(&log, &line) {
@@ -452,6 +455,7 @@ async fn session(
     match opened {
         Ok(opened) => {
             crate::session_log::opened(Some(&opened.relay.host));
+            crate::moved::open();
             let (relayed, crossed) = crate::pipe::relay::carry_watched(opened, target.to_string(), v6);
             let watch = crate::ssh::idle_warn::spawn_proxy(crossed, idle);
             let pumped = crate::pipe::pump::pump(crate::pipe::local::stdio(), relayed).await;

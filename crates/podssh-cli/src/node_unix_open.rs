@@ -20,8 +20,9 @@ use podssh_relay::reverse::exit_caller;
 use podssh_relay::reverse::node::{Admit, NO_ROOM};
 use podssh_relay::reverse::routes::Routes;
 use podssh_relay::reverse::{Handler, Opening, SessionId};
+use podssh_relay::session::pipe::{pair, Pipe};
 use podssh_ws::dial::Stream;
-use tokio::io::{AsyncWriteExt, DuplexStream};
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
 use crate::node_unix::{self, UnixRoute};
@@ -112,8 +113,8 @@ impl Routed {
 
     /// The channel's task of one session, its target opened by [`open`]
     /// once `admit` allows it.
-    fn serve(&self, admit: Admit) -> Opening<DuplexStream> {
-        let (ours, theirs) = tokio::io::duplex(PIPE);
+    fn serve(&self, admit: Admit) -> Opening<Pipe> {
+        let (ours, theirs) = pair(PIPE);
         let (routes, node) = (self.routes.clone(), crate::net::door::seated(&self.node));
         // A handover finds the channel by the layer's id of its session.
         let holds = node.holds.clone();
@@ -127,15 +128,15 @@ impl Routed {
 }
 
 impl Handler for Routed {
-    type Stream = DuplexStream;
+    type Stream = Pipe;
 
-    fn open(&self, _id: SessionId) -> Opening<DuplexStream> {
+    fn open(&self, _id: SessionId) -> Opening<Pipe> {
         self.serve(Box::new(|| true))
     }
 
     /// The client counts against the layer's budget once the channel let
     /// its key in and its route passed, as `pod-relay`'s does.
-    fn open_admitted(&self, _id: SessionId, admit: Admit) -> Opening<DuplexStream> {
+    fn open_admitted(&self, _id: SessionId, admit: Admit) -> Opening<Pipe> {
         self.serve(admit)
     }
 

@@ -1,14 +1,14 @@
 //! A node's channel held for the binary that takes its place (T-668):
 //! `pod-e2e`'s, with the holds of this process, which each road of a node
 //! shares ([`holds`]), and the move of a channel's pipe at a handover
-//! ([`Movable`] of tokio's `DuplexStream`).
+//! ([`Movable`] of `pod-session`'s `Pipe`).
 
 pub use pod_e2e::hold::*;
 
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
-use tokio::io::DuplexStream;
+use crate::session::pipe::Pipe;
 
 use crate::session::handover::{Movable, Moving};
 use crate::session::SessionId;
@@ -45,7 +45,14 @@ where
 /// The layer's side of a session's pipe to its channel: the channel stops
 /// between two messages, and moves with its TCP target. One that runs no
 /// channel in this process (a pipe that copies a target as it is) does not.
-impl Movable for DuplexStream {
+impl Movable for Pipe {
+    fn move_out(self, id: SessionId) -> Moving {
+        holds().move_out(self, id)
+    }
+}
+
+/// The side of a flow of UDP, which no channel of this process runs under.
+impl Movable for tokio::io::DuplexStream {
     fn move_out(self, id: SessionId) -> Moving {
         holds().move_out(self, id)
     }

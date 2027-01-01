@@ -323,8 +323,25 @@ pub async fn tunnel(device: &mut Device, verbose: &(dyn Fn(&str) + Sync)) -> Res
     opened.map(|warp| said(warp, verbose))
 }
 
-/// `warp`, said in `verbose`: its way, and the check of a packet through it.
+/// The tunnels of this run that are open.
+static OPEN: std::sync::Mutex<Vec<Warp>> = std::sync::Mutex::new(Vec::new());
+
+/// The end of each tunnel of this run, which its server hears: else it holds
+/// the session until its own limit.
+pub(super) async fn end() {
+    let open = std::mem::take(&mut *OPEN.lock().unwrap_or_else(|e| e.into_inner()));
+    for warp in open {
+        warp.net().shutdown("podssh ended").await;
+    }
+}
+
+/// `warp`, said in `verbose`: its way, and the check of a packet through it;
+/// and kept for [`end`].
 fn said(warp: Warp, verbose: &(dyn Fn(&str) + Sync)) -> Warp {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    open.retain(|warp| warp.ended().is_none());
+    open.push(warp.clone());
+    drop(open);
     match (warp.h3, warp.endpoint) {
         (true, Some(at)) => verbose(&format!("WARP's tunnel opened over HTTP/3 at {at}")),
         _ => verbose(&format!("WARP's tunnel opened at {}", warp.via())),

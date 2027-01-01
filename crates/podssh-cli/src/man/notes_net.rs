@@ -87,13 +87,19 @@ pub const NET: &[&str] = &[
      open sessions end within some seconds. It resumes none of them. The node says each with its key and the reason. The \
      client sees a lost connection (255). \
      No grant and no bearer lets its key in then, whoever signed it. A guest who never was a member still comes in by \
-     one. A line of podssh node --allow is the word of the node's own owner: it lets in a removed key too, and the \
+     one while the document is in force. A document that ended lets no key in by a grant or a bearer. \
+     Nor does a copy of podssh node --net-url that is too old. A line of podssh node --allow is the word of the node's own owner: it lets in a removed key too, and the \
      node says so. A node of no net keeps its door as before. A node that its own net removed lets in \
      nobody by the pair's token. A key of podssh node --allow still comes in, and so does a grant of the node's own \
      key. podssh net add takes the node back. A document that ended, or one that is there and fails its \
-     check, lets nobody in by the net. Neither does a file that PODSSH_NET names and that is not there. A net that \
-     named the node and goes while it runs lets nobody in by a wider door. Its owner adds the node again, then \
-     connects. So a node that must not be locked out keeps an allowlist too. A node of the DERP road \
+     check, lets nobody in by the net. Neither does a file that PODSSH_NET names and that is not there. The node \
+     keeps its net as its door while the document is missing. It writes the \
+     net's name, owner and serial beside its key, in a file of the key's name and .net. A member that connects with \
+     the net's document brings it, also where the file is damaged. The node reads the document of its net and owner \
+     that names it, of the last serial that it saw or a later one. \
+     Where the net names the node no more, its owner adds it again, then connects. To have no net on purpose, give the node PODSSH_NET=no. \
+     Or stop it, remove that file and the net's document, and start it. A node that must not be locked out keeps an \
+     allowlist too. A node of the DERP road \
      (podssh node --derp, or unasked with no pair) whose key is a member needs no podssh node --allow: the net's \
      members are then its door alone, on each of its roads, as a DERP server lets any key send; its first line says \
      so.",

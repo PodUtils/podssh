@@ -18,9 +18,10 @@ use crate::net::door::E2e;
 use podssh_relay::e2e::ends::Node;
 use podssh_relay::quick::api;
 use podssh_relay::reverse::{self, Exit, Handler, Layered, NodeConfig, Opening, SessionId};
+use podssh_relay::session::handover::Movable;
+use podssh_relay::session::pipe::{pair, Pipe};
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::server::{Control, Keys, Settings};
-use tokio::io::DuplexStream;
 
 use crate::node_upgrade as upgrade;
 use crate::serve_cycle::pair_runs as runs;
@@ -136,9 +137,9 @@ fn door_of(serving: bool, other: &'static str) -> &'static str {
 pub(crate) struct Sessions;
 
 impl Handler for Sessions {
-    type Stream = DuplexStream;
+    type Stream = Pipe;
 
-    fn open(&self, _id: SessionId) -> Opening<DuplexStream> {
+    fn open(&self, _id: SessionId) -> Opening<Pipe> {
         let opened = served_pipe();
         Box::pin(async move { opened })
     }
@@ -146,7 +147,7 @@ impl Handler for Sessions {
 
 /// One session's pipe, for a road that opens its target by a closure (the
 /// DERP road's, T-1075), as [`Sessions`] opens one.
-pub(crate) async fn pipe() -> Result<DuplexStream, String> {
+pub(crate) async fn pipe() -> Result<Pipe, String> {
     served_pipe()
 }
 
@@ -154,11 +155,11 @@ pub(crate) async fn pipe() -> Result<DuplexStream, String> {
 /// runtime that this is called in. Called while the end-to-end channel
 /// opens the session's target, so that the key it proved may log in by a
 /// rule `ssh` of the net's policy (T-1228); with no channel, keys alone.
-fn served_pipe() -> Result<DuplexStream, String> {
+fn served_pipe() -> Result<Pipe, String> {
     let Some(served) = SERVED.get() else {
         return Err("podssh serve: no server in this process".to_string());
     };
-    let (near, far) = tokio::io::duplex(PIPE);
+    let (near, far) = pair(PIPE);
     let (key, keys) = (served.key.clone(), served.keys.clone());
     let (settings, control) = (served.settings.clone(), served.control.clone());
     // Read here: the channel's keys are a task-local of this open, which
@@ -189,7 +190,8 @@ fn served_pipe() -> Result<DuplexStream, String> {
 /// `serve_cycle`); with `--plain`, which has no layer, its sessions end.
 pub(crate) async fn with_handler<H>(config: &mut NodeConfig<'_>, inner: H, plain: bool, channel: Option<Node>) -> Exit
 where
-    H: Handler<Stream = DuplexStream>,
+    H: Handler,
+    H::Stream: Movable,
 {
     let settings = layer();
     let budget = reverse::layered::NODE_BUDGET;

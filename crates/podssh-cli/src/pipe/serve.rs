@@ -22,7 +22,7 @@ use super::address::Address;
 use super::http_listen::Proxy;
 use super::listen::Listener;
 use super::ws_listen::Answers;
-use super::{open, pump, remote, report};
+use super::{open, pump, remote, report, report_client};
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 
 /// The clients joined at once with `--keep-listening`.
@@ -216,7 +216,7 @@ async fn session(n: u64, client: pump::End, other: Rc<Address>, settings: Rc<rem
         }
     };
     let (a, b) = if listener_is_a { (client, other) } else { (other, client) };
-    let code = report(pump::pump(a, b).await, &prefix, &mut err).await;
+    let code = report_client(pump::pump(a, b).await, &prefix, &mut err).await;
     if code != 0 {
         let _ = writeln!(err, "{prefix}: ended with {code}");
     }

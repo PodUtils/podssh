@@ -1,8 +1,9 @@
 //! An operator whose end-to-end channel is cut before its end (T-753): the
 //! node's target resets its connection after part of the answer, the node's
 //! carry ends, and the operator must not read that as a clean end. Its exit
-//! is 69, with pod-e2e's words that the last bytes can be missing. The node
-//! runs on a stdio carrier, so no relay and nothing off the loopback.
+//! is 74, as bytes moved, with pod-e2e's words that the last bytes can be
+//! missing, and the word of the cause. The node runs on a stdio carrier, so
+//! no relay and nothing off the loopback.
 
 #![cfg(unix)]
 
@@ -59,7 +60,7 @@ fn resetting(part: usize) -> u16 {
 }
 
 #[test]
-fn a_target_that_resets_ends_the_operator_with_69_and_says_the_cut() {
+fn a_target_that_resets_ends_the_operator_with_74_and_says_the_cut() {
     let home = scratch("operator-cut");
     let _scratch = Scratch(home.clone());
     let target = format!("127.0.0.1:{}", resetting(1000));
@@ -95,7 +96,9 @@ fn a_target_that_resets_ends_the_operator_with_69_and_says_the_cut() {
     };
     drop(stdin);
     let (out, err) = reading.join().unwrap();
-    assert_eq!(status.code(), Some(69), "{} bytes came; {err}", out.len());
+    // Bytes moved, so the code is no cause: the line has its word.
+    assert_eq!(status.code(), Some(74), "{} bytes came; {err}", out.len());
+    assert!(err.contains("[cause: unavailable]"), "{err}");
     assert!(err.contains("the last bytes can be missing"), "{err}");
 }
 
@@ -165,4 +168,34 @@ async fn a_lost_layer_without_a_channel_or_resume_ends_with_69() {
     let err = String::from_utf8_lossy(&output.stderr);
     assert_eq!(err.matches("with --no-resume the session ends").count(), 1, "{err}");
     assert_eq!(output.status.code(), Some(69), "{err}");
+}
+
+/// The same while stdin gives bytes without an end: the operator finds the
+/// end of its layer in a write, and not in a read. That is a cut too, and no
+/// clean end.
+#[test]
+fn a_cut_while_stdin_streams_is_no_clean_end() {
+    let home = scratch("operator-cut-streams");
+    let _scratch = Scratch(home.clone());
+    let target = format!("127.0.0.1:{}", resetting(1000));
+    let carrier = format!("exec:'{BIN}' node --carrier stdio box {target}");
+    for run in 0..20 {
+        let mut child = live_harness::command(&home, &["operator", "--carrier", &carrier, "box"])
+            .stdin(Stdio::from(std::fs::File::open("/dev/zero").unwrap()))
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the operator runs");
+        let started = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if started.elapsed() > LIMIT {
+                let _ = child.kill();
+                panic!("run {run}: no end within {LIMIT:?}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let mut said = String::new();
+        child.stderr.take().unwrap().read_to_string(&mut said).unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(74), "run {run}: {said}");
+    }
 }

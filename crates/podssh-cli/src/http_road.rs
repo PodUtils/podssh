@@ -137,6 +137,7 @@ pub async fn after_relay_pipe(
     match opened {
         Ok((end, host)) => {
             crate::session_log::opened(Some(&host));
+            crate::moved::open();
             let pumped = crate::pipe::pump::pump(crate::pipe::local::stdio(), end).await;
             crate::session_log::carried(pumped.carried.0, pumped.carried.1);
             Some(crate::pipe::report(pumped, "podssh", err).await)

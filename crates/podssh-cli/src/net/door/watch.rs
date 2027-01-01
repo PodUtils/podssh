@@ -121,7 +121,10 @@ fn look() -> bool {
             _ => "the net's document".to_string(),
         };
         file(&shown);
-        let got = store::held_at(&place);
+        let got = store::latest_at(&place);
+        if let Ok(Some(held)) = &got {
+            crate::net::latch::note_each(&held.signed);
+        }
         ask |= note(&mut lists().nets, (&place, seen), got, &shown, &mut say);
     }
     for (path, seen) in allows {

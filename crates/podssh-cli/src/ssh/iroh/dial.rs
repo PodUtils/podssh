@@ -193,7 +193,8 @@ pub(super) async fn connect(
         let (log, shown) = (log.clone(), shown.clone());
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
-    let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
+    let crate::channel::Ends { stream: layer_app, first: message, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
     let session = async move {
         match session {
             Some(session) => session.await.err(),
@@ -211,7 +212,7 @@ pub(super) async fn connect(
     };
     let (code, carried, failed) = tokio::join!(
         polls.watched("SSH", podssh_ssh::run(ssh_end, opts, None, log.clone())),
-        polls.watched("the iroh road's layer", carry_heard(&dialer, layer_app, settings, note, hearing)),
+        polls.watched("the iroh road's layer", carry_heard(&dialer, (layer_app, &message), settings, note, hearing)),
         polls.watched("the end-to-end channel", session)
     );
     drop(polls);
@@ -273,7 +274,8 @@ pub(super) async fn reach(
         let (log, shown) = (log.clone(), shown.clone());
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
-    let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
+    let crate::channel::Ends { stream: layer_app, first: message, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
     let log = log.clone();
     let layer = crate::ssh::transport::Carriage::spawn(async move {
         let say = |line: Line| match line {
@@ -293,7 +295,7 @@ pub(super) async fn reach(
         };
         // As in carry_heard, but keep the negotiated deadline before the
         // resume loop takes ownership of the client.
-        let carry = carry_heard(&dialer, layer_app, settings, note, Arc::default());
+        let carry = carry_heard(&dialer, (layer_app, &message), settings, note, Arc::default());
         let (carried, failed) = tokio::join!(carry, session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, Some(&me))) {
             log.error(&format!("{shown}: {why}"));
@@ -311,7 +313,7 @@ pub(super) async fn reach(
 /// Both the interactive session and a handed-off stream use the same dial and greeting bounds.
 async fn carry_heard<A, N>(
     dialer: &Dialer,
-    layer_app: A,
+    (layer_app, early): (A, &[u8]),
     settings: podssh_relay::session::Settings,
     note: N,
     hearing: Arc<Hearing>,
@@ -321,15 +323,15 @@ where
     N: FnMut(Note),
 {
     use podssh_relay::session::resume::Next;
-    use podssh_relay::session::{client, Ask, Ended};
+    use podssh_relay::session::{client, Ended};
 
     let first = dialer.link().await?;
-    let client = match client::start(client::Rewound::new(Vec::new(), first), Ask::New, settings, &mut OsEntropy).await
-    {
-        Ok(client) => carriage::begins(client.with_hearing(hearing), &settings),
-        Err(_) if dialer.refused().await => return Err(Failure::Refused),
-        Err(e) => return Err(Failure::Failed(podssh_ws::text::said(&e))),
-    };
+    let client =
+        match client::start_early(client::Rewound::new(Vec::new(), first), settings, &mut OsEntropy, early).await {
+            Ok(client) => carriage::begins(client.with_hearing(hearing), &settings),
+            Err(_) if dialer.refused().await => return Err(Failure::Refused),
+            Err(e) => return Err(Failure::Failed(podssh_ws::text::said(&e))),
+        };
     let connect = |_: &Ended| async {
         match dialer.link().await {
             Ok(stream) => crate::layered::roads::greeted(stream).await,

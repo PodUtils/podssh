@@ -21,10 +21,6 @@ use std::path::{Path, PathBuf};
 // its directory synced.
 pub use pod_core::files::{replace_private, Commit};
 
-#[cfg(any(windows, test))]
-mod closed;
-#[cfg(windows)]
-mod closed_win;
 mod dirs;
 #[cfg(unix)]
 mod owner;
@@ -42,6 +38,9 @@ pub use pod::{pod_places, POD_APP};
 // the binary KRL of `serve --revoked-keys`): pod-core's reads, each refusal
 // with its reason, and its new file made whole under a random name (T-820).
 pub use pod_core::files::{create_file_in_first, create_private, read_own, read_own_bytes, Others};
+// Whose a file or a directory is, and whom it lets in: the check and the
+// change of a directory of Windows are on one open handle.
+pub use pod_core::files::{closed, dir_owner, own_dir, Whose};
 
 // The entries of a relay token: pod-relay of PodUtils/podcrates.
 pub use pod_relay::cache::{
@@ -274,7 +273,7 @@ pub fn create_new_private(path: &Path) -> std::io::Result<std::fs::File> {
 /// (an access list of its own, T-274), never one that exists.
 #[cfg(windows)]
 pub fn create_new_private(path: &Path) -> std::io::Result<std::fs::File> {
-    closed_win::create_new_private(path)
+    pod_core::files::create_new_private(path)
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -304,7 +303,7 @@ pub fn create_new_public(path: &Path) -> std::io::Result<std::fs::File> {
 /// (T-288), never one that exists.
 #[cfg(windows)]
 pub fn create_new_public(path: &Path) -> std::io::Result<std::fs::File> {
-    closed_win::create_new_public(path)
+    pod_core::files::create_new_public(path)
 }
 
 #[cfg(not(any(unix, windows)))]
@@ -319,78 +318,20 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     make_private_dir(dir)
 }
 
-/// Whose a directory is that gives orders to processes of a user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Whose {
-    Ours,
-    /// Windows: the host owns it, and its list names no account that may
-    /// change it.
-    Nobody,
-    /// Windows: the host owns it, and its list names this account.
-    Unclear(String),
-    /// Another user owns it: its SID, or its uid.
-    Theirs(String),
-}
-
-impl Whose {
-    /// Why `dir` is not used, where it is not this user's.
-    pub fn refusal(&self, dir: &Path) -> std::io::Error {
-        let take = format!("if it is yours, take it: icacls \"{}\" /setowner \"%USERNAME%\"", dir.display());
-        let why = match self {
-            Whose::Theirs(who) => format!("the directory belongs to another user ({who})"),
-            Whose::Unclear(who) => {
-                format!("the directory belongs to the administrators, and its access list names {who}; {take}")
-            }
-            _ => format!("the directory belongs to the administrators, and its access list names no user; {take}"),
-        };
-        std::io::Error::new(std::io::ErrorKind::PermissionDenied, why)
-    }
-}
-
-/// `dir` made, or found, as a directory of this user alone, for what gives
-/// orders to processes of this user (a home of `podssh mux`). It differs from
-/// [`private_dir`] on Windows, where that one takes the group Administrators
-/// for the user: here two administrators are two users. Ask [`dir_owner`]
-/// first whether one that names nobody may be taken.
-pub fn own_dir(dir: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    {
-        closed_win::make_own_dir(dir)
-    }
-    #[cfg(not(windows))]
-    {
-        make_private_dir(dir)
-    }
-}
-
-/// Whose the directory `dir` is; nothing is changed.
-pub fn dir_owner(dir: &Path) -> std::io::Result<Whose> {
-    #[cfg(windows)]
-    {
-        closed_win::dir_owner(dir)
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let uid = std::fs::metadata(dir)?.uid();
-        Ok(if uid == euid() { Whose::Ours } else { Whose::Theirs(format!("uid {uid}")) })
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        std::fs::metadata(dir).map(|_| Whose::Ours)
-    }
-}
-
 /// Make `dir` and each missing directory above it, as the cache makes its
 /// own (on Unix, one above it only in a directory of this user's or root's,
-/// T-593): the directories made, the highest first, for `doctor`, which
-/// removes them again.
+/// T-593; on Windows, each with an access list of its own): the directories
+/// made, the highest first, for `doctor`, which removes them again.
 pub fn make_dirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     #[cfg(unix)]
     {
         owner::make_dirs(dir, &owner::Host::this())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        pod_core::files::make_dirs(dir)
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let missing: Vec<PathBuf> = dir.ancestors().take_while(|at| !at.exists()).map(Path::to_path_buf).collect();
         std::fs::create_dir_all(dir)?;
@@ -421,44 +362,12 @@ fn make_private_dir(dir: &Path) -> std::io::Result<()> {
 /// anyone else in (T-274).
 #[cfg(windows)]
 fn make_private_dir(dir: &Path) -> std::io::Result<()> {
-    closed_win::make_private_dir(dir)
+    pod_core::files::private_dir(dir)
 }
 
 #[cfg(not(any(unix, windows)))]
 fn make_private_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)
-}
-
-/// Whether `file`, opened at `path`, is this user's and closed to the other
-/// users beyond `others`: the refusal, with its remedy, when it is not. On
-/// Unix the owner and the mode say it; on Windows the owner and the access
-/// list, as OpenSSH for Windows reads them (T-274).
-pub fn closed(path: &Path, file: &std::fs::File, others: Others) -> Result<(), String> {
-    let shown = path.display();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let meta = file.metadata().map_err(|e| format!("{shown}: {}", podssh_ws::text::said(&e)))?;
-        let (open, why) = match others {
-            Others::NoAccess => (0o077, "others can read it; make it private (chmod 600)"),
-            Others::Read => (0o022, "others can change it; chmod go-w"),
-        };
-        if meta.uid() != euid() || meta.mode() & open != 0 {
-            return Err(format!("{shown} is another user's, or {why}"));
-        }
-        Ok(())
-    }
-    #[cfg(windows)]
-    {
-        closed_win::closed(file, others).map_err(|why| {
-            format!("{shown}: {why}; make it private: icacls \"{shown}\" /inheritance:r /grant:r \"%USERNAME%:F\"")
-        })
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = (shown, file, others);
-        Ok(())
-    }
 }
 
 #[cfg(unix)]

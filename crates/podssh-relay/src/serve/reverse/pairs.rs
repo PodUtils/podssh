@@ -276,9 +276,9 @@ impl Pairs {
             expires_ms: now_ms + LIFETIME_MS,
             once,
         };
+        self.end_expired(now_ms);
         {
             let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
-            map.retain(|_, p| p.expires_ms() > now_ms);
             if map.contains_key(&made.name) {
                 return Err(NotMade::NameInUse);
             }
@@ -355,18 +355,7 @@ impl Pairs {
     pub fn end(&self, name: &str, code: u16, why: &str) -> Option<(bool, usize)> {
         let pair = self.map.lock().unwrap_or_else(|e| e.into_inner()).remove(name)?;
         let _ = self.save();
-        let mut state = pair.lock();
-        state.ended = true;
-        let node = state.node.take().and_then(|n| n.outbox);
-        let sessions: Vec<Session> = state.sessions.drain().map(|(_, s)| s).collect();
-        drop(state);
-        for session in &sessions {
-            session.operator.close(code, why);
-        }
-        if let Some(node) = &node {
-            node.close(code, why);
-        }
-        Some((node.is_some(), sessions.len()))
+        Some(pair.shut(code, why))
     }
 
     /// The pair `name`, whose token the caller checked, ended or not.
@@ -481,7 +470,8 @@ pub use draw::{hex, random};
 mod share;
 pub use share::{reserve, Asker};
 
-// The planned stop, beside the pairs that it closes (T-255).
+// The end of a pair, and the planned stop, beside the pairs that they close
+// (T-255).
 #[path = "stop.rs"]
 mod stop;
 pub use stop::Stopping;

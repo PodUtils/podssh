@@ -8,8 +8,8 @@ use podssh_relay::reverse::OperatorConfig;
 use podssh_relay::session::{client, Ask, OsEntropy, Settings};
 use tokio::io::DuplexStream;
 
-/// A request takes two turns of the slow pipe. A spare opens while the
-/// first leg waits for the reply. Its greeting queues behind the request,
+/// A turn of the slow pipe takes longer than a question may wait (3 s), and a
+/// request takes several. A spare opens while the first leg waits for the reply. Its greeting queues behind the request,
 /// so the first leg carries the reply and the end of the session.
 #[tokio::test(start_paused = true)]
 async fn a_slow_leg_that_outspeaks_its_spare_gives_the_session_its_end() {
@@ -45,7 +45,7 @@ async fn a_slow_leg_that_outspeaks_its_spare_gives_the_session_its_end() {
     tokio::spawn(async move {
         let mut buf = [0; 1024];
         while let Ok(n @ 1..) = from_role.read(&mut buf).await {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            tokio::time::sleep(Duration::from_secs(4)).await;
             if to_node.write_all(&buf[..n]).await.is_err() {
                 break;
             }

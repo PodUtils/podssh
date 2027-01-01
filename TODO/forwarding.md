@@ -59,7 +59,7 @@ server listens, and the client connects out for each connection.
 3. In the handler, accept a `forwarded-tcpip` channel only for an address and
    a port that podssh asked for, and reject the rest. Dial the spec's target
    with `podssh_ws::dial::dial` and `ProxyChoice::FromEnvironment`, as
-   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:373-379`), with the
+   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:374-380`), with the
    limit of 20 s (`PodUtils/podssh:crates/podssh-relay/src/open.rs:33-35`).
 4. Copy both ways. Pass EOF on in each direction, and close both ends on an
    error. The SSH window is the flow control.
@@ -492,7 +492,7 @@ AF_UNIX.
   (`crates/podssh-cli/src/flags.rs`, lines 215-220 at `97146aa`). Read: `-o LocalForward` and
   `-o DynamicForward` too (`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`).
 - Read: `AGENTS.md:418-446` (no bind, no listen),
-  `docs/target-environment.md:99-103` (rule 3), `SECURITY.md:299-334` ("Nothing
+  `docs/target-environment.md:99-103` (rule 3), `SECURITY.md:303-338` ("Nothing
   listens") and `README.md:48-57` state the rule from before the ruling.
   `docs/design.md:1484-1486` already allows a local listener for `pipe` after
   a probe.
@@ -588,7 +588,7 @@ box fails.
 (`crates/podssh-cli/src/pipe/listen.rs`), which `-L` and `-D` can share.
 The refusals of `-L` and `-D` say "podssh ssh opens no local listener yet"
 and name `podssh pipe tcp-listen:` (`crates/podssh-cli/src/flags.rs`, lines 215-220 at `97146aa`,
-`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`). `SECURITY.md:299-334` and
+`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`). `SECURITY.md:303-338` and
 `README.md:48-57` state the ruling now, as `AGENTS.md:418-446` and
 `docs/target-environment.md:99-103` did already.
 

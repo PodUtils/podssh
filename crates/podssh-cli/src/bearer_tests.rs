@@ -15,7 +15,10 @@ fn identity(seed: u8) -> Identity {
 fn scratch(tag: &str) -> std::path::PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let dir = std::env::temp_dir().join(format!("podssh-bearer-{tag}-{}-{nanos}", std::process::id()));
+    // Not in the moment of another test's umask of 0177.
+    let window = crate::pipe::listen::UMASK_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
     std::fs::create_dir_all(&dir).unwrap();
+    drop(window);
     dir
 }
 

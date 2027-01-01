@@ -22,8 +22,12 @@ use crate::relay_settings::Refusal;
 /// loads its own as before.
 pub(crate) fn key(place: &Place, node: bool) -> Result<keys::Key, Refusal> {
     if !node {
-        return crate::iroh_way::load_key(place, &mut OsEntropy)
-            .map_err(|why| Refusal::config(format!("the node's key: {why}")));
+        let key = crate::iroh_way::load_key(place, &mut OsEntropy)
+            .map_err(|why| Refusal::config(format!("the node's key: {why}")))?;
+        if let Some(path) = &key.path {
+            crate::net::latch::know(&key.identity.public(), path);
+        }
+        return Ok(key);
     }
     let key = crate::node_upgrade::parts::node_key(place)?;
     let secret = SecretKey::from_bytes(&key.identity.seed());
@@ -167,7 +171,7 @@ impl Gate {
     /// Whether a list that was read in this run does not read now.
     fn fault(&self) -> bool {
         let allow = self.allow.as_deref().is_some_and(|path| !matches!(door::keys(path), Ok(Some(_))));
-        let net = door::net_was().is_some() && !matches!(crate::net::store::door(), Ok(Some(_)));
+        let net = door::net_was().is_some() && !matches!(crate::net::store::door_of(&self.me), Ok(Some(_)));
         allow || net
     }
 
@@ -185,4 +189,25 @@ impl Gate {
 fn net_shut() -> bool {
     let ended = |held: &crate::net::store::Held| held.signed.doc.expires <= crate::net::now();
     crate::net::remote::door_closed().is_some() || door::net_was().is_some_and(|held| ended(&held))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each key of this road, a node's and that of `podssh chat`, has its file
+    /// of the net beside it.
+    #[test]
+    fn each_key_of_the_road_keeps_its_net() {
+        for (node, seed) in [(true, "e1"), (false, "e2")] {
+            let dir = std::env::temp_dir().join(format!("podssh-iroh-net-{seed}-{}", std::process::id()));
+            podssh_relay::cache::private_dir(&dir).unwrap();
+            let file = dir.join("lab.key");
+            assert!(podssh_relay::cache::create_private(&file, format!("{}\n", seed.repeat(32)).as_bytes()).unwrap());
+            let key = key(&Place::File(file), node).unwrap();
+            crate::net::latch::note_some(&key.identity.public());
+            assert!(dir.join("lab.key.net").exists(), "node: {node}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
 }

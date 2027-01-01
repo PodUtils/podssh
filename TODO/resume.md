@@ -2324,8 +2324,8 @@ a full-screen program is written into its screen.
 
 ## Premise
 
-- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:433`) and a
-  resume (`crates/podssh-cli/src/layered.rs:444`). The heartbeat each 10 s, and a link dead after
+- Read: the layer's lines, written always: a loss (`crates/podssh-cli/src/layered.rs:440`) and a
+  resume (`crates/podssh-cli/src/layered.rs:451`). The heartbeat each 10 s, and a link dead after
   30 s with nothing from the far end (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:62`,
   `PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:65`). The forward road's checks
   (`docs/design.md:763`).
@@ -4611,7 +4611,7 @@ an ordinary use of its documented ProxyCommand form ends that.
   refused. The tester did not count the held sessions, as the issue says.
 - Read: a session whose target ended can take no more bytes into its buffer, and is charged as
   much as a live one.
-- Read: `--resume-deadline` takes 1 minute to 72 h (`crates/podssh-cli/src/layered.rs:132`), and
+- Read: `--resume-deadline` takes 1 minute to 72 h (`crates/podssh-cli/src/layered.rs:134`), and
   `--plain` is a node with no layer.
 - Not the cap of GitHub #84 (T-461): that is the relay's 64 MiB for one session.
 
@@ -4707,7 +4707,7 @@ Read while drafting, 2026-11-03:
   channel above the layer, the end of stdin is the channel's `END`, a half-close
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs` at `cbaa806`, lines 127-129), and the layer's `CLOSE` follows only once
   the TARGET ends too. So a signal ends the layer's own input, the channel's ciphertext, in
-  `crates/podssh-cli/src/layered.rs:293`, and the `CLOSE` goes at once, whatever the TARGET does.
+  `crates/podssh-cli/src/layered.rs:291`, and the `CLOSE` goes at once, whatever the TARGET does.
 - The layer's own wait for the answer to a `CLOSE` stays 10 s
   (`PodUtils/podssh:crates/podssh-relay/src/session/pump.rs:52`), as for an end of stdin. After a signal the
   session has 2 s in all (`crates/podssh-cli/src/hangup.rs:30`), the node's answer and the leg's
@@ -5159,7 +5159,7 @@ Read at `2042200`:
 - Sessions of the layer with no channel above it: the relay role's road for a standard sshd
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
   host that the user named and that offers it (Q96, `docs/decisions.md:45`); and a node's sessions with
-  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:150`).
+  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:154`).
 - The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:307-310` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
   (`docs/relay.md:588-591`). So `podssh proxy` to a target that reads until its end loses the answer on
@@ -6115,7 +6115,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
   leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:336`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
   race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:127` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:477`) is
+  `crates/podssh-cli/src/ssh/road_pair.rs:127` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:484`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layer_told.rs:147`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches

@@ -38,6 +38,7 @@ fn each_refusal_is_said_by_its_source_and_no_html_is_echoed() {
         (403, "forward: 127.0.0.1:22221 not in the ALLOW list: port 22221 is refused", Relay, None),
         (400, "forward: 127.0.0.1:25 not in the ALLOW list: port 25 is refused", Relay, None),
         (400, "blocked address range", Relay, None),
+        (400, "forward: private, loopback and link-local addresses are refused", Relay, None),
         (403, "forward: missing or wrong token", Relay, None),
         (403, "invalid token", Relay, None),
         (403, "connect: refused by fault injection", Relay, None),
@@ -76,6 +77,14 @@ fn each_refusal_is_said_by_its_source_and_no_html_is_echoed() {
     // The relay's policy, which ends the fallback to the forwarders, is the
     // relay's own words alone: a proxy's page that says "blocked" is not.
     assert!(policy(400, "blocked address range") && policy(403, "forward: 127.0.0.1:1 not in the ALLOW list"));
+    for why in [
+        "private, loopback and link-local addresses are refused",
+        "db.internal is an internal-only name and is refused",
+    ] {
+        assert!(policy(400, &format!("forward: {why}")), "{why}");
+    }
+    assert!(!policy(400, "") && !policy(400, "Bad Request") && !policy(400, "<h1>forward: Bad Request</h1>"));
+    assert!(!policy(403, "forward: missing or wrong token") && !policy(403, "invalid token"));
     assert!(!policy(403, HTML) && !policy(403, "WebSocket upgrades are not allowed by policy"));
     assert!(!policy(403, "Forbidden") && !policy(502, "relay: blocked") && !policy(426, "blocked"));
 }

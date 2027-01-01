@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:290` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:291` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -6391,7 +6391,7 @@ the net that already names them.
 
 ## Premise
 
-- `crates/podssh-cli/src/node_quick.rs:175`, where the node with no `--allow` was refused: its
+- `crates/podssh-cli/src/node_quick.rs:177`, where the node with no `--allow` was refused: its
   name is public, so only the operator keys of the file came in.
 - `crates/podssh-cli/src/node_derp.rs:114` says "pub(crate) fn door(allow: Option<&Path>, place: &Place) -> Result<Door, Refusal>",
   the door of T-452 that the quick tunnel's node can take too.
@@ -11533,7 +11533,7 @@ Read at `b02d8c4` (2026-11-03), for the draft:
 - The Premise holds at each cited line; the citation of the manual takes the sentence of the
   carrier that this change adds to it.
 - The rule of the exit is checked at the node by code that each road shares: the net's verdict
-  (`crates/podssh-cli/src/net/admit.rs:80`) at the channel's admission and again for each address
+  (`crates/podssh-cli/src/net/admit.rs:81`) at the channel's admission and again for each address
   of the dial (`crates/podssh-cli/src/node_exit.rs`). So the node of a carrier needed none of its
   own: T-595 refused `--exit` beside `--carrier` (`node_carrier::check`), and the node's part is
   to lift it and say the exit's line as each road does. The plant of the Prove, "the exit's rule
@@ -13158,8 +13158,8 @@ Read at `2042200`:
 - The admission is a function of a key and its ask
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:47`), read again for each session
   (`PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:102-106`); the doors are made in
-  `crates/podssh-cli/src/net/admit.rs:150`, `crates/podssh-cli/src/net/admit.rs:414` and
-  `crates/podssh-cli/src/channel.rs:341`.
+  `crates/podssh-cli/src/net/admit.rs:150`, `crates/podssh-cli/src/net/admit.rs:340` and
+  `crates/podssh-cli/src/channel.rs:288`.
 - The verdict: a grant decides first (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:162` says "A grant decides
   alone"), and else the door (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:174`).
 - The issue reads the grant's arm as a way past the door that widens a credential. It is not: the grant's
@@ -13766,10 +13766,10 @@ that a person copies (`net join`, `net invite`).
 ## Premise
 
 - Read: the node takes its door from `--allow FILE` or from the net held on its host
-  (`crates/podssh-cli/src/flags/node.rs:148`, `crates/podssh-cli/src/node_members.rs:1-10`,
+  (`crates/podssh-cli/src/flags/node.rs:152`, `crates/podssh-cli/src/node_members.rs:1-10`,
   `crates/podssh-cli/src/net/store.rs:72`).
 - Read: `store::take(signed, owner, now)` verifies a document against its owner's key and its end
-  (`crates/podssh-cli/src/net/store.rs:217`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
+  (`crates/podssh-cli/src/net/store.rs:305`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
 - Read: the relay role reads a list from a file or an `https://` URL with `--list-ttl` and `--list-stale`
   (T-646, `TODO/relay.md`): a copy older than TTL plus stale limit lets no one in. The source is a trait with
   a file and a URL behind it. Reuse it.
@@ -17409,7 +17409,7 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:210`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:334`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:130`)
+  (`crates/podssh-cli/src/net/mod.rs:340`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:130`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:138`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -18686,7 +18686,7 @@ FILE stops the start (78)".
 
 ## Premise
 
-`take` of `crates/podssh-cli/src/net/mod.rs:334-343` checks `path.exists()`, then `std::fs::read(path)`: no type, no
+`take` of `crates/podssh-cli/src/net/mod.rs:340-349` checks `path.exists()`, then `std::fs::read(path)`: no type, no
 bound. The class is each read of a file that a user names and that holds nothing secret, read with `std::fs::read` or
 `read_to_string`.
 
@@ -18840,7 +18840,7 @@ Read at each line (2026-12-09), the reads are:
   `crates/podssh-cli/src/relay_serve/secrets.rs:94`. The last checked the size of the name and then read with no
   bound, so `/dev/zero` (size 0) read for ever; the other two had no bound.
 - One more read of the class, outside this entry: `podssh_relay::cache::read_private_up_to`
-  (`crates/podssh-relay/src/cache.rs:190`, the files of `--pairs`, `--usage`, a dev tunnel's token and `mux`) opens
+  (`crates/podssh-relay/src/cache.rs:189`, the files of `--pairs`, `--usage`, a dev tunnel's token and `mux`) opens
   with a wait. pod-core took that module (`taken` in `PodUtils/podcrates:crates/pod-core/SOURCES`), so its fix is
   podcrates' (Rule Q3).
 
@@ -19010,7 +19010,7 @@ same in each command, with what the name may hold named rightly; a table test of
 - **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
   share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
   `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
-  dot (`crates/podssh-cli/src/net/doc.rs:114`, the manual at `crates/podssh-cli/src/man/notes_net.rs:166`). A label
+  dot (`crates/podssh-cli/src/net/doc.rs:114`, the manual at `crates/podssh-cli/src/man/notes_net.rs:172`). A label
   that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
   and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
   wider or narrower, and that such a pair is no member's.
@@ -19197,7 +19197,7 @@ new link. A member that has not seen the new list also still lets it in (T-1322 
 - Read: the door is asked at the open of a session only (`crates/podssh-cli/src/net/admit.rs:150-176`), and the file
   says so (`crates/podssh-cli/src/net/admit.rs:3-6`).
 - Read: a newer list from a peer is stored and said, and nothing else follows
-  (`crates/podssh-cli/src/net/admit.rs:314-343`).
+  (`crates/podssh-cli/src/net/admit.rs:239-268`).
 - Read: the manual promises a refusal "at its next session" only (`crates/podssh-cli/src/man/notes_net.rs:86`).
 
 ## Approach
@@ -19278,7 +19278,7 @@ With the net alone, stock `ssh` cannot reach `box2`. Each direction needs a pair
   the DERP road. With a pair, one block `Host box*` served `ssh`, `scp`, `rsync` both ways, `git` and `-L`, and a name of
   63 characters worked.
 - Read: `proxy node://` is the operator's road (`crates/podssh-cli/src/proxy_node.rs:141`,
-  `crates/podssh-cli/src/operator.rs:262`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
+  `crates/podssh-cli/src/operator.rs:270`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
   `podssh ssh` races the roads of a member (`crates/podssh-cli/src/ssh/road_member.rs:65-74`).
 - Read: a name of a member takes 63 characters (`NAME_MOST` of `pod-identity`, used by
   `crates/podssh-cli/src/net/doc.rs:106`), and no dot (`crates/podssh-cli/src/net/lookup.rs:26-33`).
@@ -19369,8 +19369,8 @@ keeps the old list, and lets a removed member in.
 - Measured by podnet, 2026-12-25 (b3): an idle member kept the old list for the 252 s watched; a member that was offline
   during a removal started with the old serial and let the removed one in. On main, `--net-url` with `--net-ttl 60`
   refused the removed member 28 s after the list was at the URL.
-- Read: a list comes from the peer of a channel (`crates/podssh-cli/src/net/admit.rs:303-343`) or from the URL of
-  `--net-url` (`crates/podssh-cli/src/net/remote.rs:1-16`).
+- Read: a list comes from the peer of a channel (`crates/podssh-cli/src/net/admit.rs:228-268`) or from the URL of
+  `--net-url` (`crates/podssh-cli/src/net/remote.rs:1-17`).
 
 ## Approach
 
@@ -19482,7 +19482,7 @@ target's SSH server reaches, on loopback too.
   each forward (`crates/podssh-ssh/src/server/handler/auth.rs:317`,
   `crates/podssh-ssh/src/server/handler_forward.rs:27-45`).
 - Read: the manual says that a rule only allows, with no word of the forwards inside SSH
-  (`crates/podssh-cli/src/man/notes_net.rs:120`).
+  (`crates/podssh-cli/src/man/notes_net.rs:126`).
 
 ## Approach
 
@@ -19572,7 +19572,7 @@ A device joins the net with a key of its own, and each later command needs `--cl
   in its allowlist, nor a member`. `join` says `--client-key` in one long line.
 - Read: the member's key is kept apart from `client.key` and named in that line alone
   (`crates/podssh-cli/src/net/join.rs:101-108`); `ssh` takes `--client-key`, else `client.key`
-  (`crates/podssh-cli/src/channel.rs:56-58`, `crates/podssh-cli/src/net/member_key.rs:1-8`).
+  (`crates/podssh-cli/src/channel.rs:59-61`, `crates/podssh-cli/src/net/member_key.rs:1-8`).
 
 ## Approach
 
@@ -19603,7 +19603,7 @@ pair, and one removed and added again from `ls` falls into this.
 - Measured by podnet, 2026-12-25: b3 says `no pair is stored under "box2"`; main waits 46 s, tries serveo.net, ssh-j.com,
   localtunnel.me and bore.pub, then `no road reached the node`. With the key's 64 hex digits it works in 4.7 s.
 - Read: `net add` takes a key or a fingerprint (`crates/podssh-cli/src/net/edit.rs:160-165`); `net ls` prints the
-  fingerprint (`crates/podssh-cli/src/net/mod.rs:317`); the road through a relay member and the node's record ask by the
+  fingerprint (`crates/podssh-cli/src/net/mod.rs:323`); the road through a relay member and the node's record ask by the
   full key alone (`crates/podssh-cli/src/ssh/road_member.rs:67`, `crates/podssh-cli/src/ssh/iroh/record.rs:75`).
 
 ## Approach

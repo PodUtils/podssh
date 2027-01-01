@@ -334,6 +334,20 @@ fn one_operator_with_four_frames() -> (Pairs, RelaySession<DuplexStream>) {
     (pairs, RelaySession::new(theirs, Vec::new(), None, Duration::from_secs(10)))
 }
 
+/// A pair that ends closes its sockets: the client reads what waits for it,
+/// then the Close.
+#[tokio::test]
+async fn a_pair_that_ends_closes_its_sockets() {
+    let (pairs, client) = one_operator_with_four_frames();
+    let pair = pairs.map.lock().unwrap().values().next().cloned().unwrap();
+    pairs.make(pair.expires_ms() - 1).unwrap();
+    assert_eq!((pairs.len(), pair.lock().sessions.len()), (2, 1), "it is in force");
+    pairs.make(pair.expires_ms()).unwrap();
+    assert!(pair.lock().ended && pair.lock().sessions.is_empty() && !pairs.holds(&pair.name));
+    let (frames, close) = frames_then_close(&client).await;
+    assert_eq!((frames, close), (vec![0, 1, 2, 3], (Some(1001), "pair expired".to_string())));
+}
+
 /// The first byte of each binary frame that `client` reads, then its Close.
 async fn frames_then_close(client: &RelaySession<DuplexStream>) -> (Vec<u8>, (Option<u16>, String)) {
     let mut firsts = Vec::new();

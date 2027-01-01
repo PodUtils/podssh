@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use podssh_relay::pair::Pair;
 use podssh_relay::session::keep::Keeper;
-use tokio::io::DuplexStream;
+use podssh_relay::session::pipe::Pipe;
 
 use crate::node_expiry::Say;
 
@@ -43,12 +43,12 @@ pub(crate) async fn alongside<P, O, F>(
     mut pair_road: P,
     road: Option<Road>,
     open: O,
-    keeper: Arc<Keeper<DuplexStream>>,
+    keeper: Arc<Keeper<Pipe>>,
 ) -> P::Output
 where
     P: Future + Unpin,
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     let Some(road) = road else { return pair_road.await };
     let served = Box::pin(serve(road, open, keeper));
@@ -60,10 +60,10 @@ where
 }
 
 #[cfg(all(feature = "zerotier", unix))]
-async fn serve<O, F>(road: Road, open: O, keeper: Arc<Keeper<DuplexStream>>)
+async fn serve<O, F>(road: Road, open: O, keeper: Arc<Keeper<Pipe>>)
 where
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     use podssh_relay::pinggy::far::{self, Visitor};
     let pair_road = match crate::zerotier::pair_road(&road.name, &road.token).await {
@@ -94,10 +94,10 @@ where
 }
 
 #[cfg(not(all(feature = "zerotier", unix)))]
-async fn serve<O, F>(_: Road, _: O, _: Arc<Keeper<DuplexStream>>)
+async fn serve<O, F>(_: Road, _: O, _: Arc<Keeper<Pipe>>)
 where
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     // `beside` gives no road without the feature.
     std::future::pending().await

@@ -26,9 +26,9 @@ use podssh_relay::pair::{self, Pair, PairContext, PairError};
 use podssh_relay::relay::{self, Relay};
 use podssh_relay::reverse::{self, Exit, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
 use podssh_relay::session::keep::Keeper;
+use podssh_relay::session::pipe::Pipe;
 use podssh_ssh::server::remote_forward::{Asked, Forwarded, Opener, Publish, Published, Publisher, Publishing, Stop};
 use podssh_ws::Trust;
-use tokio::io::DuplexStream;
 use tokio::sync::{oneshot, watch};
 
 /// Bound on a publish: the pair, then its node online. The client's whole
@@ -177,7 +177,7 @@ impl Forward {
         // this user's cache alone.
         let node = crate::channel::node_end(&label, key.identity, crate::channel::admit_of(None));
         let settings = crate::layered::settings();
-        let keeper: Arc<Keeper<DuplexStream>> =
+        let keeper: Arc<Keeper<Pipe>> =
             Arc::new(Keeper::new(settings.resume_deadline).with_tell(podssh_relay::session::budget::told()));
         let budget = reverse::layered::NODE_BUDGET;
         let handler = Arc::new(Layered::with_keeper(E2e::new(ToClient { opener }, node), settings, budget, keeper));

@@ -116,7 +116,10 @@ where
 {
     // The edge keeps no bound of the pair's relay (T-443), and an exit's
     // session names no shell.
-    let started = greeted.start(Ask::New, layered::settings().off_the_pair(), &mut OsEntropy).await;
+    let me = channel.as_ref().map(|c| c.identity.clone());
+    let crate::channel::Ends { stream, first, session, told } = crate::channel::early(app, channel, pin_say);
+    let settings = layered::settings().off_the_pair();
+    let started = greeted.start_early(Ask::New, settings, &mut OsEntropy, &first).await;
     let client = match started {
         Ok(client) => client,
         Err(e) => {
@@ -128,8 +131,6 @@ where
         }
     };
     crate::no_resume::found_lines(client.found()).into_iter().for_each(|line| say(Line::Verbose(line)));
-    let me = channel.as_ref().map(|c| c.identity.clone());
-    let (stream, session, told) = crate::channel::around_told(app, channel, pin_say);
     // A signal that the command took (T-586) ends the bytes, and the layer
     // sends CLOSE, as on a relay's legs.
     let hangup = crate::hangup::taken();

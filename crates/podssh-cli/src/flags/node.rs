@@ -49,6 +49,10 @@ pub const PROXY_NO_RESUME: FlagRow = row(None, "no-resume", None, FlagKind::Supp
 pub const PIPE_NO_RESUME: FlagRow = row(None, "no-resume", None, FlagKind::Supported,
     "node:, udp:node: and iroh:: no resume, as with operator's: each session ends with its link, and the node keeps nothing of it after a loss", None);
 
+/// `--hold-stdin` of the byte pipes (`crate::moved`).
+pub const HOLD_STDIN: FlagRow = row(None, "hold-stdin", None, FlagKind::Supported,
+    "read nothing from stdin before the far end said yes, for a caller that has another way: each failure before then keeps the exit code of its cause; one round trip more", None);
+
 /// `--exit NAME` of `ssh`, `cp`, `scp` and `sftp` (T-431); over a carrier
 /// too (T-614).
 pub const EXIT: FlagRow = row(None, "exit", Some("NAME"), FlagKind::Supported,

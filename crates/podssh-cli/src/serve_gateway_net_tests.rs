@@ -163,3 +163,20 @@ fn a_gateway_of_the_net_with_no_document_or_a_broken_one_does_not_read() {
     let why = net.read().err().expect("no signature");
     assert!(why.contains("cannot be trusted") && !why.contains('\n'), "{why}");
 }
+
+/// The routes are those of the last document that this process's node saw of
+/// the net, or of a later one.
+#[test]
+fn a_gateway_reads_the_last_document() {
+    let (s, mut owner) = (scratch(), Owner::new());
+    let (held, old, last) = (s.0.join("net.doc"), owner.next(None), owner.next(None));
+    let me = podssh_relay::identity::Identity::from_seed(&[0xe0; 32]).public();
+    crate::net::latch::know(&me, &s.0.join("node.key"));
+    crate::net::latch::note(&me, &sign::verify_signed(&last).unwrap());
+    let net = NetRoutes::new("gw", Place::File(held.clone()), Vec::new(), within);
+    hold(&held, &old);
+    let why = net.read().err().expect("an older one");
+    assert!(why.contains("its serial 2 is older than 3") && !why.contains('\n'), "{why}");
+    hold(&held, &last);
+    assert!(net.read().is_ok(), "the last one");
+}

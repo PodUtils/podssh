@@ -38,6 +38,7 @@ struct Members {
     node_doc: PathBuf,
     client_doc: PathBuf,
     keys: [String; 2],
+    ticket: String,
     #[cfg_attr(not(unix), allow(dead_code))]
     node: Node,
     lines: Receiver<String>,
@@ -67,7 +68,7 @@ fn members_at(lab: Lab, servers: String) -> Members {
     owner.says(&["add", "lab", node_hex().as_str(), "--derp-ticket", ticket.as_str()]);
     owner.give(&lab.client_home, &client_doc, "with-ticket");
     owner.give(&lab.node_home, &node_doc, "with-ticket-too");
-    Members { lab, owner, node_doc, client_doc, keys, node, lines, servers }
+    Members { lab, owner, node_doc, client_doc, keys, ticket, node, lines, servers }
 }
 
 impl Members {
@@ -79,6 +80,14 @@ impl Members {
     /// Whether a new session of `who` comes in, and its words.
     fn comes_in(&self, who: usize) -> (bool, String) {
         let (rc, out, err) = ssh_as(&self.lab, &self.keys[who], &self.client_doc, &["tester@lab", "greet"]);
+        (rc == 0 && out == GREETING, err)
+    }
+
+    /// [`Members::comes_in`] of a member that has no document of the net, which
+    /// would put the node's right.
+    fn comes_in_without(&self, who: usize) -> (bool, String) {
+        let far = format!("tester@{}", self.ticket);
+        let (rc, out, err) = ssh_as(&self.lab, &self.keys[who], Path::new("no"), &[&far, "greet"]);
         (rc == 0 && out == GREETING, err)
     }
 }
@@ -131,7 +140,7 @@ fn a_list_that_is_gone_or_damaged_ends_no_session_and_the_next_good_one_counts()
             _ => std::fs::write(&net.node_doc, &good[..good.len() / 2]).unwrap(),
         }
         wait_for(&net.lines, "the open sessions go on by the last good one");
-        let (in_, err) = net.comes_in(1);
+        let (in_, err) = net.comes_in_without(1);
         assert!(!in_ && err.contains("refused this client's key"), "{fault}: {err}");
         assert!(gone.echoes() && stays.echoes(), "{fault}: a session ended");
         podssh_relay::cache::replace_private(&net.node_doc, &good, 0o600, false).unwrap();

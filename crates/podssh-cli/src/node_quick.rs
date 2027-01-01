@@ -55,6 +55,7 @@ use podssh_relay::quick::{api, token};
 use podssh_relay::reverse::framing::SessionId;
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::reverse::{self, Handler, Layered};
+use podssh_relay::session::pipe::Pipe;
 use podssh_ws::ProxyChoice;
 use tokio::io::DuplexStream;
 use tokio::sync::watch;
@@ -121,6 +122,7 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
         };
     }
     crate::node_health::forget();
+    runtime.block_on(crate::ssh::cloud::warp::end());
     runtime.shutdown_background();
     code
 }
@@ -322,7 +324,7 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let (_record, tell) = crate::node_record::alone(record, &key.identity, &trust, say.clone(), line);
     // As the pair's road does: the layer, the channel above it, then TARGET,
     // or an exit's routes (T-459); the edge keeps no bound of the relay's.
-    let handler: Option<Arc<dyn Handler<Stream = DuplexStream>>> = match targets.is_empty() && !exit {
+    let handler: Option<Arc<dyn Handler<Stream = Pipe>>> = match targets.is_empty() && !exit {
         true => None,
         false => {
             let me = key.identity.public();

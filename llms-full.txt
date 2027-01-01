@@ -3,7 +3,7 @@
 The manual is the output of `podssh man --no-pager`.
 
 ```text
-podssh 1.1.0-beta.5 - no-privilege SSH over a WebSocket relay
+podssh 1.1.0-beta.6 - no-privilege SSH over a WebSocket relay
 
 SYNOPSIS
   podssh COMMAND [OPTIONS]
@@ -4004,10 +4004,12 @@ podssh proxy
   keeps the session; this road is for an sshd where nothing else runs.
 
   The session ends when the target closes the connection or when stdout closes;
-  both are a success. Another end is a failure (69), with the relay's line on
-  stderr, as for podssh pipe: a target that resets, or a limit of the relay. An
-  error is one line on stderr; the codes are in EXIT STATUS. Ctrl-C or SIGTERM
-  stops podssh proxy with one line: 130 or 143.
+  both are a success. Another end is a failure, with the relay's line on
+  stderr, as for podssh pipe: a target that resets, or a limit of the relay. It
+  is 69 while no byte was read from stdin or written to stdout, else 74 with
+  [cause: unavailable] on its line (see --hold-stdin in the notes of podssh
+  operator). An error is one line on stderr; the codes are in EXIT STATUS.
+  Ctrl-C or SIGTERM stops podssh proxy with one line: 130 or 143.
 
   HOST can be an IPv6 address, bare (as OpenSSH gives %h) or in brackets. In
   one word, the form is [ADDRESS]:PORT. Through the relay, see the IPv6 note of
@@ -4303,6 +4305,10 @@ podssh proxy
     --no-resume
         node://NAME: no resume, as with operator's: the session ends with its
         link, and the node keeps nothing of it after a loss.
+    --hold-stdin
+        read nothing from stdin before the far end said yes, for a caller that
+        has another way: each failure before then keeps the exit code of its
+        cause; one round trip more.
     --grant FILE
         node://NAME: a grant used once, as operator --grant takes it: one
         session, once, in the end-to-end channel.
@@ -4525,9 +4531,11 @@ podssh pipe
   road out of reach, and 77 for a refusal (of the relay, a proxy, a host key or
   a login). It is 78 for a setting that cannot be used. A read of a side that
   failed (a socket that was reset) is no end of its input: one line names the
-  side and the bytes carried before it, and the status is 69. Else the status
-  is the program's (B's when both are programs), or 128 + N for a signal. It is
-  127 for a program that is not found and 126 for one that cannot run; with
+  side and the bytes carried before it, and the status is 69. Once a byte of
+  stdin or stdout moved, each such failure is 74. Its line then names the cause
+  (see --hold-stdin in the notes of podssh operator). Else the status is the
+  program's (B's when both are programs), or 128 + N for a signal. It is 127
+  for a program that is not found and 126 for one that cannot run; with
   neither, 0. 65 for a stream of udp: that is not its framing.
 
   serial:PATH[,BAUD] opens a serial device of this host, such as /dev/ttyUSB0,
@@ -4699,6 +4707,10 @@ podssh pipe
     --no-resume
         node:, udp:node: and iroh:: no resume, as with operator's: each session
         ends with its link, and the node keeps nothing of it after a loss.
+    --hold-stdin
+        read nothing from stdin before the far end said yes, for a caller that
+        has another way: each failure before then keeps the exit code of its
+        cause; one round trip more.
     --grant FILE
         node:: a grant used once, as operator --grant takes it, for the first
         session of the side alone.
@@ -5787,23 +5799,29 @@ podssh node
   password, is refused (64). TLS alone is not the trust. Each document must be
   signed by the owner of --net-owner, its fingerprint SHA256:... or its public
   key. One of another owner, with a bad signature, or with a serial not higher
-  than the one held is refused; the copy held stays. A document that is taken
-  goes where podssh net take puts one, and each door of the node reads it at
-  once. An open session of a member that it removed ends. The node fetches it
-  once before it goes online. A fetch that fails stops the start (69) when no
-  copy from the URL is held, and a service is started again; else the copy of
-  before is read. A document of another owner, or with a bad signature, gives
-  78 there. Then it fetches it again each --net-ttl seconds (300, at least 60),
-  one fetch at a time. Each fetch is one GET through the proxy, with the trust
-  of --ca-file, 64 KiB at most, with no redirect. A fetch that fails is a line,
-  and the copy ages. Past --net-ttl and --net-stale (3600 s) the net lets
-  nobody in, and a line says so. Sessions that live go on, and the keys of
-  --allow still come in. A fetch that works opens the door again. The record of
-  the last fetch, net-url.json in the cache, names the URL by its host alone.
-  podssh status --net shows it. NetUrl and NetOwner of the settings file stand
-  in for the flags. --install writes the flags into the service. Where NetUrl
-  is the settings file's, the service reads that file alone, and does not start
-  without it. --temporary refuses the flags (64).
+  than the one held is refused; the copy held stays. A copy that is damaged, or
+  that went, is replaced by the last serial that the node saw, or a later one.
+  Another one is refused, and the line names the file that knows the serial.
+  The node goes on then, its net's door shut until a later fetch, or a member
+  that connects, brings the last one. A gateway of the net ends with 69. A
+  document that is taken goes where podssh net take puts one, and each door of
+  the node reads it at once. An open session of a member that it removed ends.
+  The node fetches it once before it goes online. A fetch that fails stops the
+  start (69) when no copy from the URL is held, and a service is started again.
+  A node that took the new binary with its sessions goes on, its net's door
+  shut until a fetch works. With a copy held, the start reads that. A document
+  of another owner, or with a bad signature, gives 78 there. Then it fetches it
+  again each --net-ttl seconds (300, at least 60), one fetch at a time. Each
+  fetch is one GET through the proxy, with the trust of --ca-file, 64 KiB at
+  most, with no redirect. A fetch that fails is a line, and the copy ages. Past
+  --net-ttl and --net-stale (3600 s) the net lets nobody in, and a line says
+  so. Sessions that live go on, and the keys of --allow still come in. A fetch
+  that works opens the door again. The record of the last fetch, net-url.json
+  in the cache, names the URL by its host alone. podssh status --net shows it.
+  NetUrl and NetOwner of the settings file stand in for the flags. --install
+  writes the flags into the service. Where NetUrl is the settings file's, the
+  service reads that file alone, and does not start without it. --temporary
+  refuses the flags (64).
 
   SIGUSR2 asks a node to take the binary now at its path, as podssh update
   leaves it, with its sessions: a node of the pair's road, with or without the
@@ -6511,8 +6529,22 @@ podssh operator
   Before the node takes the session, up to 1 MiB of stdin is kept, and sent
   then. The session ends when stdin ends or the node's TARGET closes; it exits
   0 only when the node took the session. A session cut before its end, as when
-  the TARGET's connection was reset, exits 69: the last bytes can be missing.
-  An error is one line on stderr; the codes are in EXIT STATUS.
+  the TARGET's connection was reset, exits 74: the last bytes can be missing.
+  An error is one line on stderr.
+
+  For a caller that has another way to the host: 64 to 70, 75, 77 and 78 are
+  the code of a cause. Such a code says that no byte of stdin was read, and
+  that none went to stdout. The next way then loses nothing. After the first
+  byte each failure is 74, and its line ends with the cause as one word, as
+  [cause: refused]. The words are usage, data, no_input, unavailable, session,
+  output, try_again, refused, config and failed. The first bytes of stdin go to
+  the node with this operator's proof, before the node said yes: that saves a
+  round trip. So a refusal of the node is 74 where stdin had bytes.
+  --hold-stdin reads nothing before the yes. Each failure before it then has
+  the code of its cause, for one round trip more. With --no-e2e the yes is the
+  first byte of the TARGET, or 5 s of its silence. podssh proxy and pipe have
+  the same flag and the same rule. podssh mux connect has the rule, and reads
+  stdin only once the mux took its stream.
 
   SIGHUP, SIGTERM and SIGINT (on Windows, Ctrl-C, Ctrl-Break and the close of
   the console) end the session as the end of stdin does: OpenSSH ends its
@@ -6672,6 +6704,10 @@ podssh operator
         no resume: the session ends with its link, and the node, asked so,
         keeps nothing of it after a loss; a node that does not know the ask
         keeps it as before, which a line says.
+    --hold-stdin
+        read nothing from stdin before the far end said yes, for a caller that
+        has another way: each failure before then keeps the exit code of its
+        cause; one round trip more.
     --grant FILE
         a grant used once, an OpenSSH certificate of this operator's key
         (KEY-cert.pub of ssh-keygen -s, or of podssh node --grant-to); the
@@ -6842,20 +6878,28 @@ podssh net
   its open sessions end within some seconds. It resumes none of them. The node
   says each with its key and the reason. The client sees a lost connection
   (255). No grant and no bearer lets its key in then, whoever signed it. A
-  guest who never was a member still comes in by one. A line of podssh node
+  guest who never was a member still comes in by one while the document is in
+  force. A document that ended lets no key in by a grant or a bearer. Nor does
+  a copy of podssh node --net-url that is too old. A line of podssh node
   --allow is the word of the node's own owner: it lets in a removed key too,
   and the node says so. A node of no net keeps its door as before. A node that
   its own net removed lets in nobody by the pair's token. A key of podssh node
   --allow still comes in, and so does a grant of the node's own key. podssh net
   add takes the node back. A document that ended, or one that is there and
   fails its check, lets nobody in by the net. Neither does a file that
-  PODSSH_NET names and that is not there. A net that named the node and goes
-  while it runs lets nobody in by a wider door. Its owner adds the node again,
-  then connects. So a node that must not be locked out keeps an allowlist too.
-  A node of the DERP road (podssh node --derp, or unasked with no pair) whose
-  key is a member needs no podssh node --allow: the net's members are then its
-  door alone, on each of its roads, as a DERP server lets any key send; its
-  first line says so.
+  PODSSH_NET names and that is not there. The node keeps its net as its door
+  while the document is missing. It writes the net's name, owner and serial
+  beside its key, in a file of the key's name and .net. A member that connects
+  with the net's document brings it, also where the file is damaged. The node
+  reads the document of its net and owner that names it, of the last serial
+  that it saw or a later one. Where the net names the node no more, its owner
+  adds it again, then connects. To have no net on purpose, give the node
+  PODSSH_NET=no. Or stop it, remove that file and the net's document, and start
+  it. A node that must not be locked out keeps an allowlist too. A node of the
+  DERP road (podssh node --derp, or unasked with no pair) whose key is a member
+  needs no podssh node --allow: the net's members are then its door alone, on
+  each of its roads, as a DERP server lets any key send; its first line says
+  so.
 
   podssh net rm keeps the key in the document, in its field removed, with the
   serial that removed it. So does a new KEY of a member, for the old one.
@@ -14704,9 +14748,11 @@ podssh update
   first reads the settings and the net that the node's variables name, as a
   start does. Where one cannot be read, the node goes on with its own binary,
   and its line says which and that update --rollback goes back; a restart takes
-  the new binary all the same, so put the file right before one. A node that is
-  no run of --detach, as a unit of systemd, takes it by the signal USR2. kill
-  or systemctl kill sends it to its process or its unit; until then, and after
+  the new binary all the same, so put the file right before one. A net's
+  document that is not there is no such fault where the node has a URL of its
+  net (podssh node --net-url): the new binary fetches it. A node that is no run
+  of --detach, as a unit of systemd, takes it by the signal USR2. kill or
+  systemctl kill sends it to its process or its unit; until then, and after
   --rollback, a node goes on with its own binary.
 
   Exit 0 when the binary was replaced, or there was nothing to do; 69 when
@@ -16041,9 +16087,9 @@ ENVIRONMENT
       The net's document of podssh net: the absolute path of its file, in place
       of net.doc in the cache's directory. no: the net is off; this way, no
       member's name, no node's door and no document of the end-to-end channel
-      comes from it; podssh net refuses (78). Unset, empty or yes: net.doc in
-      the cache; another word, such as a relative path, is a configuration
-      error (78), and the net is off.
+      comes from it; podssh net refuses (78). The node has the door of a node
+      of no net. Unset, empty or yes: net.doc in the cache; another word, such
+      as a relative path, is a configuration error (78), and the net is off.
   PODSSH_PAIR_MAILBOX
       The mailboxes of podssh relay pair --code and podssh relay join, and of
       podssh net invite and podssh net join, as --pair-mailbox, which wins:
@@ -16389,11 +16435,13 @@ FILES
       replaced: remove one, or add one for a new key. A file of the user that
       others cannot change. A member of the net is checked by the key that the
       net names, and its line is not written.
-  net.doc
+  net.doc, node-name.key.net
       The net's document (podssh net), in the cache, or the file of PODSSH_NET:
       one line of JSON, then the owner's signature as ssh-keygen -Y sign writes
       it, replaced whole by each document taken. A file of the user that others
-      cannot change; a node of the net reads it again for each session.
+      cannot change; a node of the net reads it again for each session. The
+      second file lies beside the node's key: the net that is the node's door,
+      with its owner and last serial.
   net-token-ID.used, FILE.token-ID.used
       The marker of each join token that this host took (podssh net join
       --token-file), in the cache, or beside the file of PODSSH_NET: the
@@ -16774,6 +16822,10 @@ EXIT STATUS
       code stays when it failed first. For podssh job start and submit and
       podssh session start, the line names what started and runs, with its ID
       or its socket. A reader that went away, as head does, is no failure.
+      podssh proxy, operator, pipe and mux connect: each failure after a byte
+      was read from stdin or written to stdout. Its line then ends with the
+      cause as one word, as [cause: refused] (see --hold-stdin in the notes of
+      podssh operator).
   75
       podssh cp and mv: the --timeout passed before the copy ended; a later try
       can work. podssh chat: the --timeout passed, or the peer talks with
@@ -17721,6 +17773,10 @@ login key is; a removed member is refused by each node that holds the newer
 document, with a grant or a bearer too (T-1372), and loses its open session
 within seconds (T-1319). A line of the node's own `--allow` wins over the
 document. A document that ended lets nobody new in by the net.
+A node keeps beside its key which net is its door, and reads the
+net's document from a member or from `--net-url`. While the document is
+missing the door stays shut, until it is there or the node's own user
+takes the net away.
 
 The net's membership opens a node's door, never its login, but one grant
 (T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy

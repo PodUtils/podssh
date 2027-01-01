@@ -11,20 +11,18 @@
 //! in place of a relay's legs (`super::tunnel`), as `podssh ssh --exit
 //! cf://HOST` carries its own.
 //!
-//! The node's verdict comes before any answer: the channel touches the
-//! plain side of the session only once the node let the operator in and
-//! reached the target, so that touch is the verdict, and a client of SOCKS
-//! or of CONNECT learns whether its target was reached, as `-D` tells.
+//! The node's verdict comes before any answer: the node says yes once it let
+//! the operator in and reached the target (`crate::channel::Yes`), so a
+//! client of SOCKS or of CONNECT learns whether its target was reached, as
+//! `-D` tells.
 
 use std::future::Future;
 use std::io::Write;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use podssh_relay::reverse::{operator, OperatorConfig, Wire};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -169,7 +167,7 @@ pub async fn open(to: &To, host: &str, port: u16) -> Result<End, Refused> {
     let (ours, theirs) = tokio::io::duplex(PIPE);
     let (sender, verdict) = oneshot::channel();
     let told: Tell = Arc::new(Mutex::new(Some(sender)));
-    let app = Told { inner: theirs, told: told.clone() };
+    let yes = channel.as_ref().map(|channel| channel.yes.clone()).unwrap_or_default();
     let quiet = to.quiet;
     let task = tokio::spawn(async move {
         let shown = format!("exit {label}");
@@ -181,8 +179,8 @@ pub async fn open(to: &To, host: &str, port: u16) -> Result<End, Refused> {
         let pin_shown = shown.clone();
         let pin_say = move |line: String| podssh_ssh::err_line!("podssh: {pin_shown}: {line}");
         let carried = match &road {
-            Road::Tunnel(tunnel) => super::tunnel::carry(tunnel, app, channel, &say, pin_say).await,
-            Road::Pair { .. } | Road::Carrier(_) => by_legs(&road, &label, app, channel, &say, pin_say).await,
+            Road::Tunnel(tunnel) => super::tunnel::carry(tunnel, theirs, channel, &say, pin_say).await,
+            Road::Pair { .. } | Road::Carrier(_) => by_legs(&road, &label, theirs, channel, &say, pin_say).await,
         };
         let carried = match carried {
             Ok(carried) => carried,
@@ -209,8 +207,16 @@ pub async fn open(to: &To, host: &str, port: u16) -> Result<End, Refused> {
         tell(&told, Err(Refused { code, line, kind }));
         judged
     });
+    let verdict = async {
+        tokio::select! {
+            biased;
+            () = yes.wait() => Ok(Ok(())),
+            refused = verdict => refused,
+        }
+    };
     match tokio::time::timeout(VERDICT_WAIT, verdict).await {
         Ok(Ok(Ok(()))) => {
+            crate::moved::answered(&yes);
             let (read, write) = tokio::io::split(ours);
             let ending = Some(Box::new(Session { task, label: to.name.clone() }) as Box<dyn Ending>);
             Ok(End { read: Box::new(read), write: Box::new(write), child: None, last_word: true, ending })
@@ -265,39 +271,6 @@ async fn by_legs<A: crate::channel::Bytes + 'static>(
         _ => crate::pairs::connect_refusal(&e, label),
     })?;
     Ok(carry_through(&config, link, leg, app, expires_ms, say, channel, pin_say).await)
-}
-
-/// The plain side of a session, which tells the verdict at its first touch:
-/// the channel reads or writes it only once the node let it in.
-struct Told<S> {
-    inner: S,
-    told: Tell,
-}
-
-impl<S> Told<S> {
-    fn touched(&self) {
-        tell(&self.told, Ok(()));
-    }
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for Told<S> {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        self.touched();
-        Pin::new(&mut self.inner).poll_read(cx, buf)
-    }
-}
-
-impl<S: AsyncWrite + Unpin> AsyncWrite for Told<S> {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<std::io::Result<usize>> {
-        self.touched();
-        Pin::new(&mut self.inner).poll_write(cx, data)
-    }
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_flush(cx)
-    }
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_shutdown(cx)
-    }
 }
 
 /// The session's task, judged at the end as `podssh operator` judges it.

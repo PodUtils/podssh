@@ -50,6 +50,16 @@ fn the_child_s_output_comes_through_and_its_status_is_the_pipe_s() {
     assert_eq!(code, 64, "{err}");
 }
 
+/// B ends while A's bytes wait unread in its socket, which then resets: that
+/// is no failure of the pipe, and B's status is the pipe's.
+#[cfg(unix)]
+#[test]
+fn a_child_that_leaves_its_input_unread_keeps_its_status() {
+    let b = "exec:sh -c 'printf out; sleep 0.5; exit 5'";
+    let (code, out, err) = pipe(&["exec:sh -c 'printf unread; cat >&2'", b]);
+    assert_eq!((code, err.trim()), (5, "out"), "{out}");
+}
+
 /// The other side's end is the end of podssh's stdout, though its stdin is
 /// still open, and what comes on stdin after it still goes: with two pipes,
 /// and with the one socket that a mux or OpenSSH gives.

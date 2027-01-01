@@ -52,7 +52,7 @@ core: the handshake, a host key that does not change, and key authentication.
    compares `key_data()`; the login name selects nothing.
 5. The verb: rows in `crates/podssh-cli/src/flags.rs:412-495` and
    `crates/podssh-cli/src/positionals.rs:8-351`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:406-408`, the manual, `docs/cli.md`,
+   `crates/podssh-cli/src/dispatch.rs:408-410`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -5953,7 +5953,7 @@ refusal names the bearer ("a bearer refused (signer)").
 - Read: `pod-e2e` sends `GRANT_REFUSED` for each proof that the node's `Redeem` refuses, a grant or a bearer
   (PodUtils/podcrates:crates/pod-e2e/src/ends.rs, `GRANT_REFUSED` and the node's verdict), and says "by a grant" for
   each proof let in (`person_of`).
-- Read: podssh's operator said the crate's words as they came (`crates/podssh-cli/src/channel.rs:246`); the bearer
+- Read: podssh's operator said the crate's words as they came (`crates/podssh-cli/src/channel.rs:193`); the bearer
   is made in `proof_of` (`crates/podssh-cli/src/bearer.rs`), so the run knows that it sent one.
 
 ## Approach
@@ -8086,7 +8086,7 @@ Read, at `8b37636d5`:
   probe of systemd (`crates/podssh-cli/src/serve.rs:341`, `crates/podssh-cli/src/serve.rs:350`); so are `--iroh` with
   a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
-  (`crates/podssh-cli/src/net/mod.rs:340`), a read that failed among them; the manual's row of 66 names "the FILE of
+  (`crates/podssh-cli/src/net/mod.rs:346`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:60`).
 - `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:232`) before it looks the pair
   up (`crates/podssh-cli/src/ssh/node.rs:239`). `reach`, the copies' road, already takes the pair first, and so do
@@ -8513,7 +8513,7 @@ cargo test -p podssh-cli --test up
 ## Correction
 
 The node's key is not one key for the host: `serve NAME` keeps it in `node-NAME.key` of the cache
-(`crates/podssh-cli/src/channel.rs:273`, `node_place`), so with no NAME there is no one file to read, and the key
+(`crates/podssh-cli/src/channel.rs:220`, `node_place`), so with no NAME there is no one file to read, and the key
 is made only at the first start. `up` therefore reads each `node-LABEL.key` of the cache, makes none, and takes the
 member whose name is LABEL and whose key is the file's (`crates/podssh-cli/src/up_name.rs`). The refusal with no
 match shows the hex of up to three keys found (64 digits each), or says that the host has no key yet and that
@@ -8744,7 +8744,7 @@ whose peer never answers never fails, so the next road is never tried, and the u
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/derp.rs:262-361`: `connect` joins the SSH client with `derp::client::carry_heard` of
+- `crates/podssh-cli/src/ssh/derp.rs:262-362`: `connect` joins the SSH client with `derp::client::carry_heard` of
   `pod-derp` (a taken crate) and has no bound of its own on the first word from the node.
 
 ## Approach

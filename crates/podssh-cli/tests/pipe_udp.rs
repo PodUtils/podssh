@@ -200,8 +200,9 @@ fn datagrams_on_stdin_and_stdout_reach_a_udp_target_through_a_node() {
         .unwrap();
     child.stdin.take().unwrap().write_all(b"\xff\xffnot a datagram").unwrap();
     let (code, err) = finished(child);
-    assert_eq!(code, 65, "{err}");
-    assert!(err.contains("65535"), "{err}");
+    // Bytes of stdin went, so the line has the cause.
+    assert_eq!(code, 74, "{err}");
+    assert!(err.contains("65535") && err.contains("[cause: data]"), "{err}");
 }
 
 /// A program on a datagram socketpair: each send is one datagram at the

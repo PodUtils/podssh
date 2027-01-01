@@ -347,7 +347,7 @@ fn standin_server(code: u16) -> (u16, std::thread::JoinHandle<String>) {
 
 #[test]
 fn a_server_s_frames_come_as_bytes_and_its_close_ends_the_pipe_with_its_code() {
-    for (code, exit) in [(4000u16, 69), (1000, 0)] {
+    for (code, exit) in [(4000u16, 74), (1000, 0)] {
         let (port, server) = standin_server(code);
         let mut client = spawn(podssh(&["stdio", &format!("ws://127.0.0.1:{port}/q?secret=SECRET")]));
         let (out, err) = (collect(client.0.stdout.take().unwrap()), collect(client.0.stderr.take().unwrap()));

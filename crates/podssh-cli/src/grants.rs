@@ -116,7 +116,7 @@ pub fn node(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
 /// `allow`: the node's own key issues them, and a key of `allow` or a
 /// member of the net may, for what it may reach itself.
 pub fn door(label: &str, me: PublicKey, allow: Option<PathBuf>) -> Option<Arc<Redeem>> {
-    let (own, netted) = (allow.clone(), crate::net::admit::Netted::of(&me));
+    let (own, netted) = (allow.clone(), crate::net::netted::Netted::of(&me));
     let (issuers, revoked) = (issuers(me, allow), REVOKED.get().cloned());
     let door = Door { node: me, issuers, spent: spent_of(label), revoked, longest: grant::LONGEST };
     // An exit's grant (T-721): its own issuers, the same record of each use.

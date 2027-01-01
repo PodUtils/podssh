@@ -45,6 +45,8 @@ pub struct OperatorArgs {
     /// `--no-resume`: the session ends with its link, which the node is
     /// asked for (T-612).
     pub no_resume: bool,
+    /// `--hold-stdin`: nothing of stdin is read before the node said yes.
+    pub hold_stdin: bool,
     /// `--ConnectTimeout SECONDS`, the bound on the session's open, unparsed
     /// (T-589).
     pub connect_timeout: Option<String>,
@@ -76,6 +78,7 @@ impl OperatorArgs {
             no_e2e: m.get_flag("no-e2e"),
             resume_deadline: get("resume-deadline"),
             no_resume: m.get_flag("no-resume"),
+            hold_stdin: m.get_flag("hold-stdin"),
             connect_timeout: get("ConnectTimeout"),
             timeout: get("timeout"),
             carrier: get("carrier"),
@@ -102,13 +105,15 @@ fn many(m: &clap::ArgMatches, id: &str) -> Vec<String> {
 
 /// Run the verb; returns the process exit code.
 pub fn run_operator(args: &OperatorArgs, err: &mut dyn Write) -> i32 {
-    run_as(args, "operator", err)
+    let code = run_as(args, "operator", err);
+    crate::moved::settled("operator", code, err)
 }
 
 /// The pipe of `args` to its node, on the pair's road or on a carrier
 /// (T-595), for `operator` and for `proxy node://NAME`, each line naming
 /// `verb`.
 pub(crate) fn run_as(args: &OperatorArgs, verb: &'static str, err: &mut dyn Write) -> i32 {
+    crate::moved::hold(args.hold_stdin);
     // The hosts of Cloudflare Access on the pair's road (T-718).
     if let Err(refusal) = crate::access::take_flags(&args.access_hosts) {
         return refusal.report(verb, err);
@@ -170,7 +175,8 @@ pub(crate) fn to_node(args: &OperatorArgs, verb: &'static str, err: &mut dyn Wri
     // which never reaches stdout (T-1023).
     let preamble = channel.is_none().then(|| Arc::new(AtomicBool::new(false)));
     let stdout = crate::e2e_seen::Watched::new(crate::flushing::stdout(), preamble.clone());
-    let io = tokio::io::join(tokio::io::stdin(), stdout);
+    crate::moved::far(channel.as_ref());
+    let io = tokio::io::join(crate::moved::stdin(), stdout);
     // stdout carries the session's bytes alone: each line goes to stderr.
     let say = |line: Line| {
         if let Line::Always(text) = line {
@@ -197,13 +203,15 @@ pub(crate) fn to_node(args: &OperatorArgs, verb: &'static str, err: &mut dyn Wri
     // has ended, so it is not waited for.
     runtime.shutdown_background();
     if preamble.is_some_and(|seen| seen.load(Ordering::SeqCst)) {
-        let _ = writeln!(err, "podssh {verb}: {label}: {}", crate::e2e_seen::WORDS);
-        return Fault::SessionFault.code();
+        let (code, why) = crate::moved::judged(Fault::SessionFault.code(), crate::e2e_seen::WORDS.to_string());
+        let _ = writeln!(err, "podssh {verb}: {label}: {why}");
+        return code;
     }
     match ran {
         Ok(carried) => match judged(&label, &carried) {
             None => 0,
             Some((code, why)) => {
+                let (code, why) = crate::moved::judged(code, why);
                 let _ = writeln!(err, "podssh {verb}: {label}: {why}");
                 code
             }

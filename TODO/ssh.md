@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8790-8987`
+   so that only the notes change. No document changes: `docs/cli.md:8791-8988`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -279,7 +279,7 @@ Read:
    that a failure reached: the handshake, the authentication, the session
    request sent, or data moved. Keep the exit codes of OpenSSH.
 2. In `connect_and_run` (`crates/podssh-cli/src/ssh/mod.rs`, lines 99-126 at `97146aa`, which
-   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:186-252`), open a
+   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:187-253`), open a
    new relay session and run again only when the failure came before the
    session request, and before `-W` read a byte of stdin.
 3. Decide by the close, with the classification of T-024. The link from the
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8790-8987` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8791-8988` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1376,7 +1376,7 @@ runs: with no user database entry, OpenSSH's programs stop at once
    (`crates/podssh-cli/src/flags.rs:416-495`), in
    `crates/podssh-cli/src/positionals.rs` and in `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-152`); `docs/cli.md`;
-   "Nothing listens" in `SECURITY.md:299-334`; `docs/STATUS.md`.
+   "Nothing listens" in `SECURITY.md:303-338`; `docs/STATUS.md`.
 
 ## Decision
 
@@ -1538,7 +1538,7 @@ Read:
 2. Preferred change: wrap the direct stream in a writer that fails a write
    that makes no progress for 60 s, with the constant of the relay leg
    (`crates/podssh-ws/src/client.rs:49-50`). Only
-   `crates/podssh-cli/src/ssh/transport.rs:313-366` changes, and both roads behave
+   `crates/podssh-cli/src/ssh/transport.rs:314-367` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
    `crates/podssh-ssh/src/run_config.rs:73`. russh resets that timer only in a loop
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8979-8984`). A person who types slowly must not meet a limit
+  `docs/cli.md:8980-8985`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:181-182`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:9014-9016` asks for a limit on the whole operation.
+   `docs/cli.md:9015-9017` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -3312,7 +3312,7 @@ hop's answer with no limit.
   came, and nothing of an SSH server answered on it within 60 s. A hop with no `direct-tcpip`
   refuses the open, and podssh names that at once.
 - Read: `--direct` marks the first byte that comes through a proxy, and a failure with none heard
-  names the proxy (`crates/podssh-cli/src/ssh/transport.rs:107-133`, T-317); a hop's channel has no
+  names the proxy (`crates/podssh-cli/src/ssh/transport.rs:108-134`, T-317); a hop's channel has no
   such mark.
 
 ## Approach
@@ -4096,7 +4096,7 @@ The draft's calls (2026-11-02), where the Approach left a choice:
   multicast address takes a zone too, and the resolver is the judge of the rest. Through
   `HTTPS_PROXY` the zone goes in the `CONNECT` as before, for the proxy to refuse.
 - `pipe`'s `tcp:` and the target of `ssh:` keep the relay's rule of their parser
-  (`crates/podssh-cli/src/proxy.rs:381`, before anything starts), so `tcp:` takes no zone; the hops
+  (`crates/podssh-cli/src/proxy.rs:384`, before anything starts), so `tcp:` takes no zone; the hops
   of `ssh:` get the new check, through the resolve of `podssh ssh`. Lost: a zone for `tcp:` too:
   that parser is `podssh proxy`'s as well, whose target the relay dials.
 - A host in a refusal is shown as it is typed when each of its characters prints as itself, else
@@ -4250,10 +4250,10 @@ A defect: `ssh node://` is the documented way to log in to a node.
   names no byte, no version line and no step (`crates/podssh-ssh/src/run.rs`, lines 395-403 at
   `3bb42ea`).
 - Read: `ssh node://` carries SSH with `carry_keeping`: the layer's settings of `ssh`, which name
-  `keep.v1` (`crates/podssh-cli/src/layered.rs:229`), the far end's shells learned and its
-  silence watched (`:271-277`), and the SSH client and the carriage joined in one task
+  `keep.v1` (`crates/podssh-cli/src/layered.rs:232`), the far end's shells learned and its
+  silence watched (`:269-275`), and the SSH client and the carriage joined in one task
   (`crates/podssh-cli/src/ssh/node.rs:359-365`); `operator` carries with `carry_through`, with
-  none of these (`crates/podssh-cli/src/operator.rs:192-193`). These are the client's differences
+  none of these (`crates/podssh-cli/src/operator.rs:198-199`). These are the client's differences
   between the run that stopped and the one that worked; which one stopped it is not known.
 - Read: the tester's lines show the layer's session open and its features (`replay.v1`,
   `heartbeat.v1`, `move.v1`), so the relay, the pair and the layer's handshake worked; a roost
@@ -4261,7 +4261,7 @@ A defect: `ssh node://` is the documented way to log in to a node.
   (`crates/podssh-cli/src/man/notes_pair.rs:40-42`), so the node had sshd's line.
 - Read: no test runs `ssh node://` with a client on Windows: `relay-live.yml` runs `node_live` on
   Linux alone (`.github/workflows/relay-live.yml:35`), and `node_live`'s `ssh_to_a_node`
-  (`crates/podssh-cli/tests/node_live.rs:141-142`) serves railway.new:22 where no sshd runs, so a
+  (`crates/podssh-cli/tests/node_live.rs:146-147`) serves railway.new:22 where no sshd runs, so a
   Windows runner can run it.
 - Read: since `35a0d19`, T-460, T-462 and T-505 changed `crates/podssh-ssh/src/run.rs`, none for
   this case; not reproduced on `main`.
@@ -4356,7 +4356,7 @@ Read on 2026-11-03 by the drafting agent, at `e176606` (the tree of `3bb42ea` wi
   no `BatchMode`; OpenSSH through `operator` asks under its own known_hosts, which knew the node or
   was told not to ask (the issue does not say which). `node_live`'s `ssh_to_a_node` passes
   `StrictHostKeyChecking=accept-new` and `BatchMode=yes`
-  (`crates/podssh-cli/tests/node_live.rs:188-192`), so no test met the question. Not reproduced
+  (`crates/podssh-cli/tests/node_live.rs:193-197`), so no test met the question. Not reproduced
   here: the run of item 1 confirms it.
 - On `main`, `ssh node://NAME` with a good pair goes through the race of the roads
   (`crates/podssh-cli/src/ssh/node_roads.rs:217-223`, moved from `ssh/mod.rs` by T-531 and to `node_roads.rs` by T-551), not through `node::connect`, as the transit road is
@@ -6550,7 +6550,7 @@ fallback after the relay dials that family alone.
 ## Approach
 
 `--direct` keeps the family: the road of `Transport::Direct` dials through `after::dial` when `-4` or `-6` is given
-(`crates/podssh-cli/src/ssh/transport.rs:333`), so one rule serves both roads. An address of the other family is
+(`crates/podssh-cli/src/ssh/transport.rs:334`), so one rule serves both roads. An address of the other family is
 refused before anything connects (64), as the relay road refuses it. The flags' help says so; "yet" goes.
 
 ## Decision
@@ -6743,7 +6743,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:105`,
   `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:322`,
-  `crates/podssh-cli/src/ssh/transport.rs:361`); `run_words::describe` wrote `{kind:?}`
+  `crates/podssh-cli/src/ssh/transport.rs:362`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
 ## Approach

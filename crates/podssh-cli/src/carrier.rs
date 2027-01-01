@@ -306,6 +306,7 @@ pub(crate) fn operator(args: &OperatorArgs, verb: &'static str, err: &mut dyn Wr
         Ok(carried) => match judged(&carried) {
             None => 0,
             Some((code, why)) => {
+                let (code, why) = crate::moved::judged(code, why);
                 let _ = writeln!(err, "podssh {verb}: {label}: {why}");
                 code
             }
@@ -329,7 +330,8 @@ async fn carry(
     crate::connect_bound::step("the node did not answer ready");
     // OpenSSH ends its ProxyCommand with SIGHUP (T-586).
     crate::hangup::take(crate::hangup::Which::All);
-    let io = tokio::io::join(tokio::io::stdin(), crate::flushing::stdout());
+    crate::moved::far(channel.as_ref());
+    let io = tokio::io::join(crate::moved::stdin(), crate::flushing::stdout());
     let shown = label.to_string();
     let pin_say = move |line: String| podssh_ssh::err_line!("podssh {verb}: {shown}: {line}");
     Ok(crate::layered::carry_through(&config, link, first, io, None, say, channel, pin_say).await)

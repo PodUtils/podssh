@@ -21,8 +21,8 @@ use podssh_relay::relay::{self, Relay};
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::reverse::{self, Layered, NodeConfig, Wire};
 use podssh_relay::session::keep::Keeper;
+use podssh_relay::session::pipe::Pipe;
 use podssh_ws::Trust;
-use tokio::io::DuplexStream;
 use tokio::sync::Notify;
 
 use crate::exitmap::Fault;
@@ -183,7 +183,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // Nobody is at the far end of an upgrade to ask (T-638).
     let node = podssh_relay::e2e::node(Arc::new(key.identity), Arc::new(admit), say.clone(), None, None);
     let settings = crate::layered::settings();
-    let keeper: Arc<Keeper<DuplexStream>> =
+    let keeper: Arc<Keeper<Pipe>> =
         Arc::new(Keeper::new(settings.resume_deadline).with_tell(podssh_relay::session::budget::told()));
     let tcp = reverse::tcp::handler(target.host.clone(), target.port, DIAL_LIMIT, true);
     let budget = reverse::layered::NODE_BUDGET;
@@ -264,7 +264,7 @@ async fn sshd(candidates: &[Route], label: &str, err: &mut dyn Write) -> Option<
 
 /// Until the node's last session ends, or [`IDLE_LIMIT`] passes with none:
 /// a session kept for a resume counts until its deadline.
-async fn idle(keeper: &Keeper<DuplexStream>) {
+async fn idle(keeper: &Keeper<Pipe>) {
     let started = Instant::now();
     let mut seen = false;
     loop {

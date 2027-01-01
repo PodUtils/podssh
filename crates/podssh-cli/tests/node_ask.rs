@@ -170,11 +170,13 @@ mod pty {
     }
 
     #[test]
-    fn a_no_at_the_node_s_terminal_refuses_the_operator_with_77() {
+    fn a_no_at_the_node_s_terminal_refuses_the_operator() {
         let home = scratch("ask-no");
         let _scratch = Scratch(home.clone());
         let (gave, node) = ask(&home, b"n\r");
-        assert_eq!(gave.code, Some(77), "{}\n{node}", gave.err);
+        // Its first bytes went with its proof, so the line has the cause.
+        assert_eq!(gave.code, Some(74), "{}\n{node}", gave.err);
+        assert!(gave.err.contains("[cause: refused]"), "{}", gave.err);
         assert!(gave.out.is_empty(), "no byte of TARGET: {:?}", gave.out);
         assert!(gave.err.contains("refused this client's key"), "{}", gave.err);
         assert!(node.contains("the node's person said no; the no stands 15 s"), "{node}");

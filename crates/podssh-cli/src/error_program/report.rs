@@ -1,6 +1,7 @@
 //! The report that the program of `PODSSH_ERROR_PROGRAM` gets (T-195): one
 //! JSON object with the form's number, podssh's version, the system, the
-//! command, the exit code, podssh's last messages, and the relay host with
+//! command, the exit code, the word of the cause of a byte pipe's failure
+//! (`crate::moved`), podssh's last messages, and the relay host with
 //! its close. Never a token, a proxy URL or its password, a key, the
 //! environment, the command line as typed, or a byte of a session: the
 //! messages are podssh's own (`podssh_ssh::said`), and each goes through
@@ -43,6 +44,7 @@ pub fn object(verb: Option<&str>, code: i32, said: &[String]) -> Value {
         "arch": std::env::consts::ARCH,
         "verb": verb,
         "exit": code,
+        "cause": crate::moved::cause(),
         "messages": messages,
         "relay": relay(&secrets),
     })

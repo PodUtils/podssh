@@ -51,18 +51,20 @@ where
     // no shell, so the offer changes nothing of it. The edge keeps no bound
     // of the pair's relay (T-443).
     let settings = layered::ssh_settings().off_the_pair();
-    let client = greeted.start(Ask::New, settings, &mut OsEntropy).await.map_err(|e| {
-        format!("the far end greets with the resumable layer, but its handshake failed: {}", podssh_ws::text::said(&e))
-    })?;
-    crate::no_resume::found_lines(client.found()).iter().for_each(|l| log.verbose(&format!("{shown}: {l}")));
-    layered::learn(client.found(), &shared.offer);
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let me = channel.as_ref().map(|c| c.identity.clone());
     let pin_say = {
         let (log, shown) = (log.clone(), shown.clone());
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
-    let (app, session) = crate::channel::around(layer_end, channel, pin_say);
+    // The channel first: its first message goes with the opening of the layer.
+    let crate::channel::Ends { stream: app, first, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
+    let client = greeted.start_early(Ask::New, settings, &mut OsEntropy, &first).await.map_err(|e| {
+        format!("the far end greets with the resumable layer, but its handshake failed: {}", podssh_ws::text::said(&e))
+    })?;
+    crate::no_resume::found_lines(client.found()).iter().for_each(|l| log.verbose(&format!("{shown}: {l}")));
+    layered::learn(client.found(), &shared.offer);
     let layer = Carriage::spawn(async move {
         let client = carriage::begins(layered::heard(client, &shared.silence), &settings);
         let say = |line: Line| match line {
@@ -199,7 +201,12 @@ mod tests {
     }
 
     fn operator(node: PublicKey) -> Operator {
-        Operator { identity: Arc::new(Identity::from_seed(&[1; 32])), expect: Expect::Ticket(node), route: None }
+        Operator {
+            identity: Arc::new(Identity::from_seed(&[1; 32])),
+            expect: Expect::Ticket(node),
+            route: None,
+            yes: Arc::default(),
+        }
     }
 
     fn log_file(name: &str) -> (std::path::PathBuf, Arc<Log>) {

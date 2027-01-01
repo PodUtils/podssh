@@ -325,7 +325,8 @@ pub(super) async fn connect(
         let (log, shown) = (log.clone(), shown.clone());
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
-    let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
+    let crate::channel::Ends { stream: layer_app, first: message, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
     let session = async move {
         match session {
             Some(session) => session.await.err(),
@@ -336,7 +337,7 @@ pub(super) async fn connect(
     // end, the layer sends `CLOSE` on the link that it has.
     let (code, carried, failed) = tokio::join!(
         Box::pin(podssh_ssh::run(ssh_end, opts, None, log.clone())),
-        Box::pin(wait::carry(&dialer, first, layer_app, settings, note, hearing)),
+        Box::pin(wait::carry(&dialer, first, (layer_app, &message), settings, note, hearing)),
         session
     );
     if let Some(server) = dialer.server().await {
@@ -401,7 +402,8 @@ pub(crate) async fn reach(
         let (log, shown) = (log.clone(), shown.clone());
         move |line: String| log.info(&format!("{shown}: {line}"))
     };
-    let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
+    let crate::channel::Ends { stream: layer_app, first: message, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
     let (log, task_shown) = (log.clone(), shown.clone());
     let layer = super::transport::Carriage::spawn(async move {
         let say = |line: Line| match line {
@@ -420,7 +422,7 @@ pub(crate) async fn reach(
                 None => None,
             }
         };
-        let carry = wait::carry(&dialer, first, layer_app, settings, note, Arc::new(Hearing::default()));
+        let carry = wait::carry(&dialer, first, (layer_app, &message), settings, note, Arc::new(Hearing::default()));
         let (carried, failed) = tokio::join!(Box::pin(carry), session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, me.as_deref())) {
             log.error(&format!("{task_shown}: {why}"));

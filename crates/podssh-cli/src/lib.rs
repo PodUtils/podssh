@@ -34,8 +34,7 @@ pub mod acme;
 pub mod agent;
 // A bearer of --bearer (T-834): a client's signer and mint, a node's check.
 pub mod bearer;
-// `--carrier ADDR`: the node's road over a stream that exists already, and
-// the relay role's side of it in its client (T-595).
+// `--carrier ADDR`: the node's road over a stream that is there already, and the role's side of it (T-595).
 pub mod carrier;
 // `--carrier s3:FILE`: a bucket of the S3 API as that stream (T-725).
 pub mod carrier_bucket;
@@ -89,8 +88,9 @@ mod cover_choice;
 mod h2_choice;
 // The HTTP/2 road that podssh dials itself, to send the shape (T-763).
 pub mod h2_road;
-// stdout whose each write is out when it returns.
+// What a byte pipe says of a failure once bytes moved; stdout whose each write is out when it returns.
 pub mod flushing;
+pub mod moved;
 // The channel's preamble met by an operator of --no-e2e (T-1023).
 pub mod e2e_seen;
 // The channel's key or failure of the road that verify-access checks (T-1077).

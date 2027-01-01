@@ -79,9 +79,8 @@ fn add_flag(cmd: Command, row: &'static FlagRow, keep_each: bool) -> Command {
     // `unknown flag '--verbose'`, which is a flag that is not unknown, only
     // repeated.
     //
-    // A counted flag declares **no** argument value (`flags.rs`: `-v` and `-q`
-    // are the two rows with `arg: None` and a counted spelling), and the `None`
-    // arm below is where they are matched.
+    // A counted flag declares **no** argument value (`flags.rs`: `-v` and `-q`, with `arg: None`), and
+    // the `None` arm below is where they are matched.
     arg = match row.arg {
         // `ssh` keeps each value of a repeated flag, and `ssh::args` picks one
         // the way OpenSSH does, or refuses the repeat.
@@ -311,6 +310,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
             turn: crate::turn::Flags { url: get("turn"), auth_file: get("turn-auth-file") },
             exit: crate::exit::Flags { name: get("exit"), client_key: get("client-key") },
             idle_warn: get("idle-warn"),
+            hold_stdin: matches.get_flag("hold-stdin"),
             node: crate::proxy_node::Flags::from_matches(&matches),
             connect_timeout: get("ConnectTimeout"),
             timeout: get("timeout"),
@@ -343,6 +343,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
             proxy_auth_file: get("proxy-auth-file"),
             cover: get("cover"),
             raw_upgrade: matches.get_flag("raw-upgrade"),
+            hold_stdin: matches.get_flag("hold-stdin"),
             timeout: get("timeout"),
             refused,
         }));

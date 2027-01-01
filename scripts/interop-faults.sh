@@ -267,8 +267,8 @@ case $first in *"$want"*) named=yes ;; *) named=no ;; esac
 env -u SSH_AUTH_SOCK -u https_proxy -u HTTPS_PROXY HOME="$W" "$BIN" proxy --relay-host "relay-cap.test:$(port cap)" \
     --relay-addr "$PINS" --ca-file "$FK/ca.pem" 127.0.0.1 2201 </dev/null >"$FK/out" 2>"$FK/err"
 rc=$?
-[ "$rc" = 69 ] && grep -q "1009 session byte cap" "$FK/err" \
-    && ok faults.close_1009.podssh_proxy "podssh proxy, closed with 1009: exit 69 with the relay's reason" \
+[ "$rc" = 74 ] && grep -q "1009 session byte cap" "$FK/err" && grep -q "\[cause: unavailable\]$" "$FK/err" \
+    && ok faults.close_1009.podssh_proxy "podssh proxy, closed with 1009 after bytes: exit 74 with the relay's reason and the cause" \
     || bad faults.close_1009.podssh_proxy "podssh proxy and 1009: exit $rc" "$FK/err"
 
 start=$(date +%s)

@@ -256,10 +256,14 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
-            vec![crate::net::store::FILE.to_string()],
+            vec![
+                crate::net::store::FILE.to_string(),
+                format!("{}{}", podssh_relay::identity::file::node_file("NAME"), crate::net::latch::SUFFIX),
+            ],
             "The net's document (podssh net), in the cache, or the file of PODSSH_NET: one line of JSON, \
              then the owner's signature as ssh-keygen -Y sign writes it, replaced whole by each document taken. \
-             A file of the user that others cannot change; a node of the net reads it again for each session."
+             A file of the user that others cannot change; a node of the net reads it again for each session. The \
+             second file lies beside the node's key: the net that is the node's door, with its owner and last serial."
                 .to_string(),
         ),
         (

@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use podssh_relay::pair::Pair;
 use podssh_relay::session::keep::Keeper;
+use podssh_relay::session::pipe::Pipe;
 use podssh_relay::smee::far;
-use tokio::io::DuplexStream;
 
 use crate::node_expiry::Say;
 
@@ -49,12 +49,12 @@ pub(crate) async fn alongside<P, O, F>(
     mut pair_road: P,
     road: Option<Road>,
     open: O,
-    keeper: Arc<Keeper<DuplexStream>>,
+    keeper: Arc<Keeper<Pipe>>,
 ) -> P::Output
 where
     P: Future + Unpin,
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     let Some(road) = road else { return pair_road.await };
     let (settings, budget) = (crate::layered::settings(), podssh_relay::reverse::layered::NODE_BUDGET);

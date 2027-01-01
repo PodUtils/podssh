@@ -721,7 +721,7 @@ socks5:// is not supported; podssh speaks HTTP CONNECT to an http:// proxy"
 `HTTPS_PROXY`, `all_proxy` and `ALL_PROXY` (lines 163 and 184), and parses the first that is set
 (line 192). `dial` makes the error `DialError::BadProxy` (line 232), which stops the failover at
 once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in `podssh proxy`
-(`crates/podssh-cli/src/proxy.rs:487`). `doctor` reports it as `FAIL`
+(`crates/podssh-cli/src/proxy.rs:491`). `doctor` reports it as `FAIL`
 (`crates/podssh-cli/src/doctor/net.rs`, lines 101-107). Two tests assert the refusal:
 `crates/podssh-cli/tests/doctor.rs`, lines 144-153, and `PodUtils/podssh:crates/podssh-ws/tests/dial.rs`, lines
 50-58.
@@ -740,7 +740,7 @@ once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in
    order (pinned, system, DNS over HTTPS), and try once with the address.
 4. Map each answer to the HTTP case that `another_host_may_help`
    (`PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`) and the exit codes of `podssh proxy`
-   (`crates/podssh-cli/src/proxy.rs:481-496`) already treat: a refused user or password as 407
+   (`crates/podssh-cli/src/proxy.rs:485-500`) already treat: a refused user or password as 407
    (the same for each host: stop); 0x02 (not allowed) as 403; 0x03, 0x04 and 0x05 as 502.
 5. Credentials never in output: `Display` shows the host and port only (now
    `PodUtils/podssh:crates/podssh-ws/src/proxy.rs:70-75`).
@@ -3312,7 +3312,7 @@ and a local Unix socket of frames. podssh has the roads and the layer, and no co
 
 ## Premise
 
-- Read: the commands do not include `link` (`crates/podssh-cli/src/dispatch.rs:172-261` lists them, and
+- Read: the commands do not include `link` (`crates/podssh-cli/src/dispatch.rs:174-263` lists them, and
   AGENTS.md section 1 names none).
 - Read: the layer is podssh's own wire with a relay's resume (`crates/podssh-relay/src/session/`); the
   contract of the held link is podcrates T-110 (`pod-session`) and the wire document T-120.
@@ -4756,10 +4756,10 @@ podssh says the lines in its own words, where it already maps `pod-relay`'s (`cr
    HTML (its title), which would still be the proxy's words in a line of podssh's.
 3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:50`): the forwarders' fallback
    (`crates/podssh-cli/src/forwarder/fallback.rs:90`), `pipe`'s gateway status
-   (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:490`).
+   (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:494`).
    The layer's lines of a link take podssh's words too (`crates/podssh-relay/src/forward_layer.rs:10`).
 4. The lines of the WebSocket road wait for the HTTP road in `proxy` and `pipe`
-   (`crates/podssh-cli/src/http_road.rs:154`): said where the road does not apply or fails, unsaid where it carries
+   (`crates/podssh-cli/src/http_road.rs:155`): said where the road does not apply or fails, unsaid where it carries
    the session. `ssh` says them at its end already. `doctor`'s forward line is `open::words`, so it says the way's.
 
 The ask of the main session's COORD issue `(to podcrates)`: in `pod-ws`, `is_policy_refusal` takes the relay's own
@@ -4777,7 +4777,7 @@ by hand, the tester's refusing proxy.
 
 The table is `podssh-relay`'s (`each_refusal_is_said_by_its_source_and_no_html_is_echoed`,
 `crates/podssh-relay/src/open_way_tests.rs:23`), where podssh maps `pod-relay`'s lines for each command. Read at the
-code, `ssh` tries the HTTP road after the relay hosts (`crates/podssh-cli/src/ssh/transport.rs:264`); why the
+code, `ssh` tries the HTTP road after the relay hosts (`crates/podssh-cli/src/ssh/transport.rs:265`); why the
 tester's `ssh` still ended 255 is not known from the code, and the run by hand says it.
 
 ## Done

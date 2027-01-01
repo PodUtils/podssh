@@ -52,7 +52,7 @@ Read on 2026-12-31; the next session may resume on another host.
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.101.0` (taken 2026-12-31, T-684;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.102.0` (taken 2027-01-01, T-684;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -119,7 +119,7 @@ Finish each entry, close it in place, update this page in the same commit, then 
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
 
-After fixing a red gate or a test that fails at random, finish the jump and its measurements (T-1444 to T-1449), then the Windows network change and wake (T-1434), then the dial cap (T-1436).
+After fixing a red gate or a test that fails at random, take the Windows network change and wake (T-1434), then the dial cap (T-1436).
 Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below. Check the busy restart (T-1450) before the release.
 
 1. With the release: the image's attestation (T-1393) and the sums (T-1424). Before it: bulk beside commands (T-1340).
@@ -139,7 +139,7 @@ and a copy of 1 GB, on two guests.
 
 1. Copies between two machines, with resume (T-1425, with T-1309 and T-1311).
 2. `job` in the place of ToolKit's own (T-1306, T-1305).
-3. The default backend: `mux exec -t`, `KnownHostsCommand`, an `exec:` road in a file (T-1352, T-1351,
+3. The default backend: `mux exec -t`, an `exec:` road in a file (T-1352,
    T-1300), with one document of what this podssh can do (T-1427) and one line for each failure (T-1364).
 4. A server from a roster, and a key taken away with no signal (T-1432, T-1431).
 5. The way in with no helper process (T-1358), and what an `exec:` road tells (T-1429, T-1442).

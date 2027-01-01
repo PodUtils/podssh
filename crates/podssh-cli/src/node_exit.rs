@@ -124,19 +124,32 @@ pub(crate) fn asked() -> bool {
 }
 
 /// The exit's line as the node `label` starts, once its key `me` is
-/// loaded, or why it cannot be one (78): a member of a net in force that
+/// loaded, or why it cannot be one (78, and 69 where the net's document
+/// went): a member of a net in force that
 /// gives it the role `exit`. Each road calls it.
 pub(crate) fn ready(label: &str, me: &PublicKey) -> Result<(), Refusal> {
     let Some(plan) = PLAN.get() else { return Ok(()) };
     let (line, listed) = match crate::net::admit::exit_ready(me) {
         Ok(ready) => ready,
-        // A service goes on with its other roads: each session of the exit
+        // A service, a node that waits for its net's later document, and one that
+        // holds sessions which it took over go on: each session of the exit
         // asks the net again, and is refused until it lets it out (T-1412).
-        Err(why) if crate::node_install::env::service() => {
+        Err(why)
+            if crate::node_install::env::service() || crate::net::remote::waits() || crate::node_upgrade::took() =>
+        {
             podssh_ssh::err_line!("podssh node: {label}: --exit: {why}; until then the exit lets nobody out");
             return Ok(());
         }
-        Err(why) => return Err(Refusal::config(format!("--exit: {why}"))),
+        // A document that went can come back; no start brings back another.
+        Err(why) => {
+            let gone = crate::net::netted::gone(me).filter(|_| !matches!(crate::net::store::held(), Ok(Some(_))));
+            return Err(match gone {
+                Some(gone) => {
+                    Refusal { message: format!("--exit: {gone}"), code: crate::exitmap::sysexits::EX_UNAVAILABLE }
+                }
+                None => Refusal::config(format!("--exit: {why}")),
+            });
+        }
     };
     let dialled = dialled(plan);
     let ranges: Vec<&str> = dialled.iter().map(|(word, _)| word.as_str()).collect();

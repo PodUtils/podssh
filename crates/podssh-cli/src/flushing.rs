@@ -24,9 +24,12 @@ impl<W> Flushing<W> {
 }
 
 /// stdout, each write of which is out of the process when it returns.
-pub fn stdout() -> Flushing<tokio::io::Stdout> {
-    Flushing::new(tokio::io::stdout())
+pub fn stdout() -> Flushing<Stdout> {
+    Flushing::new(crate::moved::Counted::new(tokio::io::stdout()))
 }
+
+/// stdout, whose first byte a byte pipe counts.
+pub type Stdout = crate::moved::Counted<tokio::io::Stdout>;
 
 impl<W: AsyncWrite + Unpin> AsyncWrite for Flushing<W> {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {

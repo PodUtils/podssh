@@ -63,7 +63,7 @@ commits of `b6-start-repair` after `21c206177`.
 | Who | What |
 | --- | --- |
 | The owner | The question of rule 2 (`TODO/PROGRESS.md`); the owner's word that podssh is stable (T-687) |
-| PodUtils/podcrates | A wake of the waits of a node after its network came back (T-1414). `v0.101.0` is out (T-1419): it has no adoption patch |
+| PodUtils/podcrates | A wake of the waits of a node after its network came back (T-1414). `v0.102.0` is the newest: it has no adoption patch |
 | dot-bridge | It builds podssh in, off by default, and waits for the mux for programs: T-1349 and T-1383 to T-1386 |
 | A user | Pins each node with `--derp-server` and tests it over DERP alone after a restart |
 
@@ -116,7 +116,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.101.0"` (taken 2026-12-31, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.102.0"` (taken 2027-01-01, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,

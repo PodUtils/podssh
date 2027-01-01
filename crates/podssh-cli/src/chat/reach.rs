@@ -90,7 +90,8 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
             Err(Stop::Refused(refusal)) => return run::refused(refusal.code, refusal.message, lines, out).await,
         };
         let (app, chat) = tokio::io::duplex(PIPE);
-        let channel = Some(Operator { identity: identity.clone(), expect: expect.clone(), route: None });
+        let channel =
+            Some(Operator { identity: identity.clone(), expect: expect.clone(), route: None, yes: Arc::default() });
         let shown = label.clone();
         let say = move |line: Line| {
             if let Line::Always(text) = line {

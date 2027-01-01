@@ -172,7 +172,7 @@ pub async fn client(
         }
     };
     let (a, b) = if listener_is_a { (ws, other) } else { (other, ws) };
-    let code = super::report(pump::pump(a, b).await, &prefix, &mut err).await;
+    let code = super::report_client(pump::pump(a, b).await, &prefix, &mut err).await;
     if code != 0 {
         let _ = writeln!(err, "{prefix}: ended with {code}");
     }

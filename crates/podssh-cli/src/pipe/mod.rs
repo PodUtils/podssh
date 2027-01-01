@@ -63,6 +63,8 @@ pub struct PipeArgs {
     pub cover: Option<String>,
     /// `--raw-upgrade`: `ws-listen:` answers an upgrade with no key (T-645).
     pub raw_upgrade: bool,
+    /// `--hold-stdin`: nothing of stdin is read before the far end said yes.
+    pub hold_stdin: bool,
     /// `--timeout DURATION`, another name of `--ConnectTimeout` (T-613),
     /// unparsed.
     pub timeout: Option<String>,
@@ -71,6 +73,12 @@ pub struct PipeArgs {
 
 /// Run the verb; returns the process exit code.
 pub fn run_pipe(args: &PipeArgs, err: &mut dyn Write) -> i32 {
+    crate::moved::hold(args.hold_stdin);
+    let code = piped(args, err);
+    crate::moved::settled("pipe", code, err)
+}
+
+fn piped(args: &PipeArgs, err: &mut dyn Write) -> i32 {
     // --env-file, --install and --uninstall first (T-726).
     if let Some(code) = crate::node_install::pipe::first(args, err) {
         return code;
@@ -269,7 +277,8 @@ async fn interrupted(stop: &mut Option<serve::Interrupt>) -> i32 {
 
 /// Open both ends, pump, and report.
 async fn joined(a: address::Address, b: address::Address, settings: &remote::Settings, err: &mut dyn Write) -> i32 {
-    use address::Address::{Node, UdpNode};
+    use address::Address::{Iroh, Node, UdpNode};
+    let shown = (a.clone(), b.clone());
     // A node's session opens after its layer and its channel, which say so
     // to the bound of --ConnectTimeout (T-589); each other side here.
     let node_side = matches!(a, Node(_)) || matches!(b, Node(_));
@@ -287,6 +296,10 @@ async fn joined(a: address::Address, b: address::Address, settings: &remote::Set
     };
     if !node_side {
         crate::connect_bound::opened();
+    }
+    // Each other side is there once it is open; a node says yes later.
+    if !node_side && ![&shown.0, &shown.1].iter().any(|side| matches!(side, UdpNode(_) | Iroh(_))) {
+        crate::moved::open();
     }
     let pumped = pump::pump(a, b).await;
     report(pumped, "podssh pipe", err).await
@@ -364,20 +377,41 @@ async fn open(address: &address::Address, settings: &remote::Settings, err: &mut
     })
 }
 
+/// After the pump of a run with one session: [`report_client`], with the
+/// code and the line that a caller with another way reads (`crate::moved`).
+pub async fn report(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> i32 {
+    reported(pumped, prefix, err, crate::moved::judged).await
+}
+
 /// After the pump: each road closed and judged, each child waited for, as
 /// a shell waits; the exit code, and each road's lines on `err` after
 /// `prefix`. A road that failed is the pipe's failure; else a write that
 /// failed, not by its reader's leaving (74); else a read that failed (69,
 /// T-465); else a child's status, B's first.
-pub async fn report(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> i32 {
+pub async fn report_client(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> i32 {
+    reported(pumped, prefix, err, |code, line| (code, line)).await
+}
+
+async fn reported(
+    pumped: pump::Pumped,
+    prefix: &str,
+    err: &mut dyn Write,
+    judged: fn(i32, String) -> (i32, String),
+) -> i32 {
     // A road's own ending judges its reads; a plain end has only the pump's
     // word that its read failed.
     let plain = |left: &pump::Left, line: Option<String>| line.filter(|_| left.ending.is_none());
     let failed = plain(&pumped.b, pumped.failed.1).or(plain(&pumped.a, pumped.failed.0));
-    let a_road = finished(pumped.a.ending).await;
-    let b_road = finished(pumped.b.ending).await;
+    let mut a_road = finished(pumped.a.ending).await;
+    let mut b_road = finished(pumped.b.ending).await;
     let a_child = waited(pumped.a.child).await;
     let b_child = waited(pumped.b.child).await;
+    if let Some((code, lines)) = b_road.as_mut().or(a_road.as_mut()) {
+        let line = lines.pop().unwrap_or_else(|| "the session failed".into());
+        let (now, line) = judged(*code, line);
+        *code = now;
+        lines.push(line);
+    }
     for (_, lines) in [&b_road, &a_road].into_iter().flatten() {
         for line in lines {
             let _ = writeln!(err, "{prefix}: {line}");
@@ -386,16 +420,15 @@ pub async fn report(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> 
     if let Some((code, _)) = b_road.as_ref().or(a_road.as_ref()) {
         return *code;
     }
-    // An output that could not be written, as each command's (T-1046).
-    if let Some(line) = &pumped.unwritten {
+    // An output that could not be written, as each command's (T-1046); else a
+    // plain socket's reset, which has only this line, and its lost bytes are
+    // no clean end.
+    let plain = (pumped.unwritten.map(|line| (crate::exitmap::ioerr(), line)))
+        .or_else(|| failed.map(|line| (EX_UNAVAILABLE, line)));
+    if let Some((code, line)) = plain {
+        let (code, line) = judged(code, line);
         let _ = writeln!(err, "{prefix}: {line}");
-        return crate::exitmap::ioerr();
-    }
-    // A plain socket's reset has only this line, and its lost bytes are no
-    // clean end.
-    if let Some(line) = &failed {
-        let _ = writeln!(err, "{prefix}: {line}");
-        return EX_UNAVAILABLE;
+        return code;
     }
     let child = b_child.or(a_child);
     // A child's status is the child's, no failure of podssh (T-195).

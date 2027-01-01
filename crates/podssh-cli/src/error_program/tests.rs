@@ -81,8 +81,9 @@ fn the_report_has_its_fields() {
     assert_eq!(report["os"], std::env::consts::OS);
     assert_eq!(report["podssh"], crate::help::version());
     assert_eq!(report["messages"], serde_json::json!(said));
+    assert!(report["cause"].is_null(), "only a byte pipe names one");
     let keys: Vec<&String> = report.as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 8, "{keys:?}");
+    assert_eq!(keys.len(), 9, "{keys:?}");
 }
 
 /// The manual's row names the limit and the bounds that the code uses.

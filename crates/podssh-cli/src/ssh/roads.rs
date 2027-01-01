@@ -37,7 +37,7 @@ use podssh_relay::derp::Dialer;
 use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::{in_turn, Start, HEAD_START};
 use podssh_relay::session::resume::Note;
-use podssh_relay::session::{client, Ask, End, Ended, OsEntropy};
+use podssh_relay::session::{client, End, Ended, OsEntropy};
 use podssh_ssh::{Log, EXIT_FAILURE};
 use podssh_ws::{text::said, Trust};
 use tokio::task::JoinHandle;
@@ -382,7 +382,16 @@ where
     let layer = if rider.shell.is_some() { layered::ssh_settings() } else { layered::settings() };
     let layer = crate::relay_layer::pair_offer::of_roads(layer, roads.pair, roads.member.is_some());
     let settings = super::road_link::spares(&kinds, layer);
-    let client = match Box::pin(client::start(first, Ask::New, settings, &mut OsEntropy)).await {
+    // The channel first: its first message goes with the opening of the layer.
+    let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
+    let me = channel.as_ref().map(|c| c.identity.clone());
+    let pin_say = {
+        let (log, shown) = (log.clone(), shown.clone());
+        move |line: String| log.info(&format!("{shown}: {line}"))
+    };
+    let crate::channel::Ends { stream: layer_app, first: message, session, told: _ } =
+        crate::channel::early(layer_end, channel, pin_say);
+    let client = match Box::pin(client::start_early(first, settings, &mut OsEntropy, &message)).await {
         Ok(client) => client,
         Err(e) => {
             let code = hand(not_reached(&said(&e), sysexits::EX_UNAVAILABLE)).await;
@@ -427,13 +436,6 @@ where
         // At the failure, not at the next try, which can come 45 s later.
         roads_ref.refused_line().into_iter().chain(on).for_each(|line| say(Line::Always(line)));
     };
-    let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
-    let me = channel.as_ref().map(|c| c.identity.clone());
-    let pin_say = {
-        let (log, shown) = (log.clone(), shown.clone());
-        move |line: String| log.info(&format!("{shown}: {line}"))
-    };
-    let (layer_app, session) = crate::channel::around(layer_end, channel, pin_say);
     let layer_app = podssh_ssh::handshake::Counted::new(layer_app, rider.shell.and_then(|shell| shell.flow).cloned());
     let session = async move {
         match session {

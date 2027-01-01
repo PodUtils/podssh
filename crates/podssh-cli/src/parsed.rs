@@ -113,6 +113,8 @@ pub enum Parsed {
         exit: crate::exit::Flags,
         /// `--idle-warn SECONDS` (T-463), unparsed.
         idle_warn: Option<String>,
+        /// `--hold-stdin`.
+        hold_stdin: bool,
         /// The flags of a pair and of its channel, for `node://NAME` (T-587).
         node: crate::proxy_node::Flags,
         /// `--ConnectTimeout SECONDS` (T-589), unparsed.

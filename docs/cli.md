@@ -4862,7 +4862,12 @@ commands. The rules behind them:
   ends with 69 (`later.rs`): a disk that is mounted later in the boot is no
   wrong setting, and a service manager starts again after 69. A first fetch
   of the net that fails is 69 for the same reason; another owner's document
-  is 78. The file's first lines say
+  is 78. A node that took the place of the binary before it (an upgrade)
+  goes on where that fetch fails, its net's door shut until one works, as
+  its sessions would end with it. So the new binary, asked before an
+  upgrade, takes a node whose net's document is not there but has a URL;
+  on Linux it reads the node's own flags (`--net-url`, `--net-owner`) for
+  that, elsewhere the settings alone. The file's first lines say
   which podssh wrote it. A service whose file has no such line was
   installed by an older podssh, which could leave out flags: it says so at
   each start, and `--install` with all of its flags again ends it.
@@ -6093,8 +6098,8 @@ commands. The rules behind them:
   session of the resumable layer resumes on a new leg in each case.
 - **A channel cut before its end** (T-753). When the node's TARGET resets
   its connection, the node's carry ends and the end-to-end channel ends
-  before its own end. `operator`, and `proxy node://`, exit 69 with
-  pod-e2e's words, "the channel was cut before its end: the last bytes can
+  before its own end. `operator`, and `proxy node://`, exit 74 (69 where no
+  byte moved) with pod-e2e's words, "the channel was cut before its end: the last bytes can
   be missing", where they took that end as clean and exited 0 before. A
   signal that ended the session is the user's end, and stays 0.
 
@@ -6298,12 +6303,53 @@ that the owner's key signs, and that each end keeps.
   check, lets nobody in by the net, and so does a file that `PODSSH_NET`
   names and that is not there, or a `PODSSH_NET` that names no place
   (T-1412). Each fault refuses its own session alone. A node of no net keeps
-  its door as before; a node that a net named in this run, also in the
-  binary before an upgrade, lets nobody in by the wider door when that net
-  goes, until its owner adds it again. A document that ended keeps the node
+  its door as before; the net of a node stays its door while the document is
+  missing (below). A document that ended keeps the node
   online, as a member brings the newer one there. The node's first lines say its net. A node of the DERP road needs
   no `--allow` when its key is a member (T-452): the members are then its
   whole door, on each of its roads.
+- **A node keeps its net as its door.** Beside its key it keeps
+  `KEYFILE.net` (`node-NAME.key.net` in the cache), mode 0600: the key
+  that it is for, the net's name, its owner's fingerprint, and the serial
+  and the SHA-256 of the last document that the node saw
+  (`crates/podssh-cli/src/net/latch.rs`). Where the key's directory takes
+  no file, the cache keeps `net-door-HEX`, and a line says so; of the
+  two, the later one of the net counts. The net stays the door while its
+  document is missing: the keys of `--allow` come in, and the first lines
+  say what to do. The node stays online on each road; `--exit` in the
+  foreground ends with 69.
+  - The node reads the last document that it saw, or a later one: of the
+    owner and the name in that file, with this node in it (as a member or
+    as a removed key), and with the same text where the serial is the
+    last one.
+  - A member that connects with the net's document brings it, and comes
+    in by it. `--net-url` follows the same rule. Where the server does
+    not give the last document and no copy is held, the node goes on:
+    a key of `--allow` comes in, each fetch asks again, and a member may
+    bring the document, which is then read as a copy of that time. A
+    gateway of the net has no route then, and ends with 69. `podssh net
+    take` on the node's host takes the user's word for another owner's
+    net.
+  - The serials of two nets of one owner say nothing of each other:
+    `podssh net take` alone changes the net.
+  - The open sessions go on by the last good document.
+  - A damaged document (no whole one with its owner's signature) is as
+    one that is missing, for a member and for `--net-url`. Its own serial
+    cannot be read, so the highest one of `KEYFILE.net` and of
+    `net-url.json` counts (`last_serial`, which a fetch that fails
+    keeps). Where neither knows one, the document of `--net-owner` is
+    taken as a first one, and the line says that no earlier serial is
+    known. A file that cannot be read at all (its rights, a link) is
+    replaced by nobody, and `net take` asks the user to move a damaged
+    one away.
+  - The node's owner who wants no net any more gives the node
+    `PODSSH_NET=no`, or stops it, removes `KEYFILE.net` and the net's
+    document, and starts it. So does an owner who began the net again
+    with lower serials.
+  - A `KEYFILE.net` that does not read counts as one that names a net.
+    One of another key, as after a new key under the same NAME, counts
+    for nothing. A key for one run only (`--ephemeral-key`) has no such
+    file.
 - **An open session follows the lists** (T-1319). The node reads its net's
   document, the file of `--allow` and that of `--revoked` each 2 s, and the
   document at once when it takes a new one itself. When one changed, it asks
@@ -6349,9 +6395,15 @@ that the owner's key signs, and that each end keeps.
     with somebody's grant. An owner's earlier podssh keeps the list when it
     signs, but its `rm` adds nothing to it: run `rm KEY` with this one after.
   - A node in no net, or with `--no-e2e` (no key is proved), asks no list. A
-    document that fails its check, a file of `PODSSH_NET` that is not there,
-    and a net that went while the node ran let nobody in by a grant either,
-    as the list may name the key.
+    document that fails its check, or a file of `PODSSH_NET` that is not there, lets nobody in by a grant.
+  - A grant and a bearer are read beside a net's document in
+    force: with one that ended, that is missing, or that is a
+    copy of `--net-url` past its stale window, they let
+    nobody new in, and the node's line says why; the grant is
+    not spent. A key of `--allow` comes in as before, and the
+    open session of a guest goes on. `podssh net renew`, and
+    the document brought to the node, let the guests in
+    again.
   - A node whose own key is in the list says so as it starts, and lets nobody
     in by the pair's token: only a key of `--allow`, or a grant of the node's
     own key for a key that the list does not name. `add` takes the node back:
@@ -8693,7 +8745,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   no login name where none is given; a name that a `Host` line cannot hold
   is 64. Its `ProxyCommand` is `podssh mux connect HOST`, which joins stdin
   and stdout to the local stream: 0 at the end, 69 with a home (255 with
-  none) when no mux of HOST answers, 74 for a stream that broke, 77 for a
+  none) when no mux of HOST answers, 74 for a stream that broke (with
+  `[cause: unavailable]` on its line, "Exit codes"), 77 for a
   mux of another user. The mux tells SSH from a request by the first byte
   and is an SSH server for it (`crates/podssh-ssh/src/warm/endpoint.rs`): no
   key is asked, as the stream lets this user alone in; `env` and `pty-req`
@@ -9283,7 +9336,8 @@ with the report (`docs/decisions.md`, 2026-10-08).
 - **The report.** One JSON object and a line break on the program's stdin:
   `schema` (1), `podssh` (the version), `os`, `arch`, `verb` (the
   command's canonical name, or null for a word that names no command),
-  `exit`, `messages` and `relay`. `messages` holds the last 64 lines of
+  `exit`, `cause` (the fixed word of a byte pipe's failure, "Exit codes", or
+  null), `messages` and `relay`. `messages` holds the last 64 lines of
   podssh's own messages, 16 KiB at most, each line 2048 bytes at most:
   what podssh wrote to stderr, or to the file of `-E`, and the errors that
   `-q` hides. `relay` is the relay host of the run with its `close_code`
@@ -9361,6 +9415,40 @@ nothing did), and why.
   directory that is not there is 73, before anything connects, in one set
   of words; so is a file of `-E` or `--record` that cannot be made (T-1048).
 - `podssh proxy` is not an SSH client: its failures use sysexits (64 to 78).
+- A command that carries stdin and stdout for another program (`proxy`,
+  `operator`, `pipe`, `mux connect`, `ts TARGET`) gives the code of the cause only
+  while no byte was read from stdin and none was written to stdout. The
+  caller can then take another way, and nothing is lost. After the first
+  byte each failure is 74, as bytes can be missing and it is not known what
+  ran at the far end. The last line then ends with the cause as one fixed word,
+  as `[cause: refused]`, and the report of `PODSSH_ERROR_PROGRAM` has the
+  word in `cause`, with each code. `podssh ssh` keeps 255.
+
+  | Code of the cause | Word |
+  | --- | --- |
+  | 64 a usage error | `usage` |
+  | 65 a stream that is not its framing (`udp:`) | `data` |
+  | 66 an input that is missing | `no_input` |
+  | 69 a road, a node or a target out of reach, or a session that was cut | `unavailable` |
+  | 70 a fault of the session, or a node that did not reach its TARGET | `session` |
+  | 74 stdout could not be written | `output` |
+  | 75 a later try can work | `try_again` |
+  | 77 a key, a token or a login refused | `refused` |
+  | 78 a setting that cannot be used | `config` |
+  | another code | `failed` |
+
+  | Command | When it reads stdin | A failure after that |
+  | --- | --- | --- |
+  | `operator`, `proxy node://`, `pipe - node:` | with the channel, beside the node's verdict, a round trip before the yes; with `--no-e2e`, while the layer starts | 74 |
+  | the same with `--hold-stdin` | after the node let this key in and reached its TARGET; with `--no-e2e`, after the first byte of the TARGET, or 5 s of its silence | 74; each failure before the yes has its own code |
+  | `proxy HOST PORT`, `pipe - relay:` | once the relay opened the session: it dialed HOST before that | 74 |
+  | `proxy` with a road in the relay's place, or in the resumable layer of the relay | once the road is open, which can be before the target answered; with `--hold-stdin`, after its first byte or 5 s of silence | 74 |
+  | `proxy --exit`, `pipe - exit:` | after the exit reached the target | 74 |
+  | `mux connect` | once the mux took the stream; it has no `--hold-stdin`, as it never reads before | 74 |
+
+  Give `--hold-stdin` where the caller has another way. It costs one round
+  trip. A child's own status (`pipe exec:`) and the codes of a signal (130,
+  143) stay as they are.
 - `podssh cp` and `podssh mv` use sysexits too: 64 a usage error, 66 a
   source that is missing or cannot be read (for `mv`, also one that changed
   during the move), 69 no connection, or neither SFTP nor a copy by exec,

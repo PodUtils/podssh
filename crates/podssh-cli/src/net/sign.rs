@@ -42,6 +42,11 @@ impl Signed {
         [&self.bytes[..], self.signature.as_bytes()].concat()
     }
 
+    /// The SHA-256 of the document's bytes, in hex.
+    pub fn sum(&self) -> String {
+        sha2::Sha256::digest(&self.bytes).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     /// The owner, as the channel names it (`podssh_relay::e2e::net`): the
     /// SHA-256 of the owner key's fingerprint.
     pub fn owner_id(&self) -> [u8; 32] {
@@ -51,8 +56,12 @@ impl Signed {
 
 /// The owner of a document as the channel names it.
 pub fn owner_id(owner: &str) -> [u8; 32] {
-    let shown = PublicKey::from_openssh(owner).map(|key| podssh_ssh::known_hosts::fingerprint(&key));
-    sha2::Sha256::digest(shown.unwrap_or_default().as_bytes()).into()
+    owner_id_of(&owner_fingerprint(owner))
+}
+
+/// [`owner_id`] of the owner key's fingerprint.
+pub(crate) fn owner_id_of(shown: &str) -> [u8; 32] {
+    sha2::Sha256::digest(shown.as_bytes()).into()
 }
 
 /// The owner key's fingerprint, as `ssh-keygen -l` shows it.

@@ -216,6 +216,7 @@ pub const PROXY_FLAGS: &[FlagRow] = &[
     // A node by its name, as operator reaches it (T-587).
     super::node::PROXY_PAIR_FILE, super::node::PROXY_NODE_KEY, super::node::PROXY_NO_E2E,
     super::node::PROXY_DEADLINE, super::node::PROXY_NO_RESUME,
+    super::node::HOLD_STDIN,
     // A grant used once, as operator takes it (T-226), or a bearer (T-834).
     super::grant::PROXY_GRANT, super::grant::PROXY_BEARER,
     // A node at the other end of a stream, as operator reaches it (T-595).

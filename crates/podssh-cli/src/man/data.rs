@@ -116,7 +116,9 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              each, where each host gave 0, and podssh mux exec, where the command gave 0. The line \
              says so, and the command's own code stays when it failed first. For podssh job start and submit and \
              podssh session start, the line names what started and runs, with its ID or its socket. A reader that \
-             went away, as head does, is no failure.",
+             went away, as head does, is no failure. podssh proxy, operator, pipe and mux connect: each failure after \
+             a byte was read from stdin or written to stdout. Its line then ends with the cause as one word, as \
+             [cause: refused] (see --hold-stdin in the notes of podssh operator).",
         ),
         row(
             sysexits::EX_TEMPFAIL,

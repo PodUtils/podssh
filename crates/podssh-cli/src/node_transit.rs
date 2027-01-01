@@ -19,12 +19,12 @@ use podssh_relay::pair::{self, OperatorPart, Pair};
 use podssh_relay::reverse::routes::Routes;
 use podssh_relay::reverse::{self, Exit, Layered, NodeConfig, TcpHandler};
 use podssh_relay::session::keep::Keeper;
+use podssh_relay::session::pipe::Pipe;
 use podssh_relay::session::OsEntropy;
 use podssh_relay::transit::{self, far, Dialer, Keys, Setting, Side};
 use podssh_ssh::Log;
 use podssh_ws::url::WsUrl;
 use podssh_ws::{ProxyChoice, Trust};
-use tokio::io::DuplexStream;
 
 use crate::node_expiry::Say;
 use crate::relay_settings::Refusal;
@@ -120,12 +120,12 @@ pub(crate) async fn alongside<P, O, F>(
     mut pair_road: P,
     road: Option<far::Node>,
     open: O,
-    keeper: Arc<Keeper<DuplexStream>>,
+    keeper: Arc<Keeper<Pipe>>,
 ) -> P::Output
 where
     P: Future + Unpin,
     O: Fn() -> F + Clone + Send + Sync + 'static,
-    F: Future<Output = Result<DuplexStream, String>> + Send + 'static,
+    F: Future<Output = Result<Pipe, String>> + Send + 'static,
 {
     let Some(road) = road else { return pair_road.await };
     let (settings, budget) = (crate::layered::settings(), reverse::layered::NODE_BUDGET);

@@ -14,9 +14,7 @@ use podssh_relay::reverse::closes::resumes;
 use podssh_relay::reverse::{legs, OperatorConfig, OperatorLimits, Outcome as LegOutcome, RelayClose};
 use podssh_relay::session::client::{self, Found};
 use podssh_relay::session::resume::{Next, Note};
-use podssh_relay::session::{
-    deadline, hearing, replay, Ask, End, Ended, Hearing, OsEntropy, Settings, KEEP, SHELL_FEATURES,
-};
+use podssh_relay::session::{deadline, early, hearing, replay, End, Ended, Hearing, Settings, KEEP, SHELL_FEATURES};
 use podssh_ssh::handshake::{Counted, Flow};
 use podssh_ssh::keep::Offer;
 use podssh_ssh::notice::Silence;
@@ -25,8 +23,12 @@ use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::task::JoinHandle;
 
 use crate::relay_settings::Refusal;
+#[path = "layered_begin.rs"]
+mod begin;
 #[path = "resume_roads.rs"]
 pub(crate) mod roads;
+pub use begin::Begin;
+pub(crate) use begin::Early;
 
 /// Each direction of the pipe between the layer and a leg.
 const PIPE: usize = 256 * 1024;
@@ -192,20 +194,6 @@ pub fn folded(note: &Note, silence: Option<&Silence>) -> bool {
     matches!(note, Note::Lost { .. } | Note::Resumed { .. }) && silence.is_some_and(Silence::titled)
 }
 
-/// Where the layer's client starts: on a leg whose far end has not spoken
-/// yet, or already started on it, by a caller that read the far end's
-/// greeting first (`podssh ssh --upgrade`, T-167).
-pub enum Begin {
-    Link(DuplexStream),
-    Started(Box<client::Client<client::Rewound<DuplexStream>>>),
-}
-
-impl From<DuplexStream> for Begin {
-    fn from(link: DuplexStream) -> Begin {
-        Begin::Link(link)
-    }
-}
-
 /// Carry `app` to the node: `link` is the pipe to `first`, a leg already
 /// connected. Each lost leg is replaced, until the session ends or cannot
 /// go on. `expires_ms`, the pair's expiry in milliseconds since the epoch,
@@ -224,6 +212,21 @@ pub async fn carry<A>(
 where
     A: AsyncRead + AsyncWrite + Unpin + Send,
 {
+    carry_early(config, link, first, (app, Early::Held), expires_ms, say, shell).await
+}
+
+async fn carry_early<A>(
+    config: &OperatorConfig<'_>,
+    link: impl Into<Begin>,
+    first: JoinHandle<LegOutcome>,
+    (app, goes_early): (A, Early),
+    expires_ms: Option<i64>,
+    say: &(dyn Fn(Line) + Sync),
+    shell: Option<Shell<'_>>,
+) -> Carried
+where
+    A: AsyncRead + AsyncWrite + Unpin + Send,
+{
     carriage::leg(&first);
     let legs = crate::leg_end::Legs::new(first);
     let layer =
@@ -231,14 +234,8 @@ where
     // A signal that the command took (T-586) ends the session: at once
     // before the node took it, else as the end of the application's bytes.
     let hangup = crate::hangup::taken();
-    let begun = async {
-        match link.into() {
-            Begin::Started(client) => Ok(*client),
-            Begin::Link(link) => {
-                client::start(client::Rewound::new(Vec::new(), link), Ask::New, layer, &mut OsEntropy).await
-            }
-        }
-    };
+    let mut app = early::Early::new(app);
+    let begun = begin::begin(link.into(), goes_early, &mut app, layer);
     // On the heap: with the signal's wait around it, the future of the
     // session outgrew a worker thread's stack in a debug build (T-586).
     let Some(started) = crate::hangup::unless(hangup.as_ref(), Box::pin(begun)).await else {
@@ -259,6 +256,7 @@ where
     };
     // The layer is up, a step of --ConnectTimeout (T-589).
     crate::connect_bound::layer_up();
+    crate::moved::up();
     crate::no_resume::found_lines(client.found()).into_iter().for_each(|line| say(Line::Verbose(line)));
     // What the far end does with --no-resume (T-612).
     if let Some((always, line)) = crate::no_resume::heard(client.found()) {
@@ -361,9 +359,18 @@ where
     // seed of them, and each leg after the first takes the next.
     legs::during(async move {
         let me = channel.as_ref().map(|c| c.identity.clone());
-        let (stream, session, told) = crate::channel::around_told(app, channel, pin_say);
+        let yes = channel.as_ref().map(|c| c.yes.clone());
+        let link = link.into();
+        // A layer that started already took no first message.
+        let ends = match link {
+            Begin::Link(_) => crate::channel::early(app, channel, pin_say),
+            Begin::Started(_) => crate::channel::late(app, channel, pin_say),
+        };
+        let crate::channel::Ends { stream, first: message, session, told } = ends;
         let stream = Counted::new(stream, shell.and_then(|shell| shell.flow).cloned());
-        let Some(session) = session else { return carry(config, link, first, stream, expires_ms, say, shell).await };
+        let Some(session) = session else {
+            return carry(config, link, first, stream, expires_ms, say, shell).await;
+        };
         // The channel's lines at -v: the handshake's once the node let this end in
         // (T-643), and each write that waited 20 s (T-780).
         let told = async move {
@@ -372,13 +379,13 @@ where
                 say(Line::Verbose(line));
             }
         };
-        let carrying = carry(config, link, first, stream, expires_ms, say, shell);
+        let carrying = carry_early(config, link, first, (stream, Early::Channel(message)), expires_ms, say, shell);
         let (mut carried, outcome, ()) = tokio::join!(carrying, session, told);
         if let Err(e) = outcome {
             // A signal's end closes the channel early too: that end is the user's.
             let signalled = crate::hangup::taken().is_some_and(|hangup| hangup.has_come());
-            if matches!(e, podssh_relay::e2e::Error::Cut) && !signalled {
-                carried.cut = Some(podssh_ws::text::said(&e));
+            if yes.is_some_and(|yes| yes.cut_by(&e)) && !signalled {
+                carried.cut = Some(podssh_ws::text::said(&podssh_relay::e2e::Error::Cut));
             }
             carried.channel = crate::channel::judged(&e, me.as_deref());
         }

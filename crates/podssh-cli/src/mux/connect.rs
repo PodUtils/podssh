@@ -98,13 +98,23 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
 
 fn finish(args: &MuxArgs, done: Result<std::io::Result<connect::End>, No>, err: &mut dyn Write) -> i32 {
     match done {
-        Ok(Ok(_)) => 0,
-        Ok(Err(e)) => {
-            let _ = writeln!(err, "podssh mux: the stream to the mux broke: {}", podssh_ws::text::said(&e));
-            EX_IOERR
-        }
+        Ok(Ok(connect::End::Client)) => 0,
+        // ssh ends its side first: an end that comes from here is none of its.
+        Ok(Ok(connect::End::Stream)) => broke(EX_UNAVAILABLE, "the mux ended the stream".into(), err),
+        Ok(Ok(connect::End::Unwritten(why))) => broke(EX_IOERR, format!("stdout could not be written: {why}"), err),
+        Ok(Err(e)) => broke(EX_UNAVAILABLE, format!("the stream to the mux broke: {}", podssh_ws::text::said(&e)), err),
         Err(No::Mux(failed) | No::Failed(failed)) => failed.say(args, err),
     }
+}
+
+/// The end of a stream that was joined to stdin and stdout.
+fn broke(code: i32, line: String, err: &mut dyn Write) -> i32 {
+    if connect::moved() {
+        crate::moved::joined();
+    }
+    let (code, line) = crate::moved::judged(code, line);
+    let _ = writeln!(err, "podssh mux: {line}");
+    code
 }
 
 /// The streams joined, until one of them ends. `seen`: this process saw that

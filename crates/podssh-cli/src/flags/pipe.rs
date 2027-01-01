@@ -65,6 +65,7 @@ pub const PIPE_FLAGS: &[FlagRow] = &[
     super::operator::PIPE_CARRIER,
     // The sessions of a node: side end with their link (T-612), by ssh's id.
     super::node::PIPE_NO_RESUME,
+    super::node::HOLD_STDIN,
     // A grant used once for its first session (T-226), or a bearer (T-834),
     // by ssh's ids.
     super::grant::PIPE_GRANT, super::grant::PIPE_BEARER,

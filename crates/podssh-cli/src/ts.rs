@@ -453,8 +453,8 @@ async fn pipe_form(
     // stdin/stdout stay split: stdin is not writable and stdout is not
     // readable, so neither can be a `copy_bidirectional` leg. Counts and the
     // ending go to stderr — stdout carries the stream and nothing else.
-    let mut stdin = tokio::io::stdin();
-    let mut stdout = tokio::io::stdout();
+    let mut stdin = crate::moved::stdin();
+    let mut stdout = crate::moved::Counted::new(tokio::io::stdout());
     match podssh_ts::pipe::pipe_streams(&mut stdin, &mut stdout, stream).await {
         Ok(ends) => {
             let why = match ends.end {
@@ -467,11 +467,13 @@ async fn pipe_form(
                 ),
             };
             let _ = writeln!(err, "podssh ts: pipe closed: up={}, down={}: {why}.", ends.up, ends.down);
-            0
+            crate::moved::settled("ts", 0, err)
         }
         Err(e) => {
-            let _ = writeln!(err, "podssh ts: the pipe failed: {}", podssh_ws::text::said(&e));
-            EXIT_NOT_IMPLEMENTED
+            let line = format!("the pipe failed: {}", podssh_ws::text::said(&e));
+            let (code, line) = crate::moved::judged(EXIT_NOT_IMPLEMENTED, line);
+            let _ = writeln!(err, "podssh ts: {line}");
+            code
         }
     }
 }

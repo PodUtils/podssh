@@ -14,10 +14,11 @@ use std::time::Duration;
 
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::reverse::{self, Exit, Handler, NodeConfig, Opening, SessionId};
+use podssh_relay::session::pipe::{pair, Pipe};
 use podssh_ws::dial::ProxyChoice;
 use podssh_ws::tls_server::{acceptor_for, Served, TlsAcceptor, ACME_TLS_1, HTTP1};
 use podssh_ws::Trust;
-use tokio::io::{AsyncWriteExt as _, DuplexStream};
+use tokio::io::AsyncWriteExt as _;
 use tokio::sync::{oneshot, Notify};
 
 use crate::acme::{self, certs::Leaf, Acme};
@@ -126,10 +127,10 @@ struct TlsEnd {
 }
 
 impl Handler for TlsEnd {
-    type Stream = DuplexStream;
+    type Stream = Pipe;
 
-    fn open(&self, _id: SessionId) -> Opening<DuplexStream> {
-        let (near, far) = tokio::io::duplex(PIPE);
+    fn open(&self, _id: SessionId) -> Opening<Pipe> {
+        let (near, far) = pair(PIPE);
         tokio::spawn(end_one(far, self.acceptor.clone(), self.host.clone(), self.port));
         Box::pin(async move { Ok(near) })
     }
@@ -138,7 +139,7 @@ impl Handler for TlsEnd {
 /// End the TLS of one visitor on `far`, then carry its cleartext to
 /// `host:port`, until either side ended. A CA's validation (`acme-tls/1`)
 /// wants the handshake alone (RFC 8737, section 3).
-async fn end_one(far: DuplexStream, acceptor: TlsAcceptor, host: String, port: u16) {
+async fn end_one(far: Pipe, acceptor: TlsAcceptor, host: String, port: u16) {
     let Ok(Ok(mut tls)) = tokio::time::timeout(HANDSHAKE_WAIT, acceptor.accept(far)).await else { return };
     if tls.get_ref().1.alpn_protocol() == Some(ACME_TLS_1) {
         let _ = tls.shutdown().await;

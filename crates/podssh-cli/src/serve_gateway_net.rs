@@ -109,7 +109,7 @@ impl NetRoutes {
     /// force staying.
     pub fn look(&self, table: &Table, said: &mut Option<String>) -> Vec<String> {
         let in_force = self.serial();
-        let held = match store::held_at(&self.place) {
+        let held = match store::latest_at(&self.place) {
             Ok(Some(held)) => Ok(held.signed.doc.serial),
             Ok(None) => Err("this host holds no net's document now".to_string()),
             Err(why) => Err(format!("the net's document cannot be trusted: {why}")),
@@ -141,7 +141,7 @@ impl NetRoutes {
 
 impl Source for NetRoutes {
     fn read(&self) -> Result<(Routes, Vec<String>), String> {
-        let held = store::held_at(&self.place)
+        let held = store::latest_at(&self.place)
             .map_err(|why| format!("the net's document cannot be trusted: {why}"))?
             .ok_or("this host holds no net's document: take one with podssh net take FILE, or give --net-url")?;
         let doc = &held.signed.doc;
@@ -193,7 +193,13 @@ pub fn open(name: &str, args: &ServeArgs) -> Result<Arc<Table>, Refusal> {
         Ok(place) => place,
         Err(why) => return Err(Refusal::config(why)),
     };
+    let own = &args.node.node;
     let node = crate::node::NodeArgs {
+        name: args.name.clone(),
+        key: own.key.clone(),
+        iroh_key: own.iroh_key.clone(),
+        ephemeral_key: own.ephemeral_key,
+        iroh_ephemeral: own.iroh_ephemeral,
         net_url: args.net.url.clone(),
         net_owner: args.net.owner.clone(),
         net_ttl: args.net.ttl.clone(),
@@ -202,6 +208,11 @@ pub fn open(name: &str, args: &ServeArgs) -> Result<Arc<Table>, Refusal> {
     };
     let reader = crate::net::remote::Reader { head: "podssh serve".to_string(), fresh_enough: args.stdio };
     crate::net::remote::start_as(&node, reader)?;
+    // A gateway with no route lets nobody pass: a later start can have them.
+    if crate::net::remote::waits() {
+        let message = format!("--gateway net:{name}: the net's last document has not come, so there is no route");
+        return Err(Refusal { message, code: crate::exitmap::sysexits::EX_UNAVAILABLE });
+    }
     let net = Arc::new(NetRoutes::new(name, place, cas, crate::net::now));
     let refused = |why: String| Refusal::config(format!("--gateway net:{name}: {why}"));
     let (table, notes) = Table::from_source(Box::new(net.clone())).map_err(refused)?;

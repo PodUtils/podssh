@@ -33,6 +33,13 @@ pub mod file {
         pod_identity::file::existing_in(&kept, place)
     }
 
+    /// The file of the key kept at `place`, found as [`existing`] finds it.
+    pub fn kept_path(place: &Place) -> Result<Option<std::path::PathBuf>, String> {
+        let places = crate::cache::pod_places();
+        let kept = reachable(&places.read(), place, &|path| std::fs::symlink_metadata(path).map(|_| ()));
+        pod_identity::file::kept_path_in(&kept, place)
+    }
+
     /// The directories of `dirs` where the key's file can be looked at.
     /// A directory that the user may not enter (the working directory's
     /// `.podssh` in another user's tree) answers "permission denied" for any

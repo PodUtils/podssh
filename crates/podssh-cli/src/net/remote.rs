@@ -2,7 +2,8 @@
 //! node --net-url URL --net-owner KEY`, so that a change of a fleet needs no
 //! copy of a file to each node. TLS alone is not the trust: each document is
 //! checked against `--net-owner`, then taken by the rule of `store::take` (the
-//! owner held, a higher serial, an end to come) in the place where each door
+//! owner held, a higher serial, an end to come; in the place of a damaged one,
+//! the last serial known or a later one) in the place where each door
 //! reads the net, so the door follows it at the next session. It is fetched
 //! once before the node goes online (69 when that fails and no copy from the
 //! URL is held), then again each `--net-ttl` (300 s, never under 60 s) on a
@@ -24,9 +25,10 @@ use podssh_relay::serve::keys::list::Fetch;
 use serde_json::{json, Value};
 use sha2::Digest;
 
+use super::latch;
+use super::remote_record;
 use super::sign;
 use super::store::{self, Place, Taken};
-use crate::exitmap::sysexits;
 use crate::node::NodeArgs;
 use crate::relay_serve::keys_url::{Https, Url};
 use crate::relay_settings::Refusal;
@@ -42,8 +44,8 @@ pub const STALE: u64 = 3600;
 const STALE_MOST: u64 = 7 * 86_400;
 /// The largest answer read (Q105): a document and its signature fit in it.
 pub const DOC_MOST: usize = 64 * 1024;
-/// The record of the last fetch, in the cache.
-pub const RECORD: &str = "net-url.json";
+pub use super::remote_got::{Got, Miss};
+pub use super::remote_record::{status_value, RECORD};
 
 /// Now, in ms since 1970: the process's clock, or a test's.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -119,54 +121,6 @@ fn seconds(flag: &str, text: Option<&str>, least: u64, most: u64, default: u64) 
     }
 }
 
-/// What a fetch came to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Got {
-    /// A newer document, taken in place of the serial before (none: the first).
-    New { serial: u64, before: Option<u64> },
-    /// The document held: the copy is new again.
-    Same(u64),
-}
-
-/// Why a fetch took no document.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Miss {
-    /// The network, the server, the disk, the clock: a later fetch can work.
-    Later(String),
-    /// The document of another owner, or of no good signature: no start
-    /// changes it.
-    Wrong(String),
-}
-
-impl Miss {
-    /// The exit of a start with no copy: a service manager starts a run
-    /// again after 69, and not after 78, so a machine that boots before its
-    /// network must not end with 78 (T-1412).
-    fn code(&self) -> i32 {
-        match self {
-            Miss::Later(_) => sysexits::EX_UNAVAILABLE,
-            Miss::Wrong(_) => sysexits::EX_CONFIG,
-        }
-    }
-}
-
-impl std::fmt::Display for Miss {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Miss::Later(why) | Miss::Wrong(why)) = self;
-        f.write_str(why)
-    }
-}
-
-impl Got {
-    fn words(&self) -> String {
-        match self {
-            Got::New { serial, before: Some(before) } => format!("serial {serial}, in place of {before}"),
-            Got::New { serial, before: None } => format!("serial {serial}, the first held here"),
-            Got::Same(serial) => format!("serial {serial}, the one held"),
-        }
-    }
-}
-
 /// The copy's state: when the server last gave a document that holds, its
 /// serial, and the last fault.
 #[derive(Debug, Clone, Default)]
@@ -174,6 +128,9 @@ struct State {
     at_ms: Option<i64>,
     serial: Option<u64>,
     error: Option<String>,
+    /// The server does not give the last document seen yet, and no copy
+    /// came.
+    before: bool,
     /// The line of a door that closed was said: once until it opens.
     closed_said: bool,
 }
@@ -249,10 +206,18 @@ impl Remote {
         let signed = sign::verify_signed(body).map_err(Miss::Wrong)?;
         owner_is(&signed, &self.owner).map_err(Miss::Wrong)?;
         let serial = signed.doc.serial;
-        match store::take_at(&self.place, &signed, Some(&self.owner), (self.clock)() / 1000) {
+        // The serial of a damaged copy cannot be read, so the record of the
+        // fetches counts too. With no copy, the user can have taken it away.
+        let (owner, spoilt) = (self.owner.fingerprint(), store::spoilt(&self.place));
+        let recorded = spoilt.then(|| self.recorded()).flatten();
+        let last = recorded.into_iter().chain(latch::last_of(&owner)).max_by_key(|known| known.serial);
+        let seen = last.as_ref().map(|known| known.serial);
+        match store::take_known(&self.place, &signed, &owner, last, (self.clock)() / 1000) {
+            Ok(Taken::Kept { before: None, .. }) if spoilt || seen.is_some() => Ok(Got::Back { serial, last: seen }),
             Ok(Taken::Kept { before, .. }) => Ok(Got::New { serial, before }),
             Ok(Taken::Same) => Ok(Got::Same(serial)),
             Err(why @ store::NotTaken::OtherOwner(_)) => Err(Miss::Wrong(format!("not taken: {why}"))),
+            Err(why @ store::NotTaken::Before { .. }) => Err(Miss::Before(format!("not taken: {why}"))),
             Err(why) => Err(Miss::Later(format!("not taken: {why}"))),
         }
     }
@@ -264,14 +229,32 @@ impl Remote {
         {
             let mut state = lock(&self.state);
             match &got {
-                Ok(Got::New { serial, .. } | Got::Same(serial)) => {
-                    *state = State { at_ms: Some(now), serial: Some(*serial), error: None, closed_said: false };
+                Ok(Got::New { serial, .. } | Got::Same(serial) | Got::Back { serial, .. }) => {
+                    *state = State { at_ms: Some(now), serial: Some(*serial), ..State::default() };
                 }
-                Err(why) => state.error = Some(why.to_string()),
+                Err(why) => {
+                    state.before |= matches!(why, Miss::Before(_));
+                    state.error = Some(why.to_string());
+                }
             }
         }
         self.record(now);
         got
+    }
+
+    /// A member brought the last document, `serial`, where the server does not
+    /// give it yet: it is read as long as a copy of now. A server that does
+    /// not answer, or a copy that is too old, is no such case.
+    fn brought(&self, serial: u64) {
+        let now = (self.clock)();
+        {
+            let mut state = lock(&self.state);
+            if state.at_ms.is_some() || !state.before {
+                return;
+            }
+            (state.at_ms, state.serial, state.closed_said) = (Some(now), Some(serial), false);
+        }
+        self.record(now);
     }
 
     /// The copy of an earlier run, when its record names this URL and the
@@ -290,6 +273,11 @@ impl Remote {
         }
     }
 
+    /// The highest serial of the owner that the record has, and its file.
+    fn recorded(&self) -> Option<latch::Known> {
+        remote_record::last_of(self.dirs.as_ref()?, &self.owner.fingerprint())
+    }
+
     /// The age of the copy, in seconds, when there is one.
     pub fn age_s(&self) -> Option<i64> {
         let at = lock(&self.state).at_ms?;
@@ -301,11 +289,14 @@ impl Remote {
     fn record(&self, now: i64) {
         let Some(dirs) = &self.dirs else { return };
         let state = lock(&self.state).clone();
+        // A fetch that fails before any copy keeps what an earlier run saw.
+        let last = self.recorded().map(|known| known.serial).max(state.serial);
         let value = json!({
             "url": self.shown(),
             "id": self.id,
             "owner": self.owner.fingerprint(),
             "serial": state.serial,
+            "last_serial": last,
             "fetched_ms": state.at_ms,
             "ttl_s": self.ttl,
             "stale_s": self.stale,
@@ -325,7 +316,9 @@ impl Remote {
             tokio::time::sleep(Duration::from_secs(self.ttl)).await;
             let got = self.refresh().await;
             match &got {
-                Ok(got @ Got::New { .. }) => say(format!("the net from {}: {}", self.shown(), got.words())),
+                Ok(got @ (Got::New { .. } | Got::Back { .. })) => {
+                    say(format!("the net from {}: {}", self.shown(), got.words()))
+                }
                 Ok(got) if failing => say(format!("the net from {}: fetched again, {}", self.shown(), got.words())),
                 Ok(_) => {}
                 Err(why) => {
@@ -366,10 +359,28 @@ pub fn door_closed() -> Option<String> {
     REMOTE.get()?.closed()
 }
 
+/// [`Remote::brought`] at this process's net.
+pub(super) fn brought(serial: u64) {
+    if let Some(remote) = REMOTE.get() {
+        remote.brought(serial);
+    }
+}
+
+/// Whether the URL of this process does not give the last document seen yet,
+/// and no copy is held: the node is online with its net's door shut.
+pub(crate) fn waits() -> bool {
+    REMOTE.get().is_some_and(|remote| {
+        let state = lock(&remote.state);
+        state.before && state.at_ms.is_none()
+    })
+}
+
 /// The net of `--net-url`, fetched before the node goes online, then kept
 /// on a thread of its own; nothing without the flag. A first fetch that
 /// fails with no copy from the URL held stops the start (69, and 78 for a
-/// document that is not the owner's: [`Miss::code`]). A detached
+/// document that is not the owner's: [`Miss::code`]), but where the server
+/// gives the last one later, and for a node that took the place of the binary
+/// before it: the net's door stays shut then, and the roads go on. A detached
 /// node's first process checks the words alone: its child fetches.
 pub(crate) fn start(args: &NodeArgs) -> Result<(), Refusal> {
     let label = args.name.clone().unwrap_or_default();
@@ -396,6 +407,12 @@ pub(crate) fn start_as(args: &NodeArgs, reader: Reader) -> Result<(), Refusal> {
     // Settings that cannot be read may name the net that is the door (T-1412).
     let settings = crate::settings::here();
     settings.check()?;
+    // The last serial that this node saw lies beside its key.
+    if let (Some(name), Ok(flags)) = (&args.name, crate::node::key_flags(args)) {
+        if let Ok(place) = crate::channel::node_place(name, flags.key.as_deref(), flags.ephemeral) {
+            latch::know_at(&place);
+        }
+    }
     let Some(plan) = plan_with(args, settings)? else { return Ok(()) };
     let place = match store::place() {
         Ok(Place::Off) => return Err(Refusal::config(format!("--net-url: {}=no turns the net off", store::ENV))),
@@ -435,6 +452,15 @@ pub(crate) fn start_as(args: &NodeArgs, reader: Reader) -> Result<(), Refusal> {
         (Some(Err(why)), Some(age)) => {
             say(format!("the net from {shown}: {why}; its copy of {age} s ago is read; {read}"))
         }
+        // The keys of --allow come in, and so does who repairs it.
+        (Some(Err(why @ Miss::Before(_))), None) => say(format!(
+            "the net from {shown}: {why}; the node goes on with its net's door shut: a key of --allow comes in, and a \
+             member that connects with the net's last document brings it; {read}"
+        )),
+        // Its sessions would end with it, and the net's door is shut till then.
+        (Some(Err(why @ Miss::Later(_))), None) if crate::node_upgrade::took() => {
+            say(format!("the net from {shown}: {why}; the node of the binary before this one goes on; {read}"))
+        }
         (Some(Err(why)), None) => {
             return Err(Refusal { message: format!("--net-url {shown}: {why}"), code: why.code() });
         }
@@ -454,34 +480,6 @@ pub(crate) fn start_as(args: &NodeArgs, reader: Reader) -> Result<(), Refusal> {
             Refusal::config(format!("could not start the fetches of --net-url: {}", podssh_ws::text::said(&e)))
         })?;
     Ok(())
-}
-
-/// The field `url` of `status --net`: the record of the last fetch, with the
-/// copy's age, whether it is past its TTL (stale) and past its stale window
-/// too (closed); null with no record.
-pub fn status_value(now_ms: i64) -> Value {
-    let dirs = podssh_relay::cache::candidate_dirs();
-    match podssh_relay::cache::load_file_from(&dirs, RECORD) {
-        Some(text) => status_of(&text, now_ms),
-        None => Value::Null,
-    }
-}
-
-/// [`status_value`] of a record's `text`.
-pub(crate) fn status_of(text: &str, now_ms: i64) -> Value {
-    let Ok(record) = serde_json::from_str::<Value>(text) else { return json!({ "error": "the record does not read" }) };
-    let (ttl, stale) = (record["ttl_s"].as_i64().unwrap_or(0), record["stale_s"].as_i64().unwrap_or(0));
-    let age = record["fetched_ms"].as_i64().map(|at| (now_ms - at).max(0) / 1000);
-    json!({
-        "url": record["url"],
-        "serial": record["serial"],
-        "age_s": age,
-        "ttl_s": ttl,
-        "stale_s": stale,
-        "stale": age.is_none_or(|age| age >= ttl),
-        "closed": age.is_none_or(|age| age >= ttl.saturating_add(stale)),
-        "error": record["error"],
-    })
 }
 
 #[cfg(test)]

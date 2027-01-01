@@ -83,6 +83,13 @@ pub type Failed = (String, i32);
 /// The stream to `target` inside WARP's tunnel: the device, the tunnel
 /// through the environment's proxy, then the stream. `say` tells the user
 /// of a registration, and `verbose` the rest.
+/// End each tunnel of this run with a word to WARP's server, before the
+/// runtime ends: 1 s at most for each. Nothing where none is open.
+pub(crate) async fn end() {
+    #[cfg(feature = "warp")]
+    road::end().await;
+}
+
 #[cfg(feature = "warp")]
 pub async fn open(
     target: &Target,

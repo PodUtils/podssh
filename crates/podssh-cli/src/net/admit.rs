@@ -17,13 +17,13 @@
 //! (T-715, `super::remote`) closes the net's door when its copy is too old.
 //! A key that the net's owner removed comes in by no grant and no bearer
 //! either ([`Netted::kept_out`], T-1372); a line of `--allow` is the word of the
-//! node's own owner, and stands. A node that its own net removed lets
+//! node's own owner, and stands. A credential is read beside a document in
+//! force. A node that its own net removed lets
 //! nobody in by the pair's token. An open session asks again when a list
 //! changed ([`super::stays`], T-1319).
 
 use std::net::IpAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use podssh_relay::e2e::ends::Admit;
@@ -31,6 +31,7 @@ use podssh_relay::e2e::Ask;
 use podssh_relay::identity::PublicKey;
 use podssh_relay::reverse::routes::Grant;
 
+use super::netted::{self, names, Netted};
 use super::policy::{self, Want};
 use super::stays::Stays;
 use super::store;
@@ -83,22 +84,21 @@ pub fn verdict(me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> Verdict {
 
 /// [`verdict`], and whether a document that names `me` was read for it: as a
 /// member, or as a key that the net's owner removed.
-fn looked(me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> (Verdict, bool) {
-    let held = store::door();
+pub(super) fn looked(me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> (Verdict, bool) {
+    let held = store::door_of(me);
     if let Ok(Some(held)) = &held {
         crate::net::door::saw_net(held);
     }
     let names = matches!(&held, Ok(Some(held)) if names(&held.signed.doc, me));
+    if let (true, Ok(Some(held))) = (names, &held) {
+        super::latch::note(me, &held.signed);
+    }
     // A net of --net-url whose copy is too old lets nobody in (T-715).
     let said = match super::remote::door_closed() {
         Some(why) => Verdict::Refused(why),
         None => judged(held, me, peer, asks),
     };
     (said, names)
-}
-
-pub(super) fn names(doc: &super::doc::Doc, me: &PublicKey) -> bool {
-    doc.member_of_key(me).is_some() || doc.removed_key(me).is_some()
 }
 
 fn judged(held: Result<Option<store::Held>, String>, me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> Verdict {
@@ -175,81 +175,6 @@ pub fn admit(allow: Option<PathBuf>, me: PublicKey) -> Arc<Admit> {
     })
 }
 
-/// Whether the net was a door of this node in this run: a document that
-/// names the node was read. A net that then goes leaves no wider door than
-/// there was. A read that fails refuses its own session alone: one fault of a
-/// disk must not shut a node of no net until its next start (T-1412).
-pub(crate) struct Netted(AtomicBool);
-
-/// The part of the run that keeps it for `me`, also for the next binary.
-fn netted(me: &PublicKey) -> String {
-    format!("net-door {}", &me.hex()[..16])
-}
-
-impl Netted {
-    pub(crate) fn of(me: &PublicKey) -> Netted {
-        let door = Netted(AtomicBool::new(false));
-        door.verdict(me, me, Asks::Any);
-        door
-    }
-
-    /// Seen here, by another door of this run, or by the binary before.
-    pub(super) fn was(&self, me: &PublicKey) -> bool {
-        self.0.load(Ordering::SeqCst) || crate::node_upgrade::parts::part(&netted(me)).is_some()
-    }
-
-    fn verdict(&self, me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> Verdict {
-        let (said, names) = looked(me, peer, asks);
-        if names {
-            self.saw(me);
-        }
-        match said {
-            Verdict::Outside if self.was(me) => Verdict::Refused(net_gone(me)),
-            said => said,
-        }
-    }
-
-    pub(super) fn saw(&self, me: &PublicKey) {
-        if !self.0.swap(true, Ordering::SeqCst) {
-            crate::node_upgrade::parts::keep(&netted(me), &[]);
-        }
-    }
-
-    /// Why the node `me` lets `peer` in by no credential that somebody else
-    /// made for it (T-1372): the owner of the node's net removed the key.
-    /// None for each other key, a guest's too, and at a node that no net
-    /// named in this run. Neither the document's end nor a copy too old
-    /// ends a removal. A list that is not to be read, or that went while the
-    /// node ran, may name the key, so it keeps each one out.
-    pub(crate) fn kept_out(&self, me: &PublicKey, peer: &PublicKey) -> Option<String> {
-        let held = match store::door() {
-            Ok(Some(held)) => {
-                crate::net::door::saw_net(&held);
-                held
-            }
-            Ok(None) => return self.was(me).then(|| net_gone(me)),
-            Err(why) => {
-                return Some(format!("the net's document, which names the removed keys, cannot be trusted: {why}"))
-            }
-        };
-        let doc = &held.signed.doc;
-        if names(doc, me) {
-            self.saw(me);
-        }
-        doc.removed_key(peer).filter(|_| self.was(me)).map(|_| not_member(doc, peer))
-    }
-}
-
-/// Why nobody comes in by a net that went while the node ran, and what the
-/// net's owner does: a member that connects brings the newer document.
-pub(super) fn net_gone(me: &PublicKey) -> String {
-    format!(
-        "the net was this node's door, and no net that it holds names it now: the net's owner adds this node again \
-         with podssh net add NAME {me}, then connects, which brings the newer document; a key of --allow still \
-         comes in"
-    )
-}
-
 /// One line for a removed key that a line of `--allow` lets in: the net's
 /// owner and the node's may be two persons, or one who forgot the file.
 fn said_removed(peer: &PublicKey) {
@@ -311,7 +236,7 @@ fn no_role(doc: &super::doc::Doc, name: &str) -> String {
 /// of a net in force with the role `exit`, its line and the routes that the
 /// document lists for it (T-432); else why not.
 pub fn exit_ready(me: &PublicKey) -> Result<(String, Vec<String>), String> {
-    let held = match store::door() {
+    let held = match store::door_of(me) {
         Ok(Some(held)) => held,
         Err(why) => return Err(format!("the net's document cannot be trusted: {why}")),
         Ok(None) => {
@@ -358,7 +283,7 @@ pub fn member_door(me: &PublicKey) -> Result<String, String> {
         Err(why) => return Err(why),
         Ok(_) => {}
     }
-    let held = store::door().map_err(|why| format!("the net's document cannot be trusted: {why}"))?;
+    let held = store::door_of(me).map_err(|why| format!("the net's document cannot be trusted: {why}"))?;
     let Some(held) = held else { return Err("this host holds no net".into()) };
     let doc = &held.signed.doc;
     if doc.member_of_key(me).is_none() {
@@ -374,12 +299,13 @@ pub fn member_door(me: &PublicKey) -> Result<String, String> {
     Ok(doc.name.clone())
 }
 
-/// The name of the net held here that names `me`, also of a document that
-/// ended or whose owner removed `me`: the door is the net's, shut until a
-/// client brings the newer document, so the node must be online for it.
+/// The name of the net that is the door of `me`, also of a document that
+/// ended or whose owner removed `me`, and while the document is missing: the
+/// net stays the door until its document is here, and a client can bring it,
+/// so the node must be online for it.
 pub fn door_net(me: &PublicKey) -> Option<String> {
-    let doc = store::door().ok()??.signed.doc;
-    names(&doc, me).then(|| doc.name.clone())
+    let held = store::door_of(me).ok().flatten().map(|held| held.signed.doc);
+    held.filter(|doc| names(doc, me)).map(|doc| doc.name).or_else(|| netted::net_before(me))
 }
 
 /// Who may reach the node `me` on a road that any key reaches, with no
@@ -424,15 +350,23 @@ pub fn lets_in(me: &PublicKey, peer: &PublicKey) -> bool {
     matches!(verdict(me, peer, Asks::Any), Verdict::Member(_))
 }
 
-/// The node's line of its net as it starts, when it is a member of one.
+/// The node's line of its net as it starts, when it is a member of one, or
+/// was: the net is then its door still.
 pub fn line(me: &PublicKey) -> Option<String> {
-    let held = match store::door() {
-        Ok(held) => held?,
-        Err(why) => return Some(format!("the net's document cannot be trusted, so it lets nobody in: {why}")),
+    let held = match store::door_of(me) {
+        Ok(Some(held)) => held,
+        Ok(None) => return netted::gone(me),
+        Err(why) => {
+            let back = match super::latch::of(me).is_ok_and(|last| last.is_some_and(|last| last.seen.is_some())) {
+                true => "; a member that connects with the net's own one puts it right",
+                false => "",
+            };
+            return Some(format!("the net's document cannot be trusted, so it lets nobody in: {why}{back}"));
+        }
     };
     let doc = &held.signed.doc;
     let Some(mine) = doc.member_of_key(me) else {
-        return doc.removed_key(me).map(|serial| node_removed(doc, me, serial));
+        return doc.removed_key(me).map(|serial| node_removed(doc, me, serial)).or_else(|| netted::gone(me));
     };
     if doc.expires <= super::now() {
         return Some(format!(
@@ -461,4 +395,4 @@ pub fn line(me: &PublicKey) -> Option<String> {
 
 #[cfg(test)]
 #[path = "admit_tests.rs"]
-mod tests;
+pub(super) mod tests;

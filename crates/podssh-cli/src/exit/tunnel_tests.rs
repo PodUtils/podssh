@@ -113,7 +113,7 @@ async fn session(node: &Arc<Node>, host: &str, port: u16) -> (String, crate::lay
     };
     let identity = Arc::new(Identity::from_seed(&[1; 32]));
     let expect = Expect::Ticket(Identity::from_seed(&[2; 32]).public());
-    let channel = Some(Operator { identity, expect, route: Some(exit_word(host, port)) });
+    let channel = Some(Operator { identity, expect, route: Some(exit_word(host, port)), yes: Arc::default() });
     let (app, mut ours) = tokio::io::duplex(PIPE);
     let say = |_: Line| {};
     let carrying = through(greeted, dial, app, channel, &say, |_| {});

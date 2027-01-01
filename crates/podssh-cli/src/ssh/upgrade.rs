@@ -240,7 +240,12 @@ async fn through(offer: Offer, node: Channel<Msg>, me: Arc<Identity>, road: Road
     let mut via = opts.clone();
     via.jump.clear();
     via.jump_options.clear();
-    let channel = Some(Operator { identity: me, expect: Expect::Named(offer.node_key.clone()), route: None });
+    let channel = Some(Operator {
+        identity: me,
+        expect: Expect::Named(offer.node_key.clone()),
+        route: None,
+        yes: Arc::default(),
+    });
     let say = |line: Line| match line {
         Line::Always(text) => log.info(&format!("{host}: {text}")),
         Line::Verbose(text) => log.verbose(&format!("{host}: {text}")),

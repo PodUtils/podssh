@@ -8,7 +8,8 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
         &["PODSSH_NET"],
         "The net's document of podssh net: the absolute path of its file, in place of net.doc in the \
           cache's directory. no: the net is off; this way, no member's name, no node's door and no document of the \
-          end-to-end channel comes from it; podssh net refuses (78). Unset, empty or yes: net.doc in the \
+          end-to-end channel comes from it; podssh net refuses (78). The node \
+          has the door of a node of no net. Unset, empty or yes: net.doc in the \
           cache; another word, such as a relative path, is a configuration error (78), and the net is off.",
     ),
     (

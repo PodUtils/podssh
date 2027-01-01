@@ -121,6 +121,7 @@ pub(crate) fn door_of(flag: &str, why_open: &str, allow: Option<&Path>, place: &
     if let Some(path) = allow {
         return Ok(Door::Allow(path.to_path_buf()));
     }
+    crate::net::latch::know_at(place);
     let why = match key_file::existing(place) {
         Ok(Some(identity)) => match crate::net::admit::member_door(&identity.public()) {
             Ok(net) => return Ok(Door::Net(net)),

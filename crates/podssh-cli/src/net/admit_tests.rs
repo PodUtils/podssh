@@ -26,18 +26,23 @@ fn a_peer_that_the_net_does_not_name_is_refused_with_its_key_and_the_command_tha
 }
 
 /// A net of the owner's key with a member for each seed, signed: a file.
-fn document(serial: u64, seeds: &[u8], expires: i64) -> Vec<u8> {
+pub(in crate::net) fn document(serial: u64, seeds: &[u8], expires: i64) -> Vec<u8> {
     document_without(serial, seeds, None, expires)
 }
 
 /// [`document`], and then one more whose owner removed the member `gone`.
-fn document_without(serial: u64, seeds: &[u8], gone: Option<u8>, expires: i64) -> Vec<u8> {
+pub(in crate::net) fn document_without(serial: u64, seeds: &[u8], gone: Option<u8>, expires: i64) -> Vec<u8> {
+    document_of("home", serial, seeds, gone, expires)
+}
+
+/// [`document_without`] of the net `net`.
+pub(in crate::net) fn document_of(net: &str, serial: u64, seeds: &[u8], gone: Option<u8>, expires: i64) -> Vec<u8> {
     use podssh_ssh::russh::keys::PrivateKey;
     static OWNER_KEY: std::sync::OnceLock<PrivateKey> = std::sync::OnceLock::new();
     let key = OWNER_KEY
         .get_or_init(|| PrivateKey::random(&mut rand::rng(), podssh_ssh::russh::keys::Algorithm::Ed25519).unwrap());
     let line = key.public_key().to_openssh().unwrap();
-    let mut doc = Doc::new("home", line.trim(), 1_793_577_600, expires).unwrap();
+    let mut doc = Doc::new(net, line.trim(), 1_793_577_600, expires).unwrap();
     let member = |seed: &u8| {
         super::super::doc::member_value(&super::super::doc::Member {
             name: format!("m{seed:02x}"),
@@ -63,16 +68,16 @@ fn document_without(serial: u64, seeds: &[u8], gone: Option<u8>, expires: i64) -
     [bytes.clone(), super::super::sign::sign_bytes(&by, &bytes).unwrap().into_bytes()].concat()
 }
 
-fn key_of(seed: u8) -> PublicKey {
+pub(in crate::net) fn key_of(seed: u8) -> PublicKey {
     Identity::from_seed(&[seed; 32]).public()
 }
 
 /// This thread's net in a file of the test, which `put` writes and `None`
 /// takes away, as a disk that fails a read.
-struct NetFile(PathBuf);
+pub(in crate::net) struct NetFile(pub(in crate::net) PathBuf);
 
 impl NetFile {
-    fn new(tag: &str) -> NetFile {
+    pub(in crate::net) fn new(tag: &str) -> NetFile {
         let dir = std::env::temp_dir().join(format!("podssh-admit-{tag}-{}", std::process::id()));
         podssh_relay::cache::private_dir(&dir).unwrap();
         let path = dir.join("net.doc");
@@ -80,7 +85,7 @@ impl NetFile {
         NetFile(path)
     }
 
-    fn put(&self, bytes: Option<&[u8]>) {
+    pub(in crate::net) fn put(&self, bytes: Option<&[u8]>) {
         match bytes {
             Some(bytes) => drop(store::replace(&self.0, bytes).unwrap()),
             None => std::fs::remove_file(&self.0).unwrap(),
@@ -95,7 +100,7 @@ impl Drop for NetFile {
     }
 }
 
-const LATER: i64 = 4_102_444_800;
+pub(in crate::net) const LATER: i64 = 4_102_444_800;
 
 /// One read that fails refuses its own session alone (T-1412): a node that
 /// the net of its host does not name has its door again at the next one, and
@@ -142,8 +147,8 @@ fn a_net_that_goes_while_the_node_runs_opens_nothing() {
         let why = door(&member, &Ask::Target).expect_err("the net went");
         assert!(why.contains(&format!("podssh net add NAME {me}")) && !why.contains("start"), "{why}");
     }
-    assert!(crate::node_upgrade::parts::part(&super::netted(&me)).is_some(), "the next binary gets it");
-    let name = super::netted(&me);
+    assert!(crate::node_upgrade::parts::part(&netted::part(&me)).is_some(), "the next binary gets it");
+    let name = netted::part(&me);
     assert!(name.len() <= crate::node_upgrade::state::MAX_PART_NAME, "a longer name fails each hand-over: {name}");
     file.put(Some(&document(4, &[0x60, 0x61], LATER)));
     for door in [&door, &again] {
@@ -197,13 +202,37 @@ fn a_list_that_went_proves_no_key() {
     let (me, peer) = (Identity::from_seed(&[7; 32]).public(), Identity::from_seed(&[8; 32]).public());
     // No net names these keys here.
     assert_eq!(verdict(&me, &peer, Asks::Any), Verdict::Outside);
-    let was = Netted(AtomicBool::new(true));
-    assert_eq!(was.verdict(&me, &peer, Asks::Target(None)), Verdict::Refused(net_gone(&me)));
+    let was = Netted(std::sync::atomic::AtomicBool::new(true));
+    assert_eq!(was.verdict(&me, &peer, Asks::Target(None)), Verdict::Refused(netted::net_gone(&me, None)));
     assert_eq!(Netted::of(&me).verdict(&me, &peer, Asks::Target(None)), Verdict::Outside);
     // The list of removed keys went with it, so no credential proves a key
     // clean (T-1372).
-    assert_eq!(was.kept_out(&me, &peer), Some(net_gone(&me)));
+    assert_eq!(was.kept_out(&me, &peer), Some(netted::net_gone(&me, None)));
     assert_eq!(Netted::of(&me).kept_out(&me, &peer), None);
+}
+
+/// A credential lets a guest in while the net's document is in force, and not
+/// past its time. Neither has a
+/// word for a node that it does not name.
+#[test]
+fn a_credential_goes_with_a_document_in_force() {
+    let file = NetFile::new("past");
+    let (me, guest, removed) = (key_of(0xc0), key_of(0xc5), key_of(0xc1));
+    let all = [0xc0, 0xc1, 0xc2];
+    let ended = 1_793_577_601;
+    let out = |of: &PublicKey, peer: &PublicKey| Netted::of(of).kept_out(of, peer);
+    file.put(Some(&document_without(2, &all, Some(0xc1), LATER)));
+    assert_eq!(out(&me, &guest), None);
+    assert!(out(&me, &removed).unwrap().contains("its owner removed this key"));
+    file.put(Some(&document_without(2, &all, Some(0xc1), ended)));
+    let why = out(&me, &guest).expect("the list is past its time");
+    for part in ["ended at", "podssh net renew", "no grant and no bearer", "--allow still comes in"] {
+        assert!(why.contains(part) && !why.contains('\n'), "{part}: {why}");
+    }
+    assert!(out(&me, &removed).unwrap().contains("its owner removed this key"), "a removal has no end");
+    assert_eq!(out(&key_of(0xcf), &guest), None, "a node of no net");
+    file.put(Some(&document_without(3, &all, Some(0xc1), LATER)));
+    assert_eq!(out(&me, &guest), None, "renewed");
 }
 
 /// The open session's question over one list after another (T-1319): a

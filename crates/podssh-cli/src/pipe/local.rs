@@ -67,7 +67,7 @@ pub(crate) fn socketpair() -> io::Result<Pair> {
 
 /// stdin and stdout.
 pub fn stdio() -> End {
-    End::plain(Box::new(tokio::io::stdin()), Box::new(super::own_stdout::stdout()))
+    End::plain(Box::new(crate::moved::stdin()), Box::new(super::own_stdout::stdout()))
 }
 
 /// Start `words` with a socketpair from `pair`, or with two pipes when it
@@ -171,7 +171,29 @@ fn with_socketpair(
     ours.set_nonblocking(true).map_err(failed)?;
     let ours = tokio::net::UnixStream::from_std(ours).map_err(failed)?;
     let (read, write) = ours.into_split();
-    Ok(child_end(Box::new(read), Box::new(write), child))
+    Ok(child_end(Box::new(Output(read)), Box::new(write), child))
+}
+
+/// The output of a child on a socketpair. A child that ends with bytes of its
+/// input unread resets the pair, once its last output was read: that is the
+/// end of its output, as with a pipe, and its status says the rest.
+#[cfg(unix)]
+struct Output(tokio::net::unix::OwnedReadHalf);
+
+#[cfg(unix)]
+impl tokio::io::AsyncRead for Output {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<io::Result<()>> {
+        match std::pin::Pin::new(&mut self.0).poll_read(cx, buf) {
+            std::task::Poll::Ready(Err(e)) if e.kind() == io::ErrorKind::ConnectionReset => {
+                std::task::Poll::Ready(Ok(()))
+            }
+            read => read,
+        }
+    }
 }
 
 fn with_pipes(mut cmd: Command, words: &[String]) -> Result<End, Unopened> {

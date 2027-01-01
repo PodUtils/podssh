@@ -132,6 +132,7 @@ pub fn run(args: &FunnelArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     let code = runtime.block_on(Box::pin(serve(text.to_string(), target, road, out, err)));
+    runtime.block_on(crate::ssh::cloud::warp::end());
     runtime.shutdown_background();
     code
 }

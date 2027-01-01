@@ -5,6 +5,7 @@
 
 mod mux_home_kit;
 
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -38,6 +39,45 @@ fn a_name_that_no_machine_has_is_said_by_each_command() {
     let out = lab.typed(&["exec", "m1", "true"], b"");
     std::fs::write(lab.home.registry(), registry).unwrap();
     assert!(out.status.code() == Some(78) && text(&out.stderr).contains("is damaged"), "{}", text(&out.stderr));
+}
+
+/// `connect` whose stream ends on the mux's side, while its client is there: a
+/// failure, with the code of its cause while no byte moved, and else 74. One
+/// whose stdout takes no more says that.
+#[test]
+fn a_stream_that_the_mux_ends_is_a_failure_of_connect() {
+    let Some(lab) = Lab::new(1) else { return };
+    let still = lab.program_way("still.sh", "exec sleep 600\n");
+    lab.put(&["add", "away", "--host-key", &lab.key(&lab.dir)], &still);
+    lab.good(&["start", "--all"]);
+    wait("m1 is up", SOON, || (lab.machine("m1")["state"] == "up").then_some(()));
+    let connect = |words: &[&str], out: Stdio| {
+        let mut cmd = Command::new(mux_home_kit::program());
+        cmd.args(["mux", "connect", "--home"]).arg(&lab.home.dir).args(words);
+        cmd.stdin(Stdio::piped()).stdout(out).stderr(Stdio::piped()).spawn().unwrap()
+    };
+    let ended = |child: std::process::Child, said: &str| {
+        let out = child.wait_with_output().unwrap();
+        let err = text(&out.stderr);
+        assert!(err.contains(said), "{err}");
+        (out.status.code(), err.contains("[cause: "))
+    };
+
+    let mut silent = connect(&["--wait", "2", "away"], Stdio::piped());
+    let _open = silent.stdin.take();
+    assert_eq!(ended(silent, "the mux ended the stream"), (Some(69), false));
+
+    let mut full = connect(&["m1"], std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap().into());
+    let mut stdin = full.stdin.take().unwrap();
+    stdin.write_all(b"SSH-2.0-a_client\r\n").unwrap();
+    assert_eq!(ended(full, "stdout could not be written"), (Some(74), true));
+
+    let mut cut = connect(&["m1"], Stdio::piped());
+    let mut stdin = cut.stdin.take().unwrap();
+    stdin.write_all(b"SSH-2.0-a_client\r\n").unwrap();
+    cut.stdout.as_mut().unwrap().read_exact(&mut [0; 8]).unwrap();
+    lab.good(&["stop", "--all"]);
+    assert_eq!(ended(cut, "the mux ended the stream"), (Some(74), true));
 }
 
 /// A `-L` with no address is up only with both loopback addresses: a client

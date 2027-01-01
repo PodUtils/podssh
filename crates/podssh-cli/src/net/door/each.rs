@@ -8,7 +8,7 @@ use podssh_relay::e2e::ends::Node;
 use podssh_relay::e2e::legs::Frames;
 use podssh_relay::reverse::node::Admit;
 use podssh_relay::reverse::{self, Handler, Opening, Said, SessionId};
-use tokio::io::DuplexStream;
+use podssh_relay::session::pipe::Pipe;
 
 /// A handler whose sessions run the channel over the sessions of `inner`.
 pub struct E2e<H: Handler> {
@@ -27,13 +27,13 @@ impl<H: Handler> E2e<H> {
 }
 
 impl<H: Handler> Handler for E2e<H> {
-    type Stream = DuplexStream;
+    type Stream = Pipe;
 
-    fn open(&self, id: SessionId) -> Opening<DuplexStream> {
+    fn open(&self, id: SessionId) -> Opening<Pipe> {
         self.one().open(id)
     }
 
-    fn open_admitted(&self, id: SessionId, admit: Admit) -> Opening<DuplexStream> {
+    fn open_admitted(&self, id: SessionId, admit: Admit) -> Opening<Pipe> {
         self.one().open_admitted(id, admit)
     }
 

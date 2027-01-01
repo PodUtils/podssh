@@ -20,9 +20,10 @@ use podssh_relay::e2e::{self, ends};
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::{Route, Routes};
 use podssh_relay::reverse::{self, Handler, Layered, NodeConfig, Wire};
+use podssh_relay::session::pipe::Pipe;
 use podssh_relay::session::{Settings, KEEP};
 use podssh_ws::{ProxyChoice, Trust};
-use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
 use crate::node::DIAL_LIMIT;
@@ -182,7 +183,7 @@ where
         let (trust, start, tell) = (trust.clone(), start.clone(), tell.clone());
         async move {
             let Some(warp) = tunnel else { return };
-            let layered: Arc<dyn Handler<Stream = DuplexStream>> =
+            let layered: Arc<dyn Handler<Stream = Pipe>> =
                 Arc::new(Layered::with_keeper(piped, tunnel_layer, budget, keeper));
             crate::node_tunnel_road::run(warp, trust, layered, say, stopped, start, tell).await;
         }

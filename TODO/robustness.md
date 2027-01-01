@@ -40,7 +40,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
-(`crates/podssh-cli/src/tree.rs:133`). No fuzz target exists. libFuzzer is
+(`crates/podssh-cli/src/tree.rs:132`). No fuzz target exists. libFuzzer is
 C++, and the message of commit `a378863` says that `rust:1-alpine` has no C++
 compiler.
 
@@ -55,7 +55,7 @@ compiler.
    consumes at most its input, and a control frame has FIN and 125 bytes or
    fewer (fails until T-063); `forward_path` after `parse_relay_list` has the
    form `/connect/HOST/PORT`; `one_line` leaves no control character
-   (`SECURITY.md:284-287`); `Reassembler::push` stays under a stated limit
+   (`SECURITY.md:288-291`); `Reassembler::push` stays under a stated limit
    (fails until T-096); the command line target calls `parse`, never the
    dispatch, so no target reaches the network.
 3. Reach a private parser through a wrapper under `#[cfg(fuzzing)]`, which
@@ -343,7 +343,7 @@ Read:
   through it. The raw state is a global (`raw_active`), so a test cannot set
   it from outside.
 - `crates/podssh-ws/src/text.rs:12-51` is the one sanitizer for text from a
-  peer (`SECURITY.md:284-287`).
+  peer (`SECURITY.md:288-291`).
 - docs/terminal.md gives the redraw sequence and the refusals of the line
   discipline (`docs/terminal.md:178-274`). T-127 (the cursor counts bytes) and
   T-129 (Home and End do not move the screen's cursor) are screen defects.
@@ -537,7 +537,7 @@ Read, the bounds today:
   proxy (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:25`) and for the upgrade
   (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:144`).
 - The pool document: 256 KiB (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:37`). A cache
-  file: 64 KiB (`crates/podssh-relay/src/cache.rs:53`).
+  file: 64 KiB (`crates/podssh-relay/src/cache.rs:52`).
 - The SSH window: 512 KiB (`crates/podssh-ssh/src/run.rs:34`). The relay pipe:
   256 KiB each way, frames of 64 KiB
   (`crates/podssh-ssh/src/relay_stream.rs:36-39`). Pump buffers: 32 KiB
@@ -617,7 +617,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
   covers both reads.
 - A pool body past its bound, and a file of the cache past its bound, are dropped with no word:
   the refresh's error goes nowhere (`PodUtils/podssh:crates/podssh-relay/src/open.rs:417`), and the cache reads a
-  file that it cannot use as none (`crates/podssh-relay/src/cache.rs:230-232`). Each is made again,
+  file that it cannot use as none (`crates/podssh-relay/src/cache.rs:229-231`). Each is made again,
   so the table says so, and nothing is added.
 - `PODSSH_REPLAY_BUFFER` above 16 MiB gives 4 MiB, the default, not 16 MiB
   (`PodUtils/podssh:crates/podssh-relay/src/session/replay.rs:27-31`), as its comment says: another value is
@@ -1390,7 +1390,7 @@ that fails at random hides a defect, or teaches the reader to rerun.
 
 ## Premise
 
-- The test (`crates/podssh-cli/tests/pipe.rs:167`) gives the bytes to podssh's stdin from a
+- The test (`crates/podssh-cli/tests/pipe.rs:177`) gives the bytes to podssh's stdin from a
   thread and waits 10 s for podssh to end; its server answers the digest once its input ends
   (`crates/podssh-cli/tests/pipe_seen/mod.rs:170`).
 - The pump shuts the other side's write half down when its input ends
@@ -2309,7 +2309,7 @@ the channel failed: An existing connection was forcibly closed by the remote hos
   podssh took `pod-relay` of PodUtils/podcrates at v0.27.0, that crate's `reverse::operator`) writes a frame's
   bytes to the local side only while not `draining`; `end_of_input` (lines 326 to 336 there) sets `draining`
   once the input ends when `node_ends` is set,
-  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:447`).
+  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:454`).
 
 ## Approach
 
@@ -2944,7 +2944,7 @@ spare took the session, the node replayed the same bytes into the same third par
 
 ## Premise
 
-- `crates/podssh-cli/src/layered.rs:94` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
+- `crates/podssh-cli/src/layered.rs:96` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
   opens spare links on each road but the iroh road's.
 
 ## Approach
@@ -5776,16 +5776,16 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    `Failure::lines` in podssh's words (as `words`, `crates/podssh-relay/src/open.rs:77`), less each line that a note
    already said. The crate's lines are not changed (Rule Q3); the glue chooses what it says.
 2. Each sink keeps what it shows: `crate::send_notes::logged` for `podssh ssh`'s log, which keeps a note only where INFO
-   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:228`,
-   `crates/podssh-cli/src/ssh/transport.rs:254`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
+   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:229`,
+   `crates/podssh-cli/src/ssh/transport.rs:255`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
    (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
-   sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:463`). The gateway's HTTP reason stays
+   sink (`crates/podssh-cli/src/proxy.rs:451`, `crates/podssh-cli/src/proxy.rs:467`). The gateway's HTTP reason stays
    the first line of the whole failure.
 3. The lines before the direct road say no "-v gives the relay's lines"
    (`crates/podssh-cli/src/ssh/transport/after.rs:208`, `crates/podssh-cli/src/ssh/transport/after.rs:220`): the manual
    keeps its true sentence.
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
-   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:336-338`).
+   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:337-339`).
 5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
    (`crates/podssh-cli/src/node_health.rs:239`), for the node's stderr and the health file of `podssh status`.
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
@@ -5941,10 +5941,10 @@ Read at `25d667a`:
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
    (`crates/podssh-cli/src/cp/mod.rs:457`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:48`).
-7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:180`), with cp, mv, scp and sftp
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:182`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
    say (`crates/podssh-cli/src/man/data.rs:108`); 75 names session start's duplicate
-   (`crates/podssh-cli/src/man/data.rs:121`); 66 names edit's link by exec and a copy that the editor removed
+   (`crates/podssh-cli/src/man/data.rs:123`); 66 names edit's link by exec and a copy that the editor removed
    (`crates/podssh-cli/src/man/data.rs:54`). The sections of cp, each, mux, job and session say the same, and cp's
    record lists `output`. `docs/cli.md` (session start) follows.
 

@@ -65,6 +65,7 @@ mod notes_job;
 mod notes_keygen;
 mod notes_legs;
 mod notes_mcp;
+mod notes_moved;
 mod notes_net;
 mod notes_pair;
 mod notes_verify;

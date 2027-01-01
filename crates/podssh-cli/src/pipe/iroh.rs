@@ -67,6 +67,9 @@ mod built {
             })?;
         // The channel of T-088, to the node that the ticket names.
         let channel = ask.with(identity.clone(), crate::channel::Expect::Ticket(node));
+        if channel.is_some() {
+            crate::moved::far(channel.as_ref());
+        }
         let (ours, theirs) = tokio::io::duplex(PIPE);
         let task = tokio::spawn(async move {
             // The pipe's own bytes are on stdout: each line goes to stderr.

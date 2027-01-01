@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::system::Account;
 use super::{env, Target};
+use crate::net::latch;
 use crate::net::store::{self, Place};
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
@@ -152,7 +153,13 @@ pub(super) fn check(
     if let Target::System(account) = target {
         // The key and the net are USER's, which root does not read.
         let named = matches!(store::place(), Ok(Place::File(_)));
-        let held = std::fs::symlink_metadata(account.cache_dir().join(store::FILE)).is_ok();
+        let there = |file: &Path| std::fs::symlink_metadata(file).is_ok();
+        let kept = match &flags.key {
+            Some(key) => format!("{key}{}", latch::SUFFIX),
+            None => format!("{}{}", podssh_relay::identity::file::node_file(name), latch::SUFFIX),
+        };
+        // `join` of a whole path is that path.
+        let held = [store::FILE, &kept].iter().any(|file| there(&account.cache_dir().join(file)));
         match (road, named || held) {
             (Some(flag), false) => return Err(no_door(flag, &format!("{} holds no net", account.user))),
             (Some(_), true) => notes.push("its door is the net's members alone, once the net names its key".into()),

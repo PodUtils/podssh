@@ -274,11 +274,11 @@ pub async fn run(relays: &RelayList, trust: &Trust, (host, port): (&str, u16), e
     let ends = matches!(client.found(), Found::Layer { features, .. } if half_close::agreed(features));
     if ends {
         // A signal fails the reads, so that it still ends the whole session.
-        let io = half::EndsWithReply::new(tokio::io::stdin(), crate::flushing::stdout());
+        let io = half::EndsWithReply::new(crate::moved::stdin(), crate::flushing::stdout());
         let app = crate::hangup::ending_wholly(io, Some(&hangup));
         return carried((&dialer, by_road), client, app, (&at, &hangup), err).await;
     }
-    let io = tokio::io::join(KeepsReceiving { read: tokio::io::stdin(), ended: false }, crate::flushing::stdout());
+    let io = tokio::io::join(KeepsReceiving { read: crate::moved::stdin(), ended: false }, crate::flushing::stdout());
     let app = crate::hangup::ending(io, Some(&hangup));
     carried((&dialer, by_road), client, app, (&at, &hangup), err).await
 }
@@ -311,8 +311,9 @@ where
     match crate::layered::why_ended(outcome) {
         None => Some(0),
         Some(why) => {
+            let (code, why) = crate::moved::judged(EX_UNAVAILABLE, why);
             let _ = writeln!(err, "podssh: {at}: {why}");
-            Some(EX_UNAVAILABLE)
+            Some(code)
         }
     }
 }

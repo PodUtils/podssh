@@ -14,6 +14,7 @@ use podssh_relay::serve::keys::list::{Fetch, Fetching};
 use podssh_ssh::russh::keys::{Algorithm, PrivateKey};
 
 use super::super::doc::{self, Doc, Member};
+use super::super::remote_record::status_of;
 use super::super::sign;
 use super::*;
 use crate::keygen_sign::Signing;
@@ -217,6 +218,83 @@ async fn a_document_of_another_owner_or_key_an_older_serial_or_a_large_answer_is
     assert!(names(&dir, 0x31) && !names(&dir, 0x32), "the copy held stays");
     let large = vec![b' '; DOC_MOST + 1];
     assert!(net.accept(&large).unwrap_err().to_string().contains("64 KiB"));
+}
+
+/// A copy that is damaged, however, is replaced by the owner's document of
+/// the last serial known or a later one: also where a
+/// fetch of another run failed in between, and one of another owner never.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_copy_is_replaced_by_the_same_serial_or_a_later_one() {
+    let (owner, line) = owner_key();
+    let (other, other_line) = owner_key();
+    for damage in [&b""[..], b"\xff\x00\xfe", b"{\"podssh-net\":1", b"half"] {
+        let dir = scratch("damaged");
+        let served = Served::new();
+        // Each run reads the record of the one before.
+        let run = || {
+            let net = remote(&served, named(&line), &dir);
+            Remote { dirs: Some(vec![dir.0.clone()]), ..Arc::into_inner(net).unwrap() }
+        };
+        served.serve(Ok(document(&line, &owner, 2, &[0x31])));
+        assert_eq!(run().refresh().await, Ok(Got::New { serial: 3, before: None }));
+        let file = dir.0.join("net.doc");
+        let whole = std::fs::read(&file).unwrap();
+        let spoil = || match damage {
+            b"half" => std::fs::write(&file, &whole[..whole.len() / 2]).unwrap(),
+            damage => std::fs::write(&file, damage).unwrap(),
+        };
+        spoil();
+        served.serve(Err("HTTP 503 Test".into()));
+        assert!(matches!(run().refresh().await, Err(Miss::Later(_))));
+        served.serve(Ok(document(&line, &owner, 1, &[0x31, 0x32])));
+        let why = run().refresh().await.unwrap_err();
+        assert!(matches!(&why, Miss::Before(why) if why.contains("its serial 2 is older than 3")), "{why}");
+        assert!(why.to_string().contains(RECORD), "{why}");
+        served.serve(Ok(document(&other_line, &other, 9, &[0x31])));
+        assert!(matches!(run().refresh().await, Err(Miss::Wrong(_))));
+        assert!(store::spoilt(&Place::File(file.clone())), "nothing took its place");
+        served.serve(Ok(whole.clone()));
+        let net = run();
+        assert_eq!(net.refresh().await, Ok(Got::Back { serial: 3, last: Some(3) }));
+        assert!(names(&dir, 0x31) && net.closed().is_none());
+        spoil();
+        served.serve(Ok(document(&line, &owner, 4, &[0x31])));
+        assert_eq!(run().refresh().await, Ok(Got::Back { serial: 5, last: Some(3) }));
+    }
+}
+
+/// Where the server does not give the last document yet, the one that a member
+/// brought is read as a copy of that time, and no longer; the next fetch of a
+/// later one counts. A server that does not answer is no such case.
+#[tokio::test(start_paused = true)]
+async fn the_last_document_of_a_member_counts_until_the_server_gives_it() {
+    let dir = scratch("brought");
+    let (owner, line) = owner_key();
+    let served = Served::new();
+    let net = remote(&served, named(&line), &dir);
+    served.serve(Err("HTTP 503 Test".into()));
+    assert!(matches!(net.refresh().await, Err(Miss::Later(_))));
+    net.brought(3);
+    assert!(net.closed().is_some(), "no word of the server");
+    lock(&net.state).before = true;
+    net.brought(3);
+    assert!(net.closed().is_none());
+    served.serve(Ok(document(&line, &owner, 4, &[0x31])));
+    assert!(net.refresh().await.is_ok() && !lock(&net.state).before && net.closed().is_none());
+}
+
+/// With no serial known, as after a record of the cache went too, the pinned
+/// owner's document is the first one; the words say that nothing was compared.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_copy_with_no_known_serial_is_replaced_and_said() {
+    let dir = scratch("unknown");
+    let (owner, line) = owner_key();
+    let served = Served::new();
+    std::fs::write(dir.0.join("net.doc"), "spoilt").unwrap();
+    served.serve(Ok(document(&line, &owner, 1, &[0x31])));
+    let got = remote(&served, named(&line), &dir).refresh().await.unwrap();
+    assert_eq!(got, Got::Back { serial: 2, last: None });
+    assert!(got.words().contains("no earlier serial is known here"), "{}", got.words());
 }
 
 #[test]

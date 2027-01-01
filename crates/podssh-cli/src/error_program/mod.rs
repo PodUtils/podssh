@@ -40,6 +40,11 @@ pub fn not_a_failure() {
     NOT_A_FAILURE.store(true, Ordering::Relaxed);
 }
 
+/// Whether the exit code of this run is a status that it passes on.
+pub fn passed_on() -> bool {
+    NOT_A_FAILURE.load(Ordering::Relaxed)
+}
+
 /// Whether a run that exits with `code` is a failure of podssh: not 0, not
 /// a status that it passes on, and not 130 or 143, which podssh gives after
 /// the user's SIGINT or SIGTERM once it has put the terminal back.
@@ -70,7 +75,7 @@ impl Hook {
     /// After the run, which exits with `code`: the report to the program
     /// when podssh itself failed, else nothing.
     pub fn after(&self, code: i32, err: &mut dyn Write) {
-        if !failed(code, NOT_A_FAILURE.load(Ordering::Relaxed)) {
+        if !failed(code, passed_on()) {
             return;
         }
         let object = report::object(self.verb, code, &podssh_ssh::said::lines());

@@ -60,7 +60,7 @@ unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
    iroh destination refuses before it connects and names `--features iroh`,
    as `crates/podssh-cli/tests/ts_not_built.rs:1-4` shows for `ts`.
 7. Docs: the "Outbound only" item of `README.md`, "Nothing listens" in
-   `SECURITY.md:299-334`, `docs/architecture.md` (rule 3, the crates),
+   `SECURITY.md:303-338`, `docs/architecture.md` (rule 3, the crates),
    `docs/design.md` section 7, and `AGENTS.md` (sections 3 and 7).
 
 ## Decision
@@ -177,7 +177,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
    file. `--iroh-key FILE` names the file, as `--ts-state` does; with no flag,
    it goes to the first usable directory of the cache chain
    (`crates/podssh-relay/src/cache.rs`, lines 61-76 at `4dd52f8`). Reuse the private-file code of
-   the token cache (`crates/podssh-relay/src/cache.rs:228-263`: mode 0600, no
+   the token cache (`crates/podssh-relay/src/cache.rs:227-262`: mode 0600, no
    symbolic link, the owner checked); do not write a second copy.
 2. Print the fingerprint of the public key, never the secret key. A node key
    persists, and a node warns when it makes a new one, because its ticket
@@ -190,7 +190,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1450`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-427`), and each new variable to
+   (`crates/podssh-cli/src/man/data_files.rs:13-431`), and each new variable to
    `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
 
 ## Decision
@@ -4267,7 +4267,7 @@ roots must be exactly three, and a refusal of the edge does not say which releas
 - Read: two fixed regions, port 7844 and the TLS name `h2.cftunnel.com`
   (`crates/podssh-relay/src/quick/edge.rs:22-29`); the roots must give 3 anchors and no invalid
   one (`:66-70`); the API's host is fixed (`crates/podssh-relay/src/quick/api.rs:28`). The node
-  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:378-379`),
+  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:380-381`),
   `1.0.0-beta.2` today (`Cargo.toml:48`).
 - Read: the three roots end on 2029-08-15, 2029-08-15 and 2029-11-01
   (`PodUtils/podssh:crates/podssh-relay/src/quick/cloudflare-roots.pem:6`, `:25`, `:51`).
@@ -4828,7 +4828,7 @@ podssh's own, which makes it M.
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
   DNS (`docs/design.md:1521`, `:1531`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
-  (`docs/reverse.md:656-660`).
+  (`docs/reverse.md:658-662`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
   publishes a signed packet to a DNS/Pkarr server over HTTP; n0's servers are free, rate-limited,
   with no guaranteed uptime, and "You're more than welcome to run production systems" on them,
@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:94`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:317-369`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:318-370`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:312-315`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,13 +6061,13 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:418-446`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:378-393`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:379-394`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
   can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
 - Read: `cp`, `each`, `job`, `health`, `containers`, `ping` and the `ssh:` address of `pipe` reach
   their server through the same function as `podssh ssh`
-  (`crates/podssh-cli/src/ssh/transport.rs:172-176`; `crates/podssh-cli/src/cp/link.rs`,
+  (`crates/podssh-cli/src/ssh/transport.rs:173-177`; `crates/podssh-cli/src/cp/link.rs`,
   `crates/podssh-cli/src/each/host.rs`).
 - Read: on the hosts that podssh is built for, the proxy refuses port 22 and a direct dial is
   dropped with no answer (`docs/target-environment.md:21-22`); a cloud container's proxy takes
@@ -8531,12 +8531,12 @@ puts the fallback in its `ok` column without a probe.
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
   (`crates/podssh-cli/src/forwarder/fallback.rs:96-116`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
-  (`crates/podssh-cli/src/ssh/transport.rs:249-286`); the module's own words are that "a target
+  (`crates/podssh-cli/src/ssh/transport.rs:250-287`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
 - Read: the relay's refusal of a target by its policy (400, a blocked address range) is 77
-  (`crates/podssh-cli/src/proxy.rs:418-419`), and each other answer, the 502 of a target that the
+  (`crates/podssh-cli/src/proxy.rs:421-422`), and each other answer, the 502 of a target that the
   relay could not reach or whose name does not resolve among them, is 69
-  (`crates/podssh-cli/src/proxy.rs:412-425`); so both go to the forwarders (L-28, and #106's dead
+  (`crates/podssh-cli/src/proxy.rs:415-428`); so both go to the forwarders (L-28, and #106's dead
   target).
 - Read: the relay pool already tells these apart: another host cannot help after a refusal by
   policy or of a token, or after a 502 whose target's name fails
@@ -9187,7 +9187,7 @@ as a firewall or a wrong port; it never says that this host has no sshd, or what
   the dial's error, with 69 (`crates/podssh-cli/src/node_target.rs:28-29`); only a dial that
   worked reaches the check of the version line, whose refusal names `--sshd` (`:33-39`).
 - Read: the row of `--sshd` says that each TARGET "is a standard sshd"
-  (`crates/podssh-cli/src/flags/node.rs:140-141`), and the manual that the node "serves a standard
+  (`crates/podssh-cli/src/flags/node.rs:144-145`), and the manual that the node "serves a standard
   sshd" (`crates/podssh-cli/src/man/notes_pair.rs:34`); neither says that it must run already.
 - Read: no line of `doctor` names sshd (searched in `crates/podssh-cli/src/doctor/` at `3bb42ea`).
 - Read: T-481 (open) names the command that installs tmux, from the package managers that a probe
@@ -11221,7 +11221,7 @@ HTTP/2 in 7.4 s and a client in a strict 80/443 namespace got a shell through `c
 ## Premise
 
 - Read: the race of the roads to the edge is QUIC, HTTP/2, then WARP's (`crates/podssh-relay/src/quick/roads.rs:1`;
-  the list is built at `crates/podssh-cli/src/node_quick.rs:431`), staggered by 2 s as the relay hosts are
+  the list is built at `crates/podssh-cli/src/node_quick.rs:433`), staggered by 2 s as the relay hosts are
   (`crates/podssh-relay/src/failover.rs`), and the first registration is kept.
 - Read: the WARP leg is the pattern: the edge's TCP stream comes from another dial, and the client of T-300 runs on it
   as it is (`crates/podssh-relay/src/quick/edge_warp.rs:3`).
@@ -11375,9 +11375,9 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
 
 ## Premise
 
-- Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:308`, built at
-  `crates/podssh-cli/src/node_quick.rs:303`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
-  after it (`crates/podssh-cli/src/node_quick.rs:417`), with the words "a quick tunnel needs port 7844 of
+- Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:310`, built at
+  `crates/podssh-cli/src/node_quick.rs:305`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
+  after it (`crates/podssh-cli/src/node_quick.rs:419`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
   `crates/podssh-relay/src/quick/keep.rs:298`, and `shared.ready` runs there once.
 
@@ -11455,8 +11455,8 @@ URL already waits for the first registration.
 
 ## Premise
 
-- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:243`), and its stdout URL at the first
-  `ready` (`crates/podssh-cli/src/funnel.rs:279`).
+- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:244`), and its stdout URL at the first
+  `ready` (`crates/podssh-cli/src/funnel.rs:280`).
 - Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:222`).
 
 ## Approach

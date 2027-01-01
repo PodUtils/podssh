@@ -62,6 +62,7 @@ fn the_positionals_and_options_reach_the_verb() {
             turn: Default::default(),
             exit: Default::default(),
             idle_warn: None,
+            hold_stdin: false,
             node: Default::default(),
             connect_timeout: None,
             timeout: None,

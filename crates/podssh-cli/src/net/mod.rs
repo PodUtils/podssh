@@ -46,6 +46,8 @@ mod join;
 mod join_token;
 // The names that the document held and holds no more (T-1163).
 pub mod gone;
+// What a node keeps of its net beside its key, for a later start.
+pub(crate) mod latch;
 // A login by a rule `ssh` of the policy, at a node (T-1228).
 pub mod login;
 pub mod lookup;
@@ -55,6 +57,8 @@ pub mod member_key;
 mod merge;
 pub mod mint;
 mod mint_token;
+// Whether a net is a node's door (T-1412).
+pub(crate) mod netted;
 pub mod policy;
 mod policy_cmd;
 // The words of a rule's `ssh`, and the login that it lets (T-1228).
@@ -62,6 +66,8 @@ pub mod policy_ssh;
 pub mod token;
 // A node's net from a signed document at an https:// URL (T-715).
 pub mod remote;
+mod remote_got;
+mod remote_record;
 // The keys that the owner removed, which no credential lets in (T-1372).
 pub mod removed;
 // A destination tag:NAME, each member of the tag in turn (T-750).

@@ -218,7 +218,7 @@ pub(crate) fn watch_net() {
     if place == Place::Off || at(&mut lists().nets, &place).is_some() {
         return;
     }
-    let first = store::held_at(&place).ok().flatten();
+    let first = store::latest_at(&place).ok().flatten();
     add(&mut lists().nets, place, first);
     super::watch::start();
 }

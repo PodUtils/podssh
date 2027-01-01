@@ -62,3 +62,34 @@ fn a_binary_takes_a_node_only_where_its_door_would_open() {
     }
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+/// The flags of the node that asks are read from its own words, where the
+/// system shows them: here a shell stands in for the node.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_flags_of_the_node_that_asks_count() {
+    let home = std::env::temp_dir().join(format!("podssh-fit-flags-{}", std::process::id()));
+    podssh_relay::cache::private_dir(&home).unwrap();
+    let half = home.join("half");
+    std::fs::write(&half, "NetUrl https://a.example/l\n").unwrap();
+    let asked = |settings: &Path, words: &[&str]| {
+        let out = Command::new("sh")
+            .args(["-c", "\"$0\" --version; exit $?", env!("CARGO_BIN_EXE_podssh")])
+            .args(words)
+            .env("HOME", &home)
+            .env("PODSSH_CACHE_DIR", home.join("cache"))
+            .env("PODSSH_NET", home.join("gone.doc"))
+            .env("PODSSH_SETTINGS", settings)
+            .env("PODSSH_HANDOVER", "probe")
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let none = Path::new("none");
+    let url = ["--net-url", "https://a.example/l", "--net-owner", "K"];
+    assert!(asked(&half, &[]).contains("no NetOwner"));
+    assert!(asked(&half, &url[2..]).contains(WORD), "the owner is a flag, and the first fetch makes the file");
+    assert!(asked(none, &[]).contains("no such file"));
+    assert!(asked(none, &url).contains(WORD));
+    std::fs::remove_dir_all(&home).unwrap();
+}

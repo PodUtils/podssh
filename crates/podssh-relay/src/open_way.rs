@@ -10,7 +10,7 @@
 //! A tag of markup, and the words of a page, are `podssh_ws::text`'s, the
 //! one rule of a proxy's answer at CONNECT and at the upgrade (T-1274).
 
-use podssh_ws::client::plain_words;
+use podssh_ws::client::{plain_words, relay_words};
 use podssh_ws::text::markup;
 use podssh_ws::ConnectError;
 
@@ -46,9 +46,11 @@ pub fn source(status: u16, body: &str) -> Source {
 
 /// Whether a refusal with `status` and `body` is the relay's own refusal by
 /// its policy: `pod-ws`'s words of a policy, from the relay, not a proxy's
-/// page that says "blocked".
+/// page that says "blocked"; or a `400` in the relay's words, which the
+/// contract gives for a target alone, in words that change.
 pub fn policy(status: u16, body: &str) -> bool {
-    matches!(status, 400 | 403) && is_policy_refusal(body) && source(status, body) == Source::Relay
+    let words = matches!(status, 400 | 403) && is_policy_refusal(body) || status == 400 && relay_words(body);
+    words && source(status, body) == Source::Relay
 }
 
 /// podssh's line of a refusal of `source` with `status` and `body`; `None`

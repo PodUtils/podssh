@@ -28,8 +28,9 @@ pub const PROXY: &[&str] = &[
      front of its sshd gives the same (podssh node --sshd, see podssh node). The roost needs no relay that keeps the \
      session; this road is for an sshd where nothing else runs.",
     "The session ends when the target closes the connection or when stdout closes; both are a success. \
-     Another end is a failure (69), with the relay's line on stderr, as for podssh pipe: a target that resets, or a \
-     limit of the relay. An error is one line on stderr; the codes are in EXIT STATUS. \
+     Another end is a failure, with the relay's line on stderr, as for podssh pipe: a target that resets, or a \
+     limit of the relay. It is 69 while no byte was read from stdin or written to stdout, else 74 with \
+     [cause: unavailable] on its line (see --hold-stdin in the notes of podssh operator). An error is one line on stderr; the codes are in EXIT STATUS. \
      Ctrl-C or SIGTERM stops podssh proxy with one line: 130 or 143.",
     "HOST can be an IPv6 address, bare (as OpenSSH gives %h) or in brackets. In one word, the form is \
      [ADDRESS]:PORT. Through the relay, see the IPv6 note of ssh.",
