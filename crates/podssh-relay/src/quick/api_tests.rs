@@ -216,3 +216,17 @@ fn a_wait_past_the_budget_stops_and_one_within_it_is_kept() {
     let missing = Refused::Status { status: 404, detail: String::new() };
     assert_eq!(then(&missing, Some("1"), 1, left, AT_42), Then::Stop(Failed::Refused(missing.to_string())));
 }
+
+/// A node's floor is for the API's limit of this address alone: one 503 as the
+/// node starts costs it a second or two, not a minute without its name.
+#[tokio::test(start_paused = true)]
+async fn a_node_s_floor_holds_after_a_429_and_not_after_a_503() {
+    for (status, least, most) in [(429, 60, 60), (503, 1, 2)] {
+        let answers = RefCell::new(vec![tunnel(), answer(status, None, b"not now")]);
+        let post = || std::future::ready(Ok::<_, String>(answers.borrow_mut().pop().unwrap()));
+        let began = tokio::time::Instant::now();
+        ask_with_floor(post, &|_| {}, || AT_42, Duration::from_secs(60)).await.unwrap();
+        let waited = began.elapsed().as_secs();
+        assert!((least..=most).contains(&waited), "{waited} s after {status}");
+    }
+}

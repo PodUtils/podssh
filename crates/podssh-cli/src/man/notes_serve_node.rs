@@ -14,7 +14,7 @@ pub(super) const START: &str = "When podssh node or podssh serve NAME has severa
      refuses it for load (429, or 503 for a minute) is left alone for 60 to 120 s. The last fallbacks, transit and croc, \
      start once the pair and DERP had their first attempt. They have 30 s for a session, which makes the node \
      ready. A final refusal of the edge ends the tunnel. With that road alone serve exits 0, and a new start reads \
-     its credentials again. A Retry-After of the API or of the edge is kept whole. A loss and a return each \
+     its credentials again. A Retry-After of the API is kept whole, and the edge's to 5 minutes. A loss and a return each \
      give one line. A stopped, expired or refused pair ends its own road. A held pair (409) is tried again. If \
      every first attempt failed, the node says no road came online and why (69). A temporary refusal of a tunnel \
      alone gives 75. A bad flag gives 64. A CA file or a proxy that the iroh road cannot use gives 78. After an \

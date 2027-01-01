@@ -5582,7 +5582,8 @@ commands. The rules behind them:
   Neither is in the line `ready:` or in `podssh status` as a road that is
   down. **A final refusal of the edge** ends the tunnel's road. With that
   road alone serve exits 0, and a new start reads the token's file again. A
-  `Retry-After` of the API or of the edge is kept whole.
+  `Retry-After` of the API is kept whole; a wait that the edge asks for is
+  kept to 5 minutes.
 - **The iroh road's relays.** The node takes the first relay of the list that
   answers `/ping` and takes the upgrade. One that refuses the upgrade (401,
   403, 404, or the version) is passed over. One whose upgrade did not tell

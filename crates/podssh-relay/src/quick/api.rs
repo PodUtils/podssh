@@ -281,6 +281,8 @@ where
         let left = BUDGET.saturating_sub(started.elapsed());
         match then(&refused, retry.as_deref(), attempt, left, now()) {
             Then::Again(wait) => {
+                let limited = matches!(refused, Refused::Status { status: 429, .. });
+                let floor = if limited { floor } else { Duration::ZERO };
                 let wait = wait.max(floor);
                 if !floor.is_zero() && wait > left {
                     return Err(Failed::ForNow(format!("{refused}; the next request is past the budget"), wait));
@@ -303,7 +305,9 @@ pub async fn request(
     request_with_floor(trust, proxy, say, Duration::ZERO).await
 }
 
-/// A long-lived node can defer its next round beyond the API budget.
+/// A long-lived node can defer its next round beyond the API budget: `floor`
+/// is the least wait after a 429, which counts this address's requests. A 5xx
+/// is the API's own fault for a moment, and keeps the backoff.
 pub async fn request_with_floor(
     trust: &podssh_ws::Trust,
     proxy: &podssh_ws::ProxyChoice,
