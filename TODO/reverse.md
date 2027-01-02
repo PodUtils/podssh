@@ -898,12 +898,12 @@ Measured on `3ee70dc`, offline: `podssh operator mynode` gives exit 70;
 `PODSSH_OFFLINE`); `podssh ssh -T node://lab true` gives `"//lab" is not a port` and exit 64.
 
 Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/ssh/hop.rs:30-103`).
-`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:273-345`).
+`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:24-91`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:274-346`).
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:923-926`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:292-302`); `HostKeyAlias` exists
-(`crates/podssh-cli/src/ssh/resolve.rs:396`). `podssh ssh` uses the exit codes of OpenSSH, and
+(`crates/podssh-cli/src/ssh/resolve.rs:397`). `podssh ssh` uses the exit codes of OpenSSH, and
 `podssh proxy` sysexits (`docs/cli.md:8396-8400`).
 
 ## Approach
@@ -4832,8 +4832,8 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/node.rs:139-157` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
-- `crates/podssh-cli/src/ssh/resolve.rs:292-293` takes a node destination before a plain host. The only read of
-  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:318`,
+- `crates/podssh-cli/src/ssh/resolve.rs:293-294` takes a node destination before a plain host. The only read of
+  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:319`,
   on the branch of a plain host.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
@@ -6749,7 +6749,7 @@ refusal's, which names the node too.
 - Read, at `9574133`: `lines` of `crates/podssh-cli/src/ping/nodes.rs` writes each failed node as "SHOWN: ERROR", and
   the error of a node that the roads refused comes from lines that name the node already; `Outcome::failed`
   (`crates/podssh-cli/src/ping/nodes.rs:44`) kept them as they were.
-- `each` met the same fault and has the helper: `unlabeled` (`crates/podssh-cli/src/each/host.rs:103`, T-981).
+- `each` met the same fault and has the helper: `unlabeled` (`crates/podssh-cli/src/each/host.rs:115`, T-981).
 
 ## Approach
 

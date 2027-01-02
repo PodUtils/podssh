@@ -57,7 +57,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
    An unknown host key refuses that host and gives its fingerprint and
    `-o StrictHostKeyChecking=accept-new`. stdin is not read
-   (`crates/podssh-cli/src/ssh/resolve.rs:415`).
+   (`crates/podssh-cli/src/ssh/resolve.rs:416`).
 5. Get the token once, before the fan-out. Serialize `known_hosts::append`
    in the process with a mutex; T-029 covers two processes.
 6. The exit status: the largest status of the hosts, and 255 for a host that
@@ -902,7 +902,7 @@ short numbered list helps a person; a script must still get the usage error.
 ## Premise
 
 - Measured: `podssh ssh </dev/null` exits 64 with "missing destination"
-  (`crates/podssh-cli/src/ssh/resolve.rs:89`).
+  (`crates/podssh-cli/src/ssh/resolve.rs:90`).
 - Read: `run_ssh` gets no terminal state
   (`crates/podssh-cli/src/dispatch.rs:442-444`), and the entry point of the
   tests has none on purpose (`crates/podssh-cli/src/dispatch.rs:30-38`,
@@ -1177,7 +1177,7 @@ name is copied by hand.
 ## Premise
 
 - Read: `podssh ssh -t HOST -- docker exec -it NAME sh` works today, as a
-  remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:242-250`,
+  remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:243-251`,
   `crates/podssh-cli/src/ssh/hop.rs:131-148`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
   finds it (`AGENTS.md:463-469`). Here the programs run on the server, for a
@@ -3032,7 +3032,7 @@ failure's words, no signal and no time. The other surfaces give one object (`ssh
 
 - Read: the rows of `each` have no `--json` and no `--result-file`
   (`crates/podssh-cli/src/flags/each.rs`); its summary is lines for people on stderr, above the
-  level quiet only (`crates/podssh-cli/src/each/mod.rs:256-260`,
+  level quiet only (`crates/podssh-cli/src/each/mod.rs:259-263`,
   `crates/podssh-cli/src/each/fan.rs:75-101`).
 - Read: a host ends with its status, the first line of its failure, or not started
   (`crates/podssh-cli/src/each/fan.rs:10-20`); its signal, its end, the class of its failure, its
@@ -3621,7 +3621,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
   `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:40`),
-  and then refuses it (`crates/podssh-cli/src/each/host.rs:67`, `crates/podssh-cli/src/job/mod.rs:64`,
+  and then refuses it (`crates/podssh-cli/src/each/host.rs:79`, `crates/podssh-cli/src/job/mod.rs:64`,
   `crates/podssh-cli/src/run_cmd/mod.rs:296`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
   (`crates/podssh-cli/src/ssh/transport.rs:290-300`). `ssh/node.rs:160` runs the whole session of a node
@@ -3893,7 +3893,7 @@ while the summary still named port 1. The manual and the help say that `-p` is "
 
 - Read, at `07d7d9b`: `each` gives each host to the resolver of `podssh ssh` as its destination, with the command
   line's `-p` kept (line 51 of `crates/podssh-cli/src/each/host.rs`), and the resolver takes `-p` before the
-  destination's own port (`crates/podssh-cli/src/ssh/resolve.rs:171`).
+  destination's own port (`crates/podssh-cli/src/ssh/resolve.rs:172`).
 - Read: the help row says "port to connect to, for each host that names none" (`crates/podssh-cli/src/flags/each.rs`),
   and so does the manual's note of `each` (`crates/podssh-cli/src/man/notes_each.rs`).
 
@@ -5454,13 +5454,13 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/man/examples.rs:292`). Manual text only: cp's code is T-1128's and T-1129's.
 4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
    (`crates/podssh-cli/src/health/mod.rs:119`).
-5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:394`) and
+5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:395`) and
    by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:71`), reaches
    `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:377`); the warning then says "Anything between you and
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
-   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:254`). No behaviour changes.
+   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:257`). No behaviour changes.
 7. The manual: the mux's "STARTS AT ONCE" paragraph (`man/notes_mux.rs`), the 75 and 255 rows of EXIT STATUS for `mux
    start` (`man/data.rs`), status's paragraph (`crates/podssh-cli/src/man/notes.rs:327`); `docs/cli.md` ("`podssh mux`"
    and "`podssh status`").
@@ -6477,7 +6477,7 @@ One dead or hung host stalls the report of `each`: it has no `--timeout`, and no
 ## Premise
 
 - The flags of `each` have `--parallel`, `--json` and no time limit (`crates/podssh-cli/src/flags/each.rs:24`); the default is 8 hosts
-  at once (`crates/podssh-cli/src/each/mod.rs:56`).
+  at once (`crates/podssh-cli/src/each/mod.rs:57`).
 
 ## Approach
 
@@ -6543,7 +6543,7 @@ also when a mux of the host runs.
 ## Premise
 
 - `job`, `run`'s fallback and the Windows mux daemon connect through one function (`crates/podssh-cli/src/job/far.rs:71`), `cp`
-  through another (`crates/podssh-cli/src/cp/link.rs:148`), `each` through a third (`crates/podssh-cli/src/each/host.rs:227`).
+  through another (`crates/podssh-cli/src/cp/link.rs:148`), `each` through a third (`crates/podssh-cli/src/each/host.rs:239`).
 - MCP forces `ControlMaster=no` and `ControlPath=none` (`crates/podssh-cli/src/mcp/tools.rs:204`).
 
 ## Approach

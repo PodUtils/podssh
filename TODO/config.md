@@ -300,7 +300,7 @@ Read: `docs/cli.md`, lines 1197-1200 at `ec7f018`: `Match` never overrides a val
 it by name, not skip it. `-P TAG` is accepted and ignored today
 (`crates/podssh-cli/src/flags.rs`, lines 220-221 at `ec7f018`), so `Match tagged` would give the tag its meaning.
 The login name comes from the environment, never from the user database
-(`crates/podssh-cli/src/ssh/resolve.rs:89-127`); `Match localuser` needs it. podssh does no
+(`crates/podssh-cli/src/ssh/resolve.rs:90-128`); `Match localuser` needs it. podssh does no
 canonical pass: `CanonicalizeHostname` is accepted and ignored
 (`crates/podssh-cli/src/ssh/keywords.rs:126-136`). Measured with OpenSSH_10.3p1 (T-044):
 `Match all` applies where it stands, and `Match final all` fills only unset values.
@@ -386,7 +386,7 @@ case fails.
 `crates/podssh-cli/src/ssh/config.rs:95-107`, the lines at
 `crates/podssh-cli/src/ssh/config.rs:224-249` and what a `Match` line sees
 at `crates/podssh-cli/src/ssh/config.rs:254-290`; the command line's part
-at `crates/podssh-cli/src/ssh/resolve.rs:142-154` and, for a hop of `-J`,
+at `crates/podssh-cli/src/ssh/resolve.rs:143-155` and, for a hop of `-J`,
 `crates/podssh-cli/src/ssh/jump.rs:220-227`. `Tag` at
 `crates/podssh-cli/src/ssh/options.rs:262` and the `tag` line of `-G` at
 `crates/podssh-cli/src/ssh/dump.rs:172-174`; a key file once at
@@ -447,7 +447,7 @@ refused. ... podssh reads no ssh_config, so it has no configuration to print."
 lines of `keyword value`, the keyword in lower case: `port 2222`, `user alice`,
 `pubkeyauthentication true`, `batchmode no`, `connecttimeout none`, `serveraliveinterval 30`,
 `identityfile ~/.ssh/id_rsa` (with `~`), and others. Read: `resolve::resolve`
-(`crates/podssh-cli/src/ssh/resolve.rs:77-499`) decides each setting before any connection; its
+(`crates/podssh-cli/src/ssh/resolve.rs:78-494`) decides each setting before any connection; its
 result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the defaults included.
 
 ## Approach
@@ -762,7 +762,7 @@ failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:156-166`, the pins and the refusal
 of a bad file at `crates/podssh-cli/src/pins.rs:18-77`, the CA file at
 `crates/podssh-cli/src/settings.rs:386-396` and, for `podssh ssh`,
-`crates/podssh-cli/src/ssh/resolve.rs:105-109`; `status` at
+`crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
 `crates/podssh-cli/src/status.rs:83` and
 `crates/podssh-cli/src/status.rs:101`, `doctor` at
 `crates/podssh-cli/src/doctor/mod.rs:255` and
@@ -1455,14 +1455,14 @@ other block of the file too.
 
 ## Premise
 
-- Read: the `-o` of the command line are applied first (`crates/podssh-cli/src/ssh/resolve.rs:86-88`),
-  the file is read into settings of its own (`crates/podssh-cli/src/ssh/resolve.rs:156`), and the
-  two are merged, the first value obtained winning (`crates/podssh-cli/src/ssh/resolve.rs:165`,
+- Read: the `-o` of the command line are applied first (`crates/podssh-cli/src/ssh/resolve.rs:87-89`),
+  the file is read into settings of its own (`crates/podssh-cli/src/ssh/resolve.rs:157`), and the
+  two are merged, the first value obtained winning (`crates/podssh-cli/src/ssh/resolve.rs:166`,
   `crates/podssh-cli/src/ssh/options.rs:339-345`, `crates/podssh-cli/src/ssh/options.rs:442-446`).
 - Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:246`), and
   `podssh proxy %h %p` adds a note alone (`:249`); each other value is an error (`:250-261`), which
   a line of a file gets with its place and the file's exit, 78
-  (`crates/podssh-cli/src/ssh/config.rs:243`, `crates/podssh-cli/src/ssh/resolve.rs:156`). So no
+  (`crates/podssh-cli/src/ssh/config.rs:243`, `crates/podssh-cli/src/ssh/resolve.rs:157`). So no
   value of the command line stands before the file's; and in one file, a `ProxyCommand none` of an
   earlier block does not stand before a later `Host *`'s, where OpenSSH takes the first.
 - Read: a block that does not apply is not read (T-043's Decision), and `Match` is read (T-045), as
@@ -1470,7 +1470,7 @@ other block of the file too.
 - Read (L-07): T-043 decided to accept `ProxyCommand podssh proxy %h %p` with no effect, and to
   run no `ProxyCommand` (rule 3 of `AGENTS.md`), as `podssh ssh` is the program that it names; so
   `/nonexistent/podssh proxy %h %p`, accepted and never run, is that decision. Its note says "-o
-  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:369`).
+  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:370`).
 - Read: 78 is the exit of a configuration error (`docs/decisions.md`, 2026-10-05); the report asks
   for 255, or 64.
 
@@ -1596,7 +1596,7 @@ user asked for is gone with no sign, and an audit finds it.
   (`crates/podssh-cli/src/ssh/keywords.rs:123-136`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
 - Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:297`), "-o NAME has no effect in
-  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:369`), said at `-v` alone
+  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:370`), said at `-v` alone
   (`crates/podssh-cli/src/ssh/mod.rs:332-334`): "-o" also for the line of a file, with no file and
   no line.
 - Read, against L-39: the two notes of each run come from Debian 13's `/etc/ssh/ssh_config`, whose

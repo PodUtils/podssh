@@ -430,7 +430,7 @@ swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 (`crates/podssh-ssh/src/session.rs:125-127`) and the handler joins an `x11`
 channel when the destination's run asked
 (`crates/podssh-ssh/src/handler.rs:365-378`). The plan and the probe of the
-command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
+command line in `crates/podssh-cli/src/ssh/x11.rs:1-184`, the flags at
 `crates/podssh-cli/src/flags.rs:304-307`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
 `crates/podssh-cli/src/ssh/keywords.rs:101`.

@@ -3626,7 +3626,7 @@ The copies do ask the net (read 2026-11-02). Each reads its operand with its own
 (`crates/podssh-cli/src/cp/operand.rs:114`), and hands the server to `ssh`'s resolution
 (`crates/podssh-cli/src/cp/mod.rs:375`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
-(`crates/podssh-cli/src/ssh/resolve.rs:93`), and a name alone there in the net
+(`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
 (`crates/podssh-cli/src/ssh/node.rs:43` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
 (`crates/podssh-cli/src/cp/link.rs`, lines 161-162 at `6a62cdc`). So `podssh cp FILE lab:PATH` and `podssh sftp lab`
 already resolve to the member's node. What was missing: a test that proves it, the manual's and
@@ -19636,7 +19636,7 @@ the owner then goes to the public relay and to public resolvers.
 - Measured by podnet, 2026-12-25 (b3): `podssh ssh box3` on a member with the old list: `relay: refused: box3... does not
   resolve`, then DNS (2 of 2).
 - Read: an unknown bare word is a host, with a hint joined to the failure only
-  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:157-161`,
+  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:158-162`,
   `crates/podssh-cli/src/ssh/unknown_name.rs:1-5`).
 
 ## Approach

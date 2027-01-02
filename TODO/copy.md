@@ -188,7 +188,7 @@ leave a short or wrong file under the destination's name.
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
    `crate::ssh::resolve::resolve`
-   (`crates/podssh-cli/src/ssh/resolve.rs:77-499`), so `-F` follows the rule
+   (`crates/podssh-cli/src/ssh/resolve.rs:78-494`), so `-F` follows the rule
    of `ssh`. Add `-o`, `-J`, `-v`, `-q` and the relay rows of `ssh`
    (`--relay-host`, `--relay-addr`, `--ca-file`, `--direct`) to `CP_FLAGS`.
 3. Split `crates/podssh-cli/src/ssh/mod.rs` lines 73-151 at `6483366` so that the relay (with
@@ -2269,7 +2269,7 @@ program writes on, such as a log, need not end at all.
 ## Premise
 
 Read at `a22e3ec`: the copy up over SFTP reads the source until a read
-gives no byte (`crates/podssh-cli/src/cp/bysftp.rs:193-219`), and each read
+gives no byte (`crates/podssh-cli/src/cp/bysftp.rs:196-222`), and each read
 waits for the server's answer to the write before it. The check's writer
 adds a byte to the source in a loop, so a read gives no byte only when the
 writer adds none for a whole round trip: when the runner does not schedule
@@ -2278,7 +2278,7 @@ it. The check after the read gives 66 to a source whose size moved
 ends. The copy up by exec reads the same way
 (`crates/podssh-cli/src/cp/byexec/files.rs:157-183`); the copies down read
 the far file until it ends, over SFTP
-(`crates/podssh-cli/src/cp/bysftp.rs:379-418`) and with `cat`
+(`crates/podssh-cli/src/cp/bysftp.rs:382-421`) and with `cat`
 (`crates/podssh-cli/src/cp/byexec.rs:333-370`); and so do the far digests
 that read the file again (`crates/podssh-cli/src/cp/digest.rs:78-109`,
 `crates/podssh-cli/src/cp/byexec.rs:304-331`).
@@ -2314,7 +2314,7 @@ bound fails the native test.
 
 2026-10-10. Each road of the copy reads what the source held at the start,
 and stops with 66, "the file changed while it was read", at the first byte
-past it: up over SFTP (`crates/podssh-cli/src/cp/bysftp.rs:193-219`) and by
+past it: up over SFTP (`crates/podssh-cli/src/cp/bysftp.rs:196-222`) and by
 exec (`crates/podssh-cli/src/cp/byexec/files.rs:157-183`); down by exec
 past the size that `wc -c` gave; down over SFTP after a second look at the
 far size, so that a file of `/proc` goes on as before. The far digest by
@@ -2738,7 +2738,7 @@ waits minutes for what one archive would carry in seconds.
 - Read: a file up waits in turn for the target's stat, the temporary file's stat, its open, each
   write, `fsync`, its close, the far digest over an exec channel of its own (an open, an exec, a
   reply and a close), the times, the rename and the times again
-  (`crates/podssh-cli/src/cp/bysftp.rs:54-141` and the end of a copy up, now
+  (`crates/podssh-cli/src/cp/bysftp.rs:54-144` and the end of a copy up, now
   `crates/podssh-cli/src/cp/finish.rs:38-110`).
 - Measured (this cloud session, 2026-11-01): through the stand-in relay with 50 ms each way, 0.7
   files a second each way with one task, about 14 round trips a file; 4.6 up and 3.2 down with 8.
@@ -3177,7 +3177,7 @@ with no word, which reads as a hang.
   `PODSSH_PROGRESS=line` (`crates/podssh-cli/src/cp/gauge.rs`, lines 23-37 at `010abe1`): T-145's
   Approach chose nothing in a pipe.
 - Read: a gauge is made only by the SFTP road's copy of one file in one stream
-  (`crates/podssh-cli/src/cp/bysftp.rs:187`, `:371`). The chunks of `--parallel`
+  (`crates/podssh-cli/src/cp/bysftp.rs:190`, `:374`). The chunks of `--parallel`
   (`crates/podssh-cli/src/cp/chunks.rs`) and the copy by exec (`crates/podssh-cli/src/cp/byexec.rs`)
   draw none, and each file of a tree draws a line of its own, with no count of the run's files.
 - Read: the counts that a summary needs are in the run's `Outcome` already: the files done with
@@ -3873,7 +3873,7 @@ Planted: the new field read as required: the test of `scp` with no terminal fail
 (EXIT STATUS), and a handshake that ConnectTimeout ends is a hop that could not be reached
 (`crates/podssh-ssh/src/run.rs:405` says "Err(timed_out) => return Err(HopError::Unreachable(timed_out)),"),
 which a copy takes as a server that cannot be reached, 69
-(`crates/podssh-cli/src/cp/link.rs:271`). Read, not measured; the test asks for 69 within 10 s.
+(`crates/podssh-cli/src/cp/link.rs:286`). Read, not measured; the test asks for 69 within 10 s.
 The field of the row is `FlagRow::optional` (`crates/podssh-cli/src/flags.rs`), set by
 `optional(row(...))` on the row of `--timeout` of `scp` and `sftp`, and false on each other row.
 
@@ -4779,7 +4779,7 @@ An edit of a file in a read-only directory ended with "cannot be written in ro/:
 
 ## Premise
 
-- The copy up names its temporary file in its record before the server makes it (`crates/podssh-cli/src/cp/bysftp.rs:145`), so
+- The copy up names its temporary file in its record before the server makes it (`crates/podssh-cli/src/cp/bysftp.rs:148`), so
   that a break between the two leaves no file that no record names; the open's failure returned with `?` and left that record,
   which `partial()` of `crates/podssh-cli/src/edit/mod.rs:341` read as a partial copy.
 
@@ -4901,7 +4901,7 @@ The `.resume` side file held Rust's `Debug` text: `"state":"local 3 Some(...) So
 - Each failure of a copy is `Failed::new(fault, format!("{path}: {e}"))` with an `io::Error` (as in
   `crates/podssh-cli/src/cp/bysftp.rs:67`), and `Display` of `io::Error` adds the suffix. podssh had one helper for it, private
   to the SFTP server (`crates/podssh-ssh/src/server/sftp/fs.rs:53`).
-- A connection that failed logged each line of the road, then said its own (`crates/podssh-cli/src/cp/link.rs:195` is the fold
+- A connection that failed logged each line of the road, then said its own (`crates/podssh-cli/src/cp/link.rs:199` is the fold
   now).
 - `Before::key` (`crates/podssh-cli/src/cp/resume.rs:58`) formatted the state with `{:?}`.
 
@@ -4962,7 +4962,7 @@ A copy that never started (exit 73 into `/nonexistent/dir/x` or `/etc/x`) left a
 
 ## Premise
 
-- The record is written before the server makes the temporary file (`crates/podssh-cli/src/cp/bysftp.rs:145`), and the lock file at
+- The record is written before the server makes the temporary file (`crates/podssh-cli/src/cp/bysftp.rs:148`), and the lock file at
   the load of the record; only `Progress::clear` removes both, and a failure that returned early with `?` (the open refused, a
   local directory missing) never reached it.
 
@@ -5945,7 +5945,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:175` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:176` says "-p {p}: not a port").
 
 ## Approach
 
@@ -6209,7 +6209,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 4. `prefixes` (`crates/podssh-cli/src/sftp/commands.rs:127`) reads a line's `-` and `@` for `parse_line` and for
    `batch` (`crates/podssh-cli/src/sftp/mod.rs:367`): each line is printed as written, and a refused line with `-`
    goes on.
-5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:290`) and `docs/cli.md` ("`podssh scp` and
+5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:293`) and `docs/cli.md` ("`podssh scp` and
    `podssh sftp`") say both.
 
 ## Decision

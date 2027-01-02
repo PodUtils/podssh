@@ -329,7 +329,7 @@ Read:
   members with `CC=/nonexistent`, and the release too (lines 339-342). The
   gate builds the library crates with `CC` and `CXX` set to `/nonexistent`,
   and the release with neither (`scripts/gate.sh:204-220`,
-  `scripts/gate.sh:438-441`). The help omits the work record, interop, the man
+  `scripts/gate.sh:437-440`). The help omits the work record, interop, the man
   page, the C++ plant, and the subcommand `gate` (line 602 at `912acd0`).
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
@@ -349,7 +349,7 @@ Read:
    comment. Invariant: the text of the bridge does not change by one byte;
    compare the old and the new text with `cmp`.
 3. Correct the help and the stale comments to the gate as it is
-   (`scripts/gate.sh:143-475`).
+   (`scripts/gate.sh:143-474`).
 4. Extend the size check of `scripts/check-repo.py` to the shell and Python
    files under `scripts/`, with a floor (T-223).
 5. Drop the sentence on the exception from `docs/decisions.md`, and move it
@@ -2120,7 +2120,7 @@ Read:
   empty.
 - The model of a floor: `PodUtils/podssh:crates/podssh-relay/tests/default_relay.rs:61`
   asserts that the sweep read more than 20 files.
-  `scripts/check-scripts.py:152-155` already fails when it finds no script.
+  `scripts/check-scripts.py:168-171` already fails when it finds no script.
 - The counts today: 216 tracked Rust files under `crates/`, 24 live Markdown
   files on disk, 827 tracked files, 11 shell scripts.
 
@@ -2688,7 +2688,7 @@ Measured with grep over the `src`, `tests` and `examples` of `podssh-cli`:
 
 Read: `libc` (line 44) is used only in code under `cfg(unix)`
 (`crates/podssh-cli/src/ssh/tokens.rs:235`, `crates/podssh-cli/src/ssh/tokens.rs:252`,
-`crates/podssh-cli/src/ssh/resolve.rs:126`,
+`crates/podssh-cli/src/ssh/resolve.rs:127`,
 the module of `crates/podssh-cli/src/doctor/unix.rs`). T-060 decides whether a
 command uses `podssh-probe`.
 
@@ -9775,7 +9775,7 @@ The tests of the mux against a real `sshd`, the login test of T-1375 among them,
 
 ## Premise
 
-- Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:340`).
+- Read: `step_mux` installs the `sshd` and names test targets alone, with no `--lib` (`scripts/gate.sh:344`).
 - Read: at `a05d49de7`, line 44 of `crates/podssh-cli/src/mux/engine/link/ssh/tests.rs` reported a skip where no `sshd` was available.
 - Measured, 2026-12-29: they passed 11 of 11 on a Linux guest, and two planted faults were caught.
 

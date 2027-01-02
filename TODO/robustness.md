@@ -3790,7 +3790,7 @@ home; a number that overflows or an argument that is not UTF-8 can panic a parse
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/x11.rs:142`: `podssh-x11-PID` in the temporary directory, made with `private_dir`, which
+- `crates/podssh-cli/src/ssh/x11.rs:153`: `podssh-x11-PID` in the temporary directory, made with `private_dir`, which
   takes a directory that exists, and removed at the end of the run.
 - `crates/podssh-cli/src/keygen_cert.rs:151`, `crates/podssh-cli/src/keygen_change.rs:162` and
   `crates/podssh-ssh/src/known_hosts/edit.rs:287`: `.NAME.podssh-new-PID` beside a key or `known_hosts`, made with
@@ -5089,7 +5089,7 @@ end sends while podssh waits.
 
 - Read: `crates/podssh-ssh/src/exec.rs:184` awaits `channel.eof()` with no bound after an upload that read nothing.
 - Read: `crates/podssh-ssh/src/elevate.rs:313` and `:358`; `crates/podssh-cli/src/ping/far.rs:124` and `:186`;
-  `crates/podssh-cli/src/ping/load.rs:86`; `crates/podssh-ssh/src/server/gateway/pump.rs:295`.
+  `crates/podssh-cli/src/ping/load.rs:86`; `crates/podssh-ssh/src/server/gateway/pump.rs:284`.
 - Read: `crates/podssh-ssh/src/io/beside.rs` takes the channel's messages while a write waits, and the test
   `each_wait_of_a_pump_on_the_session_goes_beside_the_channel` holds the pump's waits to it.
 
@@ -5926,9 +5926,9 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/cp/mod.rs:182`). The record's failure of a 74 is `output`, not `connect`
    (`crates/podssh-cli/src/cp/result.rs:159`), for cp, mv, scp, run and sftp alike.
 3. `each`'s writer returns the first failure of stdout (`crates/podssh-cli/src/each/out.rs:154`); the run says it once
-   and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:272`); `--json` writes and flushes its record
+   and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:275`); `--json` writes and flushes its record
    before the file of `--result-file`, so the file holds the exit of a record that stdout refused
-   (`crates/podssh-cli/src/each/mod.rs:289`).
+   (`crates/podssh-cli/src/each/mod.rs:292`).
 4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:28`); podssh's master keeps
    the first failure of the client's stdout, the flush included, and for a status of 0 sends a FAILURE with the line,
    then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:59`). The client says the FAILURE as it says a lost
