@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::host::{Client, Host};
+use super::status::ProcessStatus;
 use super::wire::{self, Talk};
 use crate::mux::engine::sent::Left;
 use crate::mux::frame::Kind;
@@ -111,6 +112,8 @@ type Asked = (Value, oneshot::Sender<Value>);
 /// The stream to the process before this one.
 #[derive(Clone)]
 pub(super) struct Before {
+    /// It, and those before it.
+    pub(super) processes: Vec<ProcessStatus>,
     asks: mpsc::UnboundedSender<Asked>,
     knows: bool,
     /// It said what it leaves.
@@ -125,10 +128,12 @@ impl Before {
 
 /// In the new process: the old one is there until its stream ends. `knows`:
 /// it reads requests there.
-pub(super) fn watch_before(host: &Arc<Host>, talk: Talk, knows: bool) {
+pub(super) fn watch_before(host: &Arc<Host>, talk: Talk, answer: &Value) {
+    let knows = answer["drains"] == true;
     let (asks, asked) = mpsc::unbounded_channel();
     let said_left = Arc::<AtomicBool>::default();
-    let line = Before { asks, knows, said_left: said_left.clone() };
+    let processes = ProcessStatus::of_retired(answer, host.only.clone());
+    let line = Before { processes, asks, knows, said_left: said_left.clone() };
     *host.before.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(line);
     host.before_ends.store(true, Ordering::SeqCst);
     let host = host.clone();

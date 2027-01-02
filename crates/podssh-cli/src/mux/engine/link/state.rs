@@ -16,6 +16,10 @@ pub(crate) enum Phase {
     Down,
     /// The machine refused, and only a change will help.
     Refused,
+    /// Nobody used it for its limit: who wants it gets a new connection.
+    Idle,
+    /// The time of the machine is over (`--valid-until`).
+    Expired,
 }
 
 impl Phase {
@@ -26,6 +30,8 @@ impl Phase {
             Phase::Silent => "silent",
             Phase::Down => "down",
             Phase::Refused => "refused",
+            Phase::Idle => "idle",
+            Phase::Expired => "expired",
         }
     }
 }
@@ -119,7 +125,7 @@ impl State {
                 let silent = self.silent_since.map(since).unwrap_or_default();
                 format!("no answer for {silent} s: {}", reason.unwrap_or_default())
             }
-            Phase::Down | Phase::Refused => {
+            Phase::Down | Phase::Refused | Phase::Idle | Phase::Expired => {
                 let reason = reason.unwrap_or("not connected");
                 match self.retry_at.and_then(|at| at.duration_since(now).ok()) {
                     Some(wait) => format!("{reason}; the next try is in {} s", wait.as_secs()),

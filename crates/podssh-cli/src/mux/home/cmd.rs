@@ -5,6 +5,7 @@ use serde_json::{json, Map};
 
 use super::answer::{Done, Fail, Said};
 use super::client;
+use super::lifetime::{self, Life};
 use super::place::{self, Home};
 use super::registry::{check_key, Machine, Processes, Registry, Settings};
 use super::status::{self, MachineStatus};
@@ -37,6 +38,19 @@ fn dials(text: &str) -> Done<Option<u32>> {
     }
 }
 
+/// The same, where `none` says it too.
+fn time_or_none(flag: &str, text: &str) -> Done<u64> {
+    if text == "none" {
+        Ok(0)
+    } else {
+        let seconds = time(flag, text)?;
+        if std::time::Instant::now().checked_add(std::time::Duration::from_secs(seconds)).is_none() {
+            return Err(Fail::usage(format!("{flag} {text}: the time is too long")));
+        }
+        Ok(seconds)
+    }
+}
+
 /// The settings that a mux of one host has too.
 pub struct More {
     pub ahead: Option<u32>,
@@ -56,6 +70,12 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
         settings.answer_given = true;
         settings.answer_limit_s = time("--answer-limit", text)?;
     }
+    if let Some(text) = &flags.idle_limit {
+        settings.idle_limit_s = time_or_none("--idle-limit", text)?;
+    }
+    if let Some(text) = flags.valid_until.as_deref() {
+        settings.valid_until = mux::given::valid_until(text).map_err(Fail::usage)?;
+    }
     settings.spares = more.ahead.unwrap_or(settings.spares);
     if let Some(text) = &more.lock_file {
         settings.lock_file = mux::given::lock_file(text).map_err(Fail::usage)?;
@@ -66,7 +86,7 @@ fn settings(flags: &HomeFlags, more: &More, mut settings: Settings) -> Done<Sett
 /// The words of a way, read as `podssh ssh` reads them: a host, no command.
 /// `--allow-proxy-command` is done here and does not stay: a process with
 /// nobody at it would allow whatever the file says later.
-fn check_way(mut words: Vec<String>) -> Done<Vec<String>> {
+pub(super) fn check_way(mut words: Vec<String>) -> Done<Vec<String>> {
     let shown = words.join(" ");
     let parsed = crate::tree::parse(std::iter::once("ssh".to_string()).chain(words.iter().cloned()));
     let crate::parsed::Parsed::Command { refused, ssh: Some(mut ssh), .. } = parsed else {
@@ -143,6 +163,27 @@ fn host_key(given: &str) -> Done<String> {
     }
 }
 
+/// The entry that `add` and a document of `apply` ask for.
+pub(super) fn machine(flags: &HomeFlags, more: &More, name: &str, words: Vec<String>) -> Done<Machine> {
+    if words.is_empty() {
+        return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
+    }
+    let words = check_way(words)?;
+    let given = flags.host_key.as_deref().ok_or_else(|| {
+        Fail::no_key("give the machine's host key with --host-key: podssh takes no key that nobody checked")
+    })?;
+    Ok(Machine {
+        revision: 0,
+        name: name.to_string(),
+        aliases: flags.aliases.clone(),
+        args: words,
+        fallbacks: fallbacks(&flags.fallbacks)?,
+        host_key: host_key(given)?,
+        settings: settings(flags, more, Settings::default())?,
+        other: Map::new(),
+    })
+}
+
 pub async fn add(
     home: &Home,
     flags: &HomeFlags,
@@ -151,31 +192,11 @@ pub async fn add(
     words: Vec<String>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
-    if words.is_empty() {
-        return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
-    }
-    let words = check_way(words)?;
-    let given = flags.host_key.as_deref().ok_or_else(|| {
-        Fail::no_key("give the machine's host key with --host-key: podssh takes no key that nobody checked")
-    })?;
-    let machine = Machine {
-        name: name.to_string(),
-        aliases: flags.aliases.clone(),
-        args: words,
-        fallbacks: fallbacks(&flags.fallbacks)?,
-        host_key: host_key(given)?,
-        settings: settings(flags, more, Settings::default())?,
-        other: Map::new(),
-    };
+    let machine = machine(flags, more, name, words)?;
     let mut turn = None;
     let registry = Registry::change(home, |registry| {
         turn = super::super::env_keep::update(home, registry, flags.env_keep.as_deref())?;
-        // The same call again is no fault.
-        if !registry.machines.contains(&machine) {
-            let own: Vec<&str> = std::iter::once(name).chain(machine.aliases.iter().map(String::as_str)).collect();
-            registry.check_free(&own, None)?;
-            registry.machines.push(machine);
-        }
+        registry.install(machine, flags.replace)?;
         Ok(registry.clone())
     })?;
     drop(turn);
@@ -203,7 +224,7 @@ pub async fn change(
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
     let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && more.ahead.is_none();
     let nothing = nothing && flags.answer_limit.is_none();
-    let nothing = nothing && more.lock_file.is_none();
+    let nothing = nothing && more.lock_file.is_none() && flags.valid_until.is_none() && flags.idle_limit.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
     }
@@ -253,6 +274,21 @@ async fn knows_lock(home: &Home, registry: &Registry, name: &str, more: &More, r
     }
 }
 
+/// `--while-pid`: the process by its number and its birth; `none` is none.
+fn owner(text: &str) -> Done<Option<(u32, String)>> {
+    if text == "none" {
+        return Ok(None);
+    }
+    let pid: u32 =
+        text.parse().map_err(|_| Fail::usage(format!("--while-pid {text}: the number of a process, or none")))?;
+    let birth = super::process::born(pid);
+    if birth.is_empty() {
+        let text = format!("--while-pid {pid}: no such process runs, or this system does not say when it began");
+        return Err(Fail::usage(text));
+    }
+    Ok(Some((pid, birth)))
+}
+
 /// `start --all [--processes one|each]`, or `start NAME`. It returns once the
 /// home runs, and with `wait` once each machine that it names is connected.
 pub async fn start(
@@ -262,9 +298,25 @@ pub async fn start(
     wait: Option<u64>,
     said: &mut Said<'_>,
 ) -> Done<i32> {
-    let mut turn = None;
+    let turn = lifetime::turn(home, std::time::Duration::from_secs(30))
+        .await?
+        .ok_or_else(|| Fail::busy("the home is changing"))?;
+    let mut kept = None;
     let registry = Registry::change(home, |registry| {
-        turn = super::super::env_keep::update(home, registry, flags.env_keep.as_deref())?;
+        // A wrong name changes nothing.
+        name.map(|name| registry.at(name)).transpose()?;
+        kept = super::super::env_keep::update(home, registry, flags.env_keep.as_deref())?;
+        // The end that the home had is not that of its next start, also where
+        // it has not come to it yet.
+        if home.stopped().exists() || Life::is_over(registry) {
+            (registry.until_idle_s, registry.while_pid) = (0, None);
+        }
+        if let Some(text) = &flags.until_idle {
+            registry.until_idle_s = time_or_none("--until-idle", text)?;
+        }
+        if let Some(text) = &flags.while_pid {
+            registry.while_pid = owner(text)?;
+        }
         let requested = match flags.processes.as_deref() {
             None => registry.processes,
             Some("solo") => Processes::Solo,
@@ -284,16 +336,19 @@ pub async fn start(
         }
         Ok(registry.clone())
     })?;
-    drop(turn);
+    drop(kept);
     match name {
         Some(name) => place::remove(&home.off(&registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name)),
         None => registry.machines.iter().for_each(|m| place::remove(&home.off(&m.name))),
     }
     place::remove(&home.stopped());
     let new = client::ensure_guard(home).await?;
+    if !new && !client::tell(home, &registry).await? {
+        return Err(Fail::busy("the guard did not answer the start"));
+    }
+    drop(turn);
     let name = name.and_then(|name| registry.find(name)).map(|machine| machine.name.clone());
     if !new {
-        client::tell(home, &registry).await?;
         // One that refused is asked again: somebody may have signed in.
         client::want(home, &registry, name.as_deref()).await;
     }
@@ -405,6 +460,17 @@ fn line(m: &MachineStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Valid durations still need a representable deadline.
+    #[test]
+    fn an_idle_limit_must_fit_the_clock() {
+        for flag in ["--idle-limit", "--until-idle"] {
+            assert_eq!(time_or_none(flag, &u64::MAX.to_string()).unwrap_err().exit, 64);
+            for (text, want) in [("0", 0), ("none", 0), ("5m", 300)] {
+                assert_eq!(time_or_none(flag, text).unwrap(), want);
+            }
+        }
+    }
 
     /// A user can choose ten minutes even though that is also the default.
     #[test]

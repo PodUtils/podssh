@@ -3,6 +3,9 @@
 //! the first line of the file. It is looked for at each request, and once more
 //! at the moment that a command goes out; nothing of it is kept. What runs
 //! goes on, and so does the connection.
+//!
+//! The end of its time (`--valid-until`) is looked at in the same moments, by
+//! the clock of the PC, so a timer that is late after a sleep lets nothing out.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -16,6 +19,8 @@ use tokio::sync::{watch, Semaphore};
 
 /// The word of the contract for a refusal by the file.
 pub(in crate::mux) const LOCKED: &str = "locked";
+/// The same once the time of the machine is over.
+pub(in crate::mux) const EXPIRED: &str = "expired";
 /// How soon what waits already hears of the file.
 const LOOK: Duration = Duration::from_millis(500);
 /// The most of its first line that is said, in characters.
@@ -187,10 +192,31 @@ pub(in crate::mux) fn text(why: &str) -> String {
     format!("{LOCKED}: {why}")
 }
 
-pub(in crate::mux) type Retired = Arc<dyn Fn() -> Result<(Option<PathBuf>, Permission), Refused> + Send + Sync>;
+pub(in crate::mux) type Retired =
+    Arc<dyn Fn() -> Result<(Option<PathBuf>, Option<i64>, Permission), Refused> + Send + Sync>;
 
 pub(in crate::mux) fn refusal(why: &str) -> Refused {
     Refused::new(LOCKED, Kind::Refused, text(why))
+}
+
+/// Whether the time that ends at the second `end` since 1970 is over at `now`.
+/// A clock that stands before 1970 is wrong, and no time has ended by it.
+pub(in crate::mux) fn expired(end: Option<i64>, now: std::time::SystemTime) -> bool {
+    let now = || now.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_secs());
+    end.is_some_and(|end| now().is_some_and(|now| i64::try_from(now).map_or(true, |now| now >= end)))
+}
+
+/// Why nothing new goes out after `end`.
+pub(in crate::mux) fn ended(end: i64) -> String {
+    format!("{EXPIRED}: the time of the machine ended at {}", crate::mux::given::utc(end))
+}
+
+/// The refusal where the time that ends at `end` is over now.
+pub(in crate::mux) fn in_time(end: Option<i64>) -> Result<(), Refused> {
+    match end.filter(|end| expired(Some(*end), std::time::SystemTime::now())) {
+        Some(end) => Err(Refused::new(EXPIRED, Kind::Refused, ended(end))),
+        None => Ok(()),
+    }
 }
 
 /// Nobody can say whether the machine may still be used, and no lock was seen.
@@ -202,12 +228,13 @@ pub(in crate::mux) fn unread() -> Refused {
 #[path = "gate_rounds.rs"]
 mod rounds;
 
-/// What the registry says: the lock file, and the registry's guard, held by
-/// all that share the read.
-type Shared = Result<(Option<PathBuf>, Option<Arc<dyn Send + Sync>>), Refused>;
+/// What the registry says: the lock file and the end of the time, and the
+/// registry's guard, held by all that share the read.
+type Shared = Result<((Option<PathBuf>, Option<i64>), Option<Arc<dyn Send + Sync>>), Refused>;
 
 pub(in crate::mux) struct Gate {
-    path: watch::Sender<Option<PathBuf>>,
+    /// The lock file, and the end of the time.
+    kept: watch::Sender<(Option<PathBuf>, Option<i64>)>,
     retiring: watch::Sender<bool>,
     retired: Option<Retired>,
     readers: Readers,
@@ -226,12 +253,12 @@ impl Default for Gate {
 impl Gate {
     pub(in crate::mux) fn for_owner(retiring: watch::Sender<bool>, retired: Option<Retired>) -> Self {
         let (readers, registry, rounds) = Default::default();
-        Self { path: watch::channel(None).0, retiring, retired, readers, registry, rounds }
+        Self { kept: watch::channel((None, None)).0, retiring, retired, readers, registry, rounds }
     }
 
-    /// The file from now on.
-    pub(in crate::mux) fn set(&self, file: Option<PathBuf>) {
-        self.path.send_replace(file);
+    /// The file and the end of the time from now on.
+    pub(in crate::mux) fn set(&self, file: Option<PathBuf>, end: Option<i64>) {
+        self.kept.send_replace((file, end));
     }
 
     /// A look at the file for a status, begun now.
@@ -240,7 +267,7 @@ impl Gate {
     }
 
     pub(in crate::mux) fn file(&self) -> Option<PathBuf> {
-        self.path.borrow().clone()
+        self.kept.borrow().0.clone()
     }
 
     /// The refusal of new work at this moment.
@@ -248,9 +275,12 @@ impl Gate {
         if *self.retiring.borrow() {
             return Err(super::places::ending());
         }
-        match self.look().and_then(|(_, look)| look.end()) {
-            Some(why) => Err(Refused::new(LOCKED, Kind::Refused, text(&why))),
-            None => Ok(()),
+        let (file, end) = self.kept.borrow().clone();
+        in_time(end)?;
+        match file.and_then(|file| self.readers.begin(&file).end()) {
+            Some(why) => Err(refusal(&why)),
+            // The look at the file takes its time.
+            None => in_time(end),
         }
     }
 
@@ -262,14 +292,15 @@ impl Gate {
         loop {
             let mut role = self.retiring.subscribe();
             let retired = *role.borrow_and_update();
-            let mut set = self.path.subscribe();
-            let file = set.borrow_and_update().clone();
-            let (path, permission) = if retired {
-                let (path, guard) = self.rounds.ask(|| self.registered()).await?;
-                (path, guard.map(|guard| Box::new(guard) as Box<dyn Send + Sync>))
+            let mut set = self.kept.subscribe();
+            let (file, end) = set.borrow_and_update().clone();
+            let (path, end, permission) = if retired {
+                let ((path, end), guard) = self.rounds.ask(|| self.registered()).await?;
+                (path, end, guard.map(|guard| Box::new(guard) as Box<dyn Send + Sync>))
             } else {
-                (file, None)
+                (file, end, None)
             };
+            in_time(end)?;
             // Keep the registry guard here so a timed-out file reader cannot
             // hold the registry lock for the lifetime of a stalled mount.
             if let Some(path) = path {
@@ -280,6 +311,7 @@ impl Gate {
             }
             // A takeover or a path change during the read needs a fresh observation.
             if !role.has_changed().unwrap_or(true) && !set.has_changed().unwrap_or(true) {
+                in_time(end)?;
                 return Ok(permission);
             }
         }
@@ -287,15 +319,18 @@ impl Gate {
 
     async fn registered(&self) -> Shared {
         let read = self.retired.clone().ok_or_else(super::places::ending)?;
-        let (path, guard) = self.registry.read(move || read(), LOOK_LIMIT).await.map_err(|_| unread())??;
-        Ok((path, guard.map(Arc::from)))
+        let (path, end, guard) = self.registry.read(move || read(), LOOK_LIMIT).await.map_err(|_| unread())??;
+        Ok(((path, end), guard.map(Arc::from)))
     }
 
     pub(in crate::mux) async fn shuts(&self) -> Refused {
-        let mut set = self.path.subscribe();
+        let mut set = self.kept.subscribe();
         let mut role = self.retiring.subscribe();
         loop {
-            let configured = set.borrow_and_update().is_some();
+            let configured = {
+                let kept = set.borrow_and_update();
+                kept.0.is_some() || kept.1.is_some()
+            };
             let retired = *role.borrow_and_update();
             if configured || retired {
                 if let Err(why) = self.check_async().await {
@@ -321,6 +356,23 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// All paths refuse at the deadline itself.
+    #[tokio::test]
+    async fn the_end_of_the_time_is_looked_at_in_the_last_moment() {
+        let gate = Gate::default();
+        gate.set(None, Some(i64::MAX));
+        assert!(gate.permission().await.is_ok() && gate.check().is_ok());
+        gate.set(None, Some(0));
+        let refused = [gate.permission().await.err(), gate.check().err(), Some(gate.shuts().await)];
+        for why in refused.into_iter().map(Option::unwrap) {
+            let text = "expired: the time of the machine ended at 1970-01-01T00:00:00Z";
+            assert_eq!((why.code, why.kind, &*why.text), (EXPIRED, Kind::Refused, text));
+        }
+        let at = |seconds| std::time::UNIX_EPOCH + Duration::from_secs(seconds);
+        assert!(!expired(Some(7), at(6)) && expired(Some(7), at(7)) && !expired(None, at(7)));
+        assert!(!expired(Some(7), std::time::UNIX_EPOCH - Duration::from_secs(9)));
+    }
 
     /// Many looks at once take turns, and each is a look of its own.
     #[tokio::test]
@@ -433,7 +485,7 @@ mod tests {
         let dir = scratch();
         let (gate, file) = (Gate::default(), dir.join("lock"));
         assert!(tokio::time::timeout(Duration::from_millis(50), gate.shuts()).await.is_err(), "no file is set");
-        gate.set(Some(file.clone()));
+        gate.set(Some(file.clone()), None);
         assert!(tokio::time::timeout(Duration::from_millis(50), gate.shuts()).await.is_err());
         for reason in ["one", "two"] {
             let write = async {

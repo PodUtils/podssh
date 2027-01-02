@@ -7191,6 +7191,16 @@ gone. A sign-out ends each process of a home with no entry of `autostart`.
 
 Tests on Linux and Windows: the time passes, or the named process is killed, and no process of the mux is left within 40 s. A command that runs goes on to its end. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux start --until-idle TIME` and `--while-pid PID` end the whole home, and `--idle-limit TIME` of a machine ends a
+connection that nobody uses, with its dial program. `docs/cli.md` says what is use. Decision: the home is then stopped as
+after `stop --all`, so `exec` gives 69 until a `start`, as T-1386 decided; a caller that is late would else start it for nobody.
+What was sent goes on beside a new `start`. On Linux `cargo test -p podssh-cli --test mux_life --test mux_until` proves it
+in each shape of the home: an owner that is a zombie, 48 commands at the moment of the end, a stop after it. A sign-out was not
+built: `--while-pid` with a process of the sign-in does that. Windows was not tested here. macOS refuses `--while-pid`, as
+podssh does not know the birth of a process there.
+
 # T-1364: Most failures of the mux give no word, code and `sent` in one line that a program reads
 
 **Source:** dot-bridge's sixteen points of 2026-12-29 (10), no issue
@@ -8046,6 +8056,15 @@ guard and of the mux process. `docs/cli.md` names these fields as the contract, 
 
 A test: a `change` of a machine changes the digest, and a new process changes the start time. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux status --json` has `start_time` of the guard beside `pid`, `processes` (the guard, each process of the
+machines, and an older one that still ends its commands), and for each machine `settings_hash` and the `start_time` of
+its process. `docs/cli.md` gives the form of the hash, which stays over versions, and says what `start_time` is on each
+system. `mux add --replace` puts another machine in the place of a name, and what waited for the old one is not
+sent. `cargo test -p podssh-cli --test mux_identity` and `the_hash_of_a_machine_stays_over_versions` prove it on Linux; a
+program other than podssh made the expected hash. Windows was not tested here. macOS gives no `start_time`.
+
 # T-1428: A mux has no end of its right: after a lease ended it still takes commands
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
@@ -8072,6 +8091,13 @@ command (69, `sent` false) and closes the sessions ahead. This goes beside T-134
 ## Prove
 
 A test with a paused clock: a command before the time runs, one after it is not sent. Run with `cargo test -p podssh-cli`.
+
+**Measured on Linux.**
+
+2027-01-01: `--valid-until TIME` of `mux add` and `mux change`. It gives 77 and `expired`, beside `locked`, and not 69: the home
+runs. It is looked at with the lock file, last before the request, by the clock of the host. `--valid-cmd` was not built: a
+program that knows more than a time writes the lock file (T-1349). `cargo test -p podssh-cli --test mux_until` and the `rest_tests` of the
+link prove it, with a sleep, a clock that jumps, and a machine that is gone with its time.
 
 # T-1429: An exec road cannot say which way it took, at which phase it failed, and whether to try again
 
@@ -8239,6 +8265,11 @@ change. A second call with the same file changes nothing.
 
 A test: apply, apply again, then a changed file; the registry equals the file each time. Run with `cargo test -p podssh-cli`.
 
+**Measured on Linux.**
+
+2027-01-01: `mux apply FILE [--prune]`, `-` for stdin. `cargo test -p podssh-cli --test mux_apply`: 60 machines and a tunnel in one
+call, the same again with no byte of the registry changed, a changed one, and seven documents with a fault that change nothing.
+
 # T-1438: mux exec takes one machine, so a command for many starts one process for each
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
@@ -8264,6 +8295,11 @@ each and for all. T-1311 gives `each` the warm connection; this is the verb of t
 ## Prove
 
 Twenty machines with one dead: 19 results and one clear error within the limit. Run with `cargo test -p podssh-cli`.
+
+**Measured on Linux.**
+
+2027-01-01: `mux exec --each NAME,NAME COMMAND` and `--all`. `--wait` bounds the wait until a command is sent, as with one machine, and no command that runs. `cargo test -p podssh-cli --test mux_each`: twenty machines ran side by side beside one that is away, one whose
+time is over and a name that is none, each with its line within the limit.
 
 # T-1440: Each dial program of a mux on Windows has its own console host
 

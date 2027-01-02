@@ -60,9 +60,13 @@ mod unix {
             self.published && id(&self.path).is_ok_and(|now| now == self.id)
         }
 
-        /// Another process has the name: only the clients that came before
-        /// are still taken. A rename moved the name, so none comes after.
-        pub fn last_clients(&mut self) {}
+        /// Keep the backlog, but direct no new client here. A takeover has
+        /// already replaced the path with the next process's socket.
+        pub fn last_clients(&mut self) {
+            if self.intact() {
+                let _ = std::fs::remove_file(&self.path);
+            }
+        }
 
         /// The next client of this user; another user's is closed.
         pub async fn accept(&mut self) -> io::Result<Box<dyn Duplex>> {

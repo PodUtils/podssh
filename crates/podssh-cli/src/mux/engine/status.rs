@@ -56,6 +56,8 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "connections": state.connections,
         "waits_for_road": waits.collect::<Vec<_>>(),
         "silent_limit_s": seconds(facts.settings.silent_limit),
+        "idle_limit_s": seconds(facts.settings.idle_limit),
+        "valid_until": facts.settings.valid_until.map(crate::mux::given::utc),
         "dial_limit_s": seconds(facts.settings.dial_limit),
         "answer_limit_s": seconds(facts.settings.answer_limit),
         "host_key": facts.host_key,
@@ -90,7 +92,7 @@ mod tests {
         let fields = [
             "name", "state", "connected", "since", "silent_since", "round_trip_ms", "drops", "failed_tries",
             "waiting_reason", "reason_code", "dial_exit_code", "retry_at", "way", "way_name", "sessions_open",
-            "sessions_waiting", "connections", "silent_limit_s", "dial_limit_s", "host_key", "version", "pid",
+            "sessions_waiting", "connections", "silent_limit_s", "idle_limit_s", "valid_until", "dial_limit_s", "host_key", "version", "pid",
             "dial_hangs_since", "answer_limit_s", "dial_ms", "login_ms", "retiring", "taking_over", "waits_for_road", "lock_file", "locked", "lock_reason",
         ];
         for field in fields {

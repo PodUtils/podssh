@@ -90,8 +90,10 @@ fn forty_ssh_at_once_start_one_mux() {
         assert_eq!(said, (Some(0), format!("{n}\n"), String::new()));
     }
     // The clients are gone, and one mux is left, which had one start.
-    until("each client ended", || processes(&k).len() <= 1);
-    assert_eq!(processes(&k), [k.pid()]);
+    // Who answers is asked first: one look at /proc alone can miss a process
+    // that is there.
+    let pid = k.pid();
+    until("each client ended, and the one mux serves", || processes(&k) == [pid]);
     let (dials, logins) = (way::pids(&k).len(), logins(&k));
     eprintln!("dials {dials}, logins {logins}");
     assert!(dials == 1 && (1..=5).contains(&logins), "{dials} dials, {logins} logins");

@@ -8952,8 +8952,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   flag it goes to the next process. While the guard runs, it starts a killed process again, and a command that comes
   then uses that one; `mux stop --all` ends all. Stock `ssh` has the line on its stderr and gives 255. No `exec`
   starts a mux of one host, with or without the flag.
-- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--lock-file
-  FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
+- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--idle-limit TIME]
+  [--valid-until TIME] [--ahead N] [--lock-file FILE] [--fallback WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
   `mux change NAME` takes the same flags and changes what is given: another key or other words end the old
   connection at once, and a command that waits uses the new one. `mux remove NAME` ends its connection and
   drops the tunnels ("The end of a machine" below). No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
@@ -8991,6 +8991,53 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start. `start` asks a
   machine that refused again (5 s after its last dial at the soonest), and `--wait SECONDS` waits for the
   connections: 75, 77 or 78 with the reason of the first machine that has none.
+- **The end of its time** (T-1428, `crates/podssh-cli/src/mux/engine/gate.rs`, `engine/link/rest.rs`): `mux add` and
+  `mux change` take `--valid-until TIME`, whole seconds since 1970 or `YYYY-MM-DDTHH:MM:SSZ`, `none` for no end. From
+  TIME on, by the clock of this host, nothing new goes to the machine: 77, `reason_code` `expired`, `sent` false. The
+  clock is read where the lock file is, last with nothing between it and the request, so neither a sleep of the host
+  nor a timer that is late lets a command out. What runs may end; then the connection closes and nothing dials. The
+  entry stays, `expired` in the status, until `change` gives it more time or `remove`. A TIME of the past is taken.
+  The clock alone counts: one that is set back before TIME makes the machine valid again.
+- **A machine that nobody uses** (T-1363): `--idle-limit TIME` of `add` and `change` ends its connection and its dial
+  program (some 20 MB) after TIME without a command, a stream, a client that waits or speaks SSH, a far listener or a
+  standing tunnel; never sooner, and up to a tenth of TIME (10 s at most) and 2 s later. Its state is `idle`, and nothing dials. The next
+  command connects, and waits for it as for a first login. `status`, `check` (75, `idle`), and a change of a
+  limit are no use. A machine that is away is not dialed for ever either.
+- **A home that ends by itself** (T-1363, `crates/podssh-cli/src/mux/home/lifetime.rs`): `mux start --until-idle TIME`
+  once nothing used the home for TIME (a standing tunnel, a `start` and a change are use), and `mux start --while-pid PID` once that process is
+  gone: its number and its birth count, and a zombie is gone. The guard looks each 2 s, and a process of the machines
+  says in one step that nothing is in use and that it takes nothing more, so a command of that moment runs once or is
+  not sent (69). What was sent goes to its end; streams to other hosts are cut, as they may have none. The names and the ports are free
+  at once: a `start` that comes meanwhile serves beside the old process. `stop --all` ends that too.
+  The home is then stopped as by `stop --all`, and `exec` gives 69 until the next `start`: T-1386 decided it so for a
+  home that somebody ended, and a caller that is late would else start it again for nobody. A `start` of a stopped home
+  takes the ends that it names and no older one; on a home that runs, one that names none changes none, and `none`
+  ends one. 64 where PID does not run, or where the system does not say when it began (macOS).
+- **Another machine by the same name** (T-1426): `mux add NAME` with other words is refused (78); with `--replace` the new
+  one takes the place in one step. Each client keeps the revision it selected, even across a retry. Other words, fallbacks or another key are another machine: what waited for the old one gives 69, `sent`
+  false, and what runs there is cut, as by `remove`; `remove --drain` waits first. With the same words only
+  the settings change, and nothing ends.
+- **`mux apply FILE [--prune]`** (T-1437, `crates/podssh-cli/src/mux/home/apply.rs`): the machines and the tunnels of a home
+  from one JSON document of at most 8 MiB, `-` for stdin. The whole document is read and compared before one write of
+  the registry, so a fault in it changes nothing (64, or 78 for a key, a file or a name). Nothing starts: `mux start --all` does.
+
+  | Field | What |
+  | --- | --- |
+  | `schema` | 1; it can be left out |
+  | `machines` | each with `name`, `args` (the words after `podssh ssh`, an array) and `host_key` (the line, or a file) |
+  | | and, as the flags of `add`: `aliases` (names), `fallbacks` (each an array of words, or one text), `silent_limit`, `dial_limit`, `answer_limit`, `idle_limit`, `valid_until` (a number of seconds, or the text of the flag), `lock_file`, `ahead` |
+  | `tunnels` | each with `machine`, `kind` (`R`, `L`, `D`) and `spec`; it can be left out |
+
+  A field that is not in this table is refused. A setting that a machine leaves out has its default, also where the home had another. A machine that is
+  the same is not touched; one that differs changes as by `add --replace`; a tunnel at the same place with another
+  target takes that place. Repeating an unchanged document synchronizes running processes without resetting the home idle timer. `--prune` removes each machine and tunnel that the document does not name, and cuts what runs there.
+- **One command on many machines** (T-1438, `crates/podssh-cli/src/mux/client_exec/batch.rs`): `mux exec --each NAME,NAME
+  COMMAND`, or `--all` for each machine of the home, from one process, all at once. No stdin is read. Each machine goes
+  the way of `mux exec`, with one line for each as it ends; a machine that cannot holds up no other. `--wait SECONDS` bounds how long
+  each waits until it is sent (60 with none): a command that was not sent by then gives 75. One that runs has the time that it
+  needs; `timeout 60 COMMAND` ends one that must not. Nothing is sent twice. 0 where each `exit_code` is 0, else 1; 64 before
+  anything is sent where a name is no name or is given twice; 74 where stdout cannot be written. It stands at `exec` and
+  not at `podssh each`, as that takes hosts and resolves them with `ssh_config`, and here a name is a machine.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.
@@ -9061,16 +9108,44 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   `refused`, `unknown`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name. A field with
   no value is `null`, never missing; a time is RFC 3339, UTC; a later podssh can add fields, and removes none
   within a schema.
-  - `mux status`: `running`, `version`, `pid` and `since` of the guard, `home`, and `machines`, each with `name`,
-    `state` (`connecting`, `up`, `silent`, `down`, `refused`, `no_answer`), `connected`, `since`, `silent_since`,
+  - `mux status`: `running`, `version`, `pid`, `since` and `start_time` of the guard, `processes`, `until_idle_s` (0: the home does not
+    end so), `while_pid`, `home`, and `machines`, each with `name`,
+    `state` (`connecting`, `up`, `silent`, `down`, `refused`, `idle`, `expired`, `no_answer`), `connected`, `since`, `silent_since`,
     `round_trip_ms`, `drops`, `failed_tries`, `waiting_reason`, `reason_code`, `dial_exit_code`, `retry_at`, `way`
     (`first`, `fallback`), `way_name`, `sessions_open`, `sessions_waiting`, `connections`, `waits_for_road`
     (the connections whose road is away and which come back by themselves, each with `connection`, its number in
     `mux.log`, `since`, `until`, the latest end, and `commands`, the commands and streams on it), `silent_limit_s`,
     `dial_limit_s`, `host_key`, `version`, `pid`, `dial_ms`, `login_ms`, `restarts` (how often a fault of the
     program ended this machine's tasks since its process began), `retiring` (an older process still ends its
-    commands), `taking_over`, and `lock_file`, `locked` and `lock_reason` (its first line while it is there).
-  - `mux check`: the machine's row of `mux status`, with `ok` true where a command goes out now, and `place`. A
+    commands), `taking_over`, and `lock_file`, `locked` and `lock_reason` (its first line while it is there), `valid_until`,
+    `idle_limit_s`, `settings_hash`, and `start_time` of the process `pid`.
+  - `processes` of `mux status` (T-1426): each process of the home with `role` (`guard`, `run`, or `retiring`: an older one that
+    ends its commands after a takeover or automatic shutdown), `machine` (with `--processes each`), `pid`, `start_time` and `version`. With `--processes solo` the
+    guard and `run` are one process. `start_time` is the birth of the process in the words of the system, no time to
+    read: on Linux `BOOT_ID/TICKS`, `/proc/sys/kernel/random/boot_id` and field 22 of `/proc/PID/stat`; on Windows the
+    creation time of `GetProcessTimes` as one decimal number; elsewhere `null`. `pid` and `start_time` together name one process for
+    ever. These fields are the contract; the files of a home are none.
+  - `settings_hash` (T-1426): SHA-256, in small hex digits, of this JSON array in UTF-8 with no space and no newline: name,
+    aliases, args, fallbacks (arrays of words), host key (`KIND KEY`, no comment), silent limit in seconds, whether that was
+    given, dial limit in seconds, ahead, and the lock file or null. Strings have the short escapes of JSON (`\"`, `\\`, `\b`, `\f`, `\n`,
+    `\r`, `\t`), `\u00xx` for other controls, and nothing else is escaped. This form stays: a later podssh puts
+    the name and the value of a new setting at the end, and only where that is not its default. So far that is
+    `"idle_limit",SECONDS`, then `"valid_until",SECONDS` since 1970, then `"answer_limit",SECONDS` where that was given.
+  - `mux apply`: `applied` (something of the home runs, and took it), `machines`, each with `name`, `action` (`added`, `changed`,
+    `unchanged`, `removed`) and `settings_hash` (`null` once removed), and `tunnels`, each with `machine`, `kind`, `spec` and `action`.
+  - `mux exec --each` and `--all`, with or without `--json`: a line for each machine, with the fields of `--result` (`schema`, `id`,
+    `ok`, `sent`, `exit_code`, `signal`, `lost`, `error`, `reason_code`, `kind`) and `name`, `code` (what `mux exec` of that machine alone
+    would give), `stdout`, `stderr` (the first 64 KiB, bytes that are not UTF-8 replaced), `stdout_truncated`, `stderr_truncated` and
+    `milliseconds`. The codes of a command that did not run are those of `mux exec`:
+
+    | `code` | `reason_code` | `sent` | `kind` |
+    | --- | --- | --- | --- |
+    | 69 | `not_running`: the home or the machine is stopped or was replaced | false | `refused` |
+    | 75 | `dial_failed`, `dial_timeout`, `connection_lost`, `machine_silent`, `sessions_full`, `no_answer`, `busy_elsewhere` | false | `retry` |
+    | 77 | `expired`, `locked`, `login_refused`, `host_key_changed` | false | `refused` |
+    | 78 | `no_such_machine`, `config_bad` | false | `refused` |
+    | 255 | `no_answer`, `connection_lost`: the command may have run | true | `unknown` |
+  - `mux check`: the machine's row of `mux status` without `settings_hash` and `start_time`, with `ok` true where a command goes out now, and `place`. A
     control master (no home, on Unix) has `name`, `state`, `connected`, `pid` and `place`.
   - `mux tunnel list`: `running` and `tunnels`, each with `machine`, `kind` (`R`, `L`, `D`), `spec`, `remote_port`,
     `local_port`, `state` (`up`, `waiting`, `refused`), `up`, `since`, `last_error`, `reason_code`, `held_by`
@@ -10446,7 +10521,7 @@ field, where true includes commands that may have run.
 
 Published reason words:
 
-`busy_elsewhere`, `command_record`, `command_refused`, `config_bad`, `connecting`, `connection_lost`, `dial_failed`, `dial_queued`, `dial_refused`, `dial_timeout`, `down`, `drain_incomplete`, `forward_refused`, `forward_target_down`, `host_key_changed`, `host_key_missing`, `internal`, `interrupted`, `locked`, `login_refused`, `machine_silent`, `no_answer`, `no_status`, `no_such_machine`, `not_running`, `output_closed`, `output_unwritten`, `port_held`, `refused`, `remote_exit`, `session_refused`, `sessions_full`, `silent`, `unknown_op`, `unknown_version`, `usage`, `waiting`.
+`busy_elsewhere`, `command_record`, `command_refused`, `config_bad`, `connecting`, `connection_lost`, `dial_failed`, `dial_queued`, `dial_refused`, `dial_timeout`, `down`, `drain_incomplete`, `expired`, `forward_refused`, `forward_target_down`, `host_key_changed`, `host_key_missing`, `internal`, `interrupted`, `locked`, `login_refused`, `machine_silent`, `no_answer`, `no_status`, `no_such_machine`, `not_running`, `output_closed`, `output_unwritten`, `port_held`, `refused`, `remote_exit`, `session_refused`, `sessions_full`, `silent`, `unknown_op`, `unknown_version`, `usage`, `waiting`.
 
 ## A program of ssh_config
 

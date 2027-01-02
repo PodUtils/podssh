@@ -165,7 +165,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, exec, forward, connect, ssh-config, check, stop or list; with --home also add, change, remove, status, tunnel, restart or autostart"),
+                    .help("start, exec, forward, connect, ssh-config, check, stop or list; with --home also add, change, remove, apply, status, tunnel, restart or autostart"),
             )
             .arg(
                 Arg::new("word")

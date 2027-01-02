@@ -281,6 +281,7 @@ impl Tunnels {
     /// moves, and what is not in it goes: at once, and the future ends once
     /// each port of those is free.
     pub(in crate::mux) fn set(&self, wanted: &[Spec]) -> impl Future<Output = ()> + Send + use<> {
+        self.hub.pool.link.stands(!wanted.is_empty());
         let wanted: Vec<Asked> = wanted.iter().filter_map(|spec| Asked::read(spec).ok()).collect();
         let gone: Vec<Arc<Tunnel>> = {
             let stays = |t: &Arc<Tunnel>| wanted.iter().any(|w| w.kind == t.kind && w.place == t.place);

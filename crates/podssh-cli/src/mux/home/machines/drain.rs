@@ -4,6 +4,8 @@
 
 use std::sync::PoisonError;
 
+use crate::mux::engine::gate;
+
 use super::{Arc, Duration, Instant, Left, Machines, Sent, Served, GOODBYE};
 
 /// How often the end of another drain is looked for.
@@ -65,6 +67,18 @@ impl Machines {
             let _ = tokio::time::timeout(GOODBYE, tokio::spawn(async move { warm.end().await })).await;
         }
         left
+    }
+
+    /// Whether a tunnel stands that is no machine's whose time is over.
+    pub fn stands(&self) -> bool {
+        let now = std::time::SystemTime::now();
+        let ended = |served: &Served| gate::expired(served.machine.settings.valid_until, now);
+        self.all().values().any(|served| !served.tunnels.is_empty() && !ended(served))
+    }
+
+    /// The commands, the streams and the clients that wait, of all.
+    pub fn busy(&self) -> usize {
+        self.warms().iter().map(|warm| warm.busy()).sum()
     }
 
     /// Wait out only the commands when the home was deleted.

@@ -82,6 +82,11 @@ fn listens(kind: &str, spec: &str) -> String {
     }
 }
 
+/// Whether two tunnels listen at one place of one machine.
+pub(super) fn same_place(a: &Tunnel, b: &Tunnel) -> bool {
+    same(&a.machine, &b.machine) && listens(&a.kind, &a.spec) == listens(&b.kind, &b.spec)
+}
+
 /// Whether the words of `remove` name this tunnel: all of them, or the port
 /// where it listens.
 fn named(tunnel: &Tunnel, kind: &str, spec: &str) -> bool {
@@ -90,35 +95,42 @@ fn named(tunnel: &Tunnel, kind: &str, spec: &str) -> bool {
     tunnel.kind == kind && (tunnel.spec == spec || (listens.is_some() && spec.parse().ok() == listens))
 }
 
-pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<'_>) -> Done<i32> {
+/// Put a tunnel into the registry; the name of its machine. The same again is
+/// no fault.
+pub(super) fn install(registry: &mut Registry, name: &str, kind: &str, spec: &str) -> Done<String> {
     check(kind, spec)?;
-    if *kind != "R" {
+    if kind != "R" {
         crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
     }
+    let at = registry.at(name)?;
+    let machine = registry.machines[at].name.clone();
+    if registry.tunnels.iter().any(|t| same(&t.machine, &machine) && t.kind == kind && t.spec == spec) {
+        return Ok(machine);
+    }
+    // The near ports are of this host, so of each machine here; the far
+    // ones of one machine alone.
+    let place = listens(kind, spec);
+    let near = kind != "R";
+    let other = registry.tunnels.iter().find(|t| {
+        (near || same(&t.machine, &machine)) && (t.kind != "R") == near && listens(&t.kind, &t.spec) == place
+    });
+    if let Some(other) = other {
+        let text = format!("-{} {} of {} listens there already", other.kind, other.spec, other.machine);
+        return Err(Fail { code: "port_held", ..Fail::config(text) });
+    }
+    let new = Tunnel { machine: machine.clone(), kind: kind.into(), spec: spec.into(), other: Map::new() };
+    registry.tunnels.push(new);
+    Ok(machine)
+}
+
+pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<'_>) -> Done<i32> {
     let machine = Registry::change(home, |registry| {
         let at = registry.at(name)?;
+        Fail::in_time(registry.machines[at].settings.valid_until)?;
         if let Some(why) = registry.machines[at].locked() {
             return Err(Fail::locked(&why));
         }
-        let machine = registry.machines[at].name.clone();
-        let own = registry.tunnels.iter().filter(|t| t.kind == *kind && t.spec == *spec);
-        if own.into_iter().any(|t| same(&t.machine, &machine)) {
-            return Ok(machine);
-        }
-        // The near ports are of this host, so of each machine here; the far
-        // ones of one machine alone.
-        let place = listens(kind, spec);
-        let near = *kind != "R";
-        let other = registry.tunnels.iter().find(|t| {
-            (near || same(&t.machine, &machine)) && (t.kind != "R") == near && listens(&t.kind, &t.spec) == place
-        });
-        if let Some(other) = other {
-            let text = format!("-{} {} of {} listens there already", other.kind, other.spec, other.machine);
-            return Err(Fail { code: "port_held", ..Fail::config(text) });
-        }
-        let new = Tunnel { machine: machine.clone(), kind: (*kind).into(), spec: spec.clone(), other: Map::new() };
-        registry.tunnels.push(new);
-        Ok(machine)
+        install(registry, name, kind, spec)
     })?;
     let applied = client::tell(home, &Registry::load(home)?).await?;
     let row = if applied { first_result(home, &machine, kind, spec).await } else { None };

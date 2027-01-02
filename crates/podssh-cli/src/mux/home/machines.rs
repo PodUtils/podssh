@@ -162,6 +162,8 @@ fn settings(machine: &Machine) -> Settings {
     settings.dial_limit = Duration::from_secs(machine.settings.dial_limit_s);
     settings.answer_limit = Duration::from_secs(machine.settings.answer_limit_s);
     settings.answer_given = machine.settings.answer_given;
+    settings.idle_limit = Duration::from_secs(machine.settings.idle_limit_s);
+    settings.valid_until = machine.settings.valid_until;
     settings.silent_limit = Duration::from_secs(machine.settings.silent_limit_s);
     settings.silent_given =
         machine.settings.silent_given || machine.settings.silent_limit_s != KeptSettings::default().silent_limit_s;
@@ -173,7 +175,7 @@ fn settings(machine: &Machine) -> Settings {
 fn change(warm: &Warm, old: &Machine, new: &Machine, ways: Vec<Resolved>) {
     let other = old.host_key != new.host_key || old.args != new.args;
     let ahead = new.settings.spares as usize;
-    warm.lock_by(new.settings.lock_file.clone().map(Into::into));
+    warm.keep_to(new.settings.lock_file.clone().map(Into::into), new.settings.valid_until);
     if other || old.fallbacks != new.fallbacks || old.settings.spares != new.settings.spares {
         warm.change(ways, settings(new), ahead, other);
     } else {
@@ -266,7 +268,7 @@ impl Machines {
                 };
                 match (&served.warm, ways) {
                     // One that takes nothing any more was started again.
-                    (Ok(warm), Ok(ways)) if !served.sent.is_shut() => {
+                    (Ok(warm), Ok(ways)) if !served.sent.is_shut() && served.machine.revision == machine.revision => {
                         change(warm, &served.machine, &machine, ways);
                         (served.machine, served.tunnels) = (machine, tunnels);
                     }
@@ -277,6 +279,7 @@ impl Machines {
                                 self.log.say(&format!("{}: refused: {why}", machine.name));
                             }
                         }
+                        served.sent.shut();
                         ended.push(std::mem::replace(served, self.start(machine, tunnels, ways)));
                     }
                 }
@@ -312,7 +315,8 @@ impl Machines {
     }
 
     fn start(self: &Arc<Self>, machine: Machine, tunnels: Vec<Tunnel>, ways: Ways) -> Served {
-        let mut sent = Sent::for_owner(self.retiring.clone(), Some(retired::policy(&self.home, &machine.name)));
+        let policy = retired::policy(&self.home, &machine.name, machine.revision);
+        let mut sent = Sent::for_owner(self.retiring.clone(), Some(policy));
         sent.records = Some(Records::of(self.home.pending(&machine.name)));
         let sent = Arc::new(sent);
         let warm = ways.map(|ways| self.warm(&machine, ways, sent.clone()));
@@ -324,7 +328,7 @@ impl Machines {
         let slots = Arc::new(Places { dials: self.dials.clone(), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
         let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, false, slots, sent, log);
-        warm.lock_by(machine.settings.lock_file.clone().map(Into::into));
+        warm.keep_to(machine.settings.lock_file.clone().map(Into::into), machine.settings.valid_until);
         if let Some(key) = &self.ssh_key {
             warm.serve_ssh(key.clone());
         }
@@ -394,13 +398,13 @@ impl Machines {
     }
 
     /// The machine that `name` or an alias of it names.
-    pub fn get(&self, name: &str) -> Option<Result<Arc<Warm>, String>> {
+    pub fn get(&self, name: &str) -> Option<(u64, Result<Arc<Warm>, String>)> {
         let all = self.all();
         let named = |s: &&Served| {
             let own = std::iter::once(&s.machine.name).chain(&s.machine.aliases);
             own.into_iter().any(|own| super::registry::same(own, name))
         };
-        all.get(name).or_else(|| all.values().find(named)).map(|served| served.warm.clone())
+        all.get(name).or_else(|| all.values().find(named)).map(|served| (served.machine.revision, served.warm.clone()))
     }
 
     /// Somebody wants `name`, or each machine: one that is not connected is
@@ -417,7 +421,7 @@ impl Machines {
             Err(_) => Reach::Refused,
             Ok(warm) => match warm.state().phase {
                 Phase::Up => Reach::Up,
-                Phase::Refused => Reach::Refused,
+                Phase::Refused | Phase::Expired => Reach::Refused,
                 _ => Reach::Away,
             },
         };
@@ -431,11 +435,6 @@ impl Machines {
 
     fn warms(&self) -> Vec<Arc<Warm>> {
         self.all().values().filter_map(|s| s.warm.as_ref().ok().cloned()).collect()
-    }
-
-    /// The commands, the streams and the clients that wait, of all.
-    pub fn busy(&self) -> usize {
-        self.warms().iter().map(|warm| warm.busy()).sum()
     }
 
     /// Take no new connection of a tunnel, and free each port.

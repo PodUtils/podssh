@@ -15,6 +15,38 @@ pub(crate) fn lock_file(text: &str) -> Result<Option<String>, String> {
     whole.into_os_string().into_string().map(Some).map_err(|_| format!("--lock-file {text}: its path is not UTF-8"))
 }
 
+/// The last second that a date of four digits can name.
+const LAST_SECOND: i64 = 253_402_300_799;
+
+/// `--valid-until`: a moment in whole seconds since 1970, UTC; `none` is no
+/// end. A date goes there and back, as the calendar takes a 30 February too.
+/// More seconds than a date can name are most often milliseconds.
+pub(crate) fn valid_until(text: &str) -> Result<Option<i64>, String> {
+    if text == "none" {
+        return Ok(None);
+    }
+    let parse = || {
+        if text.bytes().all(|b| b.is_ascii_digit()) {
+            return text.parse().ok().filter(|seconds| *seconds <= LAST_SECOND);
+        }
+        if text.len() != 20 || !text.is_ascii() {
+            return None;
+        }
+        let number = |start, end| text.get(start..end)?.parse::<i64>().ok();
+        let days = pod_core::clock::days_from_civil(number(0, 4)?, number(5, 7)?, number(8, 10)?);
+        let seconds = days * 86400 + number(11, 13)? * 3600 + number(14, 16)? * 60 + number(17, 19)?;
+        (seconds >= 0 && utc(seconds) == text).then_some(seconds)
+    };
+    parse().map(Some).ok_or_else(|| {
+        format!("--valid-until {text}: seconds since 1970, a time such as 2027-01-02T03:04:05Z, or none")
+    })
+}
+
+/// A moment as `--valid-until` takes it and the status says it.
+pub(crate) fn utc(seconds: i64) -> String {
+    crate::doctor::clock::format_utc(seconds)
+}
+
 /// The `ConnectTimeout` of `exec`, taken out of its `-o`: the one keyword of
 /// a connection that a command of the engine has a use for.
 pub(super) fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> {
@@ -96,6 +128,23 @@ pub(crate) fn report_time(wait: std::time::Duration) -> std::time::Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validity_uses_whole_utc_seconds() {
+        for (text, want) in [
+            ("none", None),
+            ("0", Some(0)),
+            ("1970-01-01T00:00:01Z", Some(1)),
+            ("2027-01-02T03:04:05Z", Some(1798859045)),
+            ("9999-12-31T23:59:59Z", Some(LAST_SECOND)),
+        ] {
+            assert_eq!(valid_until(text).unwrap(), want);
+        }
+        let milliseconds = "1798859045000";
+        for bad in ["", "-1", milliseconds, "2027-02-29T00:00:00Z", "2027-01-02T24:00:00Z", "2027-01-02T03:04:05"] {
+            assert!(valid_until(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn a_lock_file_has_its_whole_path_or_is_none() {

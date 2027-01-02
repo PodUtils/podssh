@@ -65,6 +65,38 @@ const HOME: &[&str] = &[
      autostart on lets the home start at the sign-in, off ends that, and status says which. It is one entry for \
      each home: on Windows in the Run key of the user, with no window and no right of an administrator; on Linux a \
      user unit of systemd. Where there is neither, it changes nothing and says which line to put where (78).",
+    "THE END OF ITS TIME: add and change take --valid-until TIME, in seconds since 1970 or as 2027-01-02T03:04:05Z. From \
+     then on nothing new goes to the machine: exec gives 77, sent false and the reason_code expired. The clock of this host \
+     counts, and mux looks at it in the last moment before each command. So a sleep or a late timer lets nothing out. What \
+     runs goes on, then the connection ends and nothing dials again. The machine stays in the home with the state \
+     expired. change --valid-until TIME gives it more time, and none takes the end away. A TIME of the past is an end too.",
+    "A MACHINE THAT NOBODY USES: with --idle-limit TIME of add and change its connection ends after TIME without use, and so \
+     does its dial program. Its state is then idle. The next command connects again and waits for that. Commands, \
+     streams, clients that speak SSH and standing tunnels are use; status and check are none.",
+    "A HOME THAT ENDS BY ITSELF: start --until-idle TIME ends it, the guard too, once nothing used it for TIME. start \
+     --while-pid PID ends it with that process, by its number and its start. Commands that were sent go on to their end, \
+     and streams to other hosts end. No process is left after the last command. The home is then stopped, as after stop --all: exec gives 69 until the next \
+     start, and so no late caller starts it for nobody. That start can come at once, beside commands that still run. A \
+     start of a stopped home takes only the ends that it names.",
+    "WHICH HOME, WHICH MACHINE: status --json has pid, start_time and version of the guard and of each process. A pid and a \
+     start_time together name one process for ever. settings_hash of a machine changes with each of its words and settings, and docs/cli.md \
+     says how it is made. add --replace puts another machine in the place of NAME in one step. What waited for the old \
+     one gives 69, and what ran there is cut. The same words with another setting end nothing.",
+    "settings_hash is lowercase hex SHA-256 of a compact UTF-8 JSON array with no final newline. The first fields are \
+     name, aliases, args, fallbacks and host key without comment. Next come the silent limit in seconds, whether it was given, \
+     the dial limit in seconds, ahead and lock file or null. Append the string idle_limit and its seconds if nonzero, \
+     then the string valid_until and its seconds since 1970 if set, then the string answer_limit and its seconds if given. \
+     Use JSON short escapes for controls where possible \
+     and lowercase hex for the rest. Leave non-ASCII characters and slashes unescaped.",
+    "podssh mux apply FILE makes the home what one JSON document says; - is stdin. It has machines, each with name, \
+     args and host_key, and tunnels, each with machine, kind and spec. The other fields of a machine are the flags of add, such as \
+     idle_limit. What is the same is not touched. With --prune each machine and tunnel that FILE does not name is removed. \
+     A fault in FILE changes nothing. The answer has one line for each: added, changed, unchanged or removed.",
+    "podssh mux exec --each NAME,NAME COMMAND runs one command on many machines at once, and --all on each of the home. \
+     It reads no stdin. Each machine has one JSON line on stdout as it ends: name, sent, exit_code, signal, \
+     reason_code, milliseconds, stdout and stderr, each at most 64 KiB. --wait SECONDS bounds how long \
+     each waits until it is sent, 60 with none. One that runs has no limit. None is sent twice. The exit code is 0 where each command gave 0, \
+     else 1. podssh each does the same for hosts with no mux.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \

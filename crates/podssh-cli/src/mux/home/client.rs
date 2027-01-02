@@ -8,6 +8,7 @@ use tokio::time::Instant;
 
 use super::answer::{Done, Fail};
 use super::guard::stop_all;
+use super::lifetime::Life;
 use super::log::Log;
 use super::place::{self, Home, Who};
 use super::registry::Registry;
@@ -36,6 +37,11 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
     crate::pipe::listen::allowed().map_err(|refusal| Fail::config(refusal.message))?;
     let until = Instant::now() + GUARD_STARTS;
     loop {
+        // The last guard can publish the stop after reach checked it,
+        // while this client waits for the guard lock.
+        if home.stopped().exists() {
+            return Err(Fail::not_running("the home was stopped"));
+        }
         // One that has the lock is starting; its start is not over yet.
         if home.held(Who::Guard) && Instant::now() < until {
             if home.guard_serves() {
@@ -50,6 +56,9 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
         let started = started.map_err(|e| Fail::internal(format!("the guard did not start: {}", place::said(&e))))?;
         if home.guard_serves() {
             return Ok(started.is_some());
+        }
+        if home.stopped().exists() {
+            return Err(Fail::not_running("the home was stopped"));
         }
         // Another one can be starting: the loop waits for it.
         if (started.is_some() && !home.held(Who::Guard)) || Instant::now() > until {
@@ -71,6 +80,9 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
     let entry = registry.find(name).ok_or_else(|| Fail::no_machine(name))?;
+    if home.revision.is_some_and(|revision| revision != entry.revision) {
+        return Err(Fail::not_running("the machine was replaced"));
+    }
     let name = entry.name.clone();
     let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
     let mut look = Instant::now();
@@ -79,7 +91,7 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         if !off {
             match tokio::time::timeout_at(until, Talk::connect(&address)).await {
                 Ok(Ok(mut talk)) => {
-                    if talk.send(Kind::Request, &machine(&name)).await.is_ok() {
+                    if talk.send(Kind::Request, &machine(&name, entry.revision)).await.is_ok() {
                         return Ok(talk);
                     }
                 }
@@ -96,7 +108,9 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
         // Again and again: a guard that was killed just now can still look
         // alive at the first look.
         if Instant::now() >= look {
-            // A locked machine is no reason to start its home and dial it.
+            // A machine whose time is over, or that is locked, is no reason to
+            // start its home and dial it.
+            Fail::in_time(entry.settings.valid_until)?;
             if let Some(why) = entry.locked().filter(|_| !home.held(Who::Guard)) {
                 return Err(Fail::locked(&why));
             }
@@ -114,8 +128,8 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
 }
 
 /// The first message of a stream: which machine the next ones are for.
-fn machine(name: &str) -> Value {
-    wire::request("machine", json!({"name": name}))
+fn machine(name: &str, revision: u64) -> Value {
+    wire::request("machine", json!({"name": name, "revision": revision}))
 }
 
 /// The last words before a client gives its stream to a program that speaks
@@ -169,7 +183,9 @@ pub fn stream_now(
     }
     let address = home.address(registry.who(name));
     let Some(Ok(mut stream)) = address.to_str().map(crate::mux::unix_sock::connect_now) else { return Ok(None) };
-    let request = crate::mux::frame::encode(Kind::Request, machine_acked(name, within).to_string().as_bytes());
+    let mut request = machine_acked(name, within);
+    request["revision"] = json!(home.revision);
+    let request = crate::mux::frame::encode(Kind::Request, request.to_string().as_bytes());
     let _ = stream.set_read_timeout(Some(bound));
     let mut read = || -> std::io::Result<Option<(Kind, Vec<u8>)>> {
         stream.write_all(&request)?;
@@ -211,9 +227,11 @@ pub fn must_run(home: &Home) -> Done<()> {
 
 /// The machine that `name` names in the home at `dir`, where there is one.
 pub fn machine_of(dir: &std::path::Path, name: &str) -> Option<(Home, String)> {
-    let home = Home::open(dir, false).ok()?;
-    let name = Registry::load(&home).ok()?.find(name)?.name.clone();
-    Some((home, name))
+    let mut home = Home::open(dir, false).ok()?;
+    let registry = Registry::load(&home).ok()?;
+    let machine = registry.find(name)?;
+    home.revision = Some(machine.revision);
+    Some((home, machine.name.clone()))
 }
 
 /// One request that may be asked twice, such as a question: asked again
@@ -234,17 +252,37 @@ pub async fn request(home: &Home, name: &str, request: &Value, bound: Duration) 
 /// Tell the home that the registry changed; whether anything of it runs.
 /// Where the guard died and the machines live on, it is started again.
 pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
+    reload(home, registry, true).await
+}
+
+/// Even an unchanged document must reach processes which missed its first reload.
+pub(super) async fn reload(home: &Home, registry: &Registry, used: bool) -> Done<bool> {
     if !home.runs(registry.names().iter().map(String::as_str)) {
         return Ok(false);
     }
     if !home.stopped().exists() {
         ensure_guard(home).await?;
     }
-    let reload = wire::request("reload", Value::Null);
-    let guard = wire::ask(home, Who::Guard, &reload, ASK).await.is_ok_and(|a| wire::yes(&a));
+    let reload = wire::request("reload", json!({"used": used}));
+    let answer = wire::ask(home, Who::Guard, &reload, ASK).await;
+    let guard = answer.as_ref().is_ok_and(wire::yes);
+    if Life::has_end(registry) && !answer.is_ok_and(|a| a["lifetime"] == true) {
+        let text = "the end of the home is kept, and the guard that runs did not say that it knows it: podssh mux \
+                    restart puts this podssh in its place";
+        return Err(Fail::busy(text));
+    }
     let units = registry.units(home);
     let running = units.iter().map(|unit| Who::of(unit.as_deref())).filter(|who| home.held(*who));
     let asks = futures_util::future::join_all(running.map(|who| wire::ask(home, who, &reload, ASK))).await;
+    let has_end = registry
+        .machines
+        .iter()
+        .any(|m| m.settings.valid_until.is_some() || m.settings.idle_limit_s > 0 || m.revision != 0);
+    if has_end && asks.iter().any(|a| !a.as_ref().is_ok_and(|a| a["machine_policy"] == true)) {
+        let text = "the change is kept, and a process that runs did not say that it knows the end of a machine: \
+                    podssh mux restart puts this podssh in its place";
+        return Err(Fail::busy(text));
+    }
     let told = asks.iter().all(|a| a.as_ref().is_ok_and(wire::yes));
     if !told {
         return Err(Fail::busy("the change is kept, and a process of the home did not take it yet"));

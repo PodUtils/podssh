@@ -154,7 +154,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let judge = Judge { once, home, ready: false, away: false };
     let ends = Ends { idle, kept };
     let warm = Warm::start(vec![resolved], settings, ahead, !home, slots, Arc::default(), log.clone());
-    warm.lock_by(lock_file);
+    warm.keep_to(lock_file, None);
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }

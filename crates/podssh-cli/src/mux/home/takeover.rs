@@ -85,7 +85,7 @@ impl New<'_> {
     /// The name's lock, with the address published and the record written;
     /// the stream to the old process where it still lives, and whether that one
     /// reads requests there; and when.
-    pub async fn take_name(&self, door: &mut Door, address: &Path) -> Done<(FileLock, Option<(Talk, bool)>, u64)> {
+    pub async fn take_name(&self, door: &mut Door, address: &Path) -> Done<(FileLock, Option<(Talk, Value)>, u64)> {
         let (lock, mut before) = match self.ready().await? {
             Some(lock) => (lock, None),
             None => self.ask_old(address).await?,
@@ -159,7 +159,7 @@ impl New<'_> {
     }
 
     /// Ask the old process for the name.
-    async fn ask_old(&self, address: &Path) -> Done<(FileLock, Option<(Talk, bool)>)> {
+    async fn ask_old(&self, address: &Path) -> Done<(FileLock, Option<(Talk, Value)>)> {
         let mut request = wire::request("retire", json!({"version": super::version()}));
         request["takeover"] = json!(version());
         let until = Instant::now() + LEAVES;
@@ -201,13 +201,14 @@ impl New<'_> {
         if !wire::yes(&answer) {
             return Err(Fail::busy(format!("the old process does not retire: {}", answer["error"])));
         }
-        if answer["checks_registry"] != true {
+        let ends = self.registry.machines.iter().any(|machine| machine.settings.valid_until.is_some());
+        if answer["checks_registry"] != true || ends && answer["checks_expiry"] != true {
             return Err(Fail::busy(
                 "the old process cannot check the current lock for existing clients; stop its machines before updating",
             ));
         }
         match self.wait_lock(Duration::from_secs(5)).await {
-            Some(lock) => Ok((lock, Some((talk, answer["drains"] == true)))),
+            Some(lock) => Ok((lock, Some((talk, answer)))),
             None => Err(Fail::busy("the old process took its name back")),
         }
     }
@@ -259,7 +260,9 @@ pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
     host.machines.retiring.send_replace(true);
     host.set_lock(None);
     crash_at("old:released");
-    talk.reply(&json!({"ok": true, "pid": std::process::id(), "drains": true, "checks_registry": true})).await;
+    let answer = json!({"ok": true, "pid": std::process::id(), "drains": true, "checks_registry": true,
+        "checks_expiry": true, "processes": host.processes()});
+    talk.reply(&answer).await;
     crash_at("old:answered");
     let said = timeout(TAKEN, talk.next(Kind::Request)).await;
     let taken = matches!(&said, Ok(Ok(Some(v))) if v["op"] == "taken");

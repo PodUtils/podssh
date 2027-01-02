@@ -3,6 +3,10 @@
 
 #[path = "publish.rs"]
 mod publish;
+#[path = "rest.rs"]
+mod rest;
+
+pub(crate) use rest::Using;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -62,6 +66,7 @@ pub(super) struct Actor<D: Dialer> {
     /// The dials in a row that nobody answered.
     pub(super) unanswered: u32,
     retiring: bool,
+    rest: rest::Rest,
     /// The last trouble: what a wait names.
     pub(super) failure: Option<DialFailed>,
     retry_at: Option<(Instant, SystemTime)>,
@@ -84,7 +89,7 @@ impl<D: Dialer> Actor<D> {
         slots: Arc<dyn Slots>,
         state_out: watch::Sender<State>,
         offer_out: watch::Sender<Offered<D::Conn>>,
-        hurry: Hurry,
+        (hurry, users): (Hurry, Arc<std::sync::atomic::AtomicUsize>),
     ) -> Self {
         let (events, happened) = mpsc::unbounded_channel();
         let pace = Pace::new(dialer.ways(), settings.seed, Instant::now());
@@ -107,6 +112,7 @@ impl<D: Dialer> Actor<D> {
             replaced: None,
             unanswered: 0,
             retiring: false,
+            rest: rest::Rest::new(users),
             failure: None,
             retry_at: None,
             hung: None,
@@ -159,6 +165,7 @@ impl<D: Dialer> Actor<D> {
         match ask {
             Ask::Change { dialer, drop_now } => {
                 self.changes += 1;
+                self.rest.wake(now);
                 self.dial = None;
                 self.pace = Pace::new(dialer.ways(), self.settings.seed ^ self.generation, now);
                 self.dialer = Arc::new(dialer);
@@ -175,8 +182,10 @@ impl<D: Dialer> Actor<D> {
                 }
             }
             Ask::Set(settings) => self.settings = settings,
+            Ask::Stands(yes) => self.rest.stands(yes, now),
             Ask::Kick => self.pace.now(now),
             Ask::Want { sure } => {
+                self.rest.wake(now);
                 self.wants += 1;
                 let sure = sure || self.has_other_keys();
                 self.pace.wanted(sure, now);
@@ -207,7 +216,7 @@ impl<D: Dialer> Actor<D> {
         let now = Instant::now();
         match event {
             // The next step looks at it.
-            Event::Entered => {}
+            Event::Entered => self.rest.used(now),
             Event::Probed { generation, answer } => {
                 if let Some(held) = self.held.iter_mut().find(|h| h.generation == generation) {
                     held.probed(answer, now);
@@ -242,10 +251,18 @@ impl<D: Dialer> Actor<D> {
 
     /// Every decision that a moment asks for.
     fn step(&mut self, now: Instant) {
+        let rests = self.rests(now);
+        if rests {
+            self.dial = None;
+            self.held.iter_mut().for_each(|held| held.stale = true);
+        }
         self.look(now);
         self.chosen = self.choose(now);
         self.bury(now);
         self.let_go(now);
+        if rests {
+            return;
+        }
         if let Some(chosen) = self.serving() {
             if chosen.steady(now) {
                 let way = chosen.way;
@@ -383,8 +400,8 @@ impl<D: Dialer> Actor<D> {
         };
         let tick = now + tick;
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
-        let times =
-            looks.chain([self.pace.next()]).chain(self.pace.back()).chain(self.dial.as_ref().and_then(Dial::hangs_at));
+        let times = looks.chain([self.pace.next()]).chain(self.pace.back()).chain(self.rests_at(now));
+        let times = times.chain(self.dial.as_ref().and_then(Dial::hangs_at));
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))
     }
 }

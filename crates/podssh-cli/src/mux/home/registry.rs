@@ -8,7 +8,7 @@ use std::time::Duration;
 use pod_core::lock::{FileLock, Mode};
 use podssh_ssh::russh::keys::ssh_key;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::answer::{Done, Fail, SCHEMA};
 use super::place::{read, replace, said, Home, Who};
@@ -25,6 +25,8 @@ type Other = Map<String, Value>;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// How long a connection that nobody uses stays; 0: as long as it can.
+    pub idle_limit_s: u64,
     /// How long a machine that does not answer keeps its connection.
     pub silent_limit_s: u64,
     /// An explicit limit also applies while a session waits for a road.
@@ -37,6 +39,9 @@ pub struct Settings {
     pub answer_given: bool,
     /// Sessions that are opened ahead.
     pub spares: u32,
+    /// From this second since 1970 on nothing new goes to the machine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<i64>,
     /// While this file is there, the machine takes no new work.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_file: Option<String>,
@@ -47,12 +52,14 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
+            idle_limit_s: 0,
             silent_limit_s: 600,
             silent_given: false,
             dial_limit_s: 240,
             answer_limit_s: 30,
             answer_given: false,
             spares: 3,
+            valid_until: None,
             lock_file: None,
             other: Other::new(),
         }
@@ -62,6 +69,10 @@ impl Default for Settings {
 /// One machine: how `podssh ssh` would be called for it, and its pin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Machine {
+    /// No two machines that had this name one after the other share it, so
+    /// nothing that waited for the one before goes out for this one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub revision: u64,
     pub name: String,
     #[serde(default)]
     pub aliases: Vec<String>,
@@ -79,6 +90,59 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// What a program compares to know whether this is the machine that it
+    /// added. The form is part of the contract (`docs/cli.md`) and never
+    /// changes: a later setting adds its name and its value at the end, and
+    /// only where that is not its default.
+    pub fn settings_hash(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let s = &self.settings;
+        let mut canonical = vec![
+            json!(self.name),
+            json!(self.aliases),
+            json!(self.args),
+            json!(self.fallbacks),
+            json!(self.host_key),
+            json!(s.silent_limit_s),
+            json!(s.silent_given),
+            json!(s.dial_limit_s),
+            json!(s.spares),
+            json!(s.lock_file),
+        ];
+        if s.idle_limit_s > 0 {
+            canonical.extend([json!("idle_limit"), json!(s.idle_limit_s)]);
+        }
+        if let Some(end) = s.valid_until {
+            canonical.extend([json!("valid_until"), json!(end)]);
+        }
+        if s.answer_given {
+            canonical.extend([json!("answer_limit"), json!(s.answer_limit_s)]);
+        }
+        crate::net::token::hex(&Sha256::digest(Value::from(canonical).to_string().as_bytes()))
+    }
+
+    /// This one where `old` is now by the same name, with what only the home
+    /// knows of that; and whether they differ. Other words or another key are
+    /// another machine: what waits for the one is not for the other.
+    pub fn in_place_of(mut self, old: &Machine, revisions: &mut u64) -> (Machine, Installed) {
+        self.revision = old.revision;
+        self.other.clone_from(&old.other);
+        self.settings.other.clone_from(&old.settings.other);
+        if self == *old {
+            return (self, Installed::Unchanged);
+        }
+        if (&self.args, &self.fallbacks, &self.host_key) != (&old.args, &old.fallbacks, &old.host_key) {
+            *revisions += 1;
+            self.revision = *revisions;
+        }
+        (self, Installed::Changed)
+    }
+
+    /// Its name, and its aliases.
+    pub fn names(&self) -> Vec<&str> {
+        std::iter::once(&self.name).chain(&self.aliases).map(String::as_str).collect()
+    }
+
     /// The reason of its lock file, where that is there now.
     pub fn locked(&self) -> Option<String> {
         self.settings.lock_file.as_deref().and_then(|file| gate::locked(file.as_ref()))
@@ -88,6 +152,24 @@ impl Machine {
     pub fn fingerprint(&self) -> Option<String> {
         let key = ssh_key::PublicKey::from_openssh(&self.host_key).ok()?;
         Some(key.fingerprint(ssh_key::HashAlg::Sha256).to_string())
+    }
+}
+
+/// What [`Registry::install`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Installed {
+    Added,
+    Changed,
+    Unchanged,
+}
+
+impl Installed {
+    pub fn word(self) -> &'static str {
+        match self {
+            Installed::Added => "added",
+            Installed::Changed => "changed",
+            Installed::Unchanged => "unchanged",
+        }
     }
 }
 
@@ -101,6 +183,10 @@ pub struct Tunnel {
     pub spec: String,
     #[serde(flatten)]
     pub other: Other,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// How the machines share processes.
@@ -121,6 +207,17 @@ pub struct Registry {
     pub schema: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env_keep: Option<String>,
+    /// The home ends once nothing used it for so long; 0: it does not.
+    #[serde(default)]
+    pub until_idle_s: u64,
+    /// The process that the home is for, by its number and its birth: the
+    /// home ends with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub while_pid: Option<(u32, String)>,
+    /// The [`Machine::revision`] of the next one; it rises with each machine
+    /// that is removed or replaced.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub revisions: u64,
     /// `one` process for all machines, or `each` one of its own.
     #[serde(default)]
     pub processes: Processes,
@@ -140,6 +237,9 @@ impl Default for Registry {
         Registry {
             schema: SCHEMA,
             env_keep: None,
+            until_idle_s: 0,
+            while_pid: None,
+            revisions: 0,
             processes: Processes::One,
             dials: None,
             machines: Vec::new(),
@@ -251,12 +351,34 @@ impl Registry {
                 Some(*n) != but && std::iter::once(&m.name).chain(&m.aliases).any(|own| same(own, name))
             });
             if let Some((_, other)) = taken {
-                let text =
-                    format!("the name {name:?} belongs to the machine {:?}; podssh mux change alters it", other.name);
+                let text = format!(
+                    "the name {name:?} belongs to the machine {:?}; podssh mux change alters it, add --replace \
+                     replaces it",
+                    other.name
+                );
                 return Err(Fail { kind: super::answer::Kind::Refused, ..Fail::config(text) });
             }
         }
         Ok(())
+    }
+
+    /// Put `machine` in its place by its name: whether anything differs. The
+    /// same again is no fault; another one needs `replace`.
+    pub fn install(&mut self, machine: Machine, replace: bool) -> Done<Installed> {
+        let at = self.machines.iter().position(|m| same(&m.name, &machine.name));
+        self.check_free(&machine.names(), at)?;
+        let Some(at) = at else {
+            self.machines.push(Machine { revision: self.revisions, ..machine });
+            return Ok(Installed::Added);
+        };
+        let (machine, done) = machine.in_place_of(&self.machines[at], &mut self.revisions);
+        if done == Installed::Changed {
+            if !replace {
+                self.check_free(&machine.names(), None)?;
+            }
+            self.machines[at] = machine;
+        }
+        Ok(done)
     }
 
     /// The process that serves the machine `name`.
@@ -290,4 +412,4 @@ impl Registry {
 
 #[cfg(test)]
 #[path = "registry_tests.rs"]
-mod tests;
+pub(super) mod tests;

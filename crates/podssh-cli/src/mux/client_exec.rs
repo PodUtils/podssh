@@ -3,6 +3,7 @@
 //! from this one, so that a reader of stdout that stops never keeps this
 //! program from sending stdin. A session on a terminal is in [`term`].
 
+pub(super) mod batch;
 mod exchange;
 mod term;
 #[cfg(all(test, unix))]

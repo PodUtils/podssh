@@ -12,6 +12,8 @@ enum Seen {
     Silent,
     Away,
     Refused,
+    Idle,
+    Expired,
 }
 
 /// What was said last.
@@ -81,8 +83,11 @@ impl Teller {
             Phase::Refused => Seen::Refused,
             Phase::Down if self.last == Seen::Start && self.first => Seen::Away,
             Phase::Connecting | Phase::Down if self.last == Seen::Start => Seen::Start,
+            Phase::Idle => Seen::Idle,
+            Phase::Expired => Seen::Expired,
             // It is asked again each minute.
             Phase::Connecting if self.last == Seen::Refused => Seen::Refused,
+            Phase::Connecting if self.last == Seen::Idle => Seen::Idle,
             Phase::Connecting | Phase::Down => Seen::Away,
         };
         let last = std::mem::replace(&mut self.last, now);
@@ -98,6 +103,8 @@ impl Teller {
             (Seen::Start, Seen::Away) => Some(format!("no connection yet: {reason}")),
             (_, Seen::Away) => Some(format!("the connection was lost: {reason}")),
             (_, Seen::Refused) => Some(format!("the machine refuses: {reason}")),
+            (_, Seen::Idle) => Some("nobody uses it: no connection until the next command".into()),
+            (_, Seen::Expired) => Some(format!("nothing new goes out: {reason}")),
         }
     }
 }

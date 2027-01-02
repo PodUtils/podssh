@@ -146,6 +146,8 @@ impl Warm {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        // It can ask for a session at any time, or have a forward of its own.
+        let _uses = self.pool.link.using();
         self.speaks_ssh(Replayed::new(frames.into_rest(), stream), within).await
     }
 
@@ -227,9 +229,10 @@ impl Warm {
         self.pool.link.change(warmer, drop_now);
     }
 
-    /// The lock file from now on ([`gate`]): the connection stays as it is.
-    pub(in crate::mux) fn lock_by(&self, file: Option<PathBuf>) {
-        self.pool.gate.set(file);
+    /// The lock file from now on ([`gate`]), and the second since 1970 from
+    /// which nothing new goes out: the connection stays as it is.
+    pub(in crate::mux) fn keep_to(&self, file: Option<PathBuf>, end: Option<i64>) {
+        self.pool.gate.set(file, end);
     }
 
     /// This host's network changed, or it slept ([`Link::woke`]): one

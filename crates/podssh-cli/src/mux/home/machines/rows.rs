@@ -15,7 +15,8 @@ impl Machines {
             Ok((look, warm)) => {
                 let row =
                     serde_json::from_value(warm.row_with(look).into()).unwrap_or_else(|_| MachineStatus::of(&machine));
-                MachineStatus { host_key: machine.fingerprint(), restarts, ..row }
+                let settings_hash = machine.settings_hash();
+                MachineStatus { host_key: machine.fingerprint(), settings_hash, restarts, ..row }
             }
             Err(why) => MachineStatus::without(&machine, "refused", "config_bad", &why),
         };
