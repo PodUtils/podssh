@@ -75,13 +75,13 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
         "serve: send each client an empty frame every SECONDS, 1 to 3600 (default 25)", None),
     // The contract's limits, which the operator may move (T-704).
     row(None, "idle", Some("SECONDS"), FlagKind::Supported,
-        "serve: end a connection (one link) after SECONDS with no payload either way, 1 to 86400 (default 180, the default relay's); a session of the resumable layer resumes on a new link, so it lives on; published in /relays.json as idle_timeout_ms. A value above the default moves this role's cut only: a client keeps its own lower budget", None),
+        "serve: end a connection (one link) after SECONDS with no payload either way, 1 to 86400 (default 86400, the default relay's); a session of the resumable layer resumes on a new link, so it lives on; published in /relays.json as idle_timeout_ms. A value above the default moves this role's cut only: a client keeps its own lower budget", None),
     row(None, "session-hours", Some("HOURS"), FlagKind::Supported,
-        "serve: end a session after HOURS, 1 to 168 (default 12); published as max_session_ms. Above the default, a client still stops at its own budget", None),
+        "serve: end a session after HOURS, 1 to 168 (default 168); published as max_session_ms. Above the default, a client still stops at its own budget", None),
     row(None, "max-session-mib", Some("MIB"), FlagKind::Supported,
         "serve: end a session after MIB of payload, both ways together, 1 to 4096 (default 64), or unlimited for no cap; published as max_session_bytes (unlimited as 18446744073709551615). A client that names this role (--relay-host, PODSSH_RELAY) takes a cap above the default, less 4 MiB, and none for unlimited; one of the default relay's keeps its own 64 MiB", None),
     row(None, "connect", Some("SECONDS"), FlagKind::Supported,
-        "serve: wait SECONDS for the dial of a target before the upgrade, 1 to 120 (default 10); published as connect_timeout_ms", None),
+        "serve: wait SECONDS for the dial of a target before the upgrade, 1 to 120 (default 30); published as connect_timeout_ms", None),
     // The listener's open connections (T-748).
     row(None, "max-connections-per-address", Some("N"), FlagKind::Supported,
         "serve: keep at most N connections open from one address (an IPv4 address, or the /64 of an IPv6 one), 0 for no cap (default 256); one more is closed before TLS and said once a minute; a peer on the loopback, a proxy in front, counts in all alone; published as max_connections_per_address", None),

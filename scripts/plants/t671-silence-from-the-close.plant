@@ -5,4 +5,4 @@
 ENTRY=T-671
 GROUP=resume
 EXPECT='test a_silent_target_after_the_clients_close_ends_the_session_in_the_contracts_words \.\.\. FAILED'
-RUN='cargo test --locked -p podssh-relay --features serve,plain-ws --test relay_serve_contract -- a_silent_target_after_the_clients_close_ends_the_session_in_the_contracts_words'
+RUN='cargo test --locked -p podssh-relay --features serve,plain-ws --test relay_serve_half_close -- a_silent_target_after_the_clients_close_ends_the_session_in_the_contracts_words'

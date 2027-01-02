@@ -345,7 +345,7 @@ mod tests {
         let l = &doc["limits"];
         assert_eq!(
             (&l["connect_timeout_ms"], &l["idle_timeout_ms"], &l["max_session_ms"]),
-            (&json!(10000), &json!(180000), &json!(43200000))
+            (&json!(30000), &json!(86400000), &json!(604800000))
         );
         assert_eq!((&l["max_session_bytes"], &l["max_frame_bytes"]), (&json!(67108864), &json!(262144)));
         assert_eq!(l["http"]["window_batches"], 8, "the HTTP road's limits beside the five (T-319)");

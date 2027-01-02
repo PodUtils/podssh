@@ -610,23 +610,26 @@ X-Relay-Token: <forward token>
   message and no subprotocol. Frame boundaries mean nothing; the receiver
   joins the bytes into a stream.
 - The relay connects to the target **before** the upgrade (time-out 30 s; 10 s
-  before its version 2027-01-02, and at podssh's own role).
+  before its version 2027-01-02).
   Thus a target that cannot be reached gives a plain HTTP `502`, not a
   WebSocket close.
 - The relay sends a **zero-length binary frame every 25 s** as a keepalive.
   A client must ignore an empty frame; it is not the end of the stream.
 - A WebSocket Close stops the delivery from the client to the target. There
   is no TCP half-close. But the target's bytes still come after the client's
-  Close, until the target closes, or until it is idle for 15 s; then the
-  relay's Close is `1000 client half-closed, target idle for 15s`. Measured
+  Close, until the target closes, or until it is idle for 24 h (15 s before
+  its version 2027-01-02-r2); then the
+  relay's Close is `1000 client half-closed, target idle for 24h`. A client
+  that is gone, or that closed before its first byte, is kept for 15 s of the
+  target's silence: `1000 client gone, target idle for 15s`. Measured
   2026-10-09 (`python scripts/capture-close.py --client-close`): GitHub's
-  answer, 800 bytes, came 0.4 s after the Close, and the relay's Close
-  15.4 s after it. podssh's relay role does the same (T-671): the client's
+  answer, 800 bytes, came 0.4 s after the Close.
+  podssh's relay role does the same (T-671): the client's
   Close shuts the target's writing side, so a target that reads to the end
   of its input still answers; its bytes go to the client, and the role's
   Close, the answer to the client's, is `1000 target closed` when the
-  target closes, or the line above after 15 s of its silence, counted from
-  its last byte. A link of the role's resumable layer (`/v1/layer/`) ends
+  target closes, or a line above after its silence, which is counted from
+  its last byte and is `--idle` where the client waits. A link of the role's resumable layer (`/v1/layer/`) ends
   at its client's Close, as the layer's `END` is its half-close (T-632).
 - The maximum frame is 262144 bytes (`/relays.json`,
   `limits.max_frame_bytes`). podssh takes in frames up to that cap, or up to
@@ -744,8 +747,8 @@ What podssh does about it (T-253):
 
 | Limit | Value |
 | --- | --- |
-| Idle cut | 24 h with no **payload** since its version 2027-01-02; 180 s before it, and at podssh's own role. The relay's keepalives do not reset it |
-| Session length | 7 days since its version 2027-01-02; 12 h before it, at podssh's own role, and for the split HTTP road, which also ends after 10 min with no request |
+| Idle cut | 24 h with no **payload** since its version 2027-01-02; 180 s before it. The relay's keepalives do not reset it |
+| Session length | 7 days since its version 2027-01-02; 12 h before it, and for the split HTTP road, which also ends after 10 min with no request |
 | Session volume | None by default since its version 2026-12-25 (`max_session_bytes` of `/relays.json` is 9007199254740991); 64 MiB, both directions together, before it and where a relay publishes nothing |
 | Attempts with no token | 120 per minute per address (mint, pair, upgrades with no token) |
 | Targets | Public TCP only. The relay refuses RFC 1918, CGNAT, link-local, unique-local, multicast and documentation ranges, internal suffixes, and names that resolve to private addresses. podssh's relay role refuses the clouds' metadata addresses too (Azure's `168.63.129.16` beside the link-local `169.254.169.254`, T-721), and a node's exit applies the same check. It refuses Cloudflare ranges on the direct road, and port 25 (the contract says "on the direct road"; `/relays.json` says "on every road", 2026-10-08). podssh's relay role dials the private ranges of its `--routes` too, or each address with `--allow-private` (T-635). |
@@ -774,7 +777,7 @@ front of the role, counts in all alone. After a failed `accept` (most often
 the descriptors spent) the listener pauses 100 ms, where it once retried at
 once and took a whole core.
 
-Because of the idle cut of an older relay and of podssh's own role, and of each
+Because of the idle cut of an older relay, and of each
 proxy on the way, an idle SSH session sends traffic at least every 180 s: `ServerAliveInterval=60` with `podssh proxy`, and the client's
 keepalives (on by default) with `podssh ssh`. To a node, the resumable
 layer sends a record each way when a side sent nothing for 10 s, which is
@@ -841,7 +844,7 @@ is not a number as `0`, with no message.
 
   | Code | Reasons |
   | --- | --- |
-  | `1000` | `target closed`; `client half-closed, target idle for 15s`; `client closed before the target was dialed` |
+  | `1000` | `target closed`; `client half-closed, target idle for 24h`; `client gone, target idle for 15s`; `client closed before the target was dialed` |
   | `1001` | `idle timeout` (180 s with no payload; 24 h since 2027-01-02); `session time cap` (12 h; 7 days since 2027-01-02) |
   | `1009` | `session byte cap` (64 MiB, **both directions together**); `frame larger than 262144 bytes` |
   | `1011` | `connect failed: ...`; `target closed before sending anything`; `wrong target banner ...`; `client send failed: ...`; `write failed: ...`; `client error` |
@@ -1727,7 +1730,7 @@ serial form, one, is its fallback. The default relay serves none of it
 - A refusal of the role names its reason in `X-Refuse` (GitHub #221, the
   invariants 6 to 10): `full` (`503`), `unknown session` (`404`), `not
   allowed` (`403`: the token, its budget, the policy). The limits are
-  the forward road's: 180 s with no payload, 12 h, 64 MiB both ways; and a
+  the forward road's: 24 h with no payload, 7 days, 64 MiB both ways; and a
   session with no request for 60 s ends with `1001 client gone`.
 - A connection carries one request after another while its client keeps
   it, and a request of another path that comes on it goes to the role's
@@ -1824,7 +1827,7 @@ a target that speaks none, as a node is for its TARGET
   whatever `?dial` and `?precheck` say;
 - the layer's secret never crosses the role: each resume proves it with
   the nonces of its own link, and the path names the target alone;
-- each link keeps the limits of a session (180 s with no payload, 12 h,
+- each link keeps the limits of a session (24 h with no payload, 7 days,
   64 MiB); the layer's heartbeat is payload, and the client moves the
   session to a new link at 48 MiB or 11 h (T-155);
 - the sessions hold 256 MiB of replay buffers at most, 4 MiB each

@@ -139,7 +139,7 @@ Read:
   (`crates/podssh-ssh/src/handler.rs` lines 31-59 at `80f20bf`), and the
   default of russh 0.64.1 drops the reason.
 - The relay's contract gives no close codes for the forward path;
-  `docs/relay.md:837-848` lists them, read from the relay's source.
+  `docs/relay.md:840-851` lists them, read from the relay's source.
   `1011 write failed: ...` means that the relay could not write to the
   target. The KTM report saw it with 0 bytes, on a target that the relay
   could dial but not use (read in the report, not verified here).
@@ -147,8 +147,8 @@ Read:
   MiB queued". That row is in the contract's table of reverse close codes
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:160-166`, row
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). On the
-  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:819`,
-  `docs/relay.md:830-842`). The comment on the SSH window
+  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:822`,
+  `docs/relay.md:833-845`). The comment on the SSH window
   (`crates/podssh-ssh/src/run.rs` lines 25-29 at `80f20bf`) also cites the
   reverse row.
 
@@ -157,7 +157,7 @@ Read:
 1. Classify a forward-path close in one place, next to
    `close_code_and_reason` (`crates/podssh-ws/src/close.rs:19-27`), which
    `podssh ssh` and `podssh proxy` both use. Map the code and the reason of
-   `docs/relay.md:842-848` to a hop. Relay to target: `1011` with
+   `docs/relay.md:845-851` to a hop. Relay to target: `1011` with
    `connect failed`, `write failed`, `target closed before sending anything`
    or `wrong target banner`, and `1013 target write backlog`. Client to
    relay: `1011` with `client send failed` or `client error`,
@@ -194,7 +194,7 @@ cargo test -p podssh-ssh -- first_line
 sh scripts/dev.sh check
 ```
 
-The first test has one case for each row of `docs/relay.md:842-848`, and one
+The first test has one case for each row of `docs/relay.md:845-851`, and one
 for an unknown code. The second builds the first line from each kind of
 `RelayEnd`, from a server disconnect, and from a bare russh error. In the
 gate, a new stand-in relay in `scripts/interop-faults.sh` (mode
@@ -2038,7 +2038,7 @@ Read, at `9fefff2`:
   limit (`wait_recv_reply`), and keepalives start only after the
   authentication succeeds. So nothing ends the wait on the direct road.
 - On the relay road, nothing moves while podssh waits, so the relay closes
-  the session after 180 s with no payload (`docs/relay.md:695`). The relay's
+  the session after 180 s with no payload (`docs/relay.md:698`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
   `docs/cli.md:9032-9037`). A person who types slowly must not meet a limit
@@ -2155,7 +2155,7 @@ Read:
   reads it. Then it queues the data and ignores a failed send. The default
   callback drops its `Channel`, so such data is read and thrown away, and the
   window never closes. Each byte crosses the relay and counts toward its
-  64 MiB (`docs/relay.md:697`).
+  64 MiB (`docs/relay.md:700`).
 - A channel that podssh keeps and does not read is worse: its queue fills
   (`channel_buffer_size`), and then the whole session stops reading.
 - Nothing connects such a channel to a local service today, so no data
@@ -3420,7 +3420,7 @@ first word is the cut's. A warning 30 s before would let the user press a key, o
 - Read: the warning at the connect, on the relay's road when ServerAliveInterval is off or at least
   the cut (`crates/podssh-cli/src/ssh/resolve.rs:375-378`); after the cut, the relay's close with
   its remedy (`PodUtils/podssh:crates/podssh-ws/src/close.rs:88-90`). The cut is the relay's, from its limits
-  (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:695`).
+  (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:698`).
 - Read: the relay stream counts the payload both ways
   (`crates/podssh-ssh/src/relay_stream.rs:133-137`), and keeps the time of the relay's last frame
   of any kind, keepalives among them (`PodUtils/podssh:crates/podssh-ws/src/session.rs:291-294`,
@@ -5170,7 +5170,7 @@ a slow link pays that much of the download.
    (8 KiB, 65.5 ms at 1 Mbit/s), but on `node` the local loopback feeds `pod-e2e` (`carry.rs:106`, `MAX_DATA = 65,518`
    bytes per atomic Noise AEAD frame, 524 ms at 1 Mbit/s), `pod-session` (`pump.rs:59`, `CHUNK = 32 KiB` per atomic
    `DATA` record, 262 ms), and `pod-relay` (`legs.rs:46`, `CHUNK_BYTES = 65,504` per WebSocket frame, 524 ms), while
-   on `role` `crates/podssh-relay/src/serve/forward.rs:331` read 64 KiB per WebSocket frame. Coalescing multiple
+   on `role` `crates/podssh-relay/src/serve/forward.rs:342` read 64 KiB per WebSocket frame. Coalescing multiple
    8 KiB SSH messages into one 32–64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
    undeliverable ciphertext and inflates `pace`'s `min_rtt` (`sample.behind` sees only the first 8 KiB message of a
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
@@ -5287,7 +5287,7 @@ Partial, 2026-11-27 (merged from `t670-pace` onto `main`, verified on Antigravit
   `crate::ssh::window::road`) into `crates/podssh-cli/src/ping/mod.rs` and `ping/cold.rs` (Decision 7), with
   table-driven unit tests in `crates/podssh-cli/src/ping/feel.rs` (`options_give_each_road_its_window_cap`) and
   `crates/podssh-ssh/src/pace/sim_tests.rs` (`on_every_lab_shape_a_download_beside_typing_keeps_its_rate_and_its_echo`).
-- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:331` downlink reads to
+- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:342` downlink reads to
   16 KiB (one TLS record); the `node` road's 64 KiB / 32 KiB atomic outer framing lives in `PodUtils/podcrates`
   (`pod-e2e` `carry.rs:106`, `pod-session` `pump.rs:59`, `pod-relay` `legs.rs:46` / `route.rs:210`, Decision 8) and
   awaits a COORD issue `(to podcrates)` and re-measurement on `feel-netem.yml` and `feel-matrix.py --roads

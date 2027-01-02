@@ -56,9 +56,11 @@ fn session_bytes(text: Option<&str>, default: u64) -> Result<u64, Refusal> {
 /// The limits that the flags of `s` give; each other one is the default's.
 pub(super) fn of(s: &ServeArgs) -> Result<Limits, Refusal> {
     let d = Limits::default();
+    let idle = pick("--idle", s.idle.as_deref(), (1, 86_400, "seconds"), d.idle, Duration::from_secs)?;
     Ok(Limits {
         keepalive: pick("--keepalive", s.keepalive.as_deref(), (1, 3600, "seconds"), d.keepalive, Duration::from_secs)?,
-        idle: pick("--idle", s.idle.as_deref(), (1, 86_400, "seconds"), d.idle, Duration::from_secs)?,
+        idle,
+        half_closed: idle,
         session: pick("--session-hours", s.session_hours.as_deref(), (1, 168, "hours"), d.session, |h| {
             Duration::from_secs(h * 3600)
         })?,
@@ -133,8 +135,8 @@ mod tests {
         assert_eq!(l.session, Duration::from_secs(24 * 3600));
         assert_eq!(l.bytes, 512 << 20);
         assert_eq!(l.connect, Duration::from_secs(30));
-        // Above the compiled defaults is allowed (T-704).
-        assert!(l.session > Limits::default().session && l.bytes > Limits::default().bytes);
+        // Above the default is allowed (T-704).
+        assert!(l.bytes > Limits::default().bytes);
     }
 
     /// A flag, how it is set, two values that it takes and two it refuses.
