@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1388 entries: 103 open, 25 partial, 26 blocked, 1234 done.**
+**1389 entries: 90 open, 33 partial, 26 blocked, 1240 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 17 | 7 | 6 | 190 | 220 |
-| P2 | 61 | 15 | 9 | 479 | 564 |
+| P1 | 14 | 9 | 6 | 191 | 220 |
+| P2 | 51 | 21 | 9 | 484 | 565 |
 | P3 | 25 | 3 | 11 | 557 | 596 |
-| **All** | 103 | 25 | 26 | 1234 | 1388 |
+| **All** | 90 | 33 | 26 | 1240 | 1389 |
 
 ## Entries
 
@@ -1311,13 +1311,13 @@ repository and CI).
 | [T-1302](multi.md) | P2 | M | M10 | feature | done | The state of the mux is not readable by a program: no `--json` for status and tunnels |
 | [T-1303](multi.md) | P2 | M | M10 | feature | done | The mux has no second way to a machine when the first one fails |
 | [T-1304](multi.md) | P2 | S | M10 | feature | done | A new machine under an old name keeps the old connection and pin of the mux |
-| [T-1305](multi.md) | P1 | L | M10 | feature | open | A command does not survive a broken connection: no id, no attach, no result later |
-| [T-1306](multi.md) | P2 | M | M10 | feature | open | Long jobs cannot all be started, listed, read and stopped in a form a program reads |
-| [T-1307](ssh.md) | P2 | M | M10 | feature | open | A script or input does not reach the machine unchanged from each shell, with limits and one JSON result |
-| [T-1308](multi.md) | P2 | S | M10 | feature | open | `each` has no time limit for a host or for the whole run, and no input |
-| [T-1309](copy.md) | P2 | M | M10 | measurement | open | Copies use one stream unless `--parallel` is given, and no measurement compares them |
-| [T-1310](multi.md) | P2 | M | M10 | feature | open | No events for a program: a lost or restarted machine and its tunnels are said nowhere |
-| [T-1311](multi.md) | P2 | L | M10 | feature | open | Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time |
+| [T-1305](multi.md) | P1 | L | M10 | feature | partial | A command does not survive a broken connection: no id, no attach, no result later |
+| [T-1306](multi.md) | P2 | M | M10 | feature | partial | Long jobs cannot all be started, listed, read and stopped in a form a program reads |
+| [T-1307](ssh.md) | P2 | M | M10 | feature | partial | A script or input does not reach the machine unchanged from each shell, with limits and one JSON result |
+| [T-1308](multi.md) | P2 | S | M10 | feature | partial | `each` has no time limit for a host or for the whole run, and no input |
+| [T-1309](copy.md) | P2 | M | M10 | measurement | partial | Copies use one stream unless `--parallel` is given, and no measurement compares them |
+| [T-1310](multi.md) | P2 | M | M10 | feature | partial | No events for a program: a lost or restarted machine and its tunnels are said nowhere |
+| [T-1311](multi.md) | P2 | L | M10 | feature | partial | Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time |
 | [T-1312](ssh.md) | P2 | M | M10 | defect | done | A reader that stops on one channel stalls the whole connection (russh client) |
 | [T-1313](serve.md) | P1 | L | M10 | feature | open | `podssh console`: a browser terminal over the tailnet, behind `tailscale serve` |
 | [T-1314](serve.md) | P1 | L | M10 | feature | open | `podssh console /rdp`: browser RDP through RDCleanPath to the machine's own RDP server |
@@ -1369,7 +1369,7 @@ repository and CI).
 | [T-1360](multi.md) | P1 | S | M10 | measurement | open | No test restarts a machine with the same host key and with another one |
 | [T-1361](multi.md) | P2 | S | M10 | measurement | open | Two versions of podssh and several profiles on one PC are not tested side by side |
 | [T-1362](multi.md) | P2 | M | M10 | defect | open | An update cannot replace the files that a dial program of a running mux holds |
-| [T-1363](multi.md) | P1 | M | M10 | feature | open | A mux does not end by itself after its last user is gone |
+| [T-1363](multi.md) | P1 | M | M10 | feature | done | A mux does not end by itself after its last user is gone |
 | [T-1364](multi.md) | P1 | M | M10 | feature | open | Most failures of the mux give no word, code and `sent` in one line that a program reads |
 | [T-1365](multi.md) | P2 | S | M10 | feature | open | Two dial programs with one credential can run at once |
 | [T-1366](multi.md) | P2 | M | M10 | measurement | open | `rsync`, VS Code Remote and JetBrains through the `Host` block are not tested |
@@ -1431,10 +1431,10 @@ repository and CI).
 | [T-1422](resume.md) | P2 | S | M10 | defect | done | A resume with podcrates `v0.100.0` cuts each round of tries after 24 s |
 | [T-1423](resume.md) | P2 | S | M10 | defect | done | A session that was lost ends with 0 where both `--no-resume` and `--no-e2e` are given |
 | [T-1424](release.md) | P2 | S | M10 | chore | done | Two files of a release are not in `SHA256SUMS` |
-| [T-1425](copy.md) | P1 | L | M10 | feature | open | A copy between two far hosts goes through a local temporary file, and takes no folder |
-| [T-1426](multi.md) | P2 | S | M10 | feature | open | A program reads the internal files of a home to learn which processes and which settings run |
+| [T-1425](copy.md) | P1 | L | M10 | feature | partial | A copy between two far hosts goes through a local temporary file, and takes no folder |
+| [T-1426](multi.md) | P2 | S | M10 | feature | done | A program reads the internal files of a home to learn which processes and which settings run |
 | [T-1427](cli.md) | P1 | M | M10 | feature | open | No one document gives the capabilities, the JSON versions and the exit codes of this podssh |
-| [T-1428](multi.md) | P2 | M | M10 | feature | open | A mux has no end of its right: after a lease ended it still takes commands |
+| [T-1428](multi.md) | P2 | M | M10 | feature | done | A mux has no end of its right: after a lease ended it still takes commands |
 | [T-1429](multi.md) | P2 | M | M10 | feature | open | An exec road cannot say which way it took, at which phase it failed, and whether to try again |
 | [T-1430](multi.md) | P2 | S | M10 | feature | open | A mux has no -W, so a jump through a warm machine needs a second login |
 | [T-1431](serve.md) | P2 | S | M10 | feature | open | serve cannot take away a key without a signal, or from a command of the operator |
@@ -1442,9 +1442,9 @@ repository and CI).
 | [T-1433](repo.md) | P2 | M | M10 | feature | open | No command checks a release with the drills that a user of podssh runs |
 | [T-1434](multi.md) | P1 | M | M10 | defect | done | A mux on Windows does not notice a changed network or a wake from sleep |
 | [T-1435](multi.md) | P2 | S | M10 | defect | open | A mux on macOS does not notice a changed default route |
-| [T-1436](multi.md) | P2 | S | M10 | feature | open | A home dials four machines at once, and this number is fixed |
-| [T-1437](multi.md) | P2 | M | M10 | feature | open | mux add takes one machine for each call, and nothing applies a list |
-| [T-1438](multi.md) | P2 | M | M10 | feature | open | mux exec takes one machine, so a command for many starts one process for each |
+| [T-1436](multi.md) | P2 | S | M10 | feature | done | A home dials four machines at once, and this number is fixed |
+| [T-1437](multi.md) | P2 | M | M10 | feature | done | mux add takes one machine for each call, and nothing applies a list |
+| [T-1438](multi.md) | P2 | M | M10 | feature | done | mux exec takes one machine, so a command for many starts one process for each |
 | [T-1439](ssh.md) | P3 | S | M10 | defect | open | A key file that is a pipe is refused when its writer has not opened it yet |
 | [T-1440](multi.md) | P3 | S | M10 | measurement | open | Each dial program of a mux on Windows has its own console host |
 | [T-1441](serve.md) | P3 | M | M10 | feature | open | serve records no session, so what was typed at a server is lost |

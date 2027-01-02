@@ -108,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1388 entries: 103 open, 25 partial, 26 blocked, 1234 done.
+`TODO/INDEX.md` holds 1389 entries: 90 open, 33 partial, 26 blocked, 1240 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -140,9 +140,9 @@ and a copy of 1 GB, on two guests.
    T-1300).
 4. A server from a roster, and a key taken away with no signal (T-1432, T-1431).
 5. The way in with no helper process (T-1358), and what an `exec:` road tells (T-1429, T-1442).
-7. Several ways and jumps (T-1353, T-1430).
-8. Events, and 60 machines with tunnels (T-1310, T-1368).
-9. Parity with the older tools: the names `ssh`, `scp`, `sftp` (T-1418), scripts and limits (T-1307, T-1308), one call for many
+6. Several ways and jumps (T-1353, T-1430).
+7. Events, and 60 machines with tunnels (T-1310, T-1368).
+8. Parity with the older tools: the names `ssh`, `scp`, `sftp` (T-1418), scripts and limits (T-1307, T-1308), one call for many
    machines.
 
 Then the improvements of the same day: T-1443, T-1433, T-1435, T-1439, T-1440, T-1441.

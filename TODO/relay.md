@@ -161,7 +161,7 @@ token header (`PodUtils/podssh:crates/podssh-ws/src/client.rs:294-305`); `https_
 
 Recommendation: remove the `--timeout` and `--jsonl` rows of `relay`
 (`crates/podssh-cli/src/flags/relay.rs:9-147`), and bound each request in the code, as `doctor`
-does. With the row, the gate of `crates/podssh-cli/src/dispatch.rs:408-435` stops
+does. With the row, the gate of `crates/podssh-cli/src/dispatch.rs:409-436` stops
 `podssh relay status` in each script that leaves `--timeout` out. Keeping the gate lost for that
 reason: the command is bounded anyway.
 
@@ -284,7 +284,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 4. Print one note for each moved host: "trying HOST last: it failed N s ago (REASON)".
 5. Ignore a record with a time in the future (a clock that moved).
 6. `doctor` and `status` (T-051) show the records. State the window in THE RELAY section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:357-371`) and in `docs/relay.md:109-373`.
+   manual (`crates/podssh-cli/src/man/facts.rs:358-372`) and in `docs/relay.md:109-373`.
 7. This is retry policy across runs. T-220 shortens the wait inside one run; the two work
    together.
 
@@ -794,9 +794,9 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
    (line 186 at `22c3b88`) stays a note of the run. `Failure` keeps each error; `Opened.relay` and the log
    name the host that was kept. tokio's `select!` and `JoinSet` need no new crate and no C.
 7. Add the flag to `SSH_FLAGS`, `PROXY_FLAGS` and `DOCTOR_FLAGS`
-   (`crates/podssh-cli/src/flags.rs:116-311`, 323-343) and to `ONCE`
+   (`crates/podssh-cli/src/flags.rs:115-310`, 323-343) and to `ONCE`
    (`crates/podssh-cli/src/ssh/args/once.rs:7-64`); the variable to VARIABLES and the modes to THE
-   RELAY (`crates/podssh-cli/src/man/facts.rs:46-292`, 170-183); both to `docs/relay.md:109-373`.
+   RELAY (`crates/podssh-cli/src/man/facts.rs:46-293`, 170-183); both to `docs/relay.md:109-373`.
 8. T-059 orders the hosts across runs; this entry shortens the wait in one run. GitHub #25 asks
    for a circuit breaker: retry policy, not overlap.
 
@@ -918,10 +918,10 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
 5. `doctor` names the directory in use and the variable that chose it; `status` (T-051) shows
    it; the settings file of T-048 can set it. The session log (T-056) and the failure records
    (T-059) use the same chain.
-6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:231-245`,
+6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:232-246`,
    `crates/podssh-cli/src/man/data_files.rs:20-28`), the test of lines 365-377 at `22c3b88`, the comment
    of `cache.rs`, and the `doctor`
-   notes (`crates/podssh-cli/src/man/notes.rs:320-418`).
+   notes (`crates/podssh-cli/src/man/notes.rs:327-425`).
 
 ## Decision
 
@@ -3835,7 +3835,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   did not change.
 - Read: the manual's note of `relay info` names `relay status` and `ping` alone
   (`crates/podssh-cli/src/man/notes_relay.rs`, lines 72-78 at `366f511`), and so does
-  `docs/cli.md:4125-4131`.
+  `docs/cli.md:4214-4220`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
   3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
@@ -3899,7 +3899,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 - 2026-11-04: the Premise cites the note of `relay info` in `docs/cli.md` at lines 3241-3247 at
   `366f511`, which hold `relay join` and `relay spec`; the note was at lines 3281-3287 at
-  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4262`. Each
+  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4351`. Each
   other citation of the Premise holds. The Premise's citations of the lines that this change
   rewrote read at `366f511` now, as they no longer name those words.
 - The approach's test of the role's document (`serve::docs::relays`) needs a `Config` of the role,
@@ -8636,7 +8636,7 @@ and 7 ms ping took 2472 ms for the session, and a host of 397 and 184 took 2013.
 
 - Corrected against the issue: `podssh relay rank --target HOST:PORT` exists. Each probe is a session of `ping`'s
   relay leg to that target, timed from the dial to the upgrade, which the relay answers once it reached the target, so
-  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:104`, `crates/podssh-cli/src/flags/relay.rs:46`,
+  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:108`, `crates/podssh-cli/src/flags/relay.rs:46`,
   `crates/podssh-cli/src/ping/relay.rs:26`). The default target is `github.com:22`, which is why the issue's
   numbers, taken for another target, did not agree.
 - Read: the rank file holds one `target` and one rank for each egress (PodUtils/podcrates:crates/pod-relay/src/rank.rs,

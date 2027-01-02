@@ -167,7 +167,7 @@ access is by an allowlist of keys or a relay token (`docs/design.md:1730-1731`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:407-408`,
 `crates/podssh-cli/src/ts.rs:190`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
@@ -191,7 +191,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:408-409`,
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1450`).
 6. Add the key files to FILES in the manual
    (`crates/podssh-cli/src/man/data_files.rs:13-431`), and each new variable to
-   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
+   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`).
 
 ## Decision
 
@@ -519,9 +519,9 @@ in iroh's source at the pinned version.
    not in the list.
 6. `doctor`, with the feature, reports the `/ping` of each relay and the home
    relay.
-7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
+7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:327-488`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:328-489`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -4162,7 +4162,7 @@ the task (`transport::settle`); five commands do not.
 - Read: `crates/podssh-cli/src/ssh/transport.rs` gives each road's stream
   in `Reached`, with the layer's task in `Reached::layer`, and `settle`
   waits for it up to `CARRIAGE_WAIT`.
-- Read: `crates/podssh-cli/src/job/far.rs:64-88`,
+- Read: `crates/podssh-cli/src/job/far.rs:71-95`,
   `crates/podssh-cli/src/pipe/ssh.rs:68-92`,
   `crates/podssh-cli/src/health/mod.rs:183-191`,
   `crates/podssh-cli/src/containers/mod.rs:196-207` and
@@ -4422,7 +4422,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:94`).
   `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:232-233` says so too.
 - Read: the road of a run is chosen for the first hop's host
-  (`crates/podssh-cli/src/ssh/resolve.rs:274`), and each later hop runs in a `direct-tcpip`
+  (`crates/podssh-cli/src/ssh/resolve.rs:273`), and each later hop runs in a `direct-tcpip`
   channel of the session before it (`crates/podssh-ssh/src/run.rs:183-195`;
   `crates/podssh-ssh/src/forward.rs:14-23`).
 - Read: the `cf://` road opens the WebSocket of `cloudflared access tcp` through `HTTPS_PROXY`,
@@ -6052,7 +6052,7 @@ does not depend on them.
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:94`), the dial
   (`crates/podssh-cli/src/ssh/transport.rs:318-370`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
-  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:312-315`.
+  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:311-314`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
   forward road comes first, then the direct road (`docs/design.md:51`), which at `8554930` said
   "`--direct`, or when a probe shows it works"; the triage of GitHub #69 to #72 named this entry
@@ -6549,8 +6549,8 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`), and `-J` refuses a node only (`:96-102`). The road is
-  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:274`); with `--direct` it
-  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:312-315`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
+  chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:273`); with `--direct` it
+  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:311-314`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
   chooses it (`crates/podssh-ssh/src/prompt.rs:1-12`).
 - Read: through the agent proxy of a cloud container, a CONNECT to `ssh.github.com:443` got `200`,
@@ -10890,7 +10890,7 @@ can run. The owner wants the Access TCP client in podssh on each system it serve
 
 - `crates/podssh-cli/src/ssh/cloudflare.rs:1`-`10`, `:40`-`:41`: a token only, from a variable or file.
 - `PodUtils/podcrates:crates/pod-egress/src/cloudflare.rs`: the WebSocket client of an Access TCP rule.
-- `crates/podssh-cli/src/man/facts.rs:138`: the manual says that `cloudflared` prints the token.
+- `crates/podssh-cli/src/man/facts.rs:139`: the manual says that `cloudflared` prints the token.
 
 ## Approach
 

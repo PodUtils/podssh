@@ -207,7 +207,7 @@ remote host that must use the key, such as `git` on a build host.
 1. `-A` and `-o ForwardAgent=yes|no|PATH` turn the forward on; it is off by
    default. Move `ForwardAgent` from `IGNORED` to `HONOURED`
    (`crates/podssh-cli/src/ssh/keywords.rs:25-136`). Change the help of `-a`
-   (`crates/podssh-cli/src/flags.rs:252-253`, the row `no-agent-forwarding`).
+   (`crates/podssh-cli/src/flags.rs:251-252`, the row `no-agent-forwarding`).
 2. On the destination's session channel, send `auth-agent-req@openssh.com`
    before the shell or exec request (`crates/podssh-ssh/src/session.rs:154-180`).
    Never to a jump hop.
@@ -368,7 +368,7 @@ X11 channel.
    allows. Else refuse `-X`, and name `-Y`.
 5. Move `ForwardX11`, `ForwardX11Trusted`, `ForwardX11Timeout` and
    `XAuthLocation` to `HONOURED`. Change the help of `-x`
-   (`crates/podssh-cli/src/flags.rs:247-248`).
+   (`crates/podssh-cli/src/flags.rs:246-247`).
 6. On Windows, a `DISPLAY` such as `localhost:0` (VcXsrv, X410) is TCP port
    6000. The X server's connection is local and named by the user, as the
    agent's connection is (`crates/podssh-ssh/src/keys.rs:378-418`, `connect_agent`).
@@ -431,7 +431,7 @@ swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 channel when the destination's run asked
 (`crates/podssh-ssh/src/handler.rs:365-378`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
-`crates/podssh-cli/src/flags.rs:305-308`, and the keywords, honoured now, at
+`crates/podssh-cli/src/flags.rs:304-307`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
 `crates/podssh-cli/src/ssh/keywords.rs:101`.
 - `cargo test -p podssh-ssh --lib -- x11`: 4 passed: `DISPLAY` as Xlib reads
@@ -860,7 +860,7 @@ Read:
    (`crates/podssh-ssh/src/forward.rs:77-157`) for both kinds.
 3. A server that refuses the channel (OpenSSH with
    `AllowStreamLocalForwarding no`) gives its reason, and 255, as for TCP.
-4. Change the help of the `-W` row (`crates/podssh-cli/src/flags.rs:150-151`)
+4. Change the help of the `-W` row (`crates/podssh-cli/src/flags.rs:149-150`)
    and `docs/cli.md:210-219` (T-239 refuses a path there until this entry), and
    add an example to the manual. A local socket
    is the work of T-176 (`pipe`).
@@ -902,7 +902,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 (`crates/podssh-ssh/src/mux/client.rs:200-215`,
 `crates/podssh-ssh/src/mux/msession.rs:249-256`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
-(`crates/podssh-cli/src/flags.rs:150-151`).
+(`crates/podssh-cli/src/flags.rs:149-150`).
 - `cargo test -p podssh-cli --test ssh_stdio_socket`: 2 passed. The test of
   the Prove, `stdio_forward_socket_or_host_and_port`, is in this file, as
   `ssh_args.rs` reached 500 lines: `/tmp/s`, a socket's path with a `:` in it,
@@ -1237,7 +1237,7 @@ Read: `request` parses the value with `parse_hop`
 3. Keep `HOST:PORT` and `[v6]:PORT`. A `-J` hop keeps its own parse, where a
    host alone means port 22, as in OpenSSH.
 4. Add the rule to `docs/cli.md:210-219`. The help of the `-W` row
-   (`crates/podssh-cli/src/flags.rs:150-151`) already says `HOST:PORT`.
+   (`crates/podssh-cli/src/flags.rs:149-150`) already says `HOST:PORT`.
 
 ## Prove
 
@@ -1584,7 +1584,7 @@ a session with a pty:
 - `crates/podssh-cli/src/ssh/local_bind.rs`: the TCP listener and the
   socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:184`
   and `crates/podssh-cli/src/ssh/local_bind.rs:231`), and the `Forwarder`
-  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:404` gives to
+  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:410` gives to
   each session.
 - The manual: the note of the terminal names `~C`, and a note of its own
   (`crates/podssh-cli/src/man/notes_ssh_more.rs:13`); `docs/cli.md` ("`~C`
@@ -1931,7 +1931,7 @@ integration can make when it sees `localhost:PORT` in the output.
 
 ## Premise
 
-- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:319`),
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:322`),
   and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
 - Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
   the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of
@@ -1994,7 +1994,7 @@ cargo test -p podssh-cli --test forward_open_session
 
 ## Correction
 
-The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:176-236`). Two points
+The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:179-239`). Two points
 that change the Approach, read on 2026-12-09:
 
 - The probe runs **on the host**, from a script of `sh`; no crate of this machine can read the host's `/proc`. What

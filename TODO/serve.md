@@ -50,9 +50,9 @@ core: the handshake, a host key that does not change, and key authentication.
    `$HOME/.ssh/authorized_keys`. Lines with options wait for T-114. No usable
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
-5. The verb: rows in `crates/podssh-cli/src/flags.rs:412-495` and
+5. The verb: rows in `crates/podssh-cli/src/flags.rs:411-495` and
    `crates/podssh-cli/src/positionals.rs:8-351`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:408-410`, the manual, `docs/cli.md`,
+   `crates/podssh-cli/src/dispatch.rs:409-411`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -3044,7 +3044,7 @@ no reason (`docs/target-environment.md:88-89`).
 ## Premise
 
 - Read: no source in `crates/` reads `SHELL` or selects a shell; `serve` is
-  not a verb (`crates/podssh-cli/src/flags.rs:412-495`). The line numbers in
+  not a verb (`crates/podssh-cli/src/flags.rs:411-495`). The line numbers in
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
@@ -3074,7 +3074,7 @@ no reason (`docs/target-environment.md:88-89`).
    (`crates/podssh-cli/src/doctor/host.rs:12-28`) from the same function.
 6. T-108 runs the result. Never call `getpwuid`. Same commit: `--shell` in
    `crates/podssh-cli/src/flags.rs`, `SHELL` in
-   `crates/podssh-cli/src/man/facts.rs:46-292`, `docs/cli.md`.
+   `crates/podssh-cli/src/man/facts.rs:46-293`, `docs/cli.md`.
 
 ## Decision
 
@@ -3651,7 +3651,7 @@ connection.
   (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:168` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
-- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:58` hold the hand-off
+- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:61` hold the hand-off
   of the first thread. A drop on the calling thread alone is not enough (T-629's Correction); a
   drop of `serve` inherits this.
 - T-107's Approach (`TODO/serve.md:36`, steps 1 to 5) does not mention capabilities. No entry

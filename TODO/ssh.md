@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8855-9052`
+   so that only the notes change. No document changes: `docs/cli.md:8944-9216`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:8297-8456`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:8386-8545`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:8307-8310`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:8396-8399`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:8297-8456`, and the measurement in
+5. Write the measured rule in `docs/cli.md:8386-8545`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8855-9052` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8944-9216` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1006,7 +1006,7 @@ and no other.
 ## Approach
 
 1. Add the long flag `--host-key-fingerprint SHA256:B64[,SHA256:B64...]` to
-   `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:116-311`), and to `ONCE`
+   `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:115-310`), and to `ONCE`
    (`crates/podssh-cli/src/ssh/args/once.rs:7-64`). Refuse a malformed value with
    exit 64 before anything connects.
 2. Carry it in `Options` (`crates/podssh-ssh/src/options.rs:195-349`) and
@@ -1176,7 +1176,7 @@ M1, and the NOPASSWD check fails.
 `crates/podssh-ssh/src/session.rs:353-362`), and the pump filters the output,
 asks, and holds its input until the start (`crates/podssh-ssh/src/io.rs:220-243`,
 `crates/podssh-ssh/src/io.rs:443-450`). The flags at
-`crates/podssh-cli/src/flags.rs:239-244`, and their check in
+`crates/podssh-cli/src/flags.rs:238-243`, and their check in
 `crates/podssh-cli/src/ssh/elevate.rs:1-43`.
 - `cargo test -p podssh-ssh -- elevate`: 5 passed: the quoting of the
   command, both markers removed, one password for each prompt, a marker split
@@ -1240,10 +1240,10 @@ and no player.
    hold a secret.
 4. Playback: a new verb `podssh play FILE`, with `--speed` and
    `--idle-limit`. Not `replay`: it is one edit from `relay`, and the
-   suggestion step would mix them (`docs/cli.md:2475-2484`). Add it to `VERBS`
-   (`crates/podssh-cli/src/flags.rs:416-495`), to
+   suggestion step would mix them (`docs/cli.md:2501-2510`). Add it to `VERBS`
+   (`crates/podssh-cli/src/flags.rs:415-495`), to
    `crates/podssh-cli/src/positionals.rs`, to dispatch, and to `DISPATCHED`
-   (`crates/podssh-cli/tests/flag_table.rs:110-152`).
+   (`crates/podssh-cli/tests/flag_table.rs:110-153`).
 5. Refuse a file whose header is not version 2. Skip unknown event types.
 6. Write the risks in the manual: the output can hold secrets (a printed
    key, a password that a remote program echoes); a recording sends control
@@ -1283,7 +1283,7 @@ byte boundary, and the UTF-8 test fails.
 session starts with the size of its start
 (`crates/podssh-ssh/src/session.rs:222-229`) and its output passes through
 (`crates/podssh-ssh/src/io.rs:130-210`). The flag at
-`crates/podssh-cli/src/flags.rs:241-242`, its check and its file in
+`crates/podssh-cli/src/flags.rs:240-241`, its check and its file in
 `crates/podssh-cli/src/ssh/recording.rs:1-42`; the verb in
 `crates/podssh-cli/src/play.rs:1-147`, its flags in
 `crates/podssh-cli/src/flags/play.rs:1-14`.
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:968-983` and `docs/cli.md:6802-6814`, the manual's notes and an
+- `docs/cli.md:968-983` and `docs/cli.md:6891-6903`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -1373,16 +1373,16 @@ runs: with no user database entry, OpenSSH's programs stop at once
 6. When the probe fails, refuse with the reason and the other ways: key
    files with `-i`, and the helper of T-228.
 7. In the same commit: the verb in `VERBS`
-   (`crates/podssh-cli/src/flags.rs:416-495`), in
+   (`crates/podssh-cli/src/flags.rs:415-495`), in
    `crates/podssh-cli/src/positionals.rs` and in `DISPATCHED`
-   (`crates/podssh-cli/tests/flag_table.rs:110-152`); `docs/cli.md`;
+   (`crates/podssh-cli/tests/flag_table.rs:110-153`); `docs/cli.md`;
    "Nothing listens" in `SECURITY.md:303-338`; `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: the agent stays in the foreground, and the user starts it
 with `&`. podssh refuses to go to the background (`-f`,
-`crates/podssh-cli/src/flags.rs:283-284`), and one life cycle is easier to
+`crates/podssh-cli/src/flags.rs:282-283`), and one life cycle is easier to
 test. The alternative, the fork of `ssh-agent`, lost: it works on Unix only,
 and it hides a failure that comes after the fork.
 
@@ -1779,7 +1779,7 @@ with the key file of one, and has no agent to hold one.
   (`crates/podssh-ssh/src/keys.rs:242-321`), so an `sk-` key in OpenSSH's
   `ssh-agent`, with its device present, can work today. Not measured.
 - Read: `-I` (PKCS#11) is refused by name
-  (`crates/podssh-cli/src/flags.rs:287-290`).
+  (`crates/podssh-cli/src/flags.rs:286-289`).
 - A device needs USB access (`/dev/hidraw*` on Linux) or the WebAuthn API of
   Windows. A sandbox has neither, so each use needs a probe.
 
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:698`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:9044-9049`). A person who types slowly must not meet a limit
+  `docs/cli.md:9208-9213`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2063,9 +2063,9 @@ Not measured: it needs a server that stalls.
 4. On expiry, end with 255, and name the step, as "HOST did not answer the
    publickey request within 60 s".
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
-   `crates/podssh-cli/src/flags.rs:181-182`) say the same: the handshake, and
+   `crates/podssh-cli/src/flags.rs:180-181`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:9079-9081` asks for a limit on the whole operation.
+   `docs/cli.md:9243-9245` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2265,7 +2265,7 @@ files, the `known_hosts` files, `IdentityAgent` and `-E` (lines 118-130,
    local user, `%r` the remote user, `%n` the destination as typed, `%k` the
    `HostKeyAlias` or the host.
 2. Take the local user from `USER`, `LOGNAME` or `USERNAME`, as `Env` does
-   (`crates/podssh-cli/src/ssh/resolve_env.rs:175-181`), and the host name from the
+   (`crates/podssh-cli/src/ssh/resolve_env.rs:185-191`), and the host name from the
    system; never `getpwuid` (`crates/podssh-cli/src/ssh/tokens.rs:232-244`).
 3. Compute `%C` as OpenSSH does, and check it against `ssh -G` (step 6).
 4. Refuse an unknown token with exit 64, before anything connects, and name
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:206-209`), and is never
-called. `docs/cli.md:6696-6697` says that the key "is never used".
+called. `docs/cli.md:6785-6786` says that the key "is never used".
 
 ## Approach
 
@@ -2946,7 +2946,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
 - Read: keepalives are on by default, each 60 s (`crates/podssh-ssh/src/options.rs:413`), as
   russh's own (`crates/podssh-ssh/src/run_config.rs:71-72`), so that the relay's idle cut never
   meets a quiet session; `-o ServerAliveInterval=0` turns them off, with the warning of the cut
-  (`crates/podssh-cli/src/ssh/resolve.rs:375-378`) that #83's comment reads. T-332's question on
+  (`crates/podssh-cli/src/ssh/resolve.rs:374-377`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:304`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
   (`crates/podssh-ssh/src/handler.rs:253`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
@@ -3418,7 +3418,7 @@ first word is the cut's. A warning 30 s before would let the user press a key, o
 ## Premise
 
 - Read: the warning at the connect, on the relay's road when ServerAliveInterval is off or at least
-  the cut (`crates/podssh-cli/src/ssh/resolve.rs:375-378`); after the cut, the relay's close with
+  the cut (`crates/podssh-cli/src/ssh/resolve.rs:374-377`); after the cut, the relay's close with
   its remedy (`PodUtils/podssh:crates/podssh-ws/src/close.rs:88-90`). The cut is the relay's, from its limits
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:698`).
 - Read: the relay stream counts the payload both ways
@@ -3595,7 +3595,7 @@ as the server's are russh's.
 - Read: each error of the session's open gives "the server refused to open a session", with
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
-  `crates/podssh-ssh/src/sftp/mod.rs:177`). `describe` reads `Disconnect` and `SendError` as a
+  `crates/podssh-ssh/src/sftp/mod.rs:179`). `describe` reads `Disconnect` and `SendError` as a
   connection that closed (`crates/podssh-ssh/src/run.rs:477-479`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
@@ -3644,7 +3644,7 @@ script that reads the first line gets the fact.
   refusal, OpenSSH's words of a master.
 - An exec whose connection ended is `ExecError::Lost`, no longer `Refused`: `podssh job` read a
   refusal as "runs no command for podssh job: it needs a shell", and `cp` as an answer of the
-  server, where a link that broke is the fault (`crates/podssh-cli/src/job/far.rs:196`,
+  server, where a link that broke is the fault (`crates/podssh-cli/src/job/far.rs:211`,
   `crates/podssh-cli/src/cp/byexec.rs:68-69`); `--persist`'s probe then connects again.
 - The tests' server ends the connection in two ways: a DISCONNECT with words (`gone-said-...`,
   #104's gateway as a server that says why) and a cut with no word (`gone-...`, through T-461's
@@ -3744,11 +3744,11 @@ name to give. OpenSSH on the same host connects.
 - Read: the local user is `USER`, else `LOGNAME`, else `USERNAME`, else `root` for uid 0 alone
   (`crates/podssh-cli/src/ssh/resolve_env.rs:40`, `crates/podssh-cli/src/ssh/resolve_env.rs:63-70`);
   with none, a destination with no user, no `-l` and no `User` is refused
-  (`crates/podssh-cli/src/ssh/resolve.rs:230`), and so is a jump host
+  (`crates/podssh-cli/src/ssh/resolve.rs:229`), and so is a jump host
   (`crates/podssh-cli/src/ssh/jump.rs:273-274`). Each verb of the report resolves its destination
   there, so one change serves all eleven.
 - Read: the manual says that podssh never reads the user database
-  (`crates/podssh-cli/src/man/facts.rs:221-224`); the reason is in
+  (`crates/podssh-cli/src/man/facts.rs:222-225`); the reason is in
   `docs/target-environment.md:37-44`: on hosts with no passwd entry, OpenSSH's tools exit 255 ("No
   user exists for uid 0"), so podssh takes the name from the environment. The rule is no row of
   `docs/decisions.md`; T-222 (on hold) says the same of the shell of `podssh serve`.
@@ -4042,7 +4042,7 @@ road gives 64 before anything connects.
 ## Premise
 
 - Read, against the report: the check of the relay road is podssh's own, before anything connects
-  (`crates/podssh-cli/src/ssh/resolve.rs:325`, with `crates/podssh-ws/src/names.rs:10-32` and
+  (`crates/podssh-cli/src/ssh/resolve.rs:324`, with `crates/podssh-ws/src/names.rs:10-32` and
   `crates/podssh-ws/src/names.rs:37-45`: letters, digits, `.`, `-` and `_`, or an IPv6 literal),
   not the relay's.
 - Read: on the direct road, the destination is checked for an empty name and a first `-` alone
@@ -4057,7 +4057,7 @@ road gives 64 before anything connects.
   (`openssh/openssh-portable:ssh.c`, at its tag `V_10_0_P2`); it takes `!`, `/` and each byte above
   127.
 - Read: the relay road's check reads the host that is dialed, after `HostName`
-  (`crates/podssh-cli/src/ssh/resolve.rs:325`).
+  (`crates/podssh-cli/src/ssh/resolve.rs:324`).
 
 ## Approach
 
@@ -4173,9 +4173,9 @@ would still say why the pause comes.
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/mod.rs:419-427` says "if let Some(kept) = resolved.persist.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:425-433` says "if let Some(kept) = resolved.persist.clone() {",
   and returns from `persist::run` before the watch of the relay's road starts.
-- `crates/podssh-cli/src/ssh/mod.rs:423-424` says "if let Some(upgrade) = resolved.upgrade.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:429-430` says "if let Some(upgrade) = resolved.upgrade.clone() {",
   and so does `upgrade::run`.
 - Read at `7e457b4`: `docs/cli.md` said "with `--persist`, which attaches again after the cut, and
   `--upgrade`, not before T-583" (this entry changed that line).
@@ -6742,7 +6742,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 ## Premise
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:105`,
-  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:322`,
+  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:328`,
   `crates/podssh-cli/src/ssh/transport.rs:362`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
@@ -6800,7 +6800,7 @@ line with no pattern was accepted silently, and so, the tester says, was an `Inc
 
 - Read: the tokens are expanded after the files are read (`crates/podssh-cli/src/ssh/login.rs:29`), and the place of
   each value was lost by then. `host_rule` took `HostName={name}` as the text to quote
-  (`crates/podssh-cli/src/ssh/resolve.rs:170`, `crates/podssh-cli/src/ssh/jump.rs:246`). The `host` arm of
+  (`crates/podssh-cli/src/ssh/resolve.rs:169`, `crates/podssh-cli/src/ssh/jump.rs:246`). The `host` arm of
   `crates/podssh-cli/src/ssh/config.rs:227` read an empty pattern list as matching nothing.
 - Measured in the record: an `Include` of the file itself by an absolute path was already refused, as more than 16
   nested includes (`crates/podssh-cli/tests/ssh_config_include.rs:128`). A relative `Include` in a file of `-F`
@@ -7281,7 +7281,7 @@ where `cp` gives 66 for a missing source.
    `-E` and `--record`, first in `run_ssh` and in `run_run`: 73, "nothing ran".
 2. A file of `-E` or `--record` that still cannot be made (a mode, a file that exists) is 73 too.
 3. `run --from` that is not there: 66, "--from DIR: no such file or directory"
-   (`crates/podssh-cli/src/run_cmd/mod.rs:239`); one that is a file stays 64.
+   (`crates/podssh-cli/src/run_cmd/mod.rs:266`); one that is a file stays 64.
 4. EXIT STATUS's rows of 66 and 73, `--record`'s note, and `docs/cli.md` ("Exit codes").
 
 ## Decision
@@ -9116,7 +9116,7 @@ Q70 of `docs/decisions.md` keeps a file's `ProxyCommand` refused. It holds with 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -9140,7 +9140,7 @@ The same script gives the same bytes on the far side from PowerShell, Git Bash a
 
 ## Done
 
-The each and run paths wait for a complete script before invoking its interpreter. The OpenSSH scripts test covers literal arguments, binary input and a one-MiB script. The short-upload test checks the side effect directly, with and without separate stdin. Windows callers and the separate ssh command remain open.
+2027-01-01. The each and run paths wait for a complete script before invoking its interpreter. The OpenSSH scripts test covers literal arguments, binary input and a one-MiB script. The short-upload test checks the side effect directly, with and without separate stdin. Windows callers and the separate ssh command remain open.
 
 # T-1312: A reader that stops on one channel stalls the whole connection (russh client)
 
