@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:9117-9232`); they cannot define a group.
+  (`docs/cli.md:9121-9236`); they cannot define a group.
 
 ## Approach
 
@@ -8100,7 +8100,7 @@ A program that goes through one machine to another with `-W` starts stock `ssh` 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8108,7 +8108,7 @@ After a sleep or a new network a mux waits for the silent limit of its links bef
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:20` returns a future that never ends on Windows.
+- Read at `dea5d1fba`: `follow` of `crates/podssh-cli/src/mux/engine/host_watch.rs` returns a future that never ends on Windows.
 
 ## Approach
 
@@ -8143,7 +8143,7 @@ macOS has the check of the clock for a sleep, and no check of the routes.
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:46` reads the routes on Linux only.
+- Read at `dea5d1fba`: `now` of `crates/podssh-cli/src/mux/engine/host_watch.rs` reads the routes on Linux only.
 
 ## Approach
 
@@ -8266,7 +8266,7 @@ The private memory of 8 and 30 machines before and after, in `docs/STATUS.md`, o
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8274,7 +8274,7 @@ During `mux restart` the retiring process reads the registry for each waiting co
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/gate.rs:252-262`. Each call to `Gate::permission` starts a registry read when the process is retiring.
+- Read: `crates/podssh-cli/src/mux/engine/gate.rs:261-270`. Each call to `Gate::permission` starts a registry read when the process is retiring.
 
 ## Approach
 

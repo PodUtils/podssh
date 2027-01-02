@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:79`),
-   so that only the notes change. No document changes: `docs/cli.md:8851-9048`
+   so that only the notes change. No document changes: `docs/cli.md:8855-9052`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8851-9048` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8855-9052` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:695`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:9040-9045`). A person who types slowly must not meet a limit
+  `docs/cli.md:9044-9049`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:181-182`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:9075-9077` asks for a limit on the whole operation.
+   `docs/cli.md:9079-9081` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -10128,7 +10128,7 @@ rounds: 10.2 and 10.5 s, and 16.1 and 16.3 s with the code of beta.6, whose log 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 

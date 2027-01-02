@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1386 entries: 104 open, 25 partial, 26 blocked, 1231 done.**
+**1388 entries: 103 open, 25 partial, 26 blocked, 1234 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 19 | 7 | 6 | 188 | 220 |
-| P2 | 61 | 15 | 9 | 478 | 563 |
-| P3 | 24 | 3 | 11 | 557 | 595 |
-| **All** | 104 | 25 | 26 | 1231 | 1386 |
+| P1 | 17 | 7 | 6 | 190 | 220 |
+| P2 | 61 | 15 | 9 | 479 | 564 |
+| P3 | 25 | 3 | 11 | 557 | 596 |
+| **All** | 103 | 25 | 26 | 1234 | 1388 |
 
 ## Entries
 
@@ -1440,7 +1440,7 @@ repository and CI).
 | [T-1431](serve.md) | P2 | S | M10 | feature | open | serve cannot take away a key without a signal, or from a command of the operator |
 | [T-1432](serve.md) | P2 | L | M10 | feature | open | No one command makes a restricted server from a list of members, with a folder for the receiver |
 | [T-1433](repo.md) | P2 | M | M10 | feature | open | No command checks a release with the drills that a user of podssh runs |
-| [T-1434](multi.md) | P1 | M | M10 | defect | open | A mux on Windows does not notice a changed network or a wake from sleep |
+| [T-1434](multi.md) | P1 | M | M10 | defect | done | A mux on Windows does not notice a changed network or a wake from sleep |
 | [T-1435](multi.md) | P2 | S | M10 | defect | open | A mux on macOS does not notice a changed default route |
 | [T-1436](multi.md) | P2 | S | M10 | feature | open | A home dials four machines at once, and this number is fixed |
 | [T-1437](multi.md) | P2 | M | M10 | feature | open | mux add takes one machine for each call, and nothing applies a list |
@@ -1456,10 +1456,10 @@ repository and CI).
 | [T-1447](ssh.md) | P2 | S | M10 | feature | done | Run a Windows jump without a console |
 | [T-1448](ssh.md) | P2 | M | M10 | feature | done | Share a matching outer login in one mux process |
 | [T-1449](ssh.md) | P2 | S | M10 | measurement | done | Compare a warm command and thirty starts |
-| [T-1450](multi.md) | P2 | S | M10 | defect | open | At a restart on a busy host each waiting command reads the registry for itself |
+| [T-1450](multi.md) | P2 | S | M10 | defect | done | At a restart on a busy host each waiting command reads the registry for itself |
 | [T-1451](ssh.md) | P2 | S | M10 | defect | done | How long a reply may take is the longest key exchange of the process |
 | [T-1452](ssh.md) | P2 | S | M10 | defect | done | The mux opens no further connection to a Windows server with its usual shell |
-| [T-1453](ssh.md) | P1 | S | M10 | defect | open | GitHub's gate passes some 80 programs of the relay's tests without running them |
+| [T-1453](ssh.md) | P1 | S | M10 | defect | done | GitHub's gate passes some 80 programs of the relay's tests without running them |
 | [T-1454](ssh.md) | P3 | S | M10 | defect | open | On Windows a relay that is down for a moment loses the resumable layer for a day |
 | [T-1455](ssh.md) | P2 | S | M10 | defect | done | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |
 | [T-1456](multi.md) | P2 | M | M10 | defect | open | A `mux exec` whose command was sent waits for ever where the mux itself stands still |
