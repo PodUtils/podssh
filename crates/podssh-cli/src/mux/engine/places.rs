@@ -53,7 +53,11 @@ impl upstream::Place for Held {
             || self.conn.ssh.is_closed()
             || self._inner.as_ref().is_some_and(|used| !self.conn.inners.takes(used))
         {
-            return Err(Refused::new("connection_lost", upstream::Kind::Retry, "the connection changed before dispatch"));
+            return Err(Refused::new(
+                "connection_lost",
+                upstream::Kind::Retry,
+                "the connection changed before dispatch",
+            ));
         }
         let link = self.link.clone();
         let conn = self.conn.clone();

@@ -217,7 +217,7 @@ impl WarmConn {
     /// A session of the outer or of an inner connection: an open one at once,
     /// else the first that opens.
     pub(super) async fn session(&self) -> Result<Got, NotOpened> {
-        let mut patient = true;
+        let until = Instant::now() + ELSEWHERE;
         loop {
             let mut grown = self.inners.grown.subscribe();
             let inners = self.inners.up();
@@ -225,18 +225,7 @@ impl WarmConn {
             let all = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
             let mut ways: Vec<Way> = all.collect();
             // Beside an upload only where none is, while there is room.
-            let bulk = self.bulk(&inners);
-            let light = |inner: Option<&Arc<Inner>>| {
-                !bulk[inner.map_or(0, |i| 1 + inners.iter().position(|other| Arc::ptr_eq(other, i)).unwrap_or(0))]
-            };
-            let free = |sessions: &Sessions<Russh<Ssh>>| {
-                let counts = sessions.counts();
-                counts.held + counts.waiting < counts.most.unwrap_or(PER_CONNECTION)
-            };
-            let chosen = patient && bulk.contains(&true) && ways.iter().any(|(s, i)| light(*i) && free(s));
-            if chosen {
-                ways.retain(|(sessions, inner)| light(*inner) && free(sessions));
-            }
+            let chosen = self.windows && Instant::now() < until && self.prefer_light(&inners, &mut ways);
             for (sessions, inner) in &ways {
                 if let Some((channel, place)) = sessions.spare() {
                     return Ok((channel, place, inner.map(|i| self.inners.of(i.clone()))));
@@ -260,7 +249,7 @@ impl WarmConn {
                 },
                 _ = grown.changed() => {}
                 // One that stands still keeps nobody from the others.
-                () = tokio::time::sleep(ELSEWHERE), if chosen => patient = false,
+                () = tokio::time::sleep_until(until), if chosen => {}
             }
         }
     }
