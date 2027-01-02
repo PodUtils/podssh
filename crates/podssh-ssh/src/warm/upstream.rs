@@ -13,8 +13,19 @@ use super::hang_up::{hang_up, Runs};
 /// Some admission policies hold a shared configuration lock until writer handoff.
 pub type Permission = Option<Box<dyn Send + Sync>>;
 
+/// Counts payload accepted for a user's session, excluding nested transports.
+pub trait UploadMeter: Send + Sync {
+    fn sent(&self, bytes: usize);
+}
+
+pub type Meter = Arc<dyn UploadMeter>;
+
 /// The place of a session on its connection: given back when it drops.
 pub trait Place: Send + Sync {
+    fn upload_meter(&self) -> Option<Meter> {
+        None
+    }
+
     /// How long the connection of this session has answered nothing, for the
     /// line of who waits; None while it answers.
     fn silence(&self) -> Option<Duration> {

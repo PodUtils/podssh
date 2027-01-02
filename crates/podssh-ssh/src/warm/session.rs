@@ -188,6 +188,10 @@ enum Asked {
 }
 
 impl Answers for Flight {
+    fn upload_meter(&self) -> Option<super::upstream::Meter> {
+        self.place.upload_meter()
+    }
+
     fn answer(&mut self, yes: bool) -> Heard {
         let line = |text: String| Some(format!("podssh: {} {text}{}", self.name, self.end));
         let asked = self.waits.pop_front();

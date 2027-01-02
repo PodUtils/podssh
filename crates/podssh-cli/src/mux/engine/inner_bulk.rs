@@ -32,9 +32,8 @@ impl WarmConn {
         if !self.windows {
             return vec![false; 1 + inners.len()];
         }
-        let each: Vec<u64> = inners.iter().map(|inner| inner.ssh.0.rate()).collect();
-        let held = std::iter::once(&self.sessions).chain(inners.iter().map(|i| &i.sessions)).map(|s| s.counts().held);
-        heavy(self.ssh.0.rate(), &each).into_iter().zip(held).map(|(heavy, held)| heavy && held > 0).collect()
+        let ways = std::iter::once((&self.ssh, &self.sessions)).chain(inners.iter().map(|i| (&i.ssh, &i.sessions)));
+        ways.map(|(ssh, sessions)| sessions.counts().held > 0 && ssh.0.session_rate() >= BULK).collect()
     }
 
     pub(super) fn prefer_light(&self, inners: &[Arc<Inner>], ways: &mut Vec<Way<'_>>) -> bool {
@@ -78,15 +77,6 @@ impl WarmConn {
     }
 }
 
-/// Which of the outer connection, with `outer` bytes, and the inner ones have
-/// a large upload of their own. Each counts its time for itself, so a part of
-/// what an inner one sent can seem to be the outer one's.
-fn heavy(outer: u64, inners: &[u64]) -> Vec<bool> {
-    let own = inners.iter().fold(outer, |left, inner| left.saturating_sub(*inner));
-    let own = if own >= outer / 4 { own } else { 0 };
-    std::iter::once(own).chain(inners.iter().copied()).map(|bytes| bytes >= BULK).collect()
-}
-
 /// Prefer places with capacity, keeping every candidate if none is available.
 pub(super) fn prefer<T: Copy>(ways: &mut Vec<T>, free: impl FnMut(&T) -> bool) -> bool {
     let preferred: Vec<_> = ways.iter().copied().filter(free).collect();
@@ -125,25 +115,5 @@ mod tests {
         assert_eq!(ways, [1]);
         assert!(!prefer(&mut ways, |_| false));
         assert_eq!(ways, [1]);
-    }
-
-    /// The bytes of an inner connection are counted on the outer one as well,
-    /// and are no upload of that one.
-    #[test]
-    fn an_upload_belongs_to_one_connection() {
-        let (much, little) = (40 * BULK, BULK / 2);
-        let rows: [(u64, &[u64], &[bool]); 7] = [
-            (little, &[], &[false]),
-            (much, &[], &[true]),
-            (much, &[little, 0], &[true, false, false]),
-            (much + little, &[much], &[false, true]),
-            (2 * much, &[much, 0], &[true, true, false]),
-            // Counted a moment apart.
-            (much - 1, &[much], &[false, true]),
-            (much + much / 10, &[much], &[false, true]),
-        ];
-        for (outer, inners, want) in rows {
-            assert_eq!(heavy(outer, inners), want, "{outer} {inners:?}");
-        }
     }
 }

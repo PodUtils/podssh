@@ -212,6 +212,7 @@ where
         return pool::leave(writer, reader, place, runs);
     }
 
+    let meter = place.upload_meter();
     let up = async {
         loop {
             let (kind, data) = inbox.next().await?;
@@ -219,7 +220,16 @@ where
             // connection that ended: the other direction says which.
             let _ = match kind {
                 Kind::Stdin if data.is_empty() => Ok(()),
-                Kind::Stdin => inbox.beside(writer.data_bytes(data)).await?,
+                Kind::Stdin => {
+                    let len = data.len();
+                    let sent = inbox.beside(writer.data_bytes(data)).await?;
+                    if sent.is_ok() {
+                        if let Some(meter) = &meter {
+                            meter.sent(len);
+                        }
+                    }
+                    sent
+                }
                 Kind::StdinEof => inbox.beside(writer.eof()).await?,
                 Kind::Winch => match frame::parse_winch(&data) {
                     Some([cols, rows, width, height]) => {

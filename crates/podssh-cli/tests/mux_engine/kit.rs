@@ -110,7 +110,8 @@ impl Kit {
 
     /// `podssh mux WORDS` in this kit's home, with no terminal.
     pub fn mux(&self, words: &[&str]) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        let binary = std::env::var_os("PODSSH_TEST_BINARY").unwrap_or_else(|| env!("CARGO_BIN_EXE_podssh").into());
+        let mut cmd = Command::new(binary);
         cmd.arg("mux")
             .args(words)
             .current_dir(&self.dir)

@@ -58,6 +58,7 @@ pub(super) struct Wire {
 }
 
 struct Meter {
+    sessions: Mutex<Out>,
     out: Mutex<Out>,
     bulk: watch::Sender<bool>,
 }
@@ -82,13 +83,21 @@ impl Wire {
         self.started + Duration::from_millis(self.heard.load(Ordering::Relaxed))
     }
 
+    fn tick(&self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX)
+    }
+
     pub(super) fn measure_uploads(&self) {
-        self.meter.get_or_init(|| Meter { out: Mutex::default(), bulk: watch::channel(false).0 });
+        self.meter.get_or_init(|| Meter {
+            sessions: Mutex::default(),
+            out: Mutex::default(),
+            bulk: watch::channel(false).0,
+        });
     }
 
     fn went(&self, more: usize) -> u64 {
         let Some(meter) = self.meter.get() else { return 0 };
-        let at = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
+        let at = self.tick();
         let mut out = meter.out.lock().unwrap_or_else(PoisonError::into_inner);
         let most = out.add(at, more as u64);
         meter.bulk.send_if_modified(|bulk| std::mem::replace(bulk, most >= BULK) != (most >= BULK));
@@ -150,6 +159,30 @@ impl Wire {
             }
             None => Err(Error::new(ErrorKind::ConnectionAborted, "podssh ended the connection")),
         }
+    }
+}
+
+impl super::SshConn {
+    pub(crate) fn upload_meter(&self) -> Option<podssh_ssh::warm::upstream::Meter> {
+        self.wire.meter.get()?;
+        Some(self.wire.clone())
+    }
+
+    pub(crate) fn session_rate(&self) -> u64 {
+        self.wire.session_bytes(0)
+    }
+}
+
+impl podssh_ssh::warm::upstream::UploadMeter for Wire {
+    fn sent(&self, bytes: usize) {
+        self.session_bytes(bytes);
+    }
+}
+
+impl Wire {
+    fn session_bytes(&self, more: usize) -> u64 {
+        let Some(meter) = self.meter.get() else { return 0 };
+        meter.sessions.lock().unwrap_or_else(PoisonError::into_inner).add(self.tick(), more as u64)
     }
 }
 

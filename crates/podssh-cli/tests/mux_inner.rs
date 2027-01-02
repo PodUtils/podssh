@@ -9,9 +9,9 @@ mod kit;
 mod live_harness;
 
 use std::io::Write;
-use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::process::{Child, Stdio};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit::{gone_within, kit, ran, text, until, waited, Kit};
@@ -120,6 +120,37 @@ fn a_quiet_time_ends_the_connections_inside() {
     assert_eq!(k.row()["drops"], 0);
 }
 
+/// Each request permits one burst. Dropping the sender ends the upload even
+/// if the test unwinds while waiting for another connection.
+struct Upload {
+    child: Child,
+    send: SyncSender<()>,
+    writer: std::thread::JoinHandle<()>,
+}
+
+impl Upload {
+    fn start(k: &Kit, command: &str, bytes: usize) -> Self {
+        let mut child = k.mux(&["exec", &k.host, command]).stdin(Stdio::piped()).spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let (send, receive) = sync_channel(1);
+        let writer = std::thread::spawn(move || {
+            let block = vec![7; bytes];
+            while receive.recv().is_ok() && input.write_all(&block).is_ok() {}
+        });
+        Self { child, send, writer }
+    }
+
+    fn burst(&self) {
+        let _ = self.send.try_send(());
+    }
+
+    fn finish(self) {
+        drop(self.send);
+        assert!(waited(self.child, "the upload").status.success());
+        self.writer.join().unwrap();
+    }
+}
+
 /// Beside an upload to the `sshd` of Windows a command goes over another
 /// connection, which is there soon after the upload began; to any other server
 /// over the same one (T-1340).
@@ -136,32 +167,25 @@ fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
         k.started(ahead);
         let side = k.dir.join("side");
         let command = format!("head -c 4194304 >/dev/null && echo $SSH_CONNECTION >{}; cat >/dev/null", side.display());
-        let mut upload = k.mux(&["exec", &k.host, &command]).stdin(Stdio::piped()).spawn().unwrap();
-        let mut input = upload.stdin.take().unwrap();
-        let over = Arc::new(AtomicBool::new(false));
-        let stop = over.clone();
-        let writes = std::thread::spawn(move || {
-            let block = vec![7; 1 << 20];
-            while !stop.load(Ordering::SeqCst) {
-                input.write_all(&block).unwrap();
-                // Enough, and the processors stay free for the other tests.
-                std::thread::sleep(Duration::from_millis(20));
-            }
+        let upload = Upload::start(&k, &command, 4 << 20);
+        until("the server read four MiB", || {
+            upload.burst();
+            std::fs::metadata(&side).is_ok_and(|m| m.len() > 0)
         });
-        until("the server read four MiB", || std::fs::metadata(&side).is_ok_and(|m| m.len() > 0));
         if apart {
-            until("one more connection", || connections(&k) == 2);
+            until("one more connection", || {
+                upload.burst();
+                connections(&k) == 2
+            });
         }
         let of_upload = std::fs::read_to_string(&side).unwrap();
         for i in 0..12 {
+            upload.burst();
             let out = ran(k.mux(&["exec", "-n", &k.host, "echo $SSH_CONNECTION"]), b"");
             assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
             assert_eq!(text(&out.stdout) != of_upload, apart, "{name}, command {i}");
         }
-        over.store(true, Ordering::SeqCst);
-        writes.join().unwrap();
-        let out = waited(upload, "the upload");
-        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        upload.finish();
         let row = k.row();
         assert_eq!((&row["drops"], connections(&k)), (&0.into(), if apart { 2 } else { 1 }), "{name}: {row}");
         // And with no upload the first connection serves again.
@@ -169,4 +193,57 @@ fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
         let out = ran(k.mux(&["exec", "-n", &k.host, "echo $SSH_CONNECTION"]), b"");
         assert!(out.status.success() && text(&out.stdout) == of_upload, "{name}");
     }
+}
+
+/// Each upload keeps its own session while the next starts. A fifth command
+/// must get a connection with none of the four uploads, including those
+/// whose transport also carries another session's bytes.
+#[test]
+fn four_uploads_leave_a_connection_for_the_next_command() {
+    let _alone = alone();
+    let Some(k) = kit("four", "VersionAddendum OpenSSH_for_Windows\n") else { return };
+    k.started(&[]);
+    let mut uploads = Vec::new();
+    let mut sides = Vec::new();
+    for i in 0..4 {
+        let side = k.dir.join(format!("upload-{i}"));
+        let cmd = format!("echo \"$SSH_CONNECTION\" >{}; cat >/dev/null", side.display());
+        // A smaller outer upload still counts beside much larger inner ones.
+        uploads.push(Upload::start(&k, &cmd, if i == 0 { 2 << 20 } else { 8 << 20 }));
+        until("an idle connection beside all uploads", || {
+            uploads.iter().for_each(Upload::burst);
+            connections(&k) == i + 2
+        });
+        sides.push(std::fs::read_to_string(side).unwrap());
+    }
+    let out = k.exec(&["-n", &k.host, "echo \"$SSH_CONNECTION\""], b"");
+    uploads.into_iter().for_each(Upload::finish);
+    assert!(out.status.success());
+    sides.push(text(&out.stdout));
+    sides.sort();
+    sides.dedup();
+    assert_eq!(sides.len(), 5, "a command shared a busy connection");
+}
+
+/// When the only session stays busy and an inner login cannot use it, the
+/// waiting command gets the released place and executes exactly once.
+#[test]
+fn the_only_place_is_returned_to_a_waiting_command() {
+    let _alone = alone();
+    let Some(k) = kit("only", "VersionAddendum OpenSSH_for_Windows\nMaxSessions 1\nAllowTcpForwarding no\n") else {
+        return;
+    };
+    k.started(&["--ahead", "0"]);
+    let side = k.dir.join("started");
+    let hold = format!("touch {}; cat >/dev/null", side.display());
+    let mut first = k.mux(&["exec", &k.host, &hold]).stdin(Stdio::piped()).spawn().unwrap();
+    until("the server holds the only session", || side.exists());
+    let record = k.dir.join("runs");
+    let run = format!("echo once >>{}", record.display());
+    let next = k.mux(&["exec", "--wait", "20", "-n", &k.host, &run]).spawn().unwrap();
+    until("the second command waits", || k.row()["sessions_waiting"] == 1);
+    drop(first.stdin.take());
+    assert!(waited(first, "the held session").status.success());
+    assert!(waited(next, "the waiting command").status.success());
+    assert_eq!(std::fs::read_to_string(record).unwrap(), "once\n");
 }

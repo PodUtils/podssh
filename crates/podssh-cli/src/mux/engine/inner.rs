@@ -67,7 +67,7 @@ pub(super) struct Far {
 /// One connection inside another, and the session that carries it where the
 /// server forwards nothing.
 pub(super) struct Inner {
-    ssh: Ssh,
+    pub(super) ssh: Ssh,
     sessions: Sessions<Russh<Ssh>>,
     _carrier: Option<Carrier>,
 }
@@ -91,7 +91,7 @@ impl Drop for Carrier {
 /// A session of an inner connection, given out: work of the outer one. The
 /// inner connection lives as long as it.
 pub(super) struct Used {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
     count: Arc<AtomicUsize>,
 }
 

@@ -35,6 +35,11 @@ pub(super) struct Held {
 }
 
 impl upstream::Place for Held {
+    fn upload_meter(&self) -> Option<upstream::Meter> {
+        let ssh = self._inner.as_ref().map_or(&self.conn.ssh, |used| &used.inner.ssh);
+        ssh.0.upload_meter()
+    }
+
     fn ready(&mut self) -> BoxFuture<'_, Result<(), Refused>> {
         Box::pin(async {
             if let Some(written) = self.written.take() {
