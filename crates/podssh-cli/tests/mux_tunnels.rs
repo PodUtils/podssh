@@ -42,7 +42,8 @@ fn tunnels_come_and_go_beside_a_stream() {
         stream.write_all(piece).unwrap();
         let (b, c) = (echo("b"), echo("c"));
         for (port, local) in [(two, b), (three, c)] {
-            assert_eq!(add(&k, "R", &spec(port, local))["tunnel"]["up"], true, "round {round}");
+            let added = add(&k, "R", &spec(port, local));
+            assert_eq!(added["tunnel"]["up"], true, "round {round}: {added}");
             assert_eq!(add(&k, "R", &spec(port, local))["ok"], true, "the same one again");
         }
         assert_eq!(says(two, "x").unwrap(), "bx");

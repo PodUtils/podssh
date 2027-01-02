@@ -85,8 +85,16 @@ fn one_way(mut from: TcpStream, mut into: TcpStream, delay: Duration, number: u6
     });
 }
 
+/// A port that nobody has, below those that the system gives to a listener of
+/// port 0 or to a connection: another test does not get it while it is free
+/// for a moment between two tunnels.
 pub fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    loop {
+        let port = rand::random_range(10_240..32_000);
+        if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok() {
+            return port;
+        }
+    }
 }
 
 /// A program here that answers each connection with `word`, then what it
