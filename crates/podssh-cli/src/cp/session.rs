@@ -10,9 +10,10 @@ use podssh_ssh::Log;
 use super::link::{self, Link, Road};
 use super::moving::{self, After};
 use super::operand::Operand;
+use super::patience::{Patience, Try};
 use super::pipe::Shape;
 use super::plan::{Direction, Plan};
-use super::resume::{self, Before, Progress, TRIES};
+use super::resume::{self, Before, Progress};
 use super::transfer::{self, Cause, Done, Failed};
 use super::tree_conn::Conn;
 use super::{bysftp, dry, gauge, lanes, mirror, tree_copy, Outcome};
@@ -84,7 +85,8 @@ pub(super) async fn session(
                     break;
                 }
                 let moving = after == After::Remove;
-                let (dest, mut conn) = (&plan.destination, Conn::Again { link: &mut link, resolved });
+                let (dest, mut conn) =
+                    (&plan.destination, Conn::Again { link: &mut link, resolved, journal: Default::default() });
                 tree_copy::copy(&mut conn, source, dest, many, tree, log, plan.shape, moving, &mut outcome).await;
                 if link.is_none() {
                     break;
@@ -143,7 +145,14 @@ async fn pool(
         return link.is_some();
     }
     let files: Vec<(Operand, Operand)> = std::mem::take(waiting);
-    let answers = lanes::files(link, resolved, &files, true, log, shape).await;
+    let mut conn = Conn::Again { link, resolved, journal: Default::default() };
+    let all: Vec<String> = files.iter().map(|(source, _)| shown(source)).collect();
+    conn.begin(&Operand::Local(all.join("\0")), &files[0].1, shape);
+    let Conn::Again { link, journal, .. } = &mut conn else { unreachable!("made above") };
+    let answers = lanes::files(link, resolved, &files, true, log, shape, journal).await;
+    if answers.iter().all(|answer| matches!(answer, Some(Ok(_)))) {
+        std::mem::take(journal).finish();
+    }
     for ((source, _), answer) in files.iter().zip(answers) {
         // None: no connection was left to try it.
         if let Some(answer) = answer {
@@ -202,8 +211,8 @@ async fn settle(
 }
 
 /// The copy of one file over `link`, and over a new connection after each
-/// break, where it goes on at its offset: at most [`TRIES`] attempts in a row
-/// with no new byte, the relay opener's backoff between them. A refused
+/// break, where it goes on at its offset: for the time of [`Patience`] with no
+/// new byte, the relay opener's backoff between the tries. A refused
 /// login, a host key that changed, or any other answer ends it at once.
 /// Gives the file done and its source as it was before the copy; `link` is
 /// `None` when the last connection broke. `podssh edit` fetches and sends
@@ -259,30 +268,38 @@ async fn attempts_in(
 ) -> Result<(Done, Before), Failed> {
     let server = format!("{}@{}", resolved.options.user, resolved.options.destination.host);
     let side = resume::side_name(&server, resolved.options.destination.port, &shown(source), &shown(dest));
+    let mut own = None;
     let mut progress: Option<Progress> = None;
     let mut first: Option<Before> = None;
-    let (mut tries, mut best) = (0u32, 0u64);
+    let (mut patience, mut best) = (Patience::new(), 0u64);
     let (mut continued, mut restarted) = (false, false);
     loop {
+        let resolved = own.as_ref().unwrap_or(resolved);
         let current = match link.take() {
             Some(current) => current,
             None => match link::connect(resolved, log).await {
                 Ok(current) => current,
                 // The network, not an answer: try again, within the limit.
-                Err(f) if f.fault == Fault::RelayUnreachable && tries < TRIES => {
-                    tries += 1;
-                    pause(source, &f.message, tries, log).await;
-                    continue;
+                Err(mut f) => {
+                    if f.fault == Fault::RelayUnreachable {
+                        if let Some(next) = patience.next() {
+                            pause(source, &f.message, next, log).await;
+                            continue;
+                        }
+                        f = patience.over(f);
+                    }
+                    return Err(named(f, progress.as_ref(), naming));
                 }
-                Err(f) => return Err(named(f, progress.as_ref(), naming)),
             },
         };
         let now = match resume::before(&current, source).await {
             Ok(now) => now,
-            Err(f) if f.cause == Cause::Broke && tries < TRIES => {
+            Err(f) if f.cause == Cause::Broke => {
                 current.close().await;
-                tries += 1;
-                pause(source, &f.message, tries, log).await;
+                let Some(next) = patience.next() else {
+                    return Err(named(patience.over(f), progress.as_ref(), naming));
+                };
+                pause(source, &f.message, next, log).await;
                 continue;
             }
             Err(f) => {
@@ -290,6 +307,20 @@ async fn attempts_in(
                 return Err(named(f, progress.as_ref(), naming));
             }
         };
+        // A download only learns its size after the first stat. Recheck it
+        // on the dedicated connection before using any saved offset.
+        if let Some(warm) = &resolved.warm {
+            let large = match now {
+                Before::Sftp { size: Some(len), .. } | Before::Local { len, .. } => len > super::chunks::CHUNK,
+                _ => false,
+            };
+            if large {
+                let bulk = warm.own().map_err(|why| Failed::new(Fault::Config, why))?;
+                current.close().await;
+                own = Some(bulk);
+                continue;
+            }
+        }
         match progress.as_mut() {
             // Where an earlier run left this copy, when the source is as it
             // was then; a stale side file's temporary file goes.
@@ -327,12 +358,9 @@ async fn attempts_in(
                 current.close().await;
                 if p.offset > best {
                     best = p.offset;
-                    tries = 0;
-                } else {
-                    tries += 1;
-                    if tries > TRIES {
-                        return Err(named(f, Some(&*p), naming));
-                    }
+                    patience.moved();
+                } else if patience.next().is_none() {
+                    return Err(named(patience.over(f), Some(&*p), naming));
                 }
                 continued = true;
                 log.verbose(&format!("{}: {}; a new one goes on at byte {}", shown(source), f.message, p.offset));
@@ -341,14 +369,13 @@ async fn attempts_in(
                 current.close().await;
                 if p.offset > best {
                     best = p.offset;
-                    tries = 0;
+                    patience.moved();
                 }
-                tries += 1;
-                if tries > TRIES {
-                    return Err(named(f, Some(&*p), naming));
-                }
+                let Some(next) = patience.next() else {
+                    return Err(named(patience.over(f), Some(&*p), naming));
+                };
                 continued = true;
-                pause(source, &f.message, tries, log).await;
+                pause(source, &f.message, next, log).await;
             }
             // The digest covers the whole file: a continued copy that fails
             // it starts once more from the first byte, then fails.
@@ -372,14 +399,14 @@ async fn attempts_in(
 }
 
 /// Say why the copy waits, then wait the relay opener's backoff.
-async fn pause(source: &Operand, why: &str, tries: u32, log: &Log) {
-    let wait = podssh_relay::open::backoff(tries);
+async fn pause(source: &Operand, why: &str, next: Try, log: &Log) {
     log.info(&format!(
-        "{}: {why}; a new connection in {:.1} s ({tries} of {TRIES})",
+        "{}: {why}; a new connection in {:.1} s ({})",
         shown(source),
-        wait.as_secs_f64()
+        next.pause.as_secs_f64(),
+        next.said
     ));
-    tokio::time::sleep(wait).await;
+    tokio::time::sleep(next.pause).await;
 }
 
 /// Remove a temporary file that a copy left and cannot continue: on the

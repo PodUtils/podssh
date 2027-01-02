@@ -22,6 +22,7 @@ use super::finish::{finish_up, Ends};
 use super::in_place;
 use super::link::Meter;
 use super::meta::{self, Stamp};
+use super::pieces::{self, Way};
 use super::pipe::Shape;
 use super::resume::{self, Progress};
 use super::special;
@@ -110,11 +111,16 @@ pub async fn up(
             Err(why) => said = Some(delta::full(source, why, progress, log)),
         }
     }
-    let chunked = shape.tasks > 1 && before.len() > chunks::CHUNK;
+    // A file with holes goes in one stream, which keeps them.
+    let sparse = !shape.inplace && (shape.keep.sparse || meta::is_sparse(&before));
+    // A serial checkpoint may be halfway through a chunk. Preserve it
+    // when the next invocation uses the parallel default.
+    let chunked =
+        progress.offset.is_multiple_of(chunks::CHUNK) && shape.tasks > 1 && before.len() > chunks::CHUNK && !sparse;
     // Holes for the blocks of zeros of a sparse file, or of each file with
     // --sparse; not with chunks, which may write a block again (T-146), nor
     // into the destination itself, whose old bytes would stay (T-147).
-    let holes = !chunked && !shape.inplace && (shape.keep.sparse || meta::is_sparse(&before));
+    let holes = sparse;
     // Write on in the temporary file when it holds the bytes below the offset.
     let kept = again::far_temp(sftp, progress, before.len(), holes, learn.is_some(), log).await;
     let (temp, file) = match kept {
@@ -163,12 +169,9 @@ pub async fn up(
             // Chunks at once, each over a session of its own (T-141); the
             // digest of the whole source after the last of them.
             let started = std::time::Instant::now();
-            let tasks = shape.tasks;
-            let each = chunks::share(pipe.within(sftp.limits().in_flight), tasks, meter.through_relay());
-            log.verbose(&format!("{source}: chunks of {} bytes, {tasks} at once", chunks::CHUNK));
-            chunks::up(handle, local, &target, &temp, before.len(), tasks, each, progress, meter).await?;
+            let way = Way { sftp, handle, meter, shape, log };
+            let sum = pieces::up(&way, source, &target, &temp, before.len(), progress).await?;
             log.verbose(&rate(source, before.len(), started.elapsed()));
-            let sum = digest::of_file(local).map_err(|e| failed(Fault::NoInput, format!("{source}: {e}")))?;
             return Ok((before.len(), sum));
         }
         progress.begin_sequential();
@@ -311,7 +314,13 @@ pub async fn down(
             Err(why) => said = Some(delta::full(source, why, progress, log)),
         }
     }
-    let chunked = shape.tasks > 1 && size > chunks::CHUNK && device.is_none();
+    // A serial checkpoint may be halfway through a chunk. Preserve it
+    // when the next invocation uses the parallel default.
+    let chunked = progress.offset.is_multiple_of(chunks::CHUNK)
+        && shape.tasks > 1
+        && size > chunks::CHUNK
+        && device.is_none()
+        && !shape.keep.sparse;
     let (temp, file, start) = match (device, shape.inplace) {
         (Some(kind), _) => {
             progress.clear();
@@ -332,26 +341,12 @@ pub async fn down(
         if chunked {
             // Chunks at once, each over a session of its own (T-141); a file
             // that grew or shrank since the start fails, as it does in one
-            // stream; the digest of the whole file after the last chunk.
+            // stream; the digest covers the whole file.
             drop(out.take());
             let started = std::time::Instant::now();
-            let tasks = shape.tasks;
-            let each = chunks::share(pipe.within(sftp.limits().in_flight), tasks, meter.through_relay());
-            log.verbose(&format!("{source}: chunks of {} bytes, {tasks} at once", chunks::CHUNK));
-            chunks::down(handle, source, &temp, size, tasks, each, progress, meter).await?;
-            if shape.inplace {
-                let cut = std::fs::OpenOptions::new().write(true).open(&temp).and_then(|f| f.set_len(size));
-                cut.map_err(|e| failed(Fault::CantCreate, format!("{shown}: {e}")))?;
-            }
+            let way = Way { sftp, handle, meter, shape, log };
+            let (sum, how) = pieces::down(&way, source, &temp, &attrs, progress).await?;
             log.verbose(&rate(source, size, started.elapsed()));
-            match sftp.stat(source).await {
-                Ok(now) if now.size == attrs.size => {}
-                Ok(_) => return Err(transfer::changed(source)),
-                Err(e) => return Err(transfer::from_sftp(e, Side::Source)),
-            }
-            let sum = digest::of_file(&temp).map_err(|e| failed(Fault::CantCreate, format!("{shown}: {e}")))?;
-            let (far, how) = transfer::far_digest(handle, sftp, source, size, Side::Source).await?;
-            transfer::compare(&sum, &far, &how, source)?;
             meta::set_local(&temp, &stamp, shape.keep, log)?;
             return clobber::done_here(source, &temp, &target, size, sum, how, shape, log);
         }

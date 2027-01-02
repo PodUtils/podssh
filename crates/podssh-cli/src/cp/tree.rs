@@ -14,8 +14,6 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use podssh_ssh::sftp::Sftp;
-
 use super::meta::Stamp;
 
 /// The levels of a walk at most.
@@ -246,7 +244,7 @@ pub fn to_delete(source: &[Item], target: &[Item]) -> Vec<Item> {
     gone
 }
 
-fn join(rel: &str, name: &str) -> String {
+pub(super) fn join(rel: &str, name: &str) -> String {
     if rel.is_empty() {
         name.to_string()
     } else {
@@ -380,101 +378,6 @@ fn walk_local_listed(
             }),
         }
     }
-}
-
-/// The far tree under `root` on the server, depth first, a directory before
-/// what it holds; each name of a listing is checked (`windows`: also for a
-/// Windows file system here). The second list holds the paths that a
-/// pattern left out, as [`walk_local`]'s.
-pub async fn walk_far(sftp: &Sftp, root: &str, tree: &Tree, windows: bool) -> (Vec<Item>, Vec<String>) {
-    let (mut items, mut left) = (Vec::new(), Vec::new());
-    // Depth first, without recursion in an async fn: each directory waits on
-    // a stack, its listing in the order of its names, with the real paths
-    // of the directories above it: one of them again is a loop (T-926).
-    let mut stack: Vec<(String, String, usize, Vec<String>)> = vec![(root.to_string(), String::new(), 0, Vec::new())];
-    while let Some((dir, rel, depth, mut above)) = stack.pop() {
-        if depth > MOST_DEPTH {
-            items.push(Item::Skip { rel, why: format!("deeper than {MOST_DEPTH} levels") });
-            continue;
-        }
-        if let Ok(real) = sftp.realpath(&dir).await {
-            if above.contains(&real) {
-                items.push(Item::Skip { rel, why: LOOP.into() });
-                continue;
-            }
-            above.push(real);
-        }
-        let stamp = sftp.stat(&dir).await.map(|a| Stamp::of_far(&a, 0o7777)).unwrap_or_default();
-        items.push(Item::Dir { rel: rel.clone(), stamp });
-        let mut entries = match sftp.read_dir(&dir).await {
-            Ok(entries) => entries,
-            Err(e) => {
-                items.push(Item::Skip { rel, why: format!("not listed: {}", podssh_ws::text::said(&e)) });
-                continue;
-            }
-        };
-        // OpenSSH's sftp-server leaves out each name that it cannot look at, so
-        // a directory that it may read and not enter looks empty (T-1373).
-        if entries.is_empty() {
-            if let Err(e) = sftp.lstat(&format!("{}/.", dir.trim_end_matches('/'))).await {
-                items.push(Item::Skip { rel, why: format!("not entered: {}", podssh_ws::text::said(&e)) });
-                continue;
-            }
-        }
-        entries.sort_by(|a, b| a.name.cmp(&b.name));
-        let mut below = Vec::new();
-        for entry in entries {
-            if entry.name == "." || entry.name == ".." {
-                continue;
-            }
-            let child = join(&rel, &entry.name);
-            if let Err(why) = check_name(&entry.name, windows) {
-                items.push(Item::Skip { rel: child, why: format!("refused: {why}") });
-                continue;
-            }
-            if tree.excluded(&child) {
-                left.push(child);
-                continue;
-            }
-            let path = format!("{}/{}", dir.trim_end_matches('/'), entry.name);
-            let attrs = match sftp.lstat(&path).await {
-                Ok(attrs) => attrs,
-                // The SFTP library gives a name that is not UTF-8 with U+FFFD
-                // in place of its bytes, so no request finds it (T-1129).
-                Err(_) if entry.name.contains('\u{FFFD}') => {
-                    items.push(Item::Skip { rel: child, why: NOT_UTF8.into() });
-                    continue;
-                }
-                Err(e) => {
-                    items.push(Item::Skip { rel: child, why: format!("not read: {}", podssh_ws::text::said(&e)) });
-                    continue;
-                }
-            };
-            if attrs.is_symlink() && !tree.follow {
-                match sftp.readlink(&path).await {
-                    Ok(target) => items.push(Item::Link { rel: child, target }),
-                    Err(e) => items.push(Item::Skip {
-                        rel: child,
-                        why: format!("the link is not read: {}", podssh_ws::text::said(&e)),
-                    }),
-                }
-                continue;
-            }
-            let attrs = if attrs.is_symlink() { sftp.stat(&path).await } else { Ok(attrs) };
-            match attrs {
-                Ok(a) if a.is_dir() => below.push((path, child, depth + 1, above.clone())),
-                Ok(a) if a.is_regular() => items.push(Item::File { rel: child }),
-                Ok(a) => items.push(Item::Special { rel: child, kind: Special::of_mode(a.permissions.unwrap_or(0)) }),
-                Err(e) => items.push(Item::Skip {
-                    rel: child,
-                    why: format!("the link names nothing there: {}", podssh_ws::text::said(&e)),
-                }),
-            }
-        }
-        // The first name first: the stack takes them in reverse.
-        stack.extend(below.into_iter().rev());
-    }
-    (items, left)
 }
 
 #[cfg(test)]

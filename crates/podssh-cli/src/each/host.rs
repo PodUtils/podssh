@@ -58,7 +58,7 @@ fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, 
     ssh.no_tty = true;
     ssh.stdin_null = true;
     let named = |r: Refusal| Refusal { message: format!("{label}: {}", r.message), code: r.code };
-    let mut resolved = crate::ssh::consent::resolve("each", &ssh, env, &mut std::io::stderr()).map_err(named)?;
+    let mut resolved = crate::mux::login::resolve("each", &ssh, env, false, &mut std::io::stderr()).map_err(named)?;
     if shell {
         shell_only(&mut resolved).map_err(named)?;
     } else if !matches!(resolved.options.request, Request::Exec(_)) {
@@ -232,6 +232,9 @@ pub(crate) async fn ran(
         // The relay's close, as `podssh ssh` keeps it.
         if let Some(end) = relay.as_ref().and_then(podssh_ssh::RelayStatus::get) {
             podssh_ssh::outcome::relay_end(&end);
+        }
+        if crate::mux::login::missing_status(&plan.resolved) {
+            outcome.lines.insert(0, "command outcome unknown: the channel closed without an exit status".into());
         }
         for line in &outcome.lines {
             say_error(&log, &plan.label, line);

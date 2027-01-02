@@ -28,6 +28,8 @@ pub(crate) mod chunks;
 pub mod clobber;
 pub mod delta;
 pub(crate) mod digest;
+// The files that an earlier run of the same command did (T-1309).
+mod earlier;
 // A dry run's plan (T-924, T-934).
 pub mod dry;
 mod finish;
@@ -37,6 +39,8 @@ pub mod in_place;
 mod inbox;
 // Where several sources go (T-935).
 mod into;
+// What a copy of many files has done, for the same command again (T-1309).
+mod journal;
 mod lanes;
 pub(crate) mod link;
 pub mod meta;
@@ -44,8 +48,13 @@ mod mirror;
 mod moving;
 // mv -r of a directory within one server (T-933).
 mod moving_dir;
+// Further connections for a large file (`--connections`, T-1309).
+pub mod more;
 pub mod operand;
 mod outcome;
+// How long a copy waits for its way after a break (T-1309).
+pub mod patience;
+mod pieces;
 pub(crate) mod pipe;
 pub mod plan;
 pub mod rate;
@@ -57,6 +66,11 @@ pub(crate) mod result;
 pub(crate) mod resume;
 pub(crate) mod session;
 mod signals;
+// From one server to another with no file here (T-1425).
+mod stream;
+mod stream_tree;
+// Many small files at once over one SFTP session (T-1309).
+mod small;
 // A destination that is a device or a FIFO: written into, never replaced
 // (T-1038).
 pub(crate) mod special;
@@ -66,8 +80,11 @@ pub(crate) mod transfer;
 pub mod tree;
 pub(crate) mod tree_conn;
 mod tree_copy;
+// The far directories and links of a tree, many at once (T-1309).
+mod tree_dirs;
 mod tree_down;
 mod tree_items;
+mod tree_walk;
 // The words of the lines: the system's, a bound, the partial copies (T-929,
 // T-931).
 pub(crate) mod words;
@@ -76,14 +93,12 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::ArgMatches;
 use podssh_ssh::outcome::Scope;
 use podssh_ssh::Log;
 
 use crate::exitmap::sysexits::EX_DATAERR;
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
-use crate::ssh::args::SshArgs;
 use crate::ssh::resolve::{Env, Resolved};
 use moving::After;
 use operand::{Operand, Remote};
@@ -99,116 +114,8 @@ pub use pipe::FILES_AT_ONCE;
 // The signals that end a run, which `edit` and `sftp` wait for too.
 pub(crate) use signals::{interrupted, signalled, EXIT_INTERRUPTED, EXIT_TERMINATED};
 
-/// `cp`'s or `mv`'s command line as parsed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CpArgs {
-    /// SRC... DST, as typed.
-    pub paths: Vec<String>,
-    /// The connection flags, read as `ssh` reads them: `cp`'s rows share
-    /// their ids. The destination comes from the operands.
-    pub ssh: SshArgs,
-    /// `mv`: each source goes once its copy is verified.
-    pub moving: bool,
-    /// The verb that the user typed, for messages: `cp`, `mv` or `scp`.
-    pub verb: &'static str,
-    /// scp's `-X NAME=VALUE`, for its SFTP requests (T-140).
-    pub sftp_options: Vec<String>,
-    /// `--parallel K` of `cp` and `mv`: the files at once and the tasks of
-    /// one file (T-141, T-297); with none, [`FILES_AT_ONCE`] files (T-474).
-    pub parallel: Option<String>,
-    /// `--delta` of `cp` and `mv`: only the blocks that changed (T-142).
-    pub delta: bool,
-    /// `-r`, each `--exclude`, `--exclude-from` and `--dry-run` (T-143).
-    pub recursive: bool,
-    pub excludes: Vec<String>,
-    pub exclude_from: Option<String>,
-    pub dry_run: bool,
-    /// `--delete` (T-144).
-    pub delete: bool,
-    /// `-l KBITS`: the bandwidth (T-145).
-    pub limit: Option<String>,
-    /// `-p`, `--owner` and `--sparse` (T-146).
-    pub preserve: bool,
-    pub owner: bool,
-    pub sparse: bool,
-    /// `--inplace` (T-147).
-    pub inplace: bool,
-    /// `-n`, `-u`, `-b` and `--suffix SUFFIX` (T-473).
-    pub no_clobber: bool,
-    pub update: bool,
-    pub backup: bool,
-    pub suffix: Option<String>,
-    /// `--inbox`, `--session`, `--stdin-name`, `--inbox-max` and
-    /// `--inbox-total` (T-1172).
-    pub inbox: bool,
-    pub session: Option<String>,
-    pub stdin_name: Option<String>,
-    pub inbox_max: Option<String>,
-    pub inbox_total: Option<String>,
-}
-
-impl CpArgs {
-    /// Read the values out of the matches of `verb`: `cp`, `mv` or `scp`.
-    pub fn from_matches(m: &ArgMatches, verb: &'static str) -> Self {
-        let paths = if m.try_contains_id("paths").unwrap_or(false) {
-            m.get_many::<String>("paths").map(|v| v.cloned().collect()).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let mut ssh = SshArgs::from_matches(m);
-        // scp's -B is OpenSSH's BatchMode.
-        if m.try_get_one::<bool>("batch-mode").ok().flatten().copied().unwrap_or(false) {
-            ssh.options.push("BatchMode=yes".into());
-        }
-        let sftp_options = if m.try_contains_id("sftp-option").unwrap_or(false) {
-            m.get_many::<String>("sftp-option").map(|v| v.cloned().collect()).unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let parallel = if m.try_contains_id("parallel").unwrap_or(false) {
-            m.get_one::<String>("parallel").cloned()
-        } else {
-            None
-        };
-        let flag = |id: &str| m.try_get_one::<bool>(id).ok().flatten().copied().unwrap_or(false);
-        let many = |id: &str| -> Vec<String> {
-            if m.try_contains_id(id).unwrap_or(false) {
-                m.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default()
-            } else {
-                Vec::new()
-            }
-        };
-        let exclude_from = many("exclude-from").pop();
-        CpArgs {
-            paths,
-            ssh,
-            moving: verb == "mv",
-            verb,
-            sftp_options,
-            parallel,
-            delta: flag("delta"),
-            recursive: flag("recursive"),
-            excludes: many("exclude"),
-            exclude_from,
-            dry_run: flag("dry-run"),
-            delete: flag("delete"),
-            limit: many("limit").pop(),
-            preserve: flag("preserve"),
-            owner: flag("owner"),
-            sparse: flag("sparse"),
-            inplace: flag("inplace"),
-            no_clobber: flag("no-clobber"),
-            update: flag("update"),
-            backup: flag("backup"),
-            suffix: many("suffix").pop(),
-            inbox: flag("inbox"),
-            session: many("session").pop(),
-            stdin_name: many("stdin-name").pop(),
-            inbox_max: many("inbox-max").pop(),
-            inbox_total: many("inbox-total").pop(),
-        }
-    }
-}
+mod args;
+pub use args::CpArgs;
 
 /// What `-r` and its flags ask for (T-143); `None` without `-r`. `scp -r`
 /// follows links, as OpenSSH's does; `cp -r` copies them as links.
@@ -333,10 +240,10 @@ fn run_copy(
     plan.dry_run = args.dry_run;
     let keep = meta::Keep { times: args.preserve, owner: args.owner, sparse: args.sparse };
     let shape = pipe::pipeline(None, None, &args.sftp_options).and_then(|pipe| {
-        let (files, tasks) = pipe::at_once(args.parallel.as_deref())?;
+        let (files, tasks, small) = pipe::at_once(args.parallel.as_deref())?;
         let (inplace, suffix) = (args.inplace, args.suffix.as_deref());
         let clobber = clobber::of(args.no_clobber, args.update, args.backup, suffix, inplace)?;
-        Ok(pipe::Shape { pipe, files, tasks, delta: args.delta, keep, inplace, mode: None, clobber })
+        Ok(pipe::Shape { pipe, files, tasks, small, delta: args.delta, keep, inplace, mode: None, clobber })
     });
     plan.shape = match shape {
         Ok(shape) => shape,
@@ -347,6 +254,20 @@ fn run_copy(
         Err(why) => return refuse(verb, why, err, did),
     };
     rate::set(limit);
+    // One stream keeps a limit best, and its requests small (T-145).
+    if limit.is_some() && args.parallel.is_none() {
+        plan.shape.tasks = 1;
+    }
+    match more::parse(args.connections.as_deref()) {
+        Ok(_) if args.connections.is_none() && args.parallel.is_none() && verb == "cp" => more::set(0),
+        Ok(count) => more::set(count),
+        Err(why) => return refuse(verb, why, err, did),
+    }
+    let wait = args.retry_for.as_deref().map(|t| crate::non_interactive::parse_duration("--retry-for", t)).transpose();
+    match wait {
+        Ok(wait) => patience::set(Some(wait.unwrap_or(patience::DEFAULT))),
+        Err(no) => return refuse_as(verb, (no.fault.code(), no.message), err, did),
+    }
     plan.tree = match tree_of(args) {
         Ok(tree) => tree,
         Err(why) => return refuse_as(verb, why, err, did),
@@ -372,7 +293,16 @@ fn run_copy(
         if let Some(port) = server.port {
             ssh.port = Some(port.to_string());
         }
-        crate::ssh::consent::resolve(args.verb, &ssh, &Env::from_process(), &mut std::io::stderr())
+        crate::mux::login::resolve(
+            args.verb,
+            &ssh,
+            &Env::from_process(),
+            plan.sources.iter().any(|source| match source {
+                Operand::Local(path) => std::fs::metadata(path).is_ok_and(|m| m.len() > chunks::CHUNK),
+                _ => false,
+            }),
+            &mut std::io::stderr(),
+        )
     };
     let servers: Vec<Remote> = match (&plan.sources[0], &plan.destination) {
         (Operand::Remote(a), Operand::Remote(b)) => vec![a.clone(), b.clone()],
@@ -474,6 +404,7 @@ fn run_copy(
             let _ = writeln!(err, "podssh {verb}: interrupted{by}{kept}");
             (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{by}{kept}")));
             runtime.shutdown_background();
+            gauge::interrupted(out, code);
             return code;
         }
     };
@@ -486,7 +417,11 @@ fn run_copy(
     if let Some((_, failed)) = &outcome.failed {
         (did.failure, did.error) = (Some(result::class(failed, &scope.record().facts)), Some(failed.message.clone()));
     }
-    report(&outcome, jsonl, out, &log, took)
+    let code = report(&outcome, jsonl, out, &log, took);
+    if timed_out {
+        gauge::interrupted(out, code);
+    }
+    code
 }
 
 /// Run each copy of the plan; `after` says what becomes of each source.

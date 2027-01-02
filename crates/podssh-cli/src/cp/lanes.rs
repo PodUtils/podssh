@@ -4,8 +4,8 @@
 //! own session among them; each keeps its own record and side file (T-136).
 //! A break ends the files in flight where they are, and the next connection
 //! goes on with each from its record, as `session::attempts` goes on with
-//! one: at most [`TRIES`] connections in a row with no new byte, the relay
-//! opener's backoff between them. A file of more than one chunk waits, and
+//! one: for the time of [`Patience`] with no new byte, the relay
+//! opener's backoff between the tries. A file of more than one chunk waits, and
 //! goes after the others, alone, so that no more than K sessions share the
 //! connection: in chunks with `--parallel` (T-141), else in one stream with
 //! the whole room of the session. The answers keep the order of the files.
@@ -22,12 +22,15 @@ use podssh_ssh::{Connection, Log};
 
 use super::bysftp;
 use super::chunks::{self, CHUNK};
+use super::journal::Journal;
 use super::link::{self, Link, Meter, Road};
 use super::operand::Operand;
+use super::patience::{Patience, Try};
 use super::pipe::Shape;
-use super::resume::{self, Before, Progress, TRIES};
+use super::resume::{self, Before, Progress};
 use super::session::{attempts_naming, named, shown, Answer};
 use super::transfer::{Cause, Failed};
+use super::{earlier, small};
 use crate::exitmap::Fault;
 use crate::ssh::resolve::Resolved;
 
@@ -39,21 +42,27 @@ pub(super) fn fit(files: usize, shape: Shape, link: Option<&Link>) -> bool {
 }
 
 /// What each attempt of the run needs besides its file.
-struct Run<'a> {
+pub(super) struct Run<'a> {
     /// Each file: its source and its destination.
-    files: &'a [(Operand, Operand)],
+    pub(super) files: &'a [(Operand, Operand)],
     /// Each destination is a directory of several sources.
-    many: bool,
-    log: &'a Log,
+    pub(super) many: bool,
+    pub(super) log: &'a Log,
+    /// What the run has done, for the same command again.
+    pub(super) journal: &'a Journal,
     /// The login and the port, for the names of the side files.
-    server: String,
-    port: u16,
+    pub(super) server: String,
+    pub(super) port: u16,
+    /// The second server of a copy between two (T-1425); none up or down.
+    pub(super) to: Option<&'a Link>,
 }
 
 /// One file, and what its copy has done.
-struct Slot {
+pub(super) struct Slot {
     /// Its place among the files.
-    at: usize,
+    pub(super) at: usize,
+    /// Not a plain small file (T-1309): it goes by the road of one file.
+    pub(super) odd: bool,
     /// Where its copy is, once its source was seen (T-136).
     progress: Option<Progress>,
     /// Its source as it was when its copy began.
@@ -67,8 +76,8 @@ struct Slot {
 }
 
 impl Slot {
-    fn new(at: usize) -> Slot {
-        Slot { at, progress: None, first: None, continued: false, restarted: false, best: 0 }
+    pub(super) fn new(at: usize) -> Slot {
+        Slot { at, odd: false, progress: None, first: None, continued: false, restarted: false, best: 0 }
     }
 
     /// Whether the record holds more bytes than after each connection
@@ -121,12 +130,12 @@ struct Lane<'a> {
 }
 
 /// What one connection did, and why it ended early, if it did.
-struct Ended {
-    answers: Vec<(usize, Answer)>,
-    large: Vec<usize>,
+pub(super) struct Ended {
+    pub(super) answers: Vec<(usize, Answer)>,
+    pub(super) large: Vec<usize>,
     /// The files that wait for the next connection, in their order.
-    again: Vec<Slot>,
-    stop: Option<Failed>,
+    pub(super) again: Vec<Slot>,
+    pub(super) stop: Option<Failed>,
 }
 
 /// Copy each of `files` (its source and its destination) over `link`, K at
@@ -141,26 +150,29 @@ pub(super) async fn files(
     many: bool,
     log: &Arc<Log>,
     shape: Shape,
+    journal: &Journal,
 ) -> Vec<Option<Answer>> {
     let server = format!("{}@{}", resolved.options.user, resolved.options.destination.host);
-    let run = Run { files, many, log, server, port: resolved.options.destination.port };
+    let run = Run { files, many, log, journal, server, port: resolved.options.destination.port, to: None };
     let mut answers: Vec<Option<Answer>> = files.iter().map(|_| None).collect();
     let mut large = Vec::new();
     let mut waiting: Vec<Slot> = (0..files.len()).map(Slot::new).collect();
-    let mut tries = 0u32;
+    let (mut patience, mut looked) = (Patience::new(), false);
     while !waiting.is_empty() {
         let current = match link.take() {
             Some(current) => current,
             None => match link::connect(resolved, log).await {
                 Ok(current) => current,
                 // The network, not an answer: try again, within the limit.
-                Err(f) if f.fault == Fault::RelayUnreachable && tries < TRIES => {
-                    tries += 1;
-                    pause(waiting.len(), &f.message, tries, log).await;
-                    continue;
-                }
                 // Each file that waits names its part, as one file's does.
-                Err(f) => {
+                Err(mut f) => {
+                    if f.fault == Fault::RelayUnreachable {
+                        if let Some(next) = patience.next() {
+                            pause(waiting.len(), &f.message, next, log).await;
+                            continue;
+                        }
+                        f = patience.over(f);
+                    }
                     for slot in waiting.drain(..) {
                         answers[slot.at] = Some(Err(named(f.clone(), slot.progress.as_ref(), true)));
                     }
@@ -174,7 +186,12 @@ pub(super) async fn files(
             large.extend(waiting.drain(..).map(|slot| slot.at));
             break;
         }
-        let ended = round(&current, std::mem::take(&mut waiting), &run, shape).await;
+        if !std::mem::replace(&mut looked, true) {
+            let (done, left) = earlier::done(&current, std::mem::take(&mut waiting), &run).await;
+            done.into_iter().for_each(|(at, answer)| answers[at] = Some(answer));
+            waiting = left;
+        }
+        let ended = both(&current, std::mem::take(&mut waiting), &run, shape).await;
         let mut moved = !ended.answers.is_empty();
         for (at, answer) in ended.answers {
             answers[at] = Some(answer);
@@ -189,27 +206,26 @@ pub(super) async fn files(
             *link = Some(current);
             continue;
         };
+        journal.broken();
         current.close().await;
         // Near the relay's limits a new session goes on at once (T-137);
         // one that moved no byte still counts as an attempt.
         let spent = why.cause == Cause::Spent;
         if moved {
-            tries = 0;
+            patience.moved();
         }
-        if !(spent && moved) {
-            tries += 1;
+        if spent && moved {
+            log.verbose(&format!("{} files: {}; a new one goes on with them", waiting.len(), why.message));
+            continue;
         }
-        if tries > TRIES {
+        let Some(next) = patience.next() else {
+            let why = patience.over(why);
             for slot in waiting.drain(..) {
                 answers[slot.at] = Some(Err(named(why.clone(), slot.progress.as_ref(), true)));
             }
             break;
-        }
-        if spent {
-            log.verbose(&format!("{} files: {}; a new one goes on with them", waiting.len(), why.message));
-        } else {
-            pause(waiting.len(), &why.message, tries, log).await;
-        }
+        };
+        pause(waiting.len(), &why.message, next, log).await;
     }
     // The files of more than one chunk, alone: in chunks with --parallel
     // (T-141), else in one stream; and each file after a connection by exec.
@@ -219,16 +235,39 @@ pub(super) async fn files(
             break;
         }
         let (source, dest) = &files[at];
-        answers[at] = Some(attempts_naming(link, resolved, source, dest, many, log, shape).await);
+        let answer = attempts_naming(link, resolved, source, dest, many, log, shape).await;
+        earlier::keep(journal, &answer, matches!(dest, Operand::Local(_)));
+        answers[at] = Some(answer);
     }
     answers
 }
 
+/// The small files of `waiting` many at once (T-1309), then the others in the
+/// lanes.
+async fn both(link: &Link, waiting: Vec<Slot>, run: &Run<'_>, shape: Shape) -> Ended {
+    if !small::fits(&shape) {
+        return round(link, waiting, run, shape).await;
+    }
+    let (mut ended, mut rest) = small::round(link, waiting, run, shape).await;
+    if ended.stop.is_some() {
+        ended.again.append(&mut rest);
+    }
+    if !rest.is_empty() {
+        rest.sort_by_key(|slot| slot.at);
+        let others = round(link, rest, run, shape).await;
+        ended.answers.extend(others.answers);
+        ended.large.extend(others.large);
+        ended.again.extend(others.again);
+        ended.stop = others.stop;
+    }
+    ended.again.sort_by_key(|slot| slot.at);
+    ended
+}
+
 /// Say why the files wait, then wait the relay opener's backoff.
-async fn pause(files: usize, why: &str, tries: u32, log: &Log) {
-    let wait = podssh_relay::open::backoff(tries);
-    log.info(&format!("{files} files: {why}; a new connection in {:.1} s ({tries} of {TRIES})", wait.as_secs_f64()));
-    tokio::time::sleep(wait).await;
+async fn pause(files: usize, why: &str, next: Try, log: &Log) {
+    log.info(&format!("{files} files: {why}; a new connection in {:.1} s ({})", next.pause.as_secs_f64(), next.said));
+    tokio::time::sleep(next.pause).await;
 }
 
 /// The files of `waiting` over `link`, K at once: the connection's own SFTP
@@ -274,7 +313,10 @@ async fn round(link: &Link, waiting: Vec<Slot>, run: &Run<'_>, shape: Shape) -> 
 async fn lane(lane: Lane<'_>, shared: &Shared, run: &Run<'_>, shape: Shape) {
     while let Some(mut slot) = shared.take() {
         match attempt(&lane, &mut slot, run, shape).await {
-            Step::Answer(answer) => shared.answers.lock().unwrap().push((slot.at, answer)),
+            Step::Answer(answer) => {
+                earlier::keep(run.journal, &answer, matches!(run.files[slot.at].1, Operand::Local(_)));
+                shared.answers.lock().unwrap().push((slot.at, answer));
+            }
             Step::Large => shared.large.lock().unwrap().push(slot.at),
             // Each other lane ends its file, and takes no other.
             Step::Again(failed) => {

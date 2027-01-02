@@ -47,7 +47,7 @@ pub(super) async fn down(
             return failed(outcome, log, src.path.clone(), Failed::new(Fault::Usage, format!("{}: {why}", src.path)));
         }
     }
-    let into = !contents && (many || Path::new(dst).is_dir());
+    let into = !contents && conn.use_subdirectory(many || Path::new(dst).is_dir());
     let root = if into { Path::new(dst).join(&leaf) } else { PathBuf::from(dst) };
     // A root that is there and is no directory takes no tree: said once,
     // and nothing else is tried (T-935).
@@ -68,7 +68,7 @@ pub(super) async fn down(
         }
     }
     let Some(sftp) = conn.sftp() else { return };
-    let (items, left) = tree::walk_far(sftp, &src.path, tree, cfg!(windows)).await;
+    let (items, left) = super::tree_walk::walk_far(sftp, &src.path, tree, cfg!(windows)).await;
     left_out(outcome, log, tree, &left, |rel| remote_join(&src.path, rel));
     count_files(&items, tree);
     let mut dirs = Vec::new();
@@ -180,6 +180,9 @@ pub(super) async fn down(
     }
     if !flush(conn, &mut batch, &mut Linked::new(), log, shape, outcome, &mut clean).await {
         return;
+    }
+    if clean {
+        conn.end();
     }
     for (dir, stamp) in dirs.iter().rev() {
         if let Err(f) = meta::set_local(dir, stamp, shape.keep, log) {

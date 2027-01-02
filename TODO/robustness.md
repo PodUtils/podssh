@@ -5918,7 +5918,7 @@ Read at `25d667a`:
 
 1. `crate::output` gains two hooks (`crates/podssh-cli/src/output.rs:30`, `crates/podssh-cli/src/output.rs:42`):
    `aside`, a failed write to stdout beside the checked writer (cp's progress objects,
-   `crates/podssh-cli/src/cp/gauge.rs:306`), which `deliver` counts as the answer's own; and `instead`, the words that
+   `crates/podssh-cli/src/cp/gauge.rs:323`), which `deliver` counts as the answer's own; and `instead`, the words that
    replace `deliver`'s plain line, for a command that did something lasting. Thread-local: each command and its
    current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
    stays no failure, wherever it was seen.
@@ -5939,7 +5939,7 @@ Read at `25d667a`:
    stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:93`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
-   (`crates/podssh-cli/src/cp/mod.rs:457`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
+   (`crates/podssh-cli/src/cp/mod.rs:385`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:48`).
 7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:182`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start

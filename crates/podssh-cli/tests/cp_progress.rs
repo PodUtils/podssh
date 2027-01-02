@@ -125,6 +125,15 @@ fn a_limited_copy_takes_its_time_and_its_line_goes_to_stderr_only() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(text.contains(r#""event":"progress""#) && text.contains(r#""event":"done""#), "{text}");
+    let events: Vec<serde_json::Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    let progress = events.iter().find(|e| e["event"] == "progress").unwrap();
+    assert!(progress["rate"].as_u64().unwrap() > 0);
+    assert!(progress["stream"].as_u64().unwrap() > 0);
+    assert_eq!(progress["files"], 0);
+    let end = events.last().unwrap();
+    assert_eq!(end["event"], "summary");
+    assert_eq!(end["files"], 1);
+    assert!(end["rate"].as_u64().unwrap() > 0);
     // A limit of 0 is refused.
     let out = cp(&home, port, &["-l", "0", "f.bin", "u@127.0.0.1:x"], None).output().unwrap();
     assert_eq!(out.status.code(), Some(64));
@@ -251,7 +260,7 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     std::fs::write(home.join("f.bin"), &data).unwrap();
     let cache = home.join("cache");
     // 40000 Kbit/s: 5 MB/s, 6 s in all.
-    let mut first = cp(&home, port, &["-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None);
+    let mut first = cp(&home, port, &["--jsonl", "-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None);
     let mut child = first.env("PODSSH_CACHE_DIR", &cache).spawn().unwrap();
     // The interruption comes once the side file holds an offset past 0 (its
     // step is 4 MiB), so that the next run goes on from there, however slow
@@ -268,6 +277,13 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(130), "{err}");
     assert!(err.contains("interrupted; the partial copy stays at"), "{err}");
+    let lines = String::from_utf8(out.stdout).unwrap();
+    let last: serde_json::Value = serde_json::from_str(lines.lines().last().unwrap()).unwrap();
+    assert_eq!(
+        (last["event"].as_str(), last["partial"].as_bool(), last["code"].as_i64()),
+        (Some("summary"), Some(true), Some(130))
+    );
+    assert!(last["run_bytes"].as_u64().unwrap() > 0);
     let partial = std::fs::read_dir(&home)
         .unwrap()
         .filter_map(Result::ok)

@@ -89,6 +89,8 @@ pub fn json(counts: &Counts, took: Duration) -> serde_json::Value {
     serde_json::json!({
         "event": "summary",
         "copied": counts.copied,
+        "files": counts.copied + counts.renamed + counts.unchanged,
+        "rate": super::gauge::rate(counts.bytes, took),
         "bytes": counts.bytes,
         "renamed": counts.renamed,
         "unchanged": counts.unchanged,
@@ -146,6 +148,11 @@ mod tests {
         let counts = Counts { copied: 2, bytes: 10, ..Counts::default() };
         let object = json(&counts, Duration::from_millis(1250));
         assert_eq!(object["event"], "summary");
+        assert_eq!(object["rate"], 8);
+        let huge = Counts { copied: 65537, bytes: (1u64 << 32) + 17, ..Counts::default() };
+        let big = json(&huge, Duration::from_secs(1));
+        assert_eq!(big["files"], 65537);
+        assert_eq!(big["rate"], huge.bytes);
         assert_eq!((object["copied"].as_u64(), object["bytes"].as_u64()), (Some(2), Some(10)));
         assert_eq!((object["unchanged"].as_u64(), object["failed"].as_u64()), (Some(0), Some(0)));
         assert_eq!(object["left_out"].as_u64(), Some(0), "each count, zero or not");

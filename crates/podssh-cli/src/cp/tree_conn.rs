@@ -13,6 +13,7 @@ use podssh_ssh::sftp::Sftp;
 use podssh_ssh::Log;
 
 use super::digest::Sum;
+use super::journal::Journal;
 use super::link::{Link, Road};
 use super::operand::{Operand, Remote};
 use super::pipe::Shape;
@@ -35,7 +36,7 @@ pub type Waiting = Vec<(Operand, Operand, Option<(u64, u64)>)>;
 pub enum Conn<'a> {
     /// `cp -r`: the connection, replaced after a break; `None` once none is
     /// left.
-    Again { link: &'a mut Option<Link>, resolved: &'a Resolved },
+    Again { link: &'a mut Option<Link>, resolved: &'a Resolved, journal: Journal },
     /// `sftp`'s `get -r` and `put -r`: the batch's session, until it breaks.
     Once { link: &'a Link, broke: bool },
 }
@@ -50,6 +51,33 @@ impl Conn<'_> {
                 Road::Sftp(sftp) => Some(sftp),
                 Road::Exec(_) => None,
             },
+        }
+    }
+
+    /// The journal of the tree `source` to `dest` (T-1309), from an earlier run
+    /// of the same copy on.
+    pub(super) fn begin(&mut self, source: &Operand, dest: &Operand, shape: Shape) {
+        if let Conn::Again { resolved, journal, .. } = self {
+            let to = &resolved.options.destination;
+            let (server, port) = (format!("{}@{}", resolved.options.user, to.host), to.port.to_string());
+            let here = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+            let keeps = format!("{:?} {:?}", shape.keep, shape.clobber);
+            let (from, to) = (format!("{source:?}"), format!("{dest:?}"));
+            *journal = Journal::open(&[&server, &port, &here, &from, &to, &keeps]);
+        }
+    }
+
+    pub(super) fn use_subdirectory(&self, proposed: bool) -> bool {
+        match self {
+            Conn::Again { journal, .. } => journal.use_subdirectory(proposed),
+            Conn::Once { .. } => proposed,
+        }
+    }
+
+    /// Each file of the tree is done: the next run begins anew.
+    pub(super) fn end(&mut self) {
+        if let Conn::Again { journal, .. } = self {
+            std::mem::take(journal).finish();
         }
     }
 
@@ -80,7 +108,9 @@ impl Conn<'_> {
         shape: Shape,
     ) -> Vec<Option<Answer>> {
         match self {
-            Conn::Again { link, resolved } => lanes::files(link, resolved, files, false, log, shape).await,
+            Conn::Again { link, resolved, journal } => {
+                lanes::files(link, resolved, files, false, log, shape, journal).await
+            }
             Conn::Once { .. } => unreachable!("sftp's batch copies the files of a tree one at a time"),
         }
     }
@@ -88,7 +118,7 @@ impl Conn<'_> {
     /// The copy of one file of the tree, `from` to `to`.
     pub async fn file(&mut self, from: &Operand, to: &Operand, log: &Arc<Log>, shape: Shape) -> Result<Done, Failed> {
         match self {
-            Conn::Again { link, resolved } => {
+            Conn::Again { link, resolved, .. } => {
                 attempts_naming(link, resolved, from, to, false, log, shape).await.map(|(done, _)| done)
             }
             Conn::Once { link, broke } => {

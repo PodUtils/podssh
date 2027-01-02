@@ -6562,9 +6562,10 @@ caller through frames, which is three changes and a second protocol.
 With a mux up, `job`, `each`, `run`, `cp` and `sftp` each log in no more times than zero, counted at a test server,
 and each works as before with no mux.
 
-## Done
+**Branch result.**
 
-Each accepts a file, stdin, ssh_config names or a mux registry. The OpenSSH inventory test checks reuse of an existing login. The mux exchange shares the beta submission handshake and makes one attempt for each command. The other callers remain open.
+The stock-server test counts one login while `cp`, `sftp`, `run`, `each` and `job list` use the
+registered machine offline. A command appended once. MCP and the Windows duplex proof remain open.
 
 # T-1343: A command that comes some seconds after a silent break is lost
 

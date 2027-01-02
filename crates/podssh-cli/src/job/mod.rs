@@ -62,7 +62,7 @@ pub(crate) fn plan(host: &str, args: &SshArgs, env: &Env) -> Result<Resolved, Re
     ssh.no_tty = true;
     ssh.stdin_null = true;
     let named = |r: Refusal| Refusal { message: format!("{host}: {}", r.message), code: r.code };
-    let mut resolved = crate::ssh::consent::resolve("job", &ssh, env, &mut std::io::stderr()).map_err(named)?;
+    let mut resolved = crate::mux::login::resolve("job", &ssh, env, false, &mut std::io::stderr()).map_err(named)?;
     resolved.options.forward_agent = podssh_ssh::Agent::Off;
     resolved.options.remote_forwards.clear();
     Ok(resolved)

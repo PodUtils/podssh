@@ -235,8 +235,9 @@ impl Progress {
             (Some(was), Some(temp), Some(target), Some(offset)) if was == state => {
                 let target = Some(target);
                 let (temp, saved) = (Some(temp), offset);
-                // Each listed chunk past the offset is whole in the file.
-                let earlier = offset.saturating_add((chunks.len() as u64).saturating_mul(chunk));
+                // The last chunk can finish first and be shorter than the others.
+                let size = state.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(u64::MAX);
+                let earlier = chunks.iter().fold(offset, |n, at| n.saturating_add(chunk.min(size.saturating_sub(*at))));
                 let progress = Progress {
                     dirs,
                     side,
@@ -281,6 +282,7 @@ impl Progress {
     /// A copy in one stream: the chunks of an earlier run in chunks go, as
     /// the stream writes on from the offset.
     pub fn begin_sequential(&mut self) {
+        self.earlier = self.earlier.min(self.offset);
         self.chunk = 0;
         self.chunks.clear();
     }
@@ -408,6 +410,25 @@ pub fn current() -> Option<(String, String)> {
     CURRENT.lock().unwrap().last().map(|(_, temp, side)| (temp.clone(), side.clone()))
 }
 
+/// The part of the copy whose side file is `side`, when it holds bytes.
+pub(super) fn part_of(side: &str) -> Option<(String, String)> {
+    let current = CURRENT.lock().unwrap();
+    current.iter().find(|(name, ..)| name == side).map(|(_, temp, path)| (temp.clone(), path.clone()))
+}
+
+/// The bytes that the side files of the copies in progress name: more of them
+/// than before shows that the way carried some.
+pub(super) fn bytes_in_parts() -> u64 {
+    let paths: Vec<String> = CURRENT.lock().unwrap().iter().map(|(.., path)| path.clone()).collect();
+    let kept = paths.iter().filter_map(|path| std::fs::read_to_string(path).ok());
+    let kept = kept.filter_map(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    kept.map(|v| {
+        let chunks = v["chunks"].as_array().map_or(0, Vec::len) as u64;
+        v["offset"].as_u64().unwrap_or(0) + chunks * v["chunk"].as_u64().unwrap_or(0)
+    })
+    .sum()
+}
+
 /// The temporary file and the side file of each copy in progress.
 pub fn each_current() -> Vec<(String, String)> {
     CURRENT.lock().unwrap().iter().map(|(_, temp, side)| (temp.clone(), side.clone())).collect()
@@ -470,7 +491,7 @@ pub fn hash_prefix(reader: &mut impl Read, hasher: &mut Sha256, n: u64) -> std::
 mod side_lock;
 #[cfg(all(test, unix))]
 use side_lock::still_named;
-use side_lock::{held, SideLock};
+pub(super) use side_lock::{held, SideLock};
 
 #[cfg(test)]
 #[path = "resume_tests.rs"]

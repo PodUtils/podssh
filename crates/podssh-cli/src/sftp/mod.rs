@@ -226,7 +226,7 @@ fn sftp_run(
     if let Some(port) = server.port {
         ssh.port = Some(port.to_string());
     }
-    let mut resolved = match crate::ssh::consent::resolve("sftp", &ssh, &Env::from_process(), err) {
+    let mut resolved = match crate::mux::login::resolve("sftp", &ssh, &Env::from_process(), false, err) {
         Ok(resolved) => resolved,
         Err(refusal) => return refused(&refusal, err, tally),
     };

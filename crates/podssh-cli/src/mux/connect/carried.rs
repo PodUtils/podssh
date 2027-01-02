@@ -164,6 +164,7 @@ mod tests {
             "drain",
             "processes",
             "dials",
+            "env-keep",
             "host-key",
             "each",
             "prune",

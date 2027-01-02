@@ -2788,6 +2788,14 @@ The edit distance alone suggests `doctor` for `example.org` and `cp` for
 
 ## `podssh cp`
 
+With `PODSSH_MUX_HOME` set, `cp`, `run`, `job`, `each` and `sftp` use the
+home’s connection for a bare registered machine name or alias. The client checks
+the home’s known hosts file and requests no credentials. A user, port or connection
+option keeps the ordinary login. Files over 8 MiB can use a separate login on the
+registered primary route with its pinned key. Large streamed copies between registered
+machines also use separate logins. A submitted command whose reply is lost has an
+unknown outcome. The client never submits that command a second time.
+
 `podssh cp SRC... DST` copies files between this host and a server over
 SFTP (`crates/podssh-ssh/src/sftp/`), or by exec when the server has no
 SFTP, through the relay or with `--direct`, with the connection flags of
@@ -2846,7 +2854,12 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - Several sources go into a directory that is there: a destination that
   is a file, or is missing, is looked at once before any source goes and
   said once, with its true reason (73, T-935). A copy from server to server goes
-  through a temporary file on this host, one connection at a time.
+  through this process over simultaneous SFTP sessions. Neither the file
+  nor its chunks are staged here. With `--sparse`, aligned zero blocks become
+  holes on the destination, including at the end of the file.
+  SHA-256 on both servers must agree before
+  the destination takes its name. A server without SFTP, a special target,
+  `--delta` or `--inplace` retains the older temporary-file path for a file.
 - **Requests in flight** (T-140): on the SFTP road, the reads and the
   writes of a copy go with up to 64 requests in flight, each of the
   server's size (`limits@openssh.com`, else 32 KiB), and never more in
@@ -2865,31 +2878,26 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   as chunks at fixed offsets, K at once (1 to 16), each over an SFTP
   session of its own, so a channel and a window of its own, in the one
   connection; each writes its chunks into the temporary file at their
-  offsets. Without `--parallel` such a file goes in one stream (T-474), as
-  no measurement through the live relay shows that chunks gain by default.
+  offsets. The default is four streams, or one with a bandwidth limit.
+  `--connections K` allows 1 to 8 independent logins per server for a
+  chunked file. A direct `cp` without either flag uses up to four logins
+  from 256 MiB if SFTP setup took at least 400 ms, otherwise one.
+  Each extra connection starts while the
+  first one works. A lost worker returns its unfinished chunk to the queue.
   The side file keeps the chunks that are done, so a copy that breaks goes
   on with the others. The digest covers the whole file after the last
   chunk, and nothing is renamed before it. Through the relay the tasks
   share 1.5 MiB in flight, below the 2 MiB queued that close a session, and
   a task takes a chunk only while the session may carry it whole. The copy
   by exec goes in one stream, and `-v` says so.
-- **Several files at once** (T-297, T-474): the sources of the command
-  line, the files of a tree with `-r`, and the copy of `podssh run` go 4 at
-  once with no `--parallel`, K at once with `--parallel K`, and one at a
-  time with `--parallel 1`, each over an SFTP session of its own in the one
-  connection; the connection's own session is one of them. Through the
-  relay each small file waits for its own round trips, so one at a time
-  takes their sum: 100 files of 2 bytes took 210 s one at a time and 32 s 8
-  at once (GitHub #100). The default of 4 keeps each file's SFTP session and
-  the exec channel of its far digest within the 10 sessions that OpenSSH's
-  sshd opens on one connection (`MaxSessions`); with more, the digests of
-  some fall back to a second read. A server that opens fewer sessions gets
-  fewer files at once, and `-v` says so. Each file goes as one copy goes:
-  its temporary name, its side file, its digest and its rename. A file of
-  more than one chunk waits, and goes after the others, alone: in chunks
-  with `--parallel`, else in one stream. A broken connection ends the files
-  in flight where they are; the next connection goes on with each from its
-  side file, at most 5 times in a row with no new byte, as for one file.
+- **Several files at once** (T-297, T-474, T-1309). By default a plain
+  regular file that fits one SFTP write shares its session with others.
+  Each session starts with up to 16 files and adjusts to the response time,
+  up to 120 files. Up to four sessions share the connection. Other files
+  go four at a time, each in its own session. A large file waits for them
+  and uses its own parallel chunks. `--parallel K` sets both counts to K
+  and gives each small file a session too. Use 1 for serial copies.
+  If the connection breaks, the next one continues each file from its record.
   Through the relay the files share 1.5 MiB in flight, as the chunks do.
   The report keeps the order of the sources, and the exit code is that of
   the first failure in that order. `mv` removes each source after the
@@ -2968,10 +2976,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   of a `skip`). `mv -r` removes the source once each item of it is
   copied, and leaves a special file and the directories that hold it, and
   says so. `--delete` goes on past a special file, and never deletes its
-  name. A directory goes up or down, over SFTP, not between two servers nor
-  within one: `-r` with such a source is refused (64) after one look at it
-  in a connection of its own, before any byte goes, in the words of the copy
-  within one server (T-1128).
+  name. With SFTP on both ends, `cp -r A:src/. B:dst` streams the
+  contents into `dst`. Without the final `/.`, an existing destination
+  directory receives a subdirectory named `src`. Recursive transfers need
+  both SFTP sessions and cannot use the temporary-file path.
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
   source's permission bits always. From Windows, which has none (its read-only
   mark is not carried), a file that is replaced keeps its own, and a new file and
@@ -3111,8 +3119,19 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   as OpenSSH's `scp` and `sftp` write none. A control character of a name
   is a `?` on either line. `-q` and `PODSSH_PROGRESS=off` silence both;
   `PODSSH_PROGRESS=line` draws the terminal's line whatever stderr is.
-  With `--jsonl`, a `progress` object on stdout each second for each file,
-  before its `done` one.
+  With `--jsonl`, a file making progress gives a `progress` object at most
+  once per second. Trees of short files also report while bytes move.
+  `stream` identifies the worker that advanced the file, within this run.
+  `bytes` and `total` are file offsets and sizes. `rate` is bytes per second
+  since the file started, excluding earlier bytes. `files` counts finished
+  files, `total_files` counts files known so far, and `run_bytes` counts
+  bytes moved in this run, including repeated writes. A `done` object
+  includes `resumed_bytes`. The final `summary` gives logical bytes and
+  rate, `files` (copied, renamed and unchanged) and separate counts.
+  Treat names as JSON strings, including escaped line breaks. Read byte
+  and file counts as 64-bit integers. An `error` has a stable `kind`
+  and numeric `code`. A handled signal or overall timeout gives a summary with `partial: true`,
+  its exit code, and the progress totals known at cancellation. A forced kill can end the stream at any event.
 - **The summary** (T-472). At its end a run of `cp` or `mv`, and the copy
   of `podssh run`, says on one line at the default level what it did:
   `3 copied (3.1 MiB), 2 unchanged, 1 skipped, 1 failed, in 12.0 s (264.5
@@ -3189,9 +3208,15 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   step with no reply keeps the temporary file, and a new connection writes
   on at the offset below which each byte is in it; by exec, once the far
   file stands still (two sizes 2 s apart), up with `cat >>` and down with
-  `tail -c`. At most 5 attempts in a row with no new byte, with the relay
-  opener's backoff between them; a refused login, a host key other than
+  `tail -c`. With `--retry-for DURATION`, the time without progress after
+  a break defaults to 5 minutes. Backoff between attempts stops at 10 seconds.
+  The overall `--timeout` still applies. A refused login, a host key other than
   the first connection's, or another answer ends it at once.
+- A private tree journal keeps the original destination layout and SHA-256
+  of completed files. On restart the client checks both sides before reusing
+  a file, even when sizes and modification times match. An interrupted file
+  continues from the saved offset or completed chunks. A file too small to
+  checkpoint is sent again. No cache means no persistent restart record.
 - The offset is kept across runs too, in a private side file of the cache
   directories (`podssh-cp-*.resume`, never a byte of the file): the same
   command, run again, goes on while the source is as it was; else it
@@ -3221,6 +3246,23 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   first one's host key, and logs in as the first did: a key that a
   passphrase opened, or a password that the server took, is kept in memory
   for the run, so no new question comes. `--direct` has no such limit.
+
+### Copy exit codes
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Completed, including intentional skips |
+| 64 | Invalid arguments |
+| 65 | Invalid or oversized exclude file |
+| 66 | Source missing or unreadable |
+| 69 | Server or required service unavailable |
+| 70 | Session or integrity failure |
+| 73 | Cannot create or replace the destination |
+| 74 | Output could not be written |
+| 75 | Time limit reached. Retry the same command to resume |
+| 77 | Login refused |
+| 78 | Configuration or capability error |
+| 130, 143 | Interrupted or terminated. Rerun to resume |
 
 ## `podssh mv`
 

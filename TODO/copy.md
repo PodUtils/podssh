@@ -4727,7 +4727,7 @@ directory is met again" and exit 66, and `real` was never copied. OpenSSH's scp 
 
 - The walk that follows links kept a set of each directory seen anywhere in the walk, so the second path to one directory read as a
   loop: here (`crates/podssh-cli/src/cp/tree.rs:293`, `walk_local_in`) by its canonical path, and on the server
-  (`crates/podssh-cli/src/cp/tree.rs:401`, `walk_far`) by its `realpath`.
+  (`crates/podssh-cli/src/cp/tree_walk.rs:100`, `walk_far`) by its `realpath`.
 
 ## Approach
 
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:446`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:374`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach
@@ -5945,7 +5945,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:176` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:175` says "-p {p}: not a port").
 
 ## Approach
 
@@ -6185,8 +6185,8 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:208`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:457`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:477`).
+  (`crates/podssh-cli/src/cp/mod.rs:385`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:406`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP
@@ -6572,6 +6572,14 @@ limit be a time that is a setting.
 A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
 2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.
 
+**Branch result.**
+
+A stock OpenSSH server over the rootless forwarder took 63.25 s up and 79.89 s down for 1 GiB at 285 ms.
+The 2,000-file tree took 11.65 s up and 12.01 s down at that delay. The forwarder's loss setting delays reads
+to model retransmission. It does not reproduce TCP congestion control. The comparison runner is
+`scripts/bench-cp/local.py`. The outage runner checks the final digests after 45 s without a connection,
+and with `--lose-one` after one of two active connections ends.
+
 # T-1373: A recursive copy changes the mode of a directory that was there, and from Windows it locks it
 
 **Source:** the first users of the candidate of v1.1.0-beta.4, 2026-12-29, no issue
@@ -6758,3 +6766,10 @@ streams and the retry time.
 
 A copy of a folder between two `sshd` is byte equal with no file of it on this host; a kill and the same command go on at the offset.
 Run with `cargo test -p podssh-cli`.
+
+**Branch result.**
+
+The SFTP path streams files and trees between two sessions. The stock-server test uses two daemons,
+kills the client after a checkpoint and compares the restarted tree with the source. The direct path
+belongs to podnet. The shared pieces and resume format belong to podcrates. Existing non-SFTP,
+delta, inplace and special-target file copies retain their staged path.

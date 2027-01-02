@@ -42,6 +42,7 @@ pub(super) fn report(outcome: &Outcome, jsonl: bool, out: &mut dyn Write, log: &
                 "source": done.source,
                 "destination": done.destination,
                 "bytes": done.bytes,
+                "resumed_bytes": done.kept,
                 "sha256": sha256,
                 "verified_by": done.verified_by,
                 "atomic": !done.not_atomic,
@@ -86,6 +87,7 @@ pub(super) fn report(outcome: &Outcome, jsonl: bool, out: &mut dyn Write, log: &
                 "source": source,
                 "message": failed.message,
                 "code": failed.fault.code(),
+                "kind": failed.fault.name(),
             });
             let _ = writeln!(out, "{line}");
         }

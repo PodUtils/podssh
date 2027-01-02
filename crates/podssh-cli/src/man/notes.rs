@@ -127,13 +127,14 @@ const CP: &[&str] = &[
     "At its end a run of podssh cp or mv says on one line what it did: the files copied and their bytes; those that \
      the server renamed, with no byte moved; those that podssh run left as they were; those skipped; the paths that an exclude left out (each named at -v with its \
      pattern); those that failed; how long it took and its rate; also after a failure, before its error. -q silences \
-     it, and --jsonl gives a summary object in its place. On a terminal one line shows the progress of the run: the \
+     it, and --jsonl gives a summary object in its place. Progress gives the stream number, files, bytes and rate in bytes per second. On a terminal one line shows the progress of the run: the \
      file in flight, and with several files their count. Where stderr is no terminal, a plain line comes each 10 s \
      once the run has passed 10 s, with no carriage return; PODSSH_PROGRESS=off and -q silence it.",
     "Several sources go into a directory that is there. A destination that is a file, or is missing, is said once, \
-     before any source goes (exit 73). A copy from server to server goes through a temporary file on \
-     this host, one connection at a time. A directory goes up or down only: from one server to another, or within one, \
-     it is refused (exit 64). -r copies a directory and what it holds, each link as a link \
+     before any source goes (exit 73). A copy from server to server goes through this process, over a \
+     connection to each of them at once, with no file here. So does a directory with -r. Where a server has no \
+     SFTP, or with --delta or --inplace, a file goes through a temporary file on this host. \
+     A directory then fails (exit 64). -r copies a directory and what it holds, each link as a link \
      (scp -r follows links); it has no default excludes and reads no .podsshignore, where podssh run \
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
      FIFO or a socket in a tree is not copied, and is no failure, as OpenSSH's scp and sftp skip one. One line \
@@ -155,10 +156,14 @@ const CP: &[&str] = &[
      change: a directory or a link that is there already is no action. With --jsonl each action is a plan object: \
      action, source and destination, with target for a link and reason for a skip. A key that does not apply is \
      null. With -r it fails as the copy would, for a name that is not UTF-8 (exit 66), and says so.",
-    "Several files go at once, each over an SFTP session of its own in the one connection. So do the files of a tree \
-     with -r: as many as the row of --parallel says, or K with --parallel K, and one at a time with --parallel 1. \
-     Through the relay each small file waits for its own round trips, so one at a time takes their sum. A file of \
-     more than 8 MiB goes after them, alone: in one stream, or as chunks, K at once, with --parallel K. Each file \
+    "Several files go at once, and so do the files of a tree with -r. A file of one write (256 KiB with OpenSSH's \
+     server) goes with many others over the connection's own SFTP session: 16 at first, and up to 120 while that makes \
+     none of them slower. Where the files are more than that, up to 3 sessions more do the same. Each other file has an SFTP session of its own, 4 at once. A file of more than 8 MiB \
+     goes after them, alone, as 4 chunks at once; one with holes, or with -l, goes in one stream. --parallel K sets \
+     both counts to K and gives each small file a session too, and --parallel 1 copies one at a time. \
+     Direct cp without --parallel uses up to four connections from 256 MiB if SFTP setup took at least 400 ms. Otherwise it uses one. --connections K takes up to K connections for each large file, each with a login of its own: one connection \
+     carries no more than its window in a round trip, and each lost packet halves that. The copy goes on without a \
+     connection that does not come or that dies. Each larger file \
      keeps its own side file, so after a broken connection each goes on where it was. The report keeps the order of \
      the sources, and the exit code is that of the first failure in that order. The copy by exec goes one file at a \
      time.",
@@ -212,10 +217,12 @@ const CP: &[&str] = &[
      exit codes are the sysexits of EXIT STATUS, as for podssh proxy. The first SIGINT or SIGTERM ends the copy in \
      flight; its line names each partial copy that stays (exit 130 or 143). A second one ends podssh at once.",
     "A copy goes on after a broken connection: the temporary file stays, and a new connection writes on at the \
-     offset below which each byte is in it. It tries 5 times in a row at most with no new byte, with a backoff \
-     between them. A refused login, or a host key other than the first connection's, ends it. The same command run \
+     offset below which each byte is in it. It tries for 5 minutes with no new byte, or for the time of \
+     --retry-for. It waits at most 10 s between tries and exits 75 when time runs out. A refused login, or a host key other than the first connection's, ends it. The same command run \
      again goes on too while the source is as it was: a private side file in the cache directories, \
      podssh-cp-*.resume (see FILES), keeps the offset, never a byte of the file. The digest covers the whole file. \
+     For a copy of several files or a tree, podssh-cp-*.files names each file that is done. The same command looks at \
+     those, here and on the server, and sends none that is as the copy left it; a line says how many. \
      A copy that fails before its first byte keeps no side file, and its line names no partial copy.",
     "--result-file FILE writes one JSON object to FILE at the end of each run, also of one refused before it \
      connected. It is a new file for its owner alone, which replaces a file that was there; - is refused (exit \

@@ -211,7 +211,7 @@ fn failed(host: &str, e: &ExecError) -> String {
         ExecError::Refused(_) => {
             format!("{host} runs no command for podssh job ({}): it needs a shell", podssh_ws::text::said(&e))
         }
-        _ => format!("{host}: {}", podssh_ws::text::said(&e)),
+        _ => format!("{host}: job outcome unknown: {}", podssh_ws::text::said(&e)),
     }
 }
 

@@ -23,15 +23,17 @@
 mod beside;
 pub(crate) mod binding;
 pub mod diagnostic;
-pub(crate) mod given;
-pub mod home;
-mod place;
-mod took;
-pub use diagnostic::run;
 pub(crate) mod env_keep;
 pub mod frame;
+pub(crate) mod given;
+pub mod home;
+pub(crate) mod login;
 mod outcome;
+mod place;
+mod took;
 mod turn;
+
+pub use diagnostic::run;
 
 #[cfg(any(unix, windows))]
 mod client;

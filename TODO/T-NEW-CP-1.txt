@@ -1,0 +1,21 @@
+# T-NEW-CP-1: Describe progress and totals for copy clients
+
+## Problem
+
+A client needs progress from concurrent streams and a final count even when the count exceeds 65,535 files.
+
+## Approach
+
+Extend the JSONL stream with a numeric worker identifier, file and byte counts, rate, resumed bytes
+and a stable error kind. Keep the existing events and exit codes. Put the exit table in the copy manual.
+
+## Prove
+
+Check a real transfer over 4 GiB and a tree past 65,535 files. Check that a resumed copy reports
+the saved bytes, including a short final chunk completed before the first chunk.
+
+## Done
+
+A 4 GiB plus ten-byte sparse file and a tree of 65,537 empty files each went up and down over SFTP.
+The final JSON totals, the tree digests and the sparse allocation passed. The resume-map test caught
+an overcount of the short final chunk before the repair.
