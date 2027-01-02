@@ -51,7 +51,11 @@ async fn fake_proxy(
         seen_task.lock().unwrap().push(authority);
         if let Some(want) = require_auth {
             let ok = text.contains(&format!("Proxy-Authorization: {want}"));
-            let reply = if ok { respond } else { "HTTP/1.1 407 Proxy Auth Required\r\n\r\n" };
+            let reply = if ok {
+                respond
+            } else {
+                "HTTP/1.1 407 Proxy Auth Required\r\n\r\n"
+            };
             stream.write_all(reply.as_bytes()).await.unwrap();
             if !ok {
                 return;
@@ -97,8 +101,7 @@ async fn connect_issues_one_connect_and_echoes_bytes() {
 #[tokio::test]
 async fn a_proxy_refusal_is_a_named_error_not_a_fallback() {
     let _serial = serial().await;
-    let (port, seen) =
-        fake_proxy("HTTP/1.1 403 Forbidden\r\n\r\n", None).await;
+    let (port, seen) = fake_proxy("HTTP/1.1 403 Forbidden\r\n\r\n", None).await;
     configure(Some(config(port)));
     let _reset = ResetOnDrop;
 
@@ -158,7 +161,10 @@ async fn an_endless_response_head_is_refused_at_the_bound() {
         }
         // 32 KiB of headers, no blank line, then silence.
         let filler = vec![b'X'; 32 * 1024];
-        stream.write_all(b"HTTP/1.1 200 OK\r\nX-Filler: ").await.unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nX-Filler: ")
+            .await
+            .unwrap();
         stream.write_all(&filler).await.unwrap();
         futures::future::pending::<()>().await;
     });
@@ -172,8 +178,7 @@ async fn an_endless_response_head_is_refused_at_the_bound() {
 /// URL parsing: credentials, default port, and refusals.
 #[test]
 fn proxy_urls_parse_and_bad_ones_are_refused() {
-    let config =
-        ProxyConfig::from_url("http://user:pass@proxy.example:3128").unwrap();
+    let config = ProxyConfig::from_url("http://user:pass@proxy.example:3128").unwrap();
     assert_eq!(config.host, "proxy.example");
     assert_eq!(config.port, 3128);
 
@@ -283,7 +288,10 @@ async fn fake_socks5(replies: Vec<u8>, credentials: bool) -> (u16, Socks5Seen) {
             stream.read_exact(&mut methods).await.unwrap();
             got.extend_from_slice(&head);
             got.extend_from_slice(&methods);
-            stream.write_all(&[5, if credentials { 2 } else { 0 }]).await.unwrap();
+            stream
+                .write_all(&[5, if credentials { 2 } else { 0 }])
+                .await
+                .unwrap();
             if credentials {
                 // The version 1, then the user and the password, each after
                 // its length.
@@ -318,7 +326,10 @@ async fn fake_socks5(replies: Vec<u8>, credentials: bool) -> (u16, Socks5Seen) {
             stream.read_exact(&mut rest).await.unwrap();
             got.extend_from_slice(&rest);
             seen_task.lock().unwrap().push(got);
-            stream.write_all(&[5, reply, 0, 1, 127, 0, 0, 1, 0, 0]).await.unwrap();
+            stream
+                .write_all(&[5, reply, 0, 1, 127, 0, 0, 1, 0, 0])
+                .await
+                .unwrap();
             if reply == 0 {
                 let (mut reader, mut writer) = stream.split();
                 drop(tokio::io::copy(&mut reader, &mut writer).await);
@@ -386,7 +397,10 @@ async fn a_socks5_refusal_is_named_and_reply_8_gets_an_address() {
     ));
     let _reset = ResetOnDrop;
     let err = connect("relay.example", 443).await.unwrap_err();
-    assert!(err.to_string().contains("reply 2, connection not allowed"), "{err}");
+    assert!(
+        err.to_string().contains("reply 2, connection not allowed"),
+        "{err}"
+    );
 
     let (port, seen) = fake_socks5(vec![8, 0], false).await;
     configure(Some(
@@ -400,5 +414,9 @@ async fn a_socks5_refusal_is_named_and_reply_8_gets_an_address() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     // The greeting is 3 bytes; the address type is the fourth of CONNECT.
     assert_eq!(seen[0][6], 3, "the name first");
-    assert!(matches!(seen[1][6], 1 | 4), "then an address: {:?}", seen[1]);
+    assert!(
+        matches!(seen[1][6], 1 | 4),
+        "then an address: {:?}",
+        seen[1]
+    );
 }

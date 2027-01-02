@@ -103,7 +103,9 @@ async fn main() -> ExitCode {
             (None, Some(status), _) => {
                 println!("websocket handshake refused: HTTP {status}");
                 if status == 426 {
-                    println!("PASS: without the derp subprotocol the relay refuses the upgrade with 426");
+                    println!(
+                        "PASS: without the derp subprotocol the relay refuses the upgrade with 426"
+                    );
                     ExitCode::SUCCESS
                 } else if status == 429 || status == 503 {
                     println!("???? relay returned {status}; inconclusive, not a result");
@@ -123,7 +125,9 @@ async fn main() -> ExitCode {
                     println!("???? relay returned {status}; inconclusive, not a result");
                     ExitCode::from(3)
                 } else {
-                    println!("FAIL: the upgrade with the derp subprotocol was refused with HTTP {status}");
+                    println!(
+                        "FAIL: the upgrade with the derp subprotocol was refused with HTTP {status}"
+                    );
                     ExitCode::FAILURE
                 }
             }
@@ -137,11 +141,17 @@ async fn main() -> ExitCode {
                 }
                 let refused = text.contains("code=1008") && text.contains("not authorized");
                 if refused {
-                    println!("PASS: the relay parsed ClientInfo and refused an unallowlisted key with 1008 \"not authorized\"");
-                    println!("      the transport, the framing and the JSON compatibility are proven");
+                    println!(
+                        "PASS: the relay parsed ClientInfo and refused an unallowlisted key with 1008 \"not authorized\""
+                    );
+                    println!(
+                        "      the transport, the framing and the JSON compatibility are proven"
+                    );
                     ExitCode::SUCCESS
                 } else if text.contains("code=1008") {
-                    println!("FAIL: refused with a 1008 other than \"not authorized\"; the JSON or the sealed box is wrong");
+                    println!(
+                        "FAIL: refused with a 1008 other than \"not authorized\"; the JSON or the sealed box is wrong"
+                    );
                     println!("      ({} elapsed)", elapsed.as_secs_f32());
                     ExitCode::FAILURE
                 } else {

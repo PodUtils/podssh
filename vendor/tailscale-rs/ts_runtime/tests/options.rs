@@ -24,9 +24,15 @@ fn defaults_are_stock_behavior() {
 #[test]
 fn ws_selects_the_websocket_mode() {
     use ts_derp::ConnectMode;
-    assert_eq!(RuntimeOptions::default().derp_mode(), ConnectMode::TcpUpgrade);
+    assert_eq!(
+        RuntimeOptions::default().derp_mode(),
+        ConnectMode::TcpUpgrade
+    );
     let ws = RuntimeOptions {
-        derp: DerpOptions { ws: true, ..Default::default() },
+        derp: DerpOptions {
+            ws: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
     assert_eq!(ws.derp_mode(), ConnectMode::WebSocket);
@@ -45,7 +51,10 @@ fn the_pin_splits_host_and_port() {
         },
         ..Default::default()
     };
-    assert_eq!(pinned.derp_pin(), Some(("tcp.ts.relay.ajam.dev".to_string(), 443)));
+    assert_eq!(
+        pinned.derp_pin(),
+        Some(("tcp.ts.relay.ajam.dev".to_string(), 443))
+    );
 
     let pinned_port = RuntimeOptions {
         derp: DerpOptions {
@@ -55,7 +64,10 @@ fn the_pin_splits_host_and_port() {
         },
         ..Default::default()
     };
-    assert_eq!(pinned_port.derp_pin(), Some(("relay.example".to_string(), 8443)));
+    assert_eq!(
+        pinned_port.derp_pin(),
+        Some(("relay.example".to_string(), 8443))
+    );
 }
 
 /// The environment carries the options to every actor that branches on them.
@@ -75,11 +87,9 @@ async fn the_env_carries_the_options() {
 // cleared afterwards, so no test leaks a proxy into its neighbour.
 #[test]
 fn applying_options_feeds_the_proxy_dialer() {
-    use ts_http_util::proxy::{configure, is_configured, ProxyConfig};
+    use ts_http_util::proxy::{ProxyConfig, configure, is_configured};
     let options = RuntimeOptions {
-        proxy: Some(
-            ProxyConfig::from_url("http://127.0.0.1:3128").unwrap(),
-        ),
+        proxy: Some(ProxyConfig::from_url("http://127.0.0.1:3128").unwrap()),
         ..Default::default()
     };
     options.apply_proxy();

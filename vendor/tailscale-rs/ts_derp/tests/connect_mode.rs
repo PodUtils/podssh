@@ -11,10 +11,7 @@
 use ts_derp::{ConnectMode, ServerConnInfo, TlsValidationConfig};
 
 fn server(host: &str) -> ServerConnInfo {
-    ServerConnInfo::default_from_url(
-        &url::Url::parse(&format!("https://{host}")).unwrap(),
-    )
-    .unwrap()
+    ServerConnInfo::default_from_url(&url::Url::parse(&format!("https://{host}")).unwrap()).unwrap()
 }
 
 /// ⛔ **The default is the old behavior.** A runtime that names no mode must
@@ -36,7 +33,10 @@ fn ws_target_is_the_first_dialable_server() {
 /// `stun_only` servers carry no DERP traffic and are skipped.
 #[test]
 fn ws_target_skips_stun_only_servers() {
-    let stun = ServerConnInfo { stun_only: true, ..server("stun.example") };
+    let stun = ServerConnInfo {
+        stun_only: true,
+        ..server("stun.example")
+    };
     let servers = vec![stun, server("derp.example")];
     let target = ts_derp::ws_target(&servers).unwrap();
     assert_eq!(target.hostname, "derp.example");
@@ -50,7 +50,10 @@ fn ws_target_skips_self_signed_and_reports_nothing_dialable() {
         tls_validation_config: TlsValidationConfig::SelfSigned { sha256: [0u8; 64] },
         ..server("selfsigned.example")
     };
-    let stun = ServerConnInfo { stun_only: true, ..server("stun.example") };
+    let stun = ServerConnInfo {
+        stun_only: true,
+        ..server("stun.example")
+    };
     assert!(ts_derp::ws_target(&[signed, stun]).is_none());
     assert!(ts_derp::ws_target(&[]).is_none());
 }

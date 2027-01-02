@@ -7,8 +7,8 @@
 //! for the rewire, not just its proof.
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use ts_derp::dial::dial_server;
 use ts_derp::ServerConnInfo;
+use ts_derp::dial::dial_server;
 use ts_http_util::proxy::{ProxyConfig, configure};
 
 /// ⛔ **The rewire, as a test.** Remove the proxy branch in `dial_by_ipusage`
@@ -57,10 +57,9 @@ async fn dial_server_connects_by_hostname_through_the_proxy() {
     let _reset = ResetOnDrop;
 
     // `.invalid` never resolves: success is only possible via the tunnel.
-    let server = ServerConnInfo::default_from_url(
-        &url::Url::parse("https://relay.invalid:443").unwrap(),
-    )
-    .unwrap();
+    let server =
+        ServerConnInfo::default_from_url(&url::Url::parse("https://relay.invalid:443").unwrap())
+            .unwrap();
     let stream = dial_server(&server).await.expect("dial via the fake proxy");
     assert!(stream.is_some());
     assert_eq!(*seen.lock().unwrap(), vec!["relay.invalid:443".to_string()]);

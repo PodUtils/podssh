@@ -226,6 +226,9 @@ mod tests {
 
         // `target.invalid` never resolves: the only way this succeeded is the
         // CONNECT tunnel, and the authority names the URL host, not an IP.
-        assert_eq!(*seen.lock().unwrap(), vec!["target.invalid:443".to_string()]);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec!["target.invalid:443".to_string()]
+        );
     }
 }

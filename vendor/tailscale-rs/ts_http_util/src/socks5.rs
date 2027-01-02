@@ -254,7 +254,10 @@ pub(crate) async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     let mut head = [0u8; 4];
     stream.read_exact(&mut head).await?;
     if head[0] != VERSION {
-        return Err(protocol(format!("its reply has the version {}, not 5", head[0])));
+        return Err(protocol(format!(
+            "its reply has the version {}, not 5",
+            head[0]
+        )));
     }
     match (head[1], target) {
         (0x00, _) => {}
