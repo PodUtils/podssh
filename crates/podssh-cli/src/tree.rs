@@ -18,8 +18,10 @@
 //! **The tree is built for parsing, not for help.** Help is rendered by
 //! [`crate::help`] from [`crate::flags::VERBS`] so that the two cannot
 //! disagree, and `clap`'s own help output is never printed.
+
 use crate::flags::{FlagKind, FlagRow, Verb};
 use clap::{Arg, ArgAction, Command};
+
 /// **The two flags OpenSSH lets a user repeat, and neither takes a value.**
 ///
 /// `-v` increments a level; `-q` *"increase[s] the quietness"*. Every other
@@ -268,28 +270,27 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
 
     // `-P` on `ssh` is a Tag: accepted, ignored, and it says so rather than
     // failing silently. On `cp`/`mv` it is the port and needs no notice.
-    let tag =
-        if verb.name == "ssh" { matches.get_one::<String>("tag").filter(|t| !t.is_empty()).cloned() } else { None };
+    let get = |id: &str| matches.get_one::<String>(id).cloned();
+    let tag = if verb.name == "ssh" { get("tag").filter(|tag| !tag.is_empty()) } else { None };
+    if verb.name == "compat" {
+        return crate::man::compat::parsed(&matches);
+    }
 
     // The refusal list is carried over rather than dropped: `MAN_FLAGS` has no
     // `Refused` row today, and a flag that refuses must refuse rather than be
     // a field nothing reads.
-    if verb.name == "compat" {
-        return crate::man::compat::parsed(&matches);
-    }
     if verb.name == "man" {
         return Parsed::Man {
-            section: matches.get_one::<String>("section").cloned(),
+            section: get("section"),
             no_pager: matches.get_flag("no-pager"),
             roff: matches.get_flag("roff"),
             json: matches.get_flag("json"),
-            llms: matches.get_one::<String>("llms").cloned(),
+            llms: get("llms"),
             refused,
         };
     }
 
     if verb.name == "proxy" {
-        let get = |id: &str| matches.get_one::<String>(id).cloned();
         return Parsed::Proxy {
             target: get("target"),
             port: get("port"),
@@ -322,9 +323,9 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
 
     if verb.name == "status" {
         return Parsed::Status {
-            relay_host: matches.get_one::<String>("relay-host").cloned(),
-            relay_addr: matches.get_one::<String>("relay-addr").cloned(),
-            destination: matches.get_one::<String>("destination").cloned(),
+            relay_host: get("relay-host"),
+            relay_addr: get("relay-addr"),
+            destination: get("destination"),
             net: matches.get_flag("net"),
             keys: matches.get_flag("keys"),
             refused,
@@ -336,7 +337,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     }
 
     if verb.name == "pipe" {
-        let get = |id: &str| matches.get_one::<String>(id).cloned();
         return Parsed::Pipe(Box::new(crate::pipe::PipeArgs {
             a: get("a"),
             b: get("b"),
@@ -372,7 +372,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
 
     if verb.name == "config" {
         return Parsed::Config(Box::new(crate::config_import::ConfigArgs {
-            subcommand: matches.get_one::<String>("subcommand").cloned(),
+            subcommand: get("subcommand"),
             args: matches.get_many::<String>("args").map(|v| v.cloned().collect()).unwrap_or_default(),
             refused,
         }));
@@ -399,7 +399,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     }
 
     if verb.name == "play" {
-        let get = |id: &str| matches.get_one::<String>(id).cloned();
         return Parsed::Play(Box::new(crate::play::PlayArgs {
             file: get("file"),
             speed: get("speed"),
@@ -430,7 +429,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     }
 
     if verb.name == "detached" {
-        let subcommand = matches.get_one::<String>("subcommand").cloned();
+        let subcommand = get("subcommand");
         let args = matches.get_many::<String>("args").map(|v| v.cloned().collect()).unwrap_or_default();
         let json = matches.try_get_one::<bool>("json").ok().flatten().copied().unwrap_or(false);
         let quiet = matches.try_get_one::<u8>("quiet").ok().flatten().is_some_and(|n| *n > 0);
@@ -461,7 +460,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     }
 
     if verb.name == "agent" {
-        let get = |id: &str| matches.get_one::<String>(id).cloned();
         return Parsed::Agent(Box::new(crate::agent::AgentArgs {
             subcommand: get("subcommand"),
             args: matches.get_many::<String>("args").map(|v| v.cloned().collect()).unwrap_or_default(),
@@ -484,7 +482,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     // so `matches.get_flag` never panics on a verb that lacks the row and no
     // verb invents a flag the flag-table gate has not seen in the spec.
     let has_timeout = verb.flags.iter().any(|r| r.long == "timeout");
-    let timeout = has_timeout.then(|| matches.get_one::<String>("timeout").cloned()).flatten();
+    let timeout = has_timeout.then(|| get("timeout")).flatten();
     let jsonl = verb.flags.iter().any(|r| r.long == "jsonl") && matches.get_flag("jsonl");
 
     if verb.name == "ssh"
