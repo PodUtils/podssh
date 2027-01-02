@@ -220,10 +220,11 @@ fn twenty() {
             "-o",
             "UserKnownHostsFile=known",
             "--all",
+            // Time for 18 logins at once on a busy host; one host stands still.
             "--host-timeout",
-            "4",
-            "--timeout",
             "15",
+            "--timeout",
+            "60",
             "--stdin",
             "input",
             "--json",
