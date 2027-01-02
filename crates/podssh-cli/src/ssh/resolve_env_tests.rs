@@ -108,3 +108,13 @@ fn v_says_where_the_name_came_from_when_no_variable_gave_it() {
     assert_eq!(variable.user_note(), None, "a variable needs no line");
     assert_eq!(Env::default().user_note(), None, "no name, no line");
 }
+
+/// Windows gives the account where no variable names a user.
+#[cfg(windows)]
+#[test]
+fn windows_names_the_account_of_this_process() {
+    let name = windows_account().expect("an account");
+    if let Ok(given) = std::env::var("USERNAME") {
+        assert!(given.eq_ignore_ascii_case(&name), "{given} and {name}");
+    }
+}

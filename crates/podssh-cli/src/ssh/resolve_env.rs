@@ -114,6 +114,8 @@ pub enum UserFrom {
     Entry { uid: u32 },
     /// uid 0 with no entry: `root`, by convention.
     Root,
+    /// The account of this process, as Windows names it.
+    Account,
     /// No name: no variable, and no entry for this uid; no uid on a system
     /// that has none.
     Missing { uid: Option<u32> },
@@ -145,6 +147,9 @@ impl UserFrom {
                 "the local user name {name} is uid 0's by convention, as {NOT_SET} and uid 0 has no entry in \
                  {DATABASE}"
             )),
+            UserFrom::Account => {
+                Some(format!("the local user name {name} is that of this process's account, as {NOT_SET}"))
+            }
             UserFrom::Variable | UserFrom::Missing { .. } => None,
         }
     }
@@ -160,7 +165,12 @@ pub struct LocalUser {
 /// The local user of this process: the login, the `%u` token, `Match
 /// localuser`, the nick of `chat` and the comment of `keygen` take it.
 pub fn local_user() -> LocalUser {
-    local_user_from(&|name| std::env::var(name).ok(), effective_uid(), &entry_of)
+    let user = local_user_from(&|name| std::env::var(name).ok(), effective_uid(), &entry_of);
+    #[cfg(windows)]
+    if let (None, Some(name)) = (&user.name, windows_account()) {
+        return LocalUser { name: Some(name), from: UserFrom::Account };
+    }
+    user
 }
 
 /// The name of the account that this process runs as: the effective uid's
@@ -228,6 +238,20 @@ fn entry_of(uid: u32) -> Option<String> {
 #[cfg(target_os = "macos")]
 fn entry_of(uid: u32) -> Option<String> {
     directory_entry(uid).or_else(|| passwd_file_entry(uid))
+}
+
+/// The name of this process's account, which a process with few variables (a
+/// mux with `--env-keep`, a service) has too. Not for a right: see
+/// [`account_name`].
+#[cfg(windows)]
+fn windows_account() -> Option<String> {
+    // The longest name, with its end.
+    let mut name = [0u16; 257];
+    let mut len = name.len() as u32;
+    // SAFETY: GetUserNameW writes at most `len` units into `name`.
+    let got = unsafe { windows_sys::Win32::System::WindowsProgramming::GetUserNameW(name.as_mut_ptr(), &mut len) };
+    let name = String::from_utf16(name.get(..(len as usize).checked_sub(1)?)?).ok()?;
+    (got != 0 && !name.is_empty()).then_some(name)
 }
 
 #[cfg(not(unix))]
