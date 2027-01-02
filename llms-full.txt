@@ -12961,10 +12961,10 @@ podssh mux
   settings_hash is lowercase hex SHA-256 of a compact UTF-8 JSON array with no
   final newline. The first fields are name, aliases, args, fallbacks and host
   key without comment. Next come the silent limit in seconds, whether it was
-  given, the dial limit in seconds, ahead and lock file or null. Append the
-  string idle_limit and its seconds if nonzero, then the string valid_until and
-  its seconds since 1970 if set, then the string answer_limit and its seconds
-  if given. Use JSON short escapes for controls where possible and lowercase
+  given, the dial limit in seconds, ahead and lock file or null. Then append
+  idle_limit and its seconds if nonzero. Append valid_until and its seconds
+  since 1970 if set. Append answer_limit and its seconds if given. Each name is
+  a string. Use JSON short escapes for controls where possible and lowercase
   hex for the rest. Leave non-ASCII characters and slashes unescaped.
 
   podssh mux apply FILE makes the home what one JSON document says; - is stdin.

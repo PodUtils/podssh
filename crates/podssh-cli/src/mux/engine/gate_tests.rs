@@ -112,11 +112,8 @@ fn a_file_that_cannot_be_read_locks_and_holds_nobody_up() {
     assert_eq!((locked(&link).as_deref(), locked(&fifo).as_deref()), (none, Some(NO_REASON)));
     // Root reads it all the same.
     // SAFETY: geteuid cannot fail.
-    let want = if unsafe { libc::geteuid() } == 0 {
-        "a reason"
-    } else {
-        "the lock file cannot be read: Permission denied"
-    };
+    let want =
+        if unsafe { libc::geteuid() } == 0 { "a reason" } else { "the lock file cannot be read: Permission denied" };
     assert_eq!(locked(&shut).as_deref(), Some(want));
     let _ = std::fs::remove_dir_all(&dir);
 }
