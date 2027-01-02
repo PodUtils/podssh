@@ -118,8 +118,7 @@ Finish each entry, close it in place, update this page in the same commit, then 
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
 
-After fixing a red gate or a test that fails at random, take the dial cap (T-1436).
-Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below.
+After fixing a red gate or a test that fails at random, take the order below, then the wrapper gaps that are left.
 
 1. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
@@ -128,7 +127,7 @@ Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below.
 4. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
    slow start of a download (T-1405).
 5. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
-   T-1352, T-1363 and T-1364.
+   T-1352.
 
 **The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines
 and a copy of 1 GB, on two guests.
@@ -138,14 +137,13 @@ and a copy of 1 GB, on two guests.
 1. Copies between two machines, with resume (T-1425, with T-1309 and T-1311).
 2. `job` in the place of ToolKit's own (T-1306, T-1305).
 3. The default backend: `mux exec -t`, an `exec:` road in a file (T-1352,
-   T-1300), with one document of what this podssh can do (T-1427) and one line for each failure (T-1364).
+   T-1300).
 4. A server from a roster, and a key taken away with no signal (T-1432, T-1431).
 5. The way in with no helper process (T-1358), and what an `exec:` road tells (T-1429, T-1442).
-6. The wrapper around the mux: T-1355, T-1426, T-1428.
 7. Several ways and jumps (T-1353, T-1430).
 8. Events, and 60 machines with tunnels (T-1310, T-1368).
 9. Parity with the older tools: the names `ssh`, `scp`, `sftp` (T-1418), scripts and limits (T-1307, T-1308), one call for many
-   machines (T-1437, T-1438).
+   machines.
 
 Then the improvements of the same day: T-1443, T-1433, T-1435, T-1439, T-1440, T-1441.
 

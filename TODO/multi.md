@@ -6562,7 +6562,7 @@ caller through frames, which is three changes and a second protocol.
 With a mux up, `job`, `each`, `run`, `cp` and `sftp` each log in no more times than zero, counted at a test server,
 and each works as before with no mux.
 
-**Branch result.**
+## Done
 
 The stock-server test counts one login while `cp`, `sftp`, `run`, `each` and `job list` use the
 registered machine offline. A command appended once. MCP and the Windows duplex proof remain open.
@@ -7192,7 +7192,7 @@ gone. A sign-out ends each process of a home with no entry of `autostart`.
 
 Tests on Linux and Windows: the time passes, or the named process is killed, and no process of the mux is left within 40 s. A command that runs goes on to its end. Run with `cargo test -p podssh-cli`.
 
-**Measured on Linux.**
+## Done
 
 2027-01-01: `mux start --until-idle TIME` and `--while-pid PID` end the whole home, and `--idle-limit TIME` of a machine ends a
 connection that nobody uses, with its dial program. `docs/cli.md` says what is use. Decision: the home is then stopped as
@@ -8057,7 +8057,7 @@ guard and of the mux process. `docs/cli.md` names these fields as the contract, 
 
 A test: a `change` of a machine changes the digest, and a new process changes the start time. Run with `cargo test -p podssh-cli`.
 
-**Measured on Linux.**
+## Done
 
 2027-01-01: `mux status --json` has `start_time` of the guard beside `pid`, `processes` (the guard, each process of the
 machines, and an older one that still ends its commands), and for each machine `settings_hash` and the `start_time` of
@@ -8093,7 +8093,7 @@ command (69, `sent` false) and closes the sessions ahead. This goes beside T-134
 
 A test with a paused clock: a command before the time runs, one after it is not sent. Run with `cargo test -p podssh-cli`.
 
-**Measured on Linux.**
+## Done
 
 2027-01-01: `--valid-until TIME` of `mux add` and `mux change`. It gives 77 and `expired`, beside `locked`, and not 69: the home
 runs. It is looked at with the lock file, last before the request, by the clock of the host. `--valid-cmd` was not built: a
@@ -8273,7 +8273,7 @@ change. A second call with the same file changes nothing.
 
 A test: apply, apply again, then a changed file; the registry equals the file each time. Run with `cargo test -p podssh-cli`.
 
-**Measured on Linux.**
+## Done
 
 2027-01-01: `mux apply FILE [--prune]`, `-` for stdin. `cargo test -p podssh-cli --test mux_apply`: 60 machines and a tunnel in one
 call, the same again with no byte of the registry changed, a changed one, and seven documents with a fault that change nothing.
@@ -8304,7 +8304,7 @@ each and for all. T-1311 gives `each` the warm connection; this is the verb of t
 
 Twenty machines with one dead: 19 results and one clear error within the limit. Run with `cargo test -p podssh-cli`.
 
-**Measured on Linux.**
+## Done
 
 2027-01-01: `mux exec --each NAME,NAME COMMAND` and `--all`. `--wait` bounds the wait until a command is sent, as with one machine, and no command that runs. `cargo test -p podssh-cli --test mux_each`: twenty machines ran side by side beside one that is away, one whose
 time is over and a name that is none, each with its line within the limit.

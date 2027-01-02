@@ -6572,7 +6572,7 @@ limit be a time that is a setting.
 A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s. To beat (dot-bridge,
 2026-12-29): 6 MB/s for one file each way; a copy goes on when one of two ways dies.
 
-**Branch result.**
+## Done
 
 A stock OpenSSH server over the rootless forwarder took 63.25 s up and 79.89 s down for 1 GiB at 285 ms.
 The 2,000-file tree took 11.65 s up and 12.01 s down at that delay. The forwarder's loss setting delays reads
@@ -6767,7 +6767,7 @@ streams and the retry time.
 A copy of a folder between two `sshd` is byte equal with no file of it on this host; a kill and the same command go on at the offset.
 Run with `cargo test -p podssh-cli`.
 
-**Branch result.**
+## Done
 
 The SFTP path streams files and trees between two sessions. The stock-server test uses two daemons,
 kills the client after a checkpoint and compares the restarted tree with the source. The direct path
