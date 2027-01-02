@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "health",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "destination",
+    "system",
+    "load",
+    "cpus",
+    "cpu_busy_percent",
+    "interval_s",
+    "memory",
+    "uptime_s",
+    "network",
+    "disks",
+    "processes",
+    "effective",
+    "cgroup",
+    "error",
+    "exit"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

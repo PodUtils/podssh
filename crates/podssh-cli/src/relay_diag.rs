@@ -125,7 +125,7 @@ pub fn status(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32
             .collect();
         // Each deployment of the list, and whether its list was signed (T-346).
         let deployments = crate::relay_deployments::status_value(&relays);
-        let doc = json!({ "schema": 1, "podssh": crate::help::version(), "hosts": hosts, "deployments": deployments,
+        let doc = json!({ "schema": crate::man::compat::V1, "podssh": crate::help::version(), "hosts": hosts, "deployments": deployments,
             "members": crate::relay_deployments::members_value(&relays), "exit": code });
         let _ = writeln!(out, "{doc}");
     } else {
@@ -177,7 +177,7 @@ pub fn info(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.json {
         let order = crate::relay_diag_text::pool_order(&doc);
         let list: Vec<Value> = runs.hosts.iter().map(|r| json!({ "host": r.host, "port": r.port })).collect();
-        let doc = json!({ "schema": 1, "podssh": crate::help::version(), "relay": relay.host, "info": doc,
+        let doc = json!({ "schema": crate::man::compat::V1, "podssh": crate::help::version(), "relay": relay.host, "info": doc,
             "pool_order": order, "relay_order": runs.word, "relay_list": list, "signed_list": signed_list });
         let _ = writeln!(out, "{doc}");
     } else {
@@ -253,7 +253,7 @@ pub fn trace(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 
     if args.json {
         // The caller's address and place stay out: only the relay and the target.
         let doc = json!({
-            "schema": 1, "podssh": crate::help::version(), "relay": relay.host,
+            "schema": crate::man::compat::V1, "podssh": crate::help::version(), "relay": relay.host,
             "version": doc["relay"]["version"], "edge": doc["request"]["edge_colo"], "target": found, "exit": code,
         });
         let _ = writeln!(out, "{doc}");

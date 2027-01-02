@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "job.events",
+  "type": "object",
+  "required": [
+    "schema",
+    "event",
+    "job",
+    "host",
+    "time_ms"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

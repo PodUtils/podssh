@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "doctor",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "os",
+    "arch",
+    "checks",
+    "counts",
+    "diagnosis"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

@@ -29,7 +29,7 @@ mod host;
 pub mod input;
 mod limits;
 pub mod out;
-mod record;
+pub(crate) mod record;
 pub mod source;
 pub mod watch;
 

@@ -28,6 +28,9 @@ use crate::relay_settings::Refusal;
 /// [FLAGS]] HOST`; None for any other command line, and where a mux must start first.
 pub fn at_once(args: &[OsString]) -> Option<i32> {
     let args = shape(args)?;
+    if super::diagnostic::requested() {
+        return None;
+    }
     match through(&args, false) {
         Err(No::Mux(_)) if args.start => None,
         done => Some(finish(&args, done, &mut std::io::stderr())),

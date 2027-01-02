@@ -13,6 +13,7 @@ pub enum Parsed {
     Help(&'static str),
     /// `podssh --version`.
     Version,
+    Compat,
     /// A verb was selected. `refused` non-empty means the user asked for
     /// something this release does not do, and it is a refusal.
     Command {

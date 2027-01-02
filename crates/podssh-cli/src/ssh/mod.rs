@@ -292,7 +292,13 @@ fn run(args: &SshArgs, tty: Tty, err: &mut dyn Write) -> i32 {
             return EXIT_USAGE;
         }
         if !crate::detach::is_child() {
-            return crate::detach::start("ssh", args.restart, args.detach_name.as_deref(), err);
+            return crate::detach::start_with_env(
+                "ssh",
+                args.restart,
+                args.detach_name.as_deref(),
+                args.mux_env_keep.as_deref(),
+                err,
+            );
         }
         // As OpenSSH's -f: a command reads no stdin (-n).
         resolved.options.stdin_null = true;

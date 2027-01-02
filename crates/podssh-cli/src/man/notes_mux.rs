@@ -3,6 +3,7 @@
 
 /// The variables of a home and of the program of a way, for ENVIRONMENT.
 pub const VARIABLES: &[(&[&str], &str)] = &[
+    (&["PODSSH_ERRORS"], "json writes the reason, process status, source and send state of each mux failure on stderr"),
     (
         &["PODSSH_MUX_HOME"],
         "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
@@ -220,7 +221,7 @@ pub const MUX: &[&str] = &[
     "ONE CARRIER FOR SEVERAL: with --share-carrier up to 32 matching ways use separate channels on one connection. \
      A fault of one machine is nothing to the others. They lose the carrier together and reconnect by \
      themselves. Their program receives no PODSSH_MUX_MACHINE.",
-    "DIAL ENVIRONMENT: the program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
+    "DIAL ENVIRONMENT: --env-keep NAME,NAME on start or add limits a new mux to these inherited names and SystemRoot on Windows. A home keeps names only; stop it before changing them. The program inherits its parent's environment except for PODSSH_MUX_MACHINE. A home saves \
      --dial-env name=value literally. Use it only for public values. For --dial-env NAME set NAME before starting \
      the guard again. For secrets use --dial-env-file FILE with an absolute path. One that others can read is refused. Each dial reads FILE again, \
      one literal name=value per line, UTF-8 up to 64 KiB. The home stores only its path. A file or a required \

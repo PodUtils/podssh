@@ -12,6 +12,7 @@ pub struct SshArgs {
     /// `--allow-proxy-command`: a file's `ProxyCommand` may start its program.
     pub allow_proxy_command: bool,
     /// Internal to a keyed mux master on Unix.
+    pub mux_env_keep: Option<String>,
     pub mux_key: Option<String>,
     /// The remote command, one word per argument (joined with spaces, as
     /// OpenSSH does).
@@ -317,6 +318,7 @@ impl SshArgs {
             destination: one("destination"),
             allow_proxy_command: flag("allow-proxy-command"),
             mux_key: None,
+            mux_env_keep: None,
             command: many("remote-command"),
             port: one("port"),
             login: one("login-name"),

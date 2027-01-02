@@ -68,7 +68,6 @@ impl FlagRow {
         }
     }
 }
-
 const fn row(
     short: Option<char>,
     long: &'static str,
@@ -455,6 +454,7 @@ pub const VERBS: &[Verb] = &[
         about: "edit a file of a host in an editor here; it goes back only when the host's file did not change meanwhile" },
     Verb { name: "tx", aliases: &["tx"], flags: TX_FLAGS,
         about: "in the shell of a podssh ssh session: a file to or from podssh at its other end, through the terminal itself" },
+    Verb { name: "compat", aliases: &["compat"], flags: man::COMPAT_FLAGS, about: "show the machine-readable capabilities of this build" },
     Verb { name: "man", aliases: &["man"], flags: MAN_FLAGS,
         about: "this manual: each command, flag, variable, file and exit code" },
     Verb { name: "relay", aliases: &["relay"], flags: RELAY_FLAGS,

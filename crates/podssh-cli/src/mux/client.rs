@@ -13,7 +13,7 @@ use std::io::Write;
 use podssh_ssh::EXIT_FAILURE;
 use serde_json::{json, Value};
 
-pub(super) use self::list::list;
+pub(super) use self::list::{list, list_end, list_row};
 use self::reach::asked;
 pub(super) use self::reach::{ask, ask_before, reach, Patience, STILL};
 pub(super) use self::start::{serves, start, LEFT};
@@ -131,6 +131,7 @@ impl Failed {
     }
 
     pub(super) fn say(&self, args: &MuxArgs, err: &mut dyn Write) -> i32 {
+        super::diagnostic::note(&self.why.code, &self.line, Value::Bool(false));
         let _ = writeln!(err, "podssh mux: {}", self.line);
         self.code(args)
     }
@@ -292,6 +293,9 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
 
 /// The document of `check --json`, and the exit code.
 pub(super) fn checked(fields: Value, code: i32, out: &mut dyn Write) -> i32 {
+    if let (Some(word), Some(text)) = (fields["reason_code"].as_str(), fields["error"].as_str()) {
+        super::diagnostic::note(word, text, Value::Bool(false));
+    }
     let mut fields = super::home::answer::fields(fields);
     fields.remove("ok");
     fields.remove("schema");

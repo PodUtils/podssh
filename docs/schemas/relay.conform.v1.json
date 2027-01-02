@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "relay.conform",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "relay",
+    "target",
+    "reverse",
+    "checks",
+    "passed",
+    "failed",
+    "skipped",
+    "exit"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

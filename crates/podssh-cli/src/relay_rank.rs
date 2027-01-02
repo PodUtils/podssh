@@ -73,7 +73,11 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         };
         let _ = writeln!(err, "podssh relay rank: {said}");
         if args.json {
-            let _ = writeln!(out, "{}", json!({ "schema": 1, "podssh": crate::help::version(), "forgotten": had }));
+            let _ = writeln!(
+                out,
+                "{}",
+                json!({ "schema": crate::man::compat::V1, "podssh": crate::help::version(), "forgotten": had })
+            );
         }
         return 0;
     }
@@ -409,7 +413,7 @@ pub(crate) fn rank_lines(made: &Entry) -> Vec<String> {
 /// The rank of `target` as one JSON object; `egress` is the file's.
 pub(crate) fn rank_json(made: &Entry, target: &str, egress: &str, now: i64) -> serde_json::Value {
     let mut doc = json!({
-        "schema": 1,
+        "schema": crate::man::compat::V1,
         "podssh": crate::help::version(),
         "made_ms": made.made_ms,
         "age_s": made.age(now).map(|a| a.as_secs()),

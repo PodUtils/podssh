@@ -60,6 +60,7 @@ pub fn version() -> String {
 pub struct HomeFlags {
     pub json: bool,
     pub all: bool,
+    pub env_keep: Option<String>,
     pub host_key: Option<String>,
     pub silent_limit: Option<String>,
     pub dial_limit: Option<String>,
@@ -80,6 +81,7 @@ impl HomeFlags {
         HomeFlags {
             json: m.get_flag("json"),
             all: m.get_flag("all"),
+            env_keep: one("env-keep"),
             host_key: one("host-key"),
             silent_limit: one("silent-limit"),
             dial_limit: one("dial-limit"),
@@ -113,8 +115,8 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     // of its engine alone; so are `exec`, `forward`, `check` and `list`.
     if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
         // `check` has a document of its own.
-        let json = flags.json && sub == "check";
-        if *flags == (HomeFlags { json, ..HomeFlags::default() }) {
+        let json = flags.json;
+        if *flags == (HomeFlags { json, env_keep: flags.env_keep.clone(), ..HomeFlags::default() }) {
             return None;
         }
     }
@@ -194,6 +196,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
     let mut other = ssh.clone();
     (other.remote_forwards, other.local_forwards, other.dynamic_forwards) = Default::default();
     for (given, flag, takes) in [
+        (flags.env_keep.is_some(), "--env-keep", &["start", "add"][..]),
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),

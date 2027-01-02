@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "error_program",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "os",
+    "arch",
+    "verb",
+    "exit",
+    "messages",
+    "relay"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

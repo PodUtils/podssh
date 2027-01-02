@@ -7037,3 +7037,9 @@ table. A JSON schema file for each form, held to the code by a test. `--json` on
 ## Prove
 
 A test that a form which changes without a new `schema` number fails. Run with `cargo test -p podssh-cli`.
+
+## Done
+
+The compat command reads the build's flag, reason and exit tables before
+process setup. The versioned forms have schema files under docs/schemas.
+Mux list has a document and exec and connect keep their stdout streams.

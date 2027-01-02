@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "each",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "exit",
+    "hosts",
+    "counts"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

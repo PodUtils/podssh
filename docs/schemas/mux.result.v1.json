@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mux.result",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "ok",
+    "sent",
+    "exit_code",
+    "signal",
+    "lost",
+    "error",
+    "reason_code",
+    "kind"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

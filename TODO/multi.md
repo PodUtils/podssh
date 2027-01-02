@@ -6980,6 +6980,12 @@ The environment of the starter lives as long as the mux, also a ticket that is i
 
 A test that reads the environment of the mux and of its dial program on Linux and Windows: no other variable is there. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+The option is spelled `--env-keep` as requested by the caller. A home
+stores the names only. Changing the list takes the guard startup lock.
+The guard, machine processes and single-host mux starts filter inheritance.
+
 # T-1356: A mux is not found in the list of processes by the name podssh
 
 **Source:** dot-bridge's list of 2026-12-29 (11), measured with the build `2459ab570`, no issue
@@ -7216,6 +7222,12 @@ versions of the JSON forms.
 ## Prove
 
 A table-driven test: each failure of each `mux` command gives one line with the three values, and `sent` is false only where the server got nothing.
+
+## Done
+
+Mux diagnostics identify whose status was returned. The machine result keeps
+its boolean send field. An ambiguous submission is unknown on stderr, and
+an unrecognized peer reason survives in the error text.
 
 # T-1365: Two dial programs with one credential can run at once
 

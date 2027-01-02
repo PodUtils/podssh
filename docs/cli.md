@@ -10366,6 +10366,15 @@ In a mux:
 
 ### Environment of a dial program
 
+Use `mux start --env-keep NAME,NAME` or `mux add --env-keep NAME,NAME`
+to restrict what a new mux inherits. An empty list drops every inherited
+variable except SystemRoot on Windows. List PATH, HOME, proxy settings or
+other names explicitly if the mux needs them. Prefer absolute program paths.
+A registered home shares one list across its guard and machines. It saves
+only names and reads their values at startup. Stop the home before changing
+the list. A single-host mux must also be stopped before setting its list.
+Explicit dial environment entries are applied after inheritance.
+
 The child inherits the environment of the process that starts it. podssh
 sets PODSSH_MUX_MACHINE for a mux and removes it otherwise. This is not
 the short list saved by service installation. Repeat `--dial-env NAME=VALUE`
@@ -10477,3 +10486,26 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
 - `-v` says "connected in 2.0 s, of which the proxy took 1.1 s".
 - `-G` shows the command only where it would start. `podssh mcp` gives its
   clients no way to allow one.
+
+### Reading the capabilities of this build
+
+Run `podssh compat --json` before choosing a command. It reads no settings
+and opens no connection. The object gives the package version, supported flags
+by command, stable ability words, JSON form versions, exit codes and mux
+reason words. A client can ignore new fields and check the abilities it uses.
+Versioned JSON Schema documents are in `docs/schemas/`. A remote command
+can return any exit code, including one also used by podssh.
+
+### Mux failure words
+
+With `--json` or `PODSSH_ERRORS=json`, a failed mux operation writes one
+JSON diagnostic on stderr. Read `source` (podssh or remote), `exit_code`,
+`reason_code`, `error` and `sent`. Only false proves the command was never
+sent. A confirmed remote exit gives true. A lost answer can give the string
+`unknown`. Never retry an uncertain command automatically. Exec and connect
+keep their byte streams. The existing result file retains its boolean sent
+field, where true includes commands that may have run.
+
+Published reason words:
+
+`busy_elsewhere`, `command_record`, `command_refused`, `config_bad`, `connecting`, `connection_lost`, `dial_failed`, `dial_queued`, `dial_refused`, `dial_timeout`, `down`, `drain_incomplete`, `forward_refused`, `forward_target_down`, `host_key_changed`, `host_key_missing`, `internal`, `interrupted`, `locked`, `login_refused`, `machine_silent`, `no_answer`, `no_status`, `no_such_machine`, `not_running`, `output_closed`, `output_unwritten`, `port_held`, `refused`, `remote_exit`, `session_refused`, `sessions_full`, `silent`, `unknown_op`, `unknown_version`, `usage`, `waiting`.

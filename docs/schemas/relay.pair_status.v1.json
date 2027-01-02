@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "relay.pair_status",
+  "type": "object",
+  "required": [
+    "schema",
+    "podssh",
+    "label",
+    "online",
+    "sessions",
+    "expires",
+    "seconds_left",
+    "halted"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    }
+  }
+}

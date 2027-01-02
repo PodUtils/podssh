@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::frame::{self, Ended, Why};
 use super::took::runs_already;
-use super::{no_mux, place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
@@ -51,6 +51,10 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     if !child {
         if let Some(found) = place::find(&host) {
             if let Some((pid, binding)) = alive(&found, err) {
+                if args.machines.env_keep.is_some() {
+                    return crate::relay_settings::Refusal::config("stop the running mux before setting --env-keep")
+                        .report("mux", err);
+                }
                 let expected = if let Some(key) = &args.mux_key {
                     use crate::ssh::resolve::{resolve_or_refuse, Env};
                     let ssh = master_args(args, &path, &persist.shown());
@@ -97,6 +101,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
 /// flags.
 pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::ssh::args::SshArgs {
     let mut ssh = args.ssh.clone();
+    ssh.mux_env_keep.clone_from(&args.machines.env_keep);
     ssh.mux_key.clone_from(&args.mux_key);
     ssh.control_master = 1;
     // A `%` of the path is no token of ControlPath.
@@ -114,9 +119,12 @@ pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::
 /// and stderr (`-n`: no stdin); its exit status, or 255. With `--result`,
 /// how it ended goes to the file.
 pub(super) fn exec(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
-    let code = through(args, command, err);
-    if let Some(file) = &args.result {
-        let (ended, sent) = ended(code, args.host());
+    let mut submitted = false;
+    let code = through(args, command, &mut submitted, err);
+    if args.result.is_some() || code != 0 && (args.machines.json || super::diagnostic::requested()) {
+        let (ended, sent) = ended(code, args.host(), submitted);
+        super::diagnostic::ended(&ended, sent);
+        let Some(file) = &args.result else { return code };
         let wrote = super::outcome::write(file, None, &ended, sent, err);
         return if code == 0 { wrote } else { code };
     }
@@ -126,7 +134,7 @@ pub(super) fn exec(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -
 /// How the client of the master ended, in the words of the engine's client:
 /// the end that it recorded, and whether the command was sent. The master
 /// gives a signal as 128 and its number alone.
-fn ended(code: i32, host: &str) -> (Ended, bool) {
+fn ended(code: i32, host: &str, submitted: bool) -> (Ended, bool) {
     let why = |text: String, word: &str| Some(Why::new(text, word, super::outcome::UNKNOWN));
     let ended = |lost, why| Ended { code, signal: None, lost, why };
     match podssh_ssh::outcome::record().facts.end {
@@ -134,6 +142,7 @@ fn ended(code: i32, host: &str) -> (Ended, bool) {
         Some("no-status") => (ended(false, why("the session ended with no status".into(), frame::NO_STATUS)), true),
         Some("terminated") => (ended(true, why("a signal ended podssh mux exec".into(), "interrupted")), true),
         Some(_) => (ended(true, why(format!("the connection to {host} was lost"), "connection_lost")), true),
+        None if submitted => (ended(true, why("the master gave no command status".into(), "no_answer")), true),
         None => {
             let running = place::find(host).is_some();
             let (word, kind) = if running { ("internal", "retry") } else { ("not_running", "refused") };
@@ -143,7 +152,7 @@ fn ended(code: i32, host: &str) -> (Ended, bool) {
     }
 }
 
-fn through(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
+fn through(args: &MuxArgs, command: Option<&str>, submitted: &mut bool, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
@@ -174,11 +183,15 @@ fn through(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
             host: host.to_string(),
         };
         if !args.ssh.stdin_null {
+            *submitted = true;
             return mux.session(request, &log).await;
         }
         // -n, as OpenSSH's client passes /dev/null to its master.
         match std::fs::File::open("/dev/null") {
-            Ok(null) => mux.session_on(request, [null.as_raw_fd(), 1, 2], &log).await,
+            Ok(null) => {
+                *submitted = true;
+                mux.session_on(request, [null.as_raw_fd(), 1, 2], &log).await
+            }
             Err(e) => {
                 let _ = writeln!(err, "podssh mux: -n: /dev/null: {}", podssh_ws::text::said(&e));
                 EXIT_FAILURE
@@ -299,22 +312,22 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
 /// `list`: a line for each socket of the cache's directories: its host as
 /// `start` named it, `running` and the pid or `no-answer` and `-`, and its
 /// path; four fields with a tab between.
-pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+pub(super) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (found, unreadable) = place::all();
+    let mut rows = Vec::new();
     for (dir, why) in &unreadable {
         let _ = writeln!(err, "podssh mux: {dir}: {why}");
     }
-    if found.is_empty() {
+    if found.is_empty() && !args.machines.json {
         let _ = writeln!(err, "podssh mux: no mux runs");
         return 0;
     }
     for (host, path) in found {
         let mut quiet = std::io::sink();
-        let state =
-            alive(&path, &mut quiet).map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
-        let _ = writeln!(out, "{host}\t{state}\t{}", path.display());
+        let pid = alive(&path, &mut quiet).map(|(pid, _)| u64::from(pid));
+        super::client::list_row(args, &mut rows, &host, pid, &path.display().to_string(), out);
     }
-    0
+    super::client::list_end(args, rows, out)
 }
 
 /// The master's pid, within [`ASK_WAIT`]; `None` when nothing answers.
@@ -360,4 +373,11 @@ async fn connect(path: &Path, args: &MuxArgs, sweep: bool, err: &mut dyn Write) 
             Err(say_no_mux(host, &format!("{} gave no hello within {} s", path.display(), ASK_WAIT.as_secs()), err))
         }
     }
+}
+
+/// That line, and its code: 255, as OpenSSH's `-O` gives with no master.
+#[cfg(unix)]
+fn say_no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
+    let _ = writeln!(err, "podssh mux: {}", no_mux(host, why));
+    podssh_ssh::EXIT_FAILURE
 }

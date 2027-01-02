@@ -68,6 +68,7 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         return code;
     }
     match p {
+        Parsed::Compat => crate::man::compat::write(s.out),
         // A verb's help is named by its verb, as its other lines are (T-1124).
         Parsed::Help(section) => {
             let named = if section.is_empty() { "--help" } else { *section };
@@ -455,6 +456,7 @@ where
     crate::update::remove_aside();
     // A program that the user names gets the report of a failure (T-195).
     let hook = crate::error_program::Hook::from_env(argv.first().map(|a| a.as_os_str()));
+    let mux_json = crate::mux::diagnostic::before_parse(&argv);
     let before = crate::mux::Before::of(&argv);
     let parsed = crate::tree::parse(argv);
     // A PODSSH_ name that a release stopped reading stops the run (T-634).
@@ -480,6 +482,9 @@ where
         }
         None => rc,
     };
+    if mux_json && let Parsed::Usage(text) = &parsed {
+        crate::mux::diagnostic::before(rc, text, &mut err);
+    }
     let _ = out.flush();
     let _ = err.flush();
     if let Some(hook) = hook {
