@@ -47,9 +47,11 @@ fn a_home_serves_files_and_commands_without_a_second_login() {
         .env("HOME", &lab.dir)
         .env("PODSSH_MUX_HOME", &lab.home.dir)
         .env("PODSSH_OFFLINE", "1")
+        .env("PODSSH_TIMEOUT", "30s")
         .output()
         .unwrap();
-    assert!(!explicit.status.success() && String::from_utf8_lossy(&explicit.stderr).contains("invalid"));
+    let why = String::from_utf8_lossy(&explicit.stderr);
+    assert!(!explicit.status.success() && why.contains("invalid"), "{why}");
     assert_eq!(lab.logins(), login);
     run(&["run", "--from", "src", &path("project"), "--", "cat item >> count"]);
     assert_eq!(std::fs::read(lab.dir.join("project/count")).unwrap(), b"one");

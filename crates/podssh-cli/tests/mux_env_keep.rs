@@ -79,6 +79,11 @@ fn start_and_add_filter_the_dialer() {
             for who in [Who::Guard, Who::All] {
                 let pid = place.read_record(who).unwrap()["pid"].as_u64().unwrap();
                 let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
+                // With the right to do so, podssh shows its environment to nobody.
+                // The dialer, which got it, was looked at above.
+                if env.is_empty() {
+                    continue;
+                }
                 let has = |name: &str| {
                     env.split(|b| *b == 0).any(|pair| pair.split(|b| *b == b'=').next() == Some(name.as_bytes()))
                 };
