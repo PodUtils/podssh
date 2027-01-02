@@ -329,7 +329,7 @@ fn jump_a_secret_of_the_dial_program_is_shown_nowhere() {
     let mut seen = [started.stdout, started.stderr].concat();
     let mut looked = 0;
     let mut look = |seen: &mut Vec<u8>| {
-        for words in [&["status"][..], &["status", "m1"], &["list"], &["exec", "m1", "true"]] {
+        for words in [&["status"][..], &["status", "m1"], &["list"], &["exec", "--wait", "3", "m1", "true"]] {
             let out = lab.run(words);
             seen.extend([out.stdout, out.stderr].concat());
         }
