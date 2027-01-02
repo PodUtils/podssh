@@ -18,7 +18,7 @@ Usage: fake-relay.py --cert CERT --key KEY --port-file FILE [--mode MODE]
 A client's Close is its half-close, as at the live relay and podssh's role
 (docs/relay.md, T-1018): the target's writing side is shut, and its bytes
 still come until it closes, or until it is quiet for --half-closed seconds
-(15); then the Close is `1000 client half-closed, target idle for 15s`.
+(24 h); then the Close is `1000 client half-closed, target idle for 24h`.
 
 Modes:
   normal           behave
@@ -389,7 +389,9 @@ async def pump(reader, writer, t_reader, t_writer, first=False):
             while not answering.done():
                 left = args.half_closed - (time.monotonic() - heard["at"])
                 if left <= 0:
-                    why = f"client half-closed, target idle for {args.half_closed:g}s"
+                    hours, rest = divmod(args.half_closed, 3600)
+                    idle = f"{hours:g}h" if hours and not rest else f"{args.half_closed:g}s"
+                    why = f"client half-closed, target idle for {idle}"
                     await send_client(close_frame(1000, why), last=True)
                     return
                 await asyncio.sleep(min(left, 0.2))
@@ -465,7 +467,7 @@ async def main():
     parser.add_argument("--port-file", required=True)
     parser.add_argument("--mode", default="normal")
     parser.add_argument("--keepalive", type=float, default=25.0)
-    parser.add_argument("--half-closed", type=float, default=15.0)
+    parser.add_argument("--half-closed", type=float, default=86400.0)
     args = parser.parse_args()
     fake_reverse.MODE = args.mode
     fake_stream.MODE = args.mode

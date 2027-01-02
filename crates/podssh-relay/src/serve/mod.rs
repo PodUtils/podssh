@@ -122,24 +122,30 @@ pub struct Limits {
     /// An empty binary frame to the client this often.
     pub keepalive: Duration,
     /// After the client's Close, the target's bytes go on until it is silent
-    /// this long (T-671).
+    /// this long (T-671): as long as a whole session may be silent.
     pub half_closed: Duration,
+    /// The same where the client let its connection go, or said nothing
+    /// before its Close: nobody waits for an answer then.
+    pub gone: Duration,
     /// The open connections of the listener, by address and in all (T-748).
     pub connections: slots::Caps,
 }
 
+const DAY: Duration = Duration::from_secs(86_400);
+
 impl Default for Limits {
-    /// The compiled caps of the default relay: the `pod-services` facts that
-    /// `relay.rs` reads, so that the role and its clients have one source
-    /// (T-704).
+    /// The caps of the default relay since its version 2027-01-02. The facts
+    /// that `relay.rs` reads are what a client may count on at any relay, and
+    /// so the lower ones of its versions before.
     fn default() -> Self {
         Limits {
-            connect: crate::relay::connect_timeout(),
-            idle: Duration::from_secs(crate::relay::relay_idle_secs()),
-            session: crate::relay::session_time_cap(),
+            connect: Duration::from_secs(30),
+            idle: DAY,
+            session: 7 * DAY,
             bytes: crate::relay::session_byte_cap(),
             keepalive: Duration::from_secs(25),
-            half_closed: Duration::from_secs(15),
+            half_closed: DAY,
+            gone: Duration::from_secs(15),
             connections: slots::Caps { per_address: slots::PER_ADDRESS, total: 0 },
         }
     }

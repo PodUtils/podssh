@@ -1,21 +1,21 @@
 diff --git a/crates/podssh-relay/src/serve/forward.rs b/crates/podssh-relay/src/serve/forward.rs
-index ec93d2e..1c924b0 100644
+index 9bd10ba8e..36f0d4164 100644
 --- a/crates/podssh-relay/src/serve/forward.rs
 +++ b/crates/podssh-relay/src/serve/forward.rs
-@@ -132,7 +132,7 @@ where
+@@ -144,7 +144,7 @@ where
      }
      cfg.event_of(&of, "upgrade");
      // The client's Close is answered once the target's bytes are over.
 -    let session = Arc::new(server::session(stream, pending, None).holding_close_answer());
 +    let session = Arc::new(server::session(stream, pending, None));
+     session.set_receive_cap(OVERSIZE_READ);
+     let lazy = dialed.is_none();
      let tcp = match dialed {
-         Some(tcp) => tcp,
-         // `?dial=lazy`: the target is dialed once the client's first bytes come.
-@@ -153,7 +153,7 @@ where
+@@ -167,7 +167,7 @@ where
              Err(None) => return,
          },
      };
--    let after = AfterClose::Drains(cfg.limits.half_closed);
+-    let after = AfterClose::Drains { idle: cfg.limits.half_closed, gone: cfg.limits.gone, spoke: lazy };
 +    let after = AfterClose::Ends;
      pump(session, tcp.into_split(), early, cfg, after, meter, of).await;
  }

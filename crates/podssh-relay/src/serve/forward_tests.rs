@@ -57,6 +57,8 @@ fn the_target_and_options_of_a_connect_path_are_read() {
 
 #[test]
 fn a_half_closed_session_ends_in_the_contracts_words() {
-    let idle = super::super::Limits::default().half_closed;
-    assert_eq!(half_closed(idle), "client half-closed, target idle for 15s");
+    let limits = super::super::Limits::default();
+    assert_eq!(limits.half_closed, limits.idle);
+    assert_eq!(half_closed("half-closed", limits.half_closed), "client half-closed, target idle for 24h");
+    assert_eq!(half_closed("gone", limits.gone), "client gone, target idle for 15s");
 }

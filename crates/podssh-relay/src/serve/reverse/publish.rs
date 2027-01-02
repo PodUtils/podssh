@@ -75,7 +75,7 @@ pub async fn carry(mut visitor: TcpStream, routed: Routed, cfg: Arc<Config>) {
             return cfg.event(&format!("publish {shown} from {from}: {why}; the connection closes"));
         }
     }
-    let ended = pump(&mut visitor, &leg, &mut frames, cfg.limits.half_closed).await;
+    let ended = pump(&mut visitor, &leg, &mut frames, cfg.limits.gone).await;
     reader.abort();
     let _ = leg.send_close(1000, "").await;
     let _ = visitor.shutdown().await;
@@ -116,14 +116,14 @@ fn closed(payload: &[u8]) -> String {
 /// Copy both ways between `visitor` and the session's `leg` until one side
 /// ended: the visitor's bytes up as binary frames, the node's down as they
 /// came. After the visitor's end of its input, the node's bytes still go to
-/// it until the node ends the session or is silent for `half_closed`, as
-/// the forward road keeps a target's (T-671). The bytes each way, and why it
-/// ended.
+/// it until the node ends the session or is silent for `gone`: TCP does not
+/// say whether the visitor still reads, and the node does not hear of the end
+/// of its input. The bytes each way, and why it ended.
 async fn pump(
     visitor: &mut TcpStream,
     leg: &RelaySession<tokio::io::DuplexStream>,
     frames: &mut Receiver<Result<Frame, SessionError>>,
-    half_closed: Duration,
+    gone: Duration,
 ) -> (u64, u64, String) {
     let (mut from, mut to) = visitor.split();
     let mut buf = vec![0u8; CHUNK];
@@ -131,7 +131,7 @@ async fn pump(
     // Since when the node was silent, once the visitor's input ended.
     let mut quiet: Option<Instant> = None;
     let why = loop {
-        let silence = quiet.map(|since| since + half_closed);
+        let silence = quiet.map(|since| since + gone);
         tokio::select! {
             read = from.read(&mut buf), if quiet.is_none() => match read {
                 Ok(n) if n > 0 => {
@@ -159,7 +159,7 @@ async fn pump(
                 _ => break "its leg ended".to_string(),
             },
             () = sleep_until(silence), if silence.is_some() => {
-                break format!("the visitor's input ended, and the node was silent {} s", half_closed.as_secs());
+                break format!("the visitor's input ended, and the node was silent {} s", gone.as_secs());
             }
         }
     };

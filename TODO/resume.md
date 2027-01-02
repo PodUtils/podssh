@@ -828,7 +828,7 @@ always runs the layer. The flag's row, the manual's note of `node`,
 ## Problem
 
 The relay cuts a connection after 180 s with no payload, and its empty
-keepalive frames do not count (`docs/relay.md:586-587`, `docs/relay.md:695`). A
+keepalive frames do not count (`docs/relay.md:586-587`, `docs/relay.md:698`). A
 reverse socket gets no keepalive at all (`docs/reverse.md:39-49`). SSH's own
 keepalives must not end a session that the layer would resume.
 
@@ -957,7 +957,7 @@ close at the volume cap).
 ## Problem
 
 The relay ends a WebSocket session after 64 MiB, both directions together, or
-after 12 h (`docs/relay.md:696-697`). A long or large session on the layer
+after 12 h (`docs/relay.md:699-700`). A long or large session on the layer
 meets these limits, and an end at a limit costs a resume and its delay.
 
 ## Premise
@@ -1224,7 +1224,7 @@ proxy (4 runs). Read in the report, not verified here: the script's target
 `/trace` showed that the relay could not reach it.
 Read: no iroh figure exists for a relay through a CONNECT proxy
 (`docs/design.md:1735-1755`). A session carries 64 MiB at most, both directions
-together (`docs/relay.md:697`).
+together (`docs/relay.md:700`).
 
 ## Approach
 
@@ -1239,7 +1239,7 @@ together (`docs/relay.md:697`).
    cells; 20 MiB up and 20 MiB down in separate sessions; 300 s at most each.
 4. The targets: a far podssh node that sends and drains bytes. For the
    forward road, two public targets, each checked first with `/trace`, which
-   needs a token (`docs/relay.md:803-804`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
+   needs a token (`docs/relay.md:806-807`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
    target that fails the check, with its reason; never count it as 0.
 5. A control: the same runs through the stand-in relay on loopback
    (`scripts/fake-relay.py`), which shows podssh's own limit.
@@ -5160,7 +5160,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
   host that the user named and that offers it (Q96, `docs/decisions.md:45`); and a node's sessions with
   `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:154`).
-- The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:307-310` shuts
+- The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:316-321` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
   (`docs/relay.md:588-591`). So `podssh proxy` to a target that reads until its end loses the answer on
   the layer road where it gets it on `/connect/` (Inferred from the code; not measured).
@@ -5269,8 +5269,8 @@ fails; no `END` again after a resume, and the test of a lost `END` fails; `podss
 
 - The Premise's role "goes on" after the client's Close, as the default relay does: it does not. At
   the client's Close the role's `/connect/` shuts the target's writing side and its `up` returns
-  `End::Client` (`crates/podssh-relay/src/serve/forward.rs:310` says "return End::Client;"), which
-  ends the `select!` of the session (`crates/podssh-relay/src/serve/forward.rs:376-377`): the target's
+  `End::Client` (`crates/podssh-relay/src/serve/forward.rs:321` says "return End::Client;"), which
+  ends the `select!` of the session (`crates/podssh-relay/src/serve/forward.rs:387-388`): the target's
   later bytes are not carried, where the contract says that they come until the target closes or is
   idle for 15 s (`docs/relay.md:588-591`). That is a difference of the role from the contract, outside
   this entry; the main session files it at the merge. And `podssh proxy` sends no Close at the end of

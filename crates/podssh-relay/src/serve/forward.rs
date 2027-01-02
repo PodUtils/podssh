@@ -14,7 +14,7 @@
 //! the dial (T-636, `usage`).
 
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -146,6 +146,7 @@ where
     // The client's Close is answered once the target's bytes are over.
     let session = Arc::new(server::session(stream, pending, None).holding_close_answer());
     session.set_receive_cap(OVERSIZE_READ);
+    let lazy = dialed.is_none();
     let tcp = match dialed {
         Some(tcp) => tcp,
         // `?dial=lazy`: the target is dialed once the client's first bytes come.
@@ -166,7 +167,7 @@ where
             Err(None) => return,
         },
     };
-    let after = AfterClose::Drains(cfg.limits.half_closed);
+    let after = AfterClose::Drains { idle: cfg.limits.half_closed, gone: cfg.limits.gone, spoke: lazy };
     pump(session, tcp.into_split(), early, cfg, after, meter, of).await;
 }
 
@@ -234,17 +235,22 @@ pub(super) enum AfterClose {
     /// It ends the session, answered by the reader: a link of the layer,
     /// whose session goes on without it.
     Ends,
-    /// The target's bytes go on until it closes, or is silent this long
-    /// after its last byte or the Close; the session's Close is the answer
-    /// (`docs/relay.md`, "The forward path", T-671). Its session holds the
-    /// answer ([`RelaySession::holding_close_answer`]).
-    Drains(Duration),
+    /// The target's bytes go on until it closes, or is silent for `idle`
+    /// after its last byte or the Close; for `gone` once the client let its
+    /// connection go, or where it said nothing before (`spoke`: it did before
+    /// the pump). The session's Close is the answer (`docs/relay.md`, "The
+    /// forward path", T-671). Its session holds the answer
+    /// ([`RelaySession::holding_close_answer`]).
+    Drains { idle: Duration, gone: Duration, spoke: bool },
 }
 
 /// The words of a Close after the client's, when the target was silent for
-/// `idle`: the contract's, `client half-closed, target idle for 15s`.
-pub(super) fn half_closed(idle: Duration) -> String {
-    format!("client half-closed, target idle for {}s", idle.as_secs())
+/// `idle`: the contract's, `client half-closed, target idle for 24h`, or
+/// `client gone, target idle for 15s`.
+pub(super) fn half_closed(client: &str, idle: Duration) -> String {
+    let secs = idle.as_secs();
+    let idle = if secs > 0 && secs.is_multiple_of(3600) { format!("{}h", secs / 3600) } else { format!("{secs}s") };
+    format!("client {client}, target idle for {idle}")
 }
 
 /// Bytes both ways between the client and the target's two halves until one
@@ -274,12 +280,14 @@ pub(super) async fn pump<S, R, W>(
     // The time of the last payload, in ms after the start: keepalives and
     // pings do not count, as on the default relay.
     let heard = Arc::new(AtomicU64::new(0));
+    let spoke = AtomicBool::new(matches!(after, AfterClose::Drains { spoke: true, .. }));
     let limits = cfg.limits.clone();
     let cap = limits.bytes;
     let stamp = |heard: &AtomicU64| heard.store(started.elapsed().as_millis() as u64, Ordering::SeqCst);
 
     let up = {
-        let (session, moved, heard, meter, of) = (session.clone(), moved.clone(), heard.clone(), meter.clone(), &of);
+        let (session, moved, heard, meter) = (session.clone(), moved.clone(), heard.clone(), meter.clone());
+        let (of, spoke) = (&of, &spoke);
         async move {
             loop {
                 let f = match session.read_frame().await {
@@ -291,6 +299,7 @@ pub(super) async fn pump<S, R, W>(
                         if f.payload.is_empty() {
                             continue;
                         }
+                        spoke.store(true, Ordering::SeqCst);
                         if f.payload.len() > frame::FORWARD_MAX_FRAME {
                             return End::Close(1009, oversize());
                         }
@@ -307,6 +316,8 @@ pub(super) async fn pump<S, R, W>(
                     frame::OPCODE_CLOSE => {
                         cfg.event_of(of, &format!("close {}", close_code(&f.payload)));
                         let _ = to_target.shutdown().await;
+                        // The silence after it is counted from here.
+                        stamp(&heard);
                         return End::Client;
                     }
                     _ => return End::Close(1003, "text frames are not accepted".into()),
@@ -380,8 +391,20 @@ pub(super) async fn pump<S, R, W>(
     };
     let end = match (end, after) {
         // The target's writing side is shut; its answer still comes.
-        (End::Client, AfterClose::Drains(idle)) => {
-            let quiet = until_quiet(started, started.elapsed(), &heard, idle);
+        (End::Client, AfterClose::Drains { idle, gone, .. }) => {
+            let silent = async |client: &str, idle| {
+                until_quiet(started, &heard, idle).await;
+                End::Close(1000, half_closed(client, idle))
+            };
+            let quiet = async {
+                if spoke.load(Ordering::SeqCst) {
+                    tokio::select! {
+                        end = silent("half-closed", idle) => return end,
+                        () = let_go(&session) => {}
+                    }
+                }
+                silent("gone", gone).await
+            };
             tokio::select! {
                 end = &mut down => end,
                 end = &mut limit => end,
@@ -416,8 +439,12 @@ pub(super) async fn pump<S, R, W>(
 /// client can still write after its own Close, until it reads the role's,
 /// so its Close does not end the read either.
 async fn closing<S: AsyncRead + AsyncWrite + Send + 'static>(session: &RelaySession<S>) {
-    let read = async { while session.read_frame().await.is_ok() {} };
-    let _ = tokio::time::timeout(CLOSE_WAIT, read).await;
+    let _ = tokio::time::timeout(CLOSE_WAIT, let_go(session)).await;
+}
+
+/// Until the client let its connection go.
+async fn let_go<S: AsyncRead + AsyncWrite>(session: &RelaySession<S>) {
+    while session.read_frame().await.is_ok() {}
 }
 
 /// The bytes of `n` that the session's cap still takes, charged at once:
@@ -434,17 +461,14 @@ fn charge(moved: &AtomicU64, n: usize, cap: u64) -> usize {
     }
 }
 
-/// Until the target was silent for `idle` since its last byte, or since the
-/// client's Close at `closed_at`, each counted from `started`: the
-/// contract's end of a half-closed session (15.4 s after a Close that
-/// GitHub answered 0.4 s after it, measured 2026-10-09).
-async fn until_quiet(started: Instant, closed_at: Duration, heard: &AtomicU64, idle: Duration) -> End {
+/// Until nobody was `heard` for `idle`: the target's last byte, or the
+/// client's Close, each in ms after `started`.
+async fn until_quiet(started: Instant, heard: &AtomicU64, idle: Duration) {
     loop {
         // After the Close, only the target's bytes move `heard`.
-        let last = Duration::from_millis(heard.load(Ordering::SeqCst)).max(closed_at);
-        let due = started + last + idle;
+        let due = started + Duration::from_millis(heard.load(Ordering::SeqCst)) + idle;
         if Instant::now() >= due {
-            return End::Close(1000, half_closed(idle));
+            return;
         }
         tokio::time::sleep_until(due).await;
     }

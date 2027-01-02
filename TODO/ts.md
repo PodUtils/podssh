@@ -145,7 +145,7 @@ Read: `podssh proxy` keeps receiving after the end of stdin (`crates/podssh-cli/
 and a closed stdout is a clean end there (`crates/podssh-cli/src/pipe/relay.rs:264-268`) and in the rules
 (`docs/cli.md`, line 610 at `8cf2587`). `podssh ts -W` exits 70 on each copy error (`crates/podssh-cli/src/ts.rs`, lines 404-407 at `1ee321d`).
 The relay closes a half-closed forward session after 15 s with no bytes from the target
-(`docs/relay.md:619-621`). An earlier version of the pipe waited with no limit, and hung
+(`docs/relay.md` at `b32e5d565`). An earlier version of the pipe waited with no limit, and hung
 (`crates/podssh-ts/src/pipe.rs`, lines 77-81 at `1ee321d`).
 
 ## Approach
@@ -1717,7 +1717,7 @@ the wait". Headscale said the node sent no NetInfo.
   (`vendor/tailscale-rs/ts_http_util/src/client.rs:44`), and got 404; "region had no reachable servers". With no
   measurement the fork sends no `PreferredDERP` (`vendor/tailscale-rs/ts_runtime/src/control_runner.rs:363`), so
   Headscale names no home region, and `TsNode::status` waited for one.
-- The role routes on the raw request-target (`crates/podssh-relay/src/serve/mod.rs:316`); RFC 9112 section 3.2.2
+- The role routes on the raw request-target (`crates/podssh-relay/src/serve/mod.rs:322`); RFC 9112 section 3.2.2
   asks a server to take the absolute form, as Go's derper does.
 - `status` read a map with no region as `NetmapPending` (`crates/podssh-ts/src/node.rs:143`), so the line blamed the
   map.

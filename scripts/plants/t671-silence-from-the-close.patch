@@ -1,13 +1,16 @@
 diff --git a/crates/podssh-relay/src/serve/forward.rs b/crates/podssh-relay/src/serve/forward.rs
-index ec93d2e..b355689 100644
+index 9bd10ba8e..6cec06e47 100644
 --- a/crates/podssh-relay/src/serve/forward.rs
 +++ b/crates/podssh-relay/src/serve/forward.rs
-@@ -351,7 +351,7 @@ pub(super) async fn pump<S, R, W>(
- async fn until_quiet(started: Instant, closed_at: Duration, heard: &AtomicU64, idle: Duration) -> End {
+@@ -464,9 +464,10 @@ fn charge(moved: &AtomicU64, n: usize, cap: u64) -> usize {
+ /// Until nobody was `heard` for `idle`: the target's last byte, or the
+ /// client's Close, each in ms after `started`.
+ async fn until_quiet(started: Instant, heard: &AtomicU64, idle: Duration) {
++    let closed = Duration::from_millis(heard.load(Ordering::SeqCst));
      loop {
          // After the Close, only the target's bytes move `heard`.
--        let last = Duration::from_millis(heard.load(Ordering::SeqCst)).max(closed_at);
-+        let last = Duration::from_millis(heard.load(Ordering::SeqCst)).min(closed_at);
-         let due = started + last + idle;
+-        let due = started + Duration::from_millis(heard.load(Ordering::SeqCst)) + idle;
++        let due = started + closed + idle;
          if Instant::now() >= due {
-             return End::Close(1000, half_closed(idle));
+             return;
+         }
