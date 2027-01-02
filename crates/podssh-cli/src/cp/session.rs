@@ -315,7 +315,7 @@ async fn attempts_in(
                 _ => false,
             };
             if large {
-                let bulk = warm.own().map_err(|why| Failed::new(Fault::Config, why))?;
+                let bulk = warm.own().map_err(super::link::home_failure)?;
                 current.close().await;
                 own = Some(bulk);
                 continue;

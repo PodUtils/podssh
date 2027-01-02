@@ -181,6 +181,10 @@ async fn hops(resolved: &Resolved, log: &Arc<Log>) -> Result<Hops, Failed> {
     // connection a leg of it (T-595); a node of a pair or a member of the
     // net goes over the roads that `ssh node://` races (T-296, T-551), with
     // no relay status: the layer moves it before the relay's limits (T-155).
+    // A reconnect can begin long after the registered route was selected.
+    if let Some(login) = &resolved.bulk_login {
+        login.check_route().map_err(home_failure)?;
+    }
     let reached = crate::layer_told::claimed(crate::ssh::node_roads::login(resolved, log)).await;
     let reached = match reached {
         Ok(reached) => reached,
@@ -218,6 +222,13 @@ async fn hops(resolved: &Resolved, log: &Arc<Log>) -> Result<Hops, Failed> {
             return Err(failed);
         }
     };
+    if let Some(login) = &resolved.bulk_login
+        && let Err(fail) = login.check_route()
+    {
+        podssh_ssh::run::disconnect_all(&handles).await;
+        crate::ssh::transport::settle(reached.layer).await;
+        return Err(home_failure(fail));
+    }
     crate::layer_told::release(log);
     Ok((handles, reached.relay, reached.layer, Limits { in_flight: road.cap(), ..Limits::default() }))
 }
@@ -262,7 +273,11 @@ fn meter(resolved: &Resolved, relay: Option<RelayStatus>) -> Meter {
     Meter::lasting(relay, crate::ssh::cloud::age_limit(&resolved.transport))
 }
 
-/// The fault of a sysexits code that `transport::reach` gave.
+pub(super) fn home_failure(fail: crate::mux::home::answer::Fail) -> Failed {
+    Failed::new(fault_of(fail.exit), fail.text)
+}
+
+/// The fault of a sysexits code that the transport gave.
 fn fault_of(code: i32) -> Fault {
     [Fault::Usage, Fault::Auth, Fault::Config].into_iter().find(|f| f.code() == code).unwrap_or(Fault::RelayUnreachable)
 }

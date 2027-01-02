@@ -88,7 +88,7 @@ fn to(home: Home, machine: Machine, args: &SshArgs, env: &Env, bulk: bool) -> Re
     let mut plan = resolve::resolve_or_refuse(&args, env)?;
     if bulk {
         // Use the same pinned route, leaving the warm link free for commands.
-        let mut own = super::home::machines::way(&machine.args, &machine).map_err(Refusal::config)?;
+        let mut own = Login { home, machine }.own().map_err(refuse)?;
         own.options.log_level = plan.options.log_level;
         return Ok(own);
     }
@@ -114,9 +114,36 @@ fn to(home: Home, machine: Machine, args: &SshArgs, env: &Env, bulk: bool) -> Re
 }
 
 impl Login {
-    pub(crate) fn own(&self) -> Result<Resolved, String> {
-        takes_work(&self.machine).map_err(|fail| fail.text)?;
-        super::home::machines::way(&self.machine.args, &self.machine)
+    fn current(&self) -> Done<Machine> {
+        let registry = Registry::load(&self.home)?;
+        let name = &self.machine.name;
+        let current = registry
+            .machines
+            .into_iter()
+            .find(|m| m.name == *name && m.revision == self.machine.revision)
+            .ok_or_else(|| Fail::not_running("the machine was removed or replaced"))?;
+        for mark in [self.home.stopped(), self.home.off(name)] {
+            if mark.try_exists().map_err(|e| Fail::config(podssh_ws::text::said(&e)))? {
+                return Err(Fail::not_running("the machine was stopped"));
+            }
+        }
+        takes_work(&current)?;
+        Ok(current)
+    }
+
+    pub(crate) fn check_route(&self) -> Done<()> {
+        let machine = self.current()?;
+        if machine.args != self.machine.args || machine.host_key != self.machine.host_key {
+            return Err(Fail::not_running("the route of the machine changed"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn own(&self) -> Done<Resolved> {
+        let machine = self.current()?;
+        let mut plan = super::home::machines::way(&machine.args, &machine).map_err(Fail::config)?;
+        plan.bulk_login = Some(Box::new(Login { home: self.home.clone(), machine }));
+        Ok(plan)
     }
 
     pub(crate) async fn reach(&self, bound: std::time::Duration) -> Result<Reached, NotReached> {
@@ -145,6 +172,32 @@ pub(crate) fn missing_status(resolved: &Resolved) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bulk_login_checks_the_current_machine() {
+        let dir = std::env::temp_dir().join(format!("podssh-bulk-{:016x}", rand::random::<u64>()));
+        let home = Home::open(&dir, true).unwrap();
+        let machine: Machine = serde_json::from_value(serde_json::json!({
+            "name": "a", "args": [], "host_key": ""
+        }))
+        .unwrap();
+        let login = Login { home, machine };
+        Registry::change(&login.home, |r| {
+            r.install(login.machine.clone(), false)?;
+            Ok(())
+        })
+        .unwrap();
+        super::super::home::place::mark(&login.home.stopped()).unwrap();
+        assert!(login.own().unwrap_err().text.contains("stopped"));
+        std::fs::remove_file(login.home.stopped()).unwrap();
+        Registry::change(&login.home, |r| {
+            r.machines[0].revision += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert!(login.own().unwrap_err().text.contains("replaced"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn explicit_destinations_keep_their_login() {

@@ -150,7 +150,7 @@ impl Job<'_> {
                     match plans {
                         Ok(plans) => bulk = Some(plans),
                         Err(why) => {
-                            self.give_up(files, &waiting, &Failed::new(Fault::Config, why), &mut answers);
+                            self.give_up(files, &waiting, &super::link::home_failure(why), &mut answers);
                             break;
                         }
                     }

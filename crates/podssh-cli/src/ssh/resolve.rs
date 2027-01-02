@@ -24,6 +24,7 @@ pub use super::transport_kind::Transport;
 #[derive(Debug, Clone)]
 pub struct Resolved {
     pub(crate) warm: Option<crate::mux::login::Login>,
+    pub(crate) bulk_login: Option<Box<crate::mux::login::Login>>,
     pub options: Options,
     pub transport: Transport,
     pub log_file: Option<PathBuf>,
@@ -453,6 +454,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     };
     let mut resolved = Resolved {
         warm: None,
+        bulk_login: None,
         options,
         transport,
         log_file,
