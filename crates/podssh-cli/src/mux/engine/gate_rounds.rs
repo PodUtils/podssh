@@ -26,7 +26,13 @@ impl<T: Clone> Rounds<T> {
         let round = self.next.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let answer = round.get_or_init(|| async {
             let _turn = self.turn.lock().await;
-            *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Arc::default();
+            {
+                let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+                // A retry of an older round must leave the waiting round together.
+                if Arc::ptr_eq(&next, &round) {
+                    *next = Arc::default();
+                }
+            }
             read().await
         });
         answer.await.clone()
@@ -78,6 +84,40 @@ mod tests {
         let first = tokio::time::timeout(Duration::from_millis(30), ask());
         let (gone, answer) = tokio::join!(biased; first, ask());
         assert_eq!((gone.is_err(), answer, begun.load(Ordering::SeqCst)), (true, 7, 2));
+    }
+
+    #[tokio::test]
+    async fn retrying_a_cancelled_read_keeps_the_next_round() {
+        use futures_util::{future::pending, poll};
+
+        let rounds = Rounds::default();
+        let never = || pending::<u32>();
+        let mut first = Box::pin(rounds.ask(never));
+        assert!(poll!(&mut first).is_pending());
+
+        let mut cancelled = Box::pin(rounds.ask(never));
+        let mut retry = Box::pin(rounds.ask(never));
+        assert!(poll!(&mut cancelled).is_pending());
+        assert!(poll!(&mut retry).is_pending());
+        drop(first);
+        assert!(poll!(&mut cancelled).is_pending());
+
+        let mut intervening = Box::pin(rounds.ask(never));
+        assert!(poll!(&mut intervening).is_pending());
+        drop(cancelled);
+        assert!(poll!(&mut retry).is_pending());
+        assert!(poll!(&mut intervening).is_pending());
+
+        let reads = AtomicU32::new(0);
+        let read = || async { reads.fetch_add(1, Ordering::SeqCst) };
+        let mut next = Box::pin(rounds.ask(read));
+        assert!(poll!(&mut next).is_pending());
+        drop(intervening);
+        assert!(poll!(&mut retry).is_pending());
+        let mut later = Box::pin(rounds.ask(read));
+        assert!(poll!(&mut later).is_pending());
+        drop(retry);
+        assert_eq!(tokio::join!(next, later), (0, 0));
     }
 
     /// A process that gives its machines away while 400 commands wait, on a
