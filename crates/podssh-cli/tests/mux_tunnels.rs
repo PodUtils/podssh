@@ -85,7 +85,7 @@ fn tunnels_are_back_after_their_connection_is_killed() {
                 let name = format!("tun-killed-{}-{lane}", delay.as_millis());
                 let mut k = kit(&name, "")?;
                 k.port = Line::new(k.port, delay).port;
-                let reserved = std::array::from_fn(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+                let reserved = std::array::from_fn(|_| TcpListener::bind(("127.0.0.1", free_port())).unwrap());
                 Some((k, echo("e"), reserved))
             })
             .collect();
