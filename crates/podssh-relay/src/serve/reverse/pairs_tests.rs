@@ -36,7 +36,7 @@ fn a_carriers_pair_never_expires_has_no_cap_and_takes_no_token() {
     let pairs = Pairs::default();
     let made = pairs.make(1_000).unwrap();
     let found = pairs.find(&made.name, Role::Connect, Some(&made.connect), 2_000).unwrap();
-    assert_eq!(found.session_bytes, super::super::SESSION_BYTES, "a pair of the role keeps the contract's cap");
+    assert_eq!(found.session_bytes, crate::relay::UNLIMITED, "a session of a pair has no cap, as at the default relay");
 }
 
 /// A renewal (T-592) moves the expiry to 72 h after it, never back, and

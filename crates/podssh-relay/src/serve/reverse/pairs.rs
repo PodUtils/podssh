@@ -229,6 +229,9 @@ pub struct Pairs {
     pub mailbox: crate::serve::mailbox::table::Table,
     /// The places of the table: [`MAX_PAIRS`], or a test's ([`Pairs::with_room`]).
     room: Option<usize>,
+    /// The most bytes of one session, both ways together: none, or a test's
+    /// ([`Pairs::capped`]).
+    pub(super) cap: Option<u64>,
     /// The times of the nodes' spares, or a test's ([`Pairs::with_spacing`], T-650).
     pub(super) spacing: super::spares::Spacing,
 }
@@ -239,11 +242,11 @@ impl Pairs {
     pub fn open(file: Option<PathBuf>) -> Result<Pairs, String> {
         let pairs = Pairs { file, ..Pairs::default() };
         if let Some(path) = &pairs.file {
-            let now = super::super::tokens::now_ms();
+            let (now, cap) = (super::super::tokens::now_ms(), pairs.session_bytes());
             let mut map = pairs.map.lock().unwrap_or_else(|e| e.into_inner());
             for kept in load(path)?.into_iter().filter(|p| p.expires > now) {
                 let digests = kept.digests()?;
-                let mut pair = Pair::new(kept.name, kept.expires, super::SESSION_BYTES, digests);
+                let mut pair = Pair::new(kept.name, kept.expires, cap, digests);
                 // Its maker's share holds across a restart (T-630).
                 (pair.once, pair.spent, pair.maker) = (kept.once, AtomicBool::new(kept.spent), kept.maker);
                 // The stop token to come, which its node asked for (T-615).
@@ -289,7 +292,8 @@ impl Pairs {
                 share::check(&map, self.room(), asker)?;
             }
             let digests = [digest(&made.node), digest(&made.connect), digest(&made.stop)];
-            let mut pair = Pair::new(made.name.clone(), made.expires_ms, super::SESSION_BYTES, digests);
+            let cap = self.session_bytes();
+            let mut pair = Pair::new(made.name.clone(), made.expires_ms, cap, digests);
             (pair.once, pair.maker) = (once, asker.map(|a| a.key.clone()));
             map.insert(made.name.clone(), Arc::new(pair));
         }

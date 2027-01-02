@@ -142,7 +142,7 @@ impl Default for Limits {
             connect: Duration::from_secs(30),
             idle: DAY,
             session: 7 * DAY,
-            bytes: crate::relay::session_byte_cap(),
+            bytes: crate::relay::UNLIMITED,
             keepalive: Duration::from_secs(25),
             half_closed: DAY,
             gone: Duration::from_secs(15),

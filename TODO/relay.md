@@ -9409,3 +9409,14 @@ passes it: the count is there at each frame.
 ## Prove
 
 `cargo test -p podssh-relay --features serve,plain-ws`: 65 MiB through one session with no flag; a key with a budget of 2 MiB stops at 2 MiB.
+
+## Decision
+
+With `--quota` the cap of 64 MiB stays, and `--max-session-mib` moves it: to end a session in its middle once the budget of its key is spent
+would cut a copy for each of the key's users. Without `--quota` the cap protects nothing.
+
+## Done
+
+2027-01-02. No cap by default on the forward roads (`crates/podssh-relay/src/serve/mod.rs`) and none for a session of a pair, which had a fixed one
+with no flag and is no part of a quota. `/relays.json` says both. `cargo test -p podssh-relay --features serve,plain-ws` and
+`cargo test -p podssh-cli --lib relay_serve` on Linux: 68 MiB go through one session of each road, and `--quota` keeps the 64 MiB.

@@ -55,7 +55,12 @@ fn session_bytes(text: Option<&str>, default: u64) -> Result<u64, Refusal> {
 
 /// The limits that the flags of `s` give; each other one is the default's.
 pub(super) fn of(s: &ServeArgs) -> Result<Limits, Refusal> {
-    let d = Limits::default();
+    let mut d = Limits::default();
+    if s.quota.is_some() {
+        // A session that began under a key's budget runs to its own end: with no
+        // cap of it one session could pass the budget by any amount.
+        d.bytes = podssh_relay::relay::session_byte_cap();
+    }
     let idle = pick("--idle", s.idle.as_deref(), (1, 86_400, "seconds"), d.idle, Duration::from_secs)?;
     Ok(Limits {
         keepalive: pick("--keepalive", s.keepalive.as_deref(), (1, 3600, "seconds"), d.keepalive, Duration::from_secs)?,
@@ -106,6 +111,23 @@ mod tests {
         );
     }
 
+    /// A session has no cap of bytes; under a key's budget it has one, which the
+    /// flag moves.
+    #[test]
+    fn a_session_has_a_cap_with_a_budget_or_a_flag_alone() {
+        let bytes = |quota: bool, mib: Option<&str>| {
+            let limits = with(|s| {
+                s.quota = quota.then(|| "1000".into());
+                s.max_session_mib = mib.map(String::from);
+            });
+            limits.unwrap().bytes
+        };
+        let none = podssh_relay::relay::UNLIMITED;
+        assert_eq!((bytes(false, None), bytes(false, Some("8"))), (none, 8 << 20));
+        assert_eq!((bytes(true, None), bytes(true, Some("8"))), (64 << 20, 8 << 20));
+        assert_eq!(bytes(true, Some("unlimited")), none);
+    }
+
     #[test]
     fn the_caps_of_open_connections_default_to_256_an_address_and_take_0_for_none() {
         let d = of(&ServeArgs::default()).unwrap().connections;
@@ -135,8 +157,6 @@ mod tests {
         assert_eq!(l.session, Duration::from_secs(24 * 3600));
         assert_eq!(l.bytes, 512 << 20);
         assert_eq!(l.connect, Duration::from_secs(30));
-        // Above the default is allowed (T-704).
-        assert!(l.bytes > Limits::default().bytes);
     }
 
     /// A flag, how it is set, two values that it takes and two it refuses.

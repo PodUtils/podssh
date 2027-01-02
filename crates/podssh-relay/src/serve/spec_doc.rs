@@ -14,7 +14,7 @@ use podssh_ws::http::request::Request;
 
 use super::reverse::outbox::BOUND;
 use super::reverse::pairs::LIFETIME_MS;
-use super::reverse::{OPEN_WAIT, SESSION_BYTES};
+use super::reverse::OPEN_WAIT;
 use super::{Config, Mint, CONTRACT};
 use crate::reverse::framing::{
     CLOSE_REASON_MAX_BYTES, CLOSE_REASON_MAX_CHARS, CONTROL_FRAME_MAX, NODE_FRAME_MAX_WIRE, NODE_PAYLOAD_MAX,
@@ -294,7 +294,7 @@ fn close_codes(out: &mut String) {
                  ({SESSION_ID_LEN}-byte id plus {NODE_PAYLOAD_MAX} payload). Always prefix the full id."
             ),
         ),
-        ("1009", "session byte cap", "operator", format!("One session exceeded {} MiB.", SESSION_BYTES >> 20)),
+        ("1009", "session byte cap", "operator", "One session exceeded `max_reverse_session_bytes`, and this relay has none.".into()),
         ("1009", "frame byte cap", "operator", format!("One frame exceeded {OPERATOR_PAYLOAD_MAX} payload bytes.")),
         ("1011", "relay backpressure", "either", format!("Over {} MiB queued for a slow receiver.", BOUND >> 20)),
         ("1011", "node offline", "operator", "Operator data with no node connected. Retry later.".into()),

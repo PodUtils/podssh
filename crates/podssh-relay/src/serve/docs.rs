@@ -132,6 +132,8 @@ pub fn relays(cfg: &Config, head: &Request) -> Value {
             "idle_timeout_ms": l.idle.as_millis() as u64,
             "max_session_ms": l.session.as_millis() as u64,
             "max_session_bytes": l.bytes,
+            // No cap, in the contract's number for it.
+            "max_reverse_session_bytes": 9_007_199_254_740_991_u64,
             "max_frame_bytes": podssh_ws::frame::FORWARD_MAX_FRAME,
             // The listener's open connections, 0 for no cap (T-748).
             "max_connections_per_address": l.connections.per_address,
@@ -347,7 +349,7 @@ mod tests {
             (&l["connect_timeout_ms"], &l["idle_timeout_ms"], &l["max_session_ms"]),
             (&json!(30000), &json!(86400000), &json!(604800000))
         );
-        assert_eq!((&l["max_session_bytes"], &l["max_frame_bytes"]), (&json!(67108864), &json!(262144)));
+        assert_eq!((&l["max_session_bytes"], &l["max_frame_bytes"]), (&json!(u64::MAX), &json!(262144)));
         assert_eq!(l["http"]["window_batches"], 8, "the HTTP road's limits beside the five (T-319)");
         assert_eq!(l["http"]["absent_ms"], 60_000);
         assert_eq!(doc["reverse"]["pair_once"], true, "pairs of one upgrade are offered (T-226)");

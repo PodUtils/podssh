@@ -192,7 +192,8 @@ pub const RELAY: &[&str] = &[
      resolve, or not to a public address, with one 403 that names no address. The cause is a line on stdout. \
      Its /llms-full.txt is the document of this deployment, made from its host, its flags and its roads. It \
      keeps the default relay's limits unless told: 24 hours with no payload (--idle SECONDS, 1 to 86400) and 7 days \
-     (--session-hours H, 1 to 168). Also 64 MiB a session (--max-session-mib M, 1 to 4096, or unlimited) and \
+     (--session-hours H, 1 to 168). A session has no cap of bytes (--max-session-mib M, 1 to 4096, or unlimited). With \
+     --quota it is 64 MiB, as a session can pass the budget of its key by that much. Also \
      30 s to dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive SECONDS, \
      1 to 3600). \
      /relays.json publishes the first four as they are, never the keepalive. Each limit ends one connection, a \

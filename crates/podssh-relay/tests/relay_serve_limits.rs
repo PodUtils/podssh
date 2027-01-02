@@ -83,3 +83,12 @@ async fn the_byte_cap_ends_a_session_that_carries_more_with_1009() {
     assert_eq!(close, (Some(1009), "session byte cap".to_string()));
     assert_eq!(got, 1 << 20, "the cap's bytes and not one more, of 8 MiB that the target sent");
 }
+
+/// With no flag a session carries as much as its target sends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_has_no_byte_cap_by_default() {
+    let port = target(68 << 20).await;
+    let (_role, client) = forward(port, Limits::default()).await;
+    let (got, close) = until_close(&client, Duration::from_secs(60)).await;
+    assert_eq!((got, close), (68 << 20, (Some(1000), "target closed".to_string())));
+}

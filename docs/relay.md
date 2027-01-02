@@ -749,7 +749,7 @@ What podssh does about it (T-253):
 | --- | --- |
 | Idle cut | 24 h with no **payload** since its version 2027-01-02; 180 s before it. The relay's keepalives do not reset it |
 | Session length | 7 days since its version 2027-01-02; 12 h before it, and for the split HTTP road, which also ends after 10 min with no request |
-| Session volume | None by default since its version 2026-12-25 (`max_session_bytes` of `/relays.json` is 9007199254740991); 64 MiB, both directions together, before it and where a relay publishes nothing |
+| Session volume | None by default since its version 2026-12-25 (`max_session_bytes` of `/relays.json` is 9007199254740991); 64 MiB, both directions together, before it and where a relay publishes nothing. podssh's own role has none since `v1.1.0-beta.7`, but with `--quota`: there 64 MiB bound by how much a key's open sessions can pass its budget |
 | Attempts with no token | 120 per minute per address (mint, pair, upgrades with no token) |
 | Targets | Public TCP only. The relay refuses RFC 1918, CGNAT, link-local, unique-local, multicast and documentation ranges, internal suffixes, and names that resolve to private addresses. podssh's relay role refuses the clouds' metadata addresses too (Azure's `168.63.129.16` beside the link-local `169.254.169.254`, T-721), and a node's exit applies the same check. It refuses Cloudflare ranges on the direct road, and port 25 (the contract says "on the direct road"; `/relays.json` says "on every road", 2026-10-08). podssh's relay role dials the private ranges of its `--routes` too, or each address with `--allow-private` (T-635). |
 
@@ -846,7 +846,7 @@ is not a number as `0`, with no message.
   | --- | --- |
   | `1000` | `target closed`; `client half-closed, target idle for 24h`; `client gone, target idle for 15s`; `client closed before the target was dialed` |
   | `1001` | `idle timeout` (180 s with no payload; 24 h since 2027-01-02); `session time cap` (12 h; 7 days since 2027-01-02) |
-  | `1009` | `session byte cap` (64 MiB, **both directions together**); `frame larger than 262144 bytes` |
+  | `1009` | `session byte cap` (`max_session_bytes`, **both directions together**); `frame larger than 262144 bytes` |
   | `1011` | `connect failed: ...`; `target closed before sending anything`; `wrong target banner ...`; `client send failed: ...`; `write failed: ...`; `client error` |
   | `1013` | `client receive backlog`; `target write backlog` (2 MiB queued) |
 
@@ -1730,7 +1730,7 @@ serial form, one, is its fallback. The default relay serves none of it
 - A refusal of the role names its reason in `X-Refuse` (GitHub #221, the
   invariants 6 to 10): `full` (`503`), `unknown session` (`404`), `not
   allowed` (`403`: the token, its budget, the policy). The limits are
-  the forward road's: 24 h with no payload, 7 days, 64 MiB both ways; and a
+  the forward road's: 24 h with no payload, 7 days, `--max-session-mib`; and a
   session with no request for 60 s ends with `1001 client gone`.
 - A connection carries one request after another while its client keeps
   it, and a request of another path that comes on it goes to the role's
@@ -1828,7 +1828,7 @@ a target that speaks none, as a node is for its TARGET
 - the layer's secret never crosses the role: each resume proves it with
   the nonces of its own link, and the path names the target alone;
 - each link keeps the limits of a session (24 h with no payload, 7 days,
-  64 MiB); the layer's heartbeat is payload, and the client moves the
+  `--max-session-mib`); the layer's heartbeat is payload, and the client moves the
   session to a new link at 48 MiB or 11 h (T-155);
 - the sessions hold 256 MiB of replay buffers at most, 4 MiB each
   (`--resume-budget MIB`, from 4 to 16384, or 0 for none, which offers no
@@ -2025,7 +2025,7 @@ name, to the node of PAIR, a pair of the role's
   (`crates/podssh-relay/src/serve/reverse/publish.rs`). After the visitor's
   end of its input, the node's bytes still go to it until the node ends the
   session or is silent for 15 s, as the forward road keeps a target's
-  (T-671). The contract's bounds hold: 64 MiB a session, and 1 MiB for a
+  (T-671). The contract's bounds hold: no cap of a session, and 1 MiB for a
   visitor that reads more slowly than its node sends (`1011 relay
   backpressure`), as for an operator of a node with `--plain`; a site that
   serves large files to slow visitors is better published by the quick

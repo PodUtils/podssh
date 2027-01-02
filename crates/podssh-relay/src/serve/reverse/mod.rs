@@ -73,8 +73,6 @@ pub const STOP_GRACE: Duration = Duration::from_secs(1);
 /// node on a slow road takes its time; the main relay waited 15 s until its
 /// version 2027-01-02.
 pub const OPEN_WAIT: Duration = Duration::from_secs(60);
-/// The contract's cap of one session, both ways together.
-pub const SESSION_BYTES: u64 = 64 << 20;
 /// The sessions of one node, as `hello` says them.
 pub const MAX_SESSIONS: usize = 64;
 /// The largest body of `/v1/pair` and `/v1/stop`, which the contract sends

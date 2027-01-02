@@ -34,6 +34,16 @@ pub fn reserve(room: usize, keys: usize) -> usize {
 }
 
 impl Pairs {
+    /// The same pairs, whose sessions end at `bytes`: a test's.
+    pub fn capped(mut self, bytes: u64) -> Pairs {
+        self.cap = Some(bytes);
+        self
+    }
+
+    pub(super) fn session_bytes(&self) -> u64 {
+        self.cap.unwrap_or(crate::relay::UNLIMITED)
+    }
+
     /// The same pairs in a table of `room` places in the place of
     /// [`MAX_PAIRS`]: a test's small table.
     pub fn with_room(mut self, room: usize) -> Pairs {

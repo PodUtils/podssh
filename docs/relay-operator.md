@@ -320,7 +320,7 @@ its client; this deployment serves them once its contract has them.
     change: `--relay-host` names it. It needs:
     - the forward road: `/connect/<host>/<port>`, the token header,
       `/v1/mint`, an empty frame each 25 s, the limits (24 h idle, 7 days,
-      64 MiB, frames of 262144 bytes), the close codes that
+      no cap of bytes, frames of 262144 bytes), the close codes that
       [relay.md](relay.md) gives ("Errors and close codes"), and `/health`
       with the service name `tcp-ssh-relay`, which `podssh doctor` checks;
     - the reverse road: `/v1/pair`, `/v1/node/<name>`,

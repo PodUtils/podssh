@@ -1,8 +1,8 @@
 //! The node's journal line for a session that the relay closed at its byte
 //! cap (T-701, GitHub #167), against podssh's relay role: podssh's own node
 //! (`reverse::run`) behind a pair of the role, and an operator whose echoed
-//! session carries more than the contract's 64 MiB, both ways together. The
-//! role ends it with `close {id, reason: "session byte cap"}`, and the node's
+//! session carries more than the cap of the test's pairs, 8 MiB both ways
+//! together; a role has none of itself. It ends it with `close {id, reason: "session byte cap"}`, and the node's
 //! writer says one line of it where the budget's lines go
 //! (`session::budget::tell`, the node's stderr): the first 8 characters of the
 //! session's id and the reason. A session that ends by its operator's end of
@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::{self, operator, Exit, Handler, NodeConfig, Opening, OperatorConfig, OperatorLimits};
 use podssh_relay::reverse::{Outcome, SessionId, Wire};
+use podssh_relay::serve::{reverse::Pairs, Mint};
 use podssh_ws::{ProxyChoice, Trust};
 use role_harness::{Role, LIMIT};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
@@ -130,7 +131,7 @@ async fn a_session_that_the_role_closes_at_its_byte_cap_is_named_in_the_nodes_jo
     let kept = lines.clone();
     // One test in this binary, so the first call is the one that holds.
     podssh_relay::session::budget::tell(move |line| kept.lock().unwrap().push(line.to_string()));
-    let role = Role::start().await;
+    let role = Role::with_pairs(Mint::Anyone, Pairs::default().capped(8 << 20)).await;
     let pair = role.pair();
     let (name, token) = (pair.name.clone(), pair.connect_token().to_string());
     let (stop, stopped) = oneshot::channel();
@@ -142,8 +143,8 @@ async fn a_session_that_the_role_closes_at_its_byte_cap_is_named_in_the_nodes_jo
         // Let the node's writer take the close of that session, if it said one.
         tokio::time::sleep(Duration::from_millis(500)).await;
         let before = lines.lock().unwrap().clone();
-        // 34 MiB up and the same back: 68 MiB, both ways together.
-        let capped = operate(&role, &name, &token, 34 * MIB).await;
+        // 5 MiB up and the same back: 10 MiB, both ways together.
+        let capped = operate(&role, &name, &token, 5 * MIB).await;
         until_lines(&lines, 1).await;
         let _ = stop.send(());
         (before, capped)
@@ -161,4 +162,22 @@ async fn a_session_that_the_role_closes_at_its_byte_cap_is_named_in_the_nodes_jo
     let line = &said[0];
     let id = line.strip_prefix("the relay closed session ").and_then(|rest| rest.strip_suffix("...: session byte cap"));
     assert!(id.is_some_and(|id| id.len() == 8), "the first 8 characters of the id and the reason: {line:?}");
+}
+
+/// With no cap of a test's, a session of a pair carries on past 64 MiB.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_of_a_pair_has_no_byte_cap() {
+    let role = Role::start().await;
+    let pair = role.pair();
+    let (name, token) = (pair.name.clone(), pair.connect_token().to_string());
+    let (stop, stopped) = oneshot::channel();
+    let test = async {
+        role.until_said("reverse node").await;
+        let ended = operate(&role, &name, &token, 34 * MIB).await;
+        let _ = stop.send(());
+        ended
+    };
+    let ((outcome, got), _) =
+        tokio::time::timeout(4 * LIMIT, async { tokio::join!(test, node(pair, stopped)) }).await.expect("in time");
+    assert!(outcome.is_success() && got == 34 * MIB, "{outcome:?}, {got} bytes came back");
 }
