@@ -21,7 +21,7 @@ use super::frame::{self, Ended, Exec, Kind, Op, Why};
 use super::{outcome, runtime, MuxArgs, NO_RUNTIME};
 use crate::exitmap::sysexits::EX_CANTCREAT;
 use podssh_ssh::terminal::Size;
-use term::{stdin_reader, Keys, Screen, Stop};
+use term::{stdin_reader, Keys, Screen, Stop, CHUNK};
 #[cfg(unix)]
 pub(super) use term::{wanted, NO_TERMINAL};
 
@@ -320,7 +320,6 @@ pub(crate) async fn machine(
     let drain = async {
         while let Some(event) = events.recv().await {
             let (data, err) = match event {
-                Event::Said(_) => continue,
                 Event::Stdout(d) => (d, false),
                 Event::Stderr(d) => (d, true),
                 Event::Done(end) => {
@@ -342,6 +341,8 @@ pub(crate) async fn machine(
                     }
                     return Ok(code);
                 }
+                // Lines of podssh's own, and a terminal's, which it has not.
+                _ => continue,
             };
             facts::output(data.len(), err);
             let _ = sink.send((data, err)).await;

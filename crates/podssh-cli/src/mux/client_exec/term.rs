@@ -134,7 +134,6 @@ pub(super) struct Keys {
 
 impl Keys {
     /// Those of a command with no terminal.
-    #[cfg(test)]
     pub(super) fn none() -> Keys {
         Keys { pty: None, gate: None, escapes: None, resize: None, signals: None, local: false }
     }
