@@ -53,13 +53,13 @@ fn a_fault_in_a_thread_ends_each_command() {
 fn a_fault_in_a_thread_does_not_end_the_machines() {
     let Some(mut lab) = Lab::new(2) else { return };
     lab.env.push((PLANTED.into(), "1".into()));
-    // The guard is a command like each other: it dies of its own planted
-    // fault, so the process of the machines is started alone.
-    std::fs::write(lab.home.stopped(), "").unwrap();
     let mut run = lab.command(&["run"]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     wait("the machines are up", Duration::from_secs(20), || {
         (lab.log().matches(": connected").count() == 2).then_some(())
     });
+    // The guard is a command like each other: it would die of its own planted
+    // fault, so the process of the machines starts none.
+    std::fs::write(lab.home.stopped(), "").unwrap();
     let ran = runtime().block_on(exec(&lab.home, "m1", "sleep 3; echo whole")).unwrap();
     assert_eq!(ran.out, "whole");
     assert!(lab.log().contains("a fault of the program at"), "{}", lab.log());
