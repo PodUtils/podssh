@@ -360,18 +360,10 @@ step_mux() {
 step_relay() {
     run "Python, openssl and OpenSSH, for the relay role and its stand-in" retry3 apk add --no-cache \
         bash coreutils curl tmux python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
-    # mux_home_kit includes live_harness/sshd.rs by path. Only skip targets
-    # run explicitly with their tools in mux or m6.
-    set --
-    for _file in crates/podssh-cli/tests/*.rs; do
-        grep -qE 'mod (throughput_harness|live_harness|mux_home_kit);|#\[path = "live_harness/' "$_file" || continue
-        _name=${_file##*/}
-        _name=${_name%.rs}
-        case " $MUX_TESTS net_issuer m6_exit " in
-            *" $_name "*) continue ;;
-        esac
-        set -- "$@" --test "$_name"
-    done
+    # shellcheck disable=SC2086  # target names from this file
+    _names=$(sh scripts/relay-tests.sh $MUX_TESTS net_issuer m6_exit) || { failed=1; return 1; }
+    # shellcheck disable=SC2086
+    set -- $(printf -- '--test %s ' $_names)
     tests "nodes, nets and sessions through the relay role, its stand-in or an sshd: tests" \
         env PODSSH_TEST_RELAY=need PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli "$@"
 }
