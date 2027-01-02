@@ -7017,7 +7017,7 @@ From the gap list of ToolKit's wrappers: under the name `ssh`, a name of a mux h
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 

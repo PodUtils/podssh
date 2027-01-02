@@ -108,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1389 entries: 90 open, 33 partial, 26 blocked, 1240 done.
+`TODO/INDEX.md` holds 1389 entries: 87 open, 33 partial, 26 blocked, 1243 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -157,7 +157,7 @@ Behind it:
    the weight for 60 machines (T-1339, T-1330, T-1368), then T-1366 and T-1367.
 
 **The rest of the warm SSH** (GitHub #461 to #463, and dot-bridge's needs), beside that order by priority: T-1300 (partial: a file of
-ssh_config names a program), T-1305, T-1306, T-1354 (the burst and the first login), T-1355 to T-1357, T-1307, T-1308, T-1310,
+ssh_config names a program), T-1305, T-1306, T-1354 (the burst and the first login), T-1356, T-1357, T-1307, T-1308, T-1310,
 T-1299 (after its security review), T-1332 to T-1339, T-1342, T-1369, T-1370, and the other entries of 2026-12-29 (T-1388 to T-1391, T-1394 to T-1409 and T-1411) by
 their priority.
 

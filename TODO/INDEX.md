@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1389 entries: 90 open, 33 partial, 26 blocked, 1240 done.**
+**1389 entries: 87 open, 33 partial, 26 blocked, 1243 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
-| P1 | 14 | 9 | 6 | 191 | 220 |
-| P2 | 51 | 21 | 9 | 484 | 565 |
+| P1 | 12 | 9 | 6 | 193 | 220 |
+| P2 | 50 | 21 | 9 | 485 | 565 |
 | P3 | 25 | 3 | 11 | 557 | 596 |
-| **All** | 90 | 33 | 26 | 1240 | 1389 |
+| **All** | 87 | 33 | 26 | 1243 | 1389 |
 
 ## Entries
 
@@ -1361,7 +1361,7 @@ repository and CI).
 | [T-1352](multi.md) | P1 | L | M10 | feature | partial | `mux exec -t` is refused in a home |
 | [T-1353](multi.md) | P1 | M | M10 | feature | open | A machine with several ways tries the next one only after three failures |
 | [T-1354](multi.md) | P2 | M | M10 | defect | open | The first burst of commands and the first login of a mux are slower than they need to be |
-| [T-1355](multi.md) | P2 | S | M10 | defect | open | A mux and its dial program keep each variable of the program that started them |
+| [T-1355](multi.md) | P2 | S | M10 | defect | done | A mux and its dial program keep each variable of the program that started them |
 | [T-1356](multi.md) | P3 | S | M10 | feature | open | A mux is not found in the list of processes by the name podssh |
 | [T-1357](multi.md) | P2 | M | M10 | measurement | open | Three loads that ended another program's sessions are not in podssh's tests |
 | [T-1358](roads.md) | P2 | L | M10 | feature | blocked | The client of podportal is not in podssh |
@@ -1370,7 +1370,7 @@ repository and CI).
 | [T-1361](multi.md) | P2 | S | M10 | measurement | open | Two versions of podssh and several profiles on one PC are not tested side by side |
 | [T-1362](multi.md) | P2 | M | M10 | defect | open | An update cannot replace the files that a dial program of a running mux holds |
 | [T-1363](multi.md) | P1 | M | M10 | feature | done | A mux does not end by itself after its last user is gone |
-| [T-1364](multi.md) | P1 | M | M10 | feature | open | Most failures of the mux give no word, code and `sent` in one line that a program reads |
+| [T-1364](multi.md) | P1 | M | M10 | feature | done | Most failures of the mux give no word, code and `sent` in one line that a program reads |
 | [T-1365](multi.md) | P2 | S | M10 | feature | open | Two dial programs with one credential can run at once |
 | [T-1366](multi.md) | P2 | M | M10 | measurement | open | `rsync`, VS Code Remote and JetBrains through the `Host` block are not tested |
 | [T-1367](multi.md) | P2 | S | M10 | measurement | open | A proxy with a password and a company's certificate are not tested through a mux |
@@ -1433,7 +1433,7 @@ repository and CI).
 | [T-1424](release.md) | P2 | S | M10 | chore | done | Two files of a release are not in `SHA256SUMS` |
 | [T-1425](copy.md) | P1 | L | M10 | feature | partial | A copy between two far hosts goes through a local temporary file, and takes no folder |
 | [T-1426](multi.md) | P2 | S | M10 | feature | done | A program reads the internal files of a home to learn which processes and which settings run |
-| [T-1427](cli.md) | P1 | M | M10 | feature | open | No one document gives the capabilities, the JSON versions and the exit codes of this podssh |
+| [T-1427](cli.md) | P1 | M | M10 | feature | done | No one document gives the capabilities, the JSON versions and the exit codes of this podssh |
 | [T-1428](multi.md) | P2 | M | M10 | feature | done | A mux has no end of its right: after a lease ended it still takes commands |
 | [T-1429](multi.md) | P2 | M | M10 | feature | open | An exec road cannot say which way it took, at which phase it failed, and whether to try again |
 | [T-1430](multi.md) | P2 | S | M10 | feature | open | A mux has no -W, so a jump through a warm machine needs a second login |

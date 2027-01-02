@@ -6963,7 +6963,7 @@ Measured before this entry, 145 ms each way (`docs/STATUS.md`): 306 ms, 1.45 s a
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7209,7 +7209,7 @@ podssh does not know the birth of a process there.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
