@@ -90,7 +90,7 @@ mod tests {
         let retired = move || {
             count.fetch_add(1, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(50));
-            Ok((None, None))
+            Ok((None, None, None))
         };
         let gate = super::super::Gate::for_owner(tokio::sync::watch::channel(true).0, Some(Arc::new(retired)));
         let got = futures_util::future::join_all((0..400).map(|_| gate.permission())).await;
