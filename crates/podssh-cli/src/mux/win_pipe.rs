@@ -46,6 +46,10 @@ pub(crate) struct OwnerOnly {
     descriptor: Box<SECURITY_DESCRIPTOR>,
 }
 
+// SAFETY: its pointers go into its own heap buffers alone, which move with it
+// and which no thread has a part in.
+unsafe impl Send for OwnerOnly {}
+
 impl OwnerOnly {
     pub(crate) fn new() -> io::Result<OwnerOnly> {
         // SAFETY: the pseudo-handle of this process needs no closing.
