@@ -59,10 +59,27 @@ pub(crate) async fn submit(
     let name = list::dir_name(now_ms(), &id);
     let slots = slots.map_or_else(|| "-".to_string(), |n| n.to_string());
     let kind = if plain { "plain" } else { "tmux" };
-    let lines = far::lines(handle, host, &["submit", name.as_str(), slots.as_str(), command, kind]).await?;
-    let first = first_line(host, &lines)?;
-    if first != format!("queued {id}") {
-        return Err(unexpected(host, first));
+    let lines = far::lines(
+        handle,
+        host,
+        &[
+            "submit",
+            name.as_str(),
+            slots.as_str(),
+            command,
+            kind,
+            "once",
+            "combined",
+            &format!("{:032x}", rand::random::<u128>()),
+        ],
+    )
+    .await;
+    let first = lines.as_ref().ok().and_then(|lines| lines.first());
+    if first != Some(&format!("queued {id}")) {
+        if let Some(reason) = first.and_then(|line| far::refusal(host, line)) {
+            return Err(reason);
+        }
+        return Err(format!("submit outcome unknown for job {id}; inspect it with job status {host} {id}"));
     }
     Ok(id)
 }

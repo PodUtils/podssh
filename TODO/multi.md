@@ -6420,6 +6420,10 @@ Cut the connection for 45 s while a command prints for 90 s: all output arrives 
 Restart the machine in the middle: the answer is "gone", not silence. Both against a stock sshd with PID 1 that reaps
 nothing. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+Detached jobs support separate streams with --split and byte cursors per stream. Foreground input and reboot detection remain open.
+
 # T-1306: Long jobs cannot all be started, listed, read and stopped in a form a program reads
 
 **Source:** dot-bridge's needs, 2026-12-25 (S14), no issue
@@ -6452,6 +6456,10 @@ call says if anything still runs or writes. T-1305 holds the separate streams.
 
 On a host with no tmux, start, list, log, wait and stop work with no flag beyond the job's own, each with a JSON
 object that a test reads. Run with `cargo test -p podssh-cli`.
+
+## Done
+
+Start, status, activity and stop have machine replies. Wait JSON and automatic fallback from tmux remain open.
 
 # T-1308: `each` has no time limit for a host or for the whole run, and no input
 

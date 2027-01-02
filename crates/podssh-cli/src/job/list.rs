@@ -85,6 +85,53 @@ pub fn json(host: &str, jobs: &[Job]) -> serde_json::Value {
     serde_json::json!({ "host": host, "jobs": jobs })
 }
 
+pub fn processes(fields: &[&str]) -> Option<serde_json::Value> {
+    let [coverage, found, ended, unreadable] = fields else { return None };
+    let pids = |words: &str| words.split_whitespace().map(|s| s.parse::<u32>().ok()).collect::<Option<Vec<_>>>();
+    let found = found
+        .split_whitespace()
+        .map(|pair| {
+            let (pid, ticks) = pair.split_once(':')?;
+            Some(serde_json::json!({"pid":pid.parse::<u32>().ok()?, "start_ticks":ticks.parse::<u64>().ok()?}))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(serde_json::json!({
+        "coverage": coverage, "found": found, "ended": pids(ended)?, "unreadable": pids(unreadable)?,
+        "limit": "a process can clear its environment"
+    }))
+}
+
+/// Decode pairs together so a truncated metadata row can never describe the next job.
+pub fn details(lines: &[String]) -> Option<Vec<serde_json::Value>> {
+    let (end, rows) = lines.split_last()?;
+    let (pairs, remainder) = rows.as_chunks::<2>();
+    if end != "end" || !remainder.is_empty() {
+        return None;
+    }
+    let mut result = Vec::new();
+    for [metadata, row] in pairs {
+        let meta: Vec<_> = metadata.split('\t').collect();
+        if meta.len() != 13 || meta[0] != "meta" {
+            return None;
+        }
+        let number = |n: usize| match meta[n].trim() {
+            "-" => Some(None),
+            word => word.parse::<u64>().ok().map(Some),
+        };
+        let job = parse_line(row)?;
+        result.push(serde_json::json!({
+            "id": job.id, "command": job.command, "started_ms": job.started_ms,
+            "processes": processes(&meta[9..])?, "lost_bytes": number(8)?, "started_s": number(7)?, "state": job.state, "status": job.status, "pid": number(1)?,
+            "pid_start_ticks": number(2)?, "ended_s": number(3)?, "bytes": number(4)?.or_else(|| number(5)??.checked_add(number(6)??)),
+            "stdout_bytes": number(5)?, "stderr_bytes": number(6)?,
+            // POSIX wait loses the distinction. kill -l only decodes the same number.
+            "exit_code": job.status.filter(|s| *s <= 128),
+            "signal": job.status.filter(|s| *s > 128).map(|_| "maybe"),
+        }));
+    }
+    Some(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

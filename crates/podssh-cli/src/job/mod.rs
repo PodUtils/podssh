@@ -21,7 +21,7 @@
 //! go to files of a private directory, so that they outlive the job too.
 //!
 //! **With `--no-tmux`, the user's choice** (T-481), a runner under nohup
-//! holds the job: it is the command's parent, and alone signals it, when a
+//! holds the job: it is the command's parent, and signals its group, when a
 //! file of `stop` asks; no call signals a process ID read from a file.
 //!
 //! **Exit codes are those of `podssh ssh`**: 64 a usage error and 78 a
@@ -35,7 +35,9 @@ pub mod events;
 pub mod far;
 pub mod fetch;
 pub mod follow;
+pub mod launch;
 pub mod list;
+mod machine;
 pub mod notify;
 pub mod queue;
 
@@ -69,6 +71,13 @@ pub(crate) fn plan(host: &str, args: &SshArgs, env: &Env) -> Result<Resolved, Re
 /// Run `podssh job`; the process exit code. The answers go to `out`: an ID,
 /// the list, a job's output; podssh's own words go to stderr.
 pub fn run_job(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.json {
+        return machine::run(args, out, err);
+    }
+    run(args, out, err)
+}
+
+fn run(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut action = match action(args) {
         Ok(action) => action,
         Err(why) => return Refusal::usage(why).report("job", err),
@@ -183,9 +192,10 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
             let dir = PathBuf::from(dir.clone().unwrap_or_else(|| format!("podssh-job-{id}")));
             fetch::fetch(resolved, host, id, &dir, files.as_deref(), log).await
         }
-        Action::Follow { id, from_end, jsonl, timeout } => {
+        Action::Follow { id, stream, since, from_end, jsonl, timeout } => {
             let mut sink = follow::Sink::new(&mut *out, *jsonl);
-            let mut place = follow::Place { from: (!*from_end).then_some(0), state: None };
+            sink.cursor = *since;
+            let mut place = follow::Place { stream, from: since.or((!*from_end).then_some(0)), state: None };
             let followed = follow::follow(resolved, host, id, &mut sink, &mut place, log);
             let Some(limit) = timeout else { return followed.await };
             // The follow is dropped at the limit, and its sink says the end.
@@ -310,29 +320,53 @@ pub(crate) fn unexpected(host: &str, line: &str) -> String {
 /// One call on one connection: `start`, `list`, `log` or `stop`.
 async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &mut dyn Write) -> Result<(), String> {
     match action {
-        Action::Start { command, plain } => {
-            let id = new_id();
-            let name = list::dir_name(now_ms(), &id);
-            let kind = if *plain { "plain" } else { "tmux" };
-            let lines = far::lines(handle, host, &["start", name.as_str(), "-", command.as_str(), kind]).await?;
-            let first = first_line(host, &lines)?;
-            if first != format!("started {id}") {
-                return Err(unexpected(host, first));
-            }
-            said_id(out, &id, &format!("job {id} runs on {host}"));
-            log.verbose(&format!("job {id} runs on {host}: {command}"));
-            Ok(())
+        Action::Start { command, plain, request_id, json, options } => {
+            machine::start(handle, host, command, (*plain, options), request_id.as_deref(), *json, out).await
         }
-        Action::List { json } => {
+        Action::List { json: true } | Action::Activity | Action::Status(_) => {
+            let id = match action {
+                Action::Status(id) => Some(id.as_str()),
+                _ => None,
+            };
+            let lines = far::lines(handle, host, &["details", id.unwrap_or("")]).await?;
+            first_line(host, &lines)?;
+            let jobs = list::details(&lines).ok_or_else(|| format!("{host}: incomplete job metadata"))?;
+            let value = if let Some(id) = id {
+                let job = jobs.first().ok_or_else(|| format!("{host} has no job {id}"))?;
+                serde_json::json!({"schema": 1, "job": job})
+            } else if matches!(action, Action::Activity) {
+                let busy = jobs.iter().any(|job| {
+                    matches!(job["state"].as_str(), Some("running" | "queued"))
+                        || job["processes"]["found"].as_array().is_some_and(|p| !p.is_empty())
+                });
+                serde_json::json!({"schema": 1, "jobs": jobs, "activity": if busy { "busy" } else { "unknown" }})
+            } else {
+                serde_json::json!({"schema": 1, "host": host, "jobs": jobs})
+            };
+            writeln!(out, "{value}").map_err(|e| e.to_string())
+        }
+        Action::List { json: false } => {
             let lines = far::lines(handle, host, &["list"]).await?;
             first_line(host, &lines)?;
             let jobs = list::parse(&lines).ok_or_else(|| format!("{host}: the list of its jobs came cut"))?;
-            let text = if *json { format!("{}\n", list::json(host, &jobs)) } else { list::text(&jobs) };
+            let text = list::text(&jobs);
             let _ = out.write_all(text.as_bytes());
             Ok(())
         }
-        Action::Log(id) => {
-            match far::stream(handle, host, &["log", id.as_str()], "out", out, false, &mut None).await? {
+        Action::Log(id, stream, Some(since), limit) => {
+            let mut sink = follow::Sink::new(out, false);
+            sink.cursor = Some(*since);
+            let offset = since.to_string();
+            let cap = limit.map_or_else(String::new, |n| n.to_string());
+            let words = ["page", id.as_str(), *stream, &offset, &cap];
+            match far::stream(handle, host, &words, "out", &mut sink, true, &mut None).await? {
+                far::Streamed::Out => sink.checkpoint().map_err(|e| e.to_string()),
+                far::Streamed::Other(line) => Err(far::refusal(host, &line).unwrap_or_else(|| unexpected(host, &line))),
+            }
+        }
+        Action::Log(id, stream, None, _) => {
+            let mut sink = follow::Sink::new(out, false);
+            match far::stream(handle, host, &["log", id.as_str(), stream], "out", &mut sink, false, &mut None).await? {
                 far::Streamed::Out => Ok(()),
                 far::Streamed::Other(line) => {
                     if let Some(why) = far::refusal(host, &line) {
@@ -344,11 +378,27 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
                 }
             }
         }
-        Action::Stop(id) => {
+        Action::Stop(id, json) => {
             let lines = far::lines(handle, host, &["stop", id.as_str()]).await?;
             let first = first_line(host, &lines)?;
-            log.info(&stop_said(id, host, first)?);
-            Ok(())
+            let processes = lines.get(1).and_then(|row| list::processes(&row.split('\t').skip(1).collect::<Vec<_>>()));
+            let message = stop_said(id, host, first);
+            if !*json {
+                if let Some(info) = processes {
+                    log.info(&format!("processes: {info}"));
+                }
+                log.info(&message?);
+                return Ok(());
+            }
+            {
+                let outcome = first.split_whitespace().next();
+                let result = serde_json::json!({
+                    "schema": 1, "id": id, "outcome": outcome, "processes": processes,
+                    "descendants": if outcome == Some("removed") { "never_started" } else { "unknown" },
+                });
+                writeln!(out, "{result}").map_err(|e| e.to_string())?;
+            }
+            message.map(|_| ())
         }
         Action::Submit { .. }
         | Action::Wait { .. }

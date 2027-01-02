@@ -37,7 +37,8 @@ fn state_in(list: &str, id: &str) -> String {
 fn three_jobs_with_one_slot_run_one_at_a_time_and_the_last_gives_5() {
     let Some(far) = Far::with_tmux("queue") else { return };
     let submitted = Instant::now();
-    let ids = [submit(&far, "sleep 3; echo J"), submit(&far, "sleep 3; echo J"), submit(&far, "exit 5")];
+    let held = "while [ ! -f release ]; do sleep 1; done; sleep 3; echo J";
+    let ids = [submit(&far, held), submit(&far, held), submit(&far, "exit 5")];
     // The slot holds at each look until the last job ended, not only at the
     // first: a runner that ignores it is seen with two running, or ends the
     // three in the time of one.
@@ -49,6 +50,7 @@ fn three_jobs_with_one_slot_run_one_at_a_time_and_the_last_gives_5() {
         let count = |s: &str| states.iter().filter(|x| x.as_str() == s).count();
         assert!(count("running") <= 1, "one slot, and more jobs run: {list}");
         if count("running") == 1 && count("queued") == 2 {
+            std::fs::write(far.home.join("release"), []).unwrap();
             seen = true;
         }
         if count("done") == 3 || Instant::now() >= until {
@@ -83,11 +85,12 @@ fn three_jobs_with_one_slot_run_one_at_a_time_and_the_last_gives_5() {
 #[test]
 fn fetch_gets_the_files_of_a_pattern_and_waits_for_the_end() {
     let Some(far) = Far::with_tmux("fetch") else { return };
-    let id = far.start("sleep 2; mkdir -p made; echo F > made/f.txt; echo O");
+    let id = far.start("while [ ! -f release ]; do sleep 1; done; mkdir -p made; echo F > made/f.txt; echo O");
     // Not ended yet: its output is not whole, and fetch says so with 75.
     let (code, _, err) = far.job("fetch", &[id.as_str(), "--files", "made/*"]);
     assert_eq!(code, 75, "{err}");
     assert!(err.contains("podssh job wait"), "{err}");
+    std::fs::write(far.home.join("release"), []).unwrap();
     let (code, _, err) = far.job("wait", &[id.as_str()]);
     assert_eq!(code, 0, "{err}");
     let got = far.local.join("got");

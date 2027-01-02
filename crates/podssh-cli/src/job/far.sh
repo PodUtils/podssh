@@ -1,5 +1,5 @@
 # The far side of `podssh job` (T-193, T-197). podssh sends this POSIX sh
-# script with each call and keeps it as ~/.podssh/jobs/jobs.sh, where tmux
+# script with each call and keeps it as ~/.podssh/jobs/v2.jobs.sh, where tmux
 # runs it for each job and for the runner of the queue: nothing of podssh
 # runs on the host but this file, under sh, with tmux and the tools that it
 # probes. Each job is a directory beside it, named MILLIS-ID (the time of
@@ -10,10 +10,10 @@
 # runner lets run at once. A job with no tmux (T-481) is far_notmux.sh's,
 # which comes before this file in the script.
 #
-# sh jobs.sh MARKER ACTION ARG...: MARKER on a line, then the answer, which
+# sh v2.jobs.sh MARKER ACTION ARG...: MARKER on a line, then the answer, which
 # crates/podssh-cli/src/job/far.rs reads. A MARKER of - prints none: tmux
-# runs `jobs.sh - job NAME` for a job, and `jobs.sh - runner` for the queue;
-# nohup runs `jobs.sh - plain NAME lead|alone` and `jobs.sh - runner plain`.
+# runs `v2.jobs.sh - job NAME` for a job, and `v2.jobs.sh - runner` for the queue;
+# nohup runs `v2.jobs.sh - plain NAME lead|alone` and `v2.jobs.sh - runner plain`.
 
 m=$1
 a=$2
@@ -21,7 +21,7 @@ shift 2 || exit 64
 case $0 in
 */*) cd "${0%/*}" || exit 1 ;;
 esac
-q=$(pwd)
+q=$PWD
 [ "$m" = - ] || printf '%s\n' "$m"
 
 say() {
@@ -132,19 +132,9 @@ EOF
     return 1
 }
 
-# Start the job of directory $1 in tmux. Its command runs in sh, in the home
-# directory.
-intmux() {
-    if ! quotable || ! command -v tmux >/dev/null 2>&1; then
-        return 1
-    fi
-    printf 'running\n' >"$1/state" &&
-        tmux new-session -d -s "$(sess "$1")" "exec sh '$q/jobs.sh' - job '$1'" </dev/null
-}
-
 # Start the job of directory $1 as its kind asks: in tmux, or with no tmux.
 launch() {
-    if [ "$(kind_of "$1")" = plain ]; then
+    if [ "${2:-$(kind_of "$1")}" = plain ]; then
         loose "$1"
     else
         intmux "$1"
@@ -170,10 +160,10 @@ runner_up() {
     alive podssh-runner && return 0
     held && return 0
     if [ "$1" = plain ]; then
-        away sh "$q/jobs.sh" - runner plain
+        away "$(command -v setsid 2>/dev/null)" sh "$q/v2.jobs.sh" - runner plain
     else
         quotable && command -v tmux >/dev/null 2>&1 &&
-            tmux new-session -d -s podssh-runner "exec sh '$q/jobs.sh' - runner" </dev/null 2>/dev/null
+            tmux new-session -d -s podssh-runner "exec sh '$q/v2.jobs.sh' - runner" </dev/null 2>/dev/null
     fi
     return 0
 }
@@ -226,10 +216,16 @@ start | submit)
             exit 0
         }
     fi
+    layout=${6:-combined}
+    script=${8:-}
+    cap=${9:-}
+    [ -z "$cap" ] || rotation_tools
+    reserve_start "$1" "$2" "$3" "$kind" "${5:-once}"
     mkdir "$1" || {
         say "failed to make $q/$1"
         exit 0
     }
+    prepare_launch "$1" "$7" || { say "failed to prepare launch"; exit 0; }
     printf '%s\n' "$3" >"$1/cmd" || {
         rm -rf "$1"
         say "failed to write $q/$1/cmd"
@@ -241,7 +237,11 @@ start | submit)
         [ "$2" = - ] || printf '%s\n' "$2" >slots
         runner_up "$kind"
         say "queued ${1#*-}"
-    elif launch "$1"; then
+    elif launch "$1" "$kind"; then
+        if [ "${5:-}" = reserve ] && ! put "$receipt" accepted yes; then
+            say "uncertain ${1#*-}"
+            exit 0
+        fi
         say "started ${1#*-}"
     elif [ "$kind" = plain ]; then
         rm -rf "$1"
@@ -257,8 +257,11 @@ job)
     d=$q/$1
     c=$(cat "$d/cmd") || exit 1
     cd || exit 1
-    sh -c "$c" </dev/null >"$d/out" 2>&1
+    start_command
+    wait "$kid"
     s=$?
+    finish_logs
+    record_time ended
     printf '%s\n' "$s" >"$d/status.part" && mv -f "$d/status.part" "$d/status"
     printf 'done\n' >"$d/state"
     ;;
@@ -290,11 +293,13 @@ runner)
         sleep 1
     done
     ;;
-list)
+list | details)
     sessions
     waits=
     for d in *-*; do
         [ -f "$d/cmd" ] || continue
+        [ -z "${1:-}" ] || [ "${d#*-}" = "$1" ] || continue
+        [ "$a" != details ] || detail_row
         s=-
         [ -f "$d/status" ] && s=$(cat "$d/status")
         st=$(state_of "$d")
@@ -327,14 +332,28 @@ state)
         say "state $st $s"
     fi
     ;;
-log)
+page | log)
     d=$(dir_of "$1") || {
         say "no-job $1"
         exit 0
     }
-    if [ -f "$d/out" ]; then
+    select_log "${2:-out}"
+    if [ "$a" = page ]; then
+        need tail wc
+        check_offset "$3"
+        if [ -n "${4:-}" ]; then
+            need head
+            say "out $offset"
+            [ ! -f "$file" ] || tail -c "+$((offset - base + 1))" "$file" | head -c "$4"
+            exit $?
+        fi
+        say "out $offset"
+        [ ! -f "$file" ] || tail -c "+$((offset - base + 1))" "$file"
+        exit $?
+    fi
+    if [ -f "$file" ]; then
         say out
-        cat "$d/out"
+        cat "$file"
     else
         sessions
         say "no-out $(state_of "$d")"
@@ -352,11 +371,12 @@ follow)
         say "no-job $1"
         exit 0
     }
+    select_log "${3:-out}"
     need tail wc sleep cat rm
     n=$2
     if [ "$n" = end ]; then
         n=0
-        [ -f "$d/out" ] && n=$(size "$d/out")
+        [ -f "$file" ] && n=$((base + $(size "$file")))
     fi
     case $n in
     '' | *[!0-9]*)
@@ -364,15 +384,22 @@ follow)
         exit 0
         ;;
     esac
-    say "out $n"
+    check_offset "$n"
+    say "out $offset"
+    n=$((offset - base))
+    if [ -f "$d/cap" ]; then
+        tail -c "+$((n + 1))" "$file" || exit 1
+        [ -f "$d/status" ] || sleep 1
+        exit 0
+    fi
     p=$d/follow.$$
     t=0
-    while [ "$t" -lt 20 ]; do
+    while [ "$t" -lt "${4:-20}" ]; do
         ended=
         [ -f "$d/status" ] && ended=yes
         g=0
-        if [ -f "$d/out" ]; then
-            tail -c "+$((n + 1))" "$d/out" >"$p" 2>/dev/null
+        if [ -f "$file" ]; then
+            tail -c "+$((n + 1))" "$file" >"$p" 2>/dev/null
             g=$(size "$p")
             [ "$g" -eq 0 ] || cat "$p"
             n=$((n + g))
@@ -416,27 +443,31 @@ stop)
     # The session of this job only: = asks tmux for that exact name, where
     # a bare name would also match a longer one. What the job was before
     # the stop is said: one that had ended gives its status (T-978).
+    inspect_marks
+    [ "$(kind_of "$d")" = plain ] || sessions
     was=$(state_of "$d")
     st=$(cat "$d/status" 2>/dev/null)
     w=removed
     if [ "$(kind_of "$d")" = plain ]; then
-        # With no tmux (T-481), no signal from here: the file stop asks the
-        # runner, which alone signals the command, and the status is waited
+        # With no tmux (T-481), the file stop asks the runner to signal
+        # its command before we check for survivors. The status is waited
         # for. A job that still runs then keeps its directory.
         if [ ! -f "$d/status" ]; then
             : >"$d/stop"
             if [ "$(cat "$d/state" 2>/dev/null)" != queued ]; then
                 halt "$d" || {
                     say "stuck $1"
+                    marks_row
                     exit 0
                 }
                 w=lost
                 [ -f "$d/status" ] && w=stopped
             fi
         fi
-    elif command -v tmux >/dev/null 2>&1 && tmux kill-session -t "=$(sess "$d")" 2>/dev/null; then
-        w=stopped
+    elif [ "$was" = running ]; then
+        stop_tmux
     fi
+    stop_marks || { say "stuck $1"; marks_row; exit 0; }
     # A session that a job which ended left is no job that was stopped.
     if [ "$was" = done ]; then
         w=ended
@@ -452,6 +483,7 @@ stop)
     else
         say "$w $1"
     fi
+    marks_row
     ;;
 *)
     say "unknown $a"

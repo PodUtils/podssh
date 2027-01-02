@@ -13,11 +13,20 @@ fn args(words: &[&str], dashed: bool) -> JobArgs {
 #[test]
 fn each_action_is_read_from_its_words() {
     let start = action(&args(&["start", "web1", "sleep", "300"], true)).unwrap();
-    let want = Action::Start { command: "sleep 300".into(), plain: false };
+    let want = Action::Start {
+        options: super::launch::Options { script: "exec sleep 300".into(), ..Default::default() },
+        json: false,
+        request_id: None,
+        command: "sleep 300".into(),
+        plain: false,
+    };
     assert_eq!(start, want, "the words joined, as OpenSSH joins them");
     assert_eq!(action(&args(&["list", "web1"], false)), Ok(Action::List { json: false }));
-    assert_eq!(action(&args(&["log", "web1", "ABCD1234"], false)), Ok(Action::Log("abcd1234".into())));
-    assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into())));
+    assert_eq!(
+        action(&args(&["log", "web1", "ABCD1234"], false)),
+        Ok(Action::Log("abcd1234".into(), "out", None, None))
+    );
+    assert_eq!(action(&args(&["stop", "web1", "0123abcd"], false)), Ok(Action::Stop("0123abcd".into(), false)));
 }
 
 #[test]
@@ -71,7 +80,7 @@ fn a_flag_of_the_queue_is_refused_with_another_subcommand_or_a_bad_value() {
     };
     let why = with(&["list", "web1"], &|a| a.slots = Some("2".into()));
     assert!(why.contains("--slots goes with podssh job submit"), "{why}");
-    let why = with(&["stop", "web1", "abcd1234"], &|a| a.json = true);
+    let why = with(&["wait", "web1", "abcd1234"], &|a| a.json = true);
     assert!(why.contains("--json goes with podssh job list"), "{why}");
     // T-481: --no-tmux goes with the two that start a job.
     let why = with(&["list", "web1"], &|a| a.no_tmux = true);
@@ -94,7 +103,16 @@ fn a_flag_of_the_queue_is_refused_with_another_subcommand_or_a_bad_value() {
 fn no_tmux_makes_a_plain_start_or_submit() {
     let mut start = args(&["start", "web1", "make"], true);
     start.no_tmux = true;
-    assert_eq!(action(&start), Ok(Action::Start { command: "make".into(), plain: true }));
+    assert_eq!(
+        action(&start),
+        Ok(Action::Start {
+            options: Default::default(),
+            json: false,
+            request_id: None,
+            command: "make".into(),
+            plain: true
+        })
+    );
     let mut submit = args(&["submit", "web1", "make"], true);
     submit.no_tmux = true;
     assert_eq!(action(&submit), Ok(Action::Submit { command: "make".into(), slots: None, plain: true }));
@@ -107,13 +125,21 @@ fn no_tmux_makes_a_plain_start_or_submit() {
 fn log_follow_reads_its_flags_and_refuses_them_without_it() {
     let mut follow = args(&["log", "web1", "ABCD1234"], false);
     follow.follow = true;
-    let want = Action::Follow { id: "abcd1234".into(), from_end: false, jsonl: false, timeout: None };
+    let want = Action::Follow {
+        id: "abcd1234".into(),
+        stream: "out",
+        since: None,
+        from_end: false,
+        jsonl: false,
+        timeout: None,
+    };
     assert_eq!(action(&follow), Ok(want));
     follow.from_end = true;
     follow.jsonl = true;
     follow.timeout = Some("2s".into());
     let timeout = Some(Duration::from_secs(2));
-    let want = Action::Follow { id: "abcd1234".into(), from_end: true, jsonl: true, timeout };
+    let want =
+        Action::Follow { id: "abcd1234".into(), stream: "out", since: None, from_end: true, jsonl: true, timeout };
     assert_eq!(action(&follow), Ok(want));
     let refused = |set: &dyn Fn(&mut JobArgs)| {
         let mut a = args(&["log", "web1", "abcd1234"], false);

@@ -23,7 +23,11 @@
 #![cfg(unix)]
 
 mod cleanup;
+#[path = "job_harness/heartbeat.rs"]
+mod heartbeat;
 mod job_harness;
+#[path = "job_harness/ownership.rs"]
+mod ownership;
 mod ssh_harness;
 
 use std::os::unix::fs::PermissionsExt;
@@ -122,33 +126,6 @@ fn two_jobs_run_and_a_stop_of_one_leaves_the_other() {
     }
     let (_, list, _) = far.job("list", &[]);
     assert_eq!(list, "", "each job is removed");
-}
-
-#[test]
-fn with_no_tmux_start_exits_255_names_tmux_and_starts_nothing() {
-    // A PATH of the tools that the far script needs, sleep among them
-    // (T-481), and no tmux.
-    let bin = scratch("no-tmux-bin");
-    for tool in ["sh", "mkdir", "cat", "mv", "rm", "sleep"] {
-        let found = on_path(tool).unwrap_or_else(|| panic!("{tool} is on no PATH of this host"));
-        std::os::unix::fs::symlink(found, bin.join(tool)).unwrap();
-    }
-    let far = Far::new("no-tmux", bin.display().to_string(), None);
-    let (code, out, err) = far.job("start", &["--", "sleep", "300"]);
-    assert_eq!(code, 255, "{err}");
-    assert!(out.is_empty(), "{out}");
-    assert!(err.contains("has no tmux on PATH") && err.contains("starts none"), "{err}");
-    let jobs = far.home.join(".podssh/jobs");
-    let names: Vec<String> =
-        std::fs::read_dir(&jobs).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["jobs.sh"], "no job was made");
-    let mode = std::fs::metadata(&jobs).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o700, "the jobs' directory is the user's alone");
-    let (code, out, err) = far.job("list", &[]);
-    assert_eq!((code, out.as_str()), (0, ""), "{err}");
-    let (code, _, err) = far.job("log", &["00000000"]);
-    assert_eq!(code, 255, "{err}");
-    assert!(err.contains("has no job 00000000"), "{err}");
 }
 
 /// T-481: the far host has no tmux and a package manager, a stand-in that
@@ -462,4 +439,35 @@ fn a_blocked_job_is_told_by_the_protocol_alone_and_posts_its_hook() {
     assert!(states.iter().any(|s| s == "blocked"), "the stream goes on: {states:?}");
     assert!(err.contains("the notification to http://127.0.0.1:") && err.contains("failed"), "{err}");
     assert!(!err.contains("secret"), "no path of the URL: {err}");
+}
+
+#[test]
+fn separate_logs_keep_the_commands_status_and_both_streams() {
+    let mut tools = plain_tools(true);
+    tools.extend(["wc", "tail"]);
+    let bin = bin_of("split-bin", &tools, &[]);
+    let far = Far::new("split", bin.display().to_string(), None);
+    let (code, out, err) = far.job("start", &["--split", "--no-tmux", "--", "printf hello; printf error >&2; exit 23"]);
+    assert_eq!(code, 0, "{err}");
+    let id = out.trim().to_string();
+    assert_eq!(far.job("wait", &[&id, "--timeout", "20s"]).0, 23);
+    for (stream, want) in [("--stdout", "hello"), ("--stderr", "error")] {
+        let (code, data, err) = far.job("log", &[&id, stream]);
+        assert_eq!((code, data.as_str()), (0, want), "{err}");
+    }
+    for follow in [false, true] {
+        let mut words = vec![id.as_str(), "--stdout", "--since", "2"];
+        if follow {
+            words.push("--follow");
+        }
+        let (code, data, err) = far.job("log", &words);
+        assert_eq!(code, if follow { 23 } else { 0 }, "{err}");
+        let rows: Vec<serde_json::Value> = data.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+        assert_eq!(rows[0]["at"], 2);
+        assert_eq!(rows[0]["base64"], "bGxv");
+        assert_eq!(rows.last().unwrap()["next"], 5);
+    }
+    let (code, data, err) = far.job("log", &[&id]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(data, "stdout\nhello\nstderr\nerror");
 }

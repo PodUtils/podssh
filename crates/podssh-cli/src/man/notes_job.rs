@@ -2,6 +2,13 @@
 //! file stays short.
 
 pub const JOB: &[&str] = &[
+    "job start --log-max BYTES rotates two parts per stream using a pipe. lost_bytes counts evicted bytes across streams. A cursor behind the retained log gets a gap record with lost_bytes and next. job log --follow --jsonl gives heartbeat records while the job runs. job log --since OFFSET --limit BYTES bounds a single read. Continue with next from its cursor record.",
+    "JSON reason / code: accepted / 0, usage / 64, configuration / 78, output / 74, failed / 255, unknown / 255 (inspect the id before retrying).",
+    "job start --id ID accepts eight hex digits. A private receipt survives stop. A replay of the same command and runner returns the accepted id, and a different request using that id fails. Preserve the remote request directory for as long as retry is possible. With --json, start returns schema, id, reason, code and replay (true for a previous acceptance). An uncertain send returns unknown and id. Query job status or retry the same id. Recognized JSON calls return reason and code on failure.",
+    "job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), started_s and ended_s (remote epoch seconds at launch and finish), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. Above 128 the shell wait status can be ambiguous. signal is then maybe and exit_code is null. For example both exit 143 and signal 15 give status 143. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.",
+    "job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with a grep that supports NUL-delimited records, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.",
+    "job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.",
+    "job start passes one string to sh. Multiple words are literal by default, including pipes and wildcards. Use --argv for a single program or --shell to join words for sh. --cwd selects the directory and --env accepts a name and value joined by an equals sign and can be repeated. Request receipts keep these values, so avoid secrets. job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.",
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \
      and prints the ID on stdout: 8 hex digits. When stdout cannot take it, start and submit exit 74; the line names \
      the job, its ID and its host. The job runs on after the connection ends. The command runs in sh, \
@@ -10,7 +17,7 @@ pub const JOB: &[&str] = &[
      with --direct, or as a node: node://[user@]NAME or a name of the net, whose TARGET has sh (an sshd, or podssh \
      serve), or the node of an iroh: or derp: ticket.",
     "Nothing of podssh runs on the host but a POSIX sh script, which each call sends and keeps as \
-     ~/.podssh/jobs/jobs.sh. Each job is a directory beside it, of mode 0700, with its command, its state, its \
+     ~/.podssh/jobs/v2.jobs.sh. Each job is a directory beside it, of mode 0700, with its command, its state, its \
      output and its exit status. tmux is probed, never assumed: with no tmux on PATH, start and submit exit 255, \
      name it, and start nothing. The refusal names the command that would install it, from the first package manager \
      on the host's PATH. It looks for apk, apt-get, dnf, yum, zypper, pacman, brew or pkg. The command has sudo \
@@ -18,13 +25,12 @@ pub const JOB: &[&str] = &[
      command. ssh --persist says the same.",
     "--no-tmux, the user's choice and never the default, runs a job of start or submit with no tmux. It is for a \
      host that has none and cannot get it: a runner of the far script, under nohup and in a session of its own where \
-     setsid is there, is the parent of the command. stop writes a file that asks the runner, which alone signals its \
+     setsid is there, is the parent of the command. stop writes a file that asks the runner, which signals its \
      own command: TERM to its process group where setsid made it the leader of one (on Linux, as /proc shows it), \
      else to the command alone. KILL follows 10 s later; no call signals a process ID read from a file, which the \
      system may have given to another process. stop waits 15 s for the end, and a job that still runs keeps its \
      directory (255). Such a job ends with the login where systemd's KillUserProcesses is on, as a tmux built \
-     without systemd does; and a stop does not reach a command that puts a process in a group of its own. Nor does \
-     it reach one started in the background where setsid is missing. list, log, wait and fetch work as for a job in \
+     without systemd does; a stop also looks for marked processes outside the group. list, log, wait and fetch work as for a job in \
      tmux; a job whose runner is gone is lost. With --no-tmux, submit starts a runner of the queue in the same way, \
      whose lock is the directory runner.lock.",
     "podssh job list HOST prints a line for each job, in the order of their starts: the ID, the state (queued; \
@@ -83,10 +89,13 @@ pub const JOB: &[&str] = &[
      a file of the host cannot be read.",
 ];
 
-/// The variable of the hook's URL, in ENVIRONMENT (T-1186).
+/// Variables read or set by job commands.
 pub(super) const VARIABLES: &[(&[&str], &str)] = &[(
     &["PODSSH_NOTIFY_URL"],
     "The URL that podssh job events posts each blocked event to, with --status-protocol. Unset or blank: no hook. \
       It is no argv, so other users of the host cannot see it. --notify-url and --notify-url-file win over it. \
       A bad URL gives 78 and the line names this variable alone.",
+), (
+    &["PODSSH_JOB"],
+    "A random mark set by the remote runner and inherited by job processes. On Linux the runner uses it to find descendants after they leave their original process group.",
 )];

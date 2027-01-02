@@ -2541,6 +2541,27 @@ a host, then runs a command in it, with the command's exit status (T-192,
 
 ## `podssh job`
 
+job start --log-max BYTES rotates two parts per stream using a pipe. lost_bytes counts evicted bytes across streams. A cursor behind the retained log gets a gap record with lost_bytes and next. job log --follow --jsonl gives heartbeat records while the job runs. job log --since OFFSET --limit BYTES bounds a single read. Continue with next from its cursor record.
+
+| JSON reason | Exit | Meaning |
+| --- | ---: | --- |
+| accepted | 0 | Start accepted or replay confirmed |
+| usage | 64 | Invalid arguments |
+| output | 74 | Local output failed |
+| configuration | 78 | Invalid settings |
+| failed | 255 | Request failed |
+| unknown | 255 | Start may have executed. Inspect its id |
+
+job start --id ID accepts eight hex digits. A private receipt survives stop. A replay of the same command and runner returns the accepted id, and a different request using that id fails. Preserve the remote request directory for as long as retry is possible. With --json, start returns schema, id, reason, code and replay (true for a previous acceptance). An uncertain send returns unknown and id. Query job status or retry the same id. Recognized JSON calls return reason and code on failure.
+
+job status HOST ID --json gives schema 1 and job. job list --json gives schema, host and jobs. Each job has id, command, state, status (shell wait status), exit_code and signal. It records started_ms (client epoch milliseconds), started_s and ended_s (remote epoch seconds at launch and finish), pid and pid_start_ticks (Linux ticks since boot). Log sizes are bytes, stdout_bytes and stderr_bytes. Unknown fields are null. Above 128 the shell wait status can be ambiguous. signal is then maybe and exit_code is null. For example both exit 143 and signal 15 give status 143. job activity HOST --json gives schema and activity, busy for queued or running jobs, otherwise unknown because detached writers can escape the shell.
+
+job stop --json returns schema 1, id, outcome (ended, stopped, removed, gone or lost), and descendants (never_started for a removed queued job, otherwise unknown). The plain runner asks its group or command to end gently before escalation. On Linux with grep -z, stop, status and activity check same-user environments for a random PODSSH_JOB mark. processes gives coverage (proc or unknown), found PIDs with start ticks, ended PIDs and unreadable PIDs. A process can clear its environment. No scan proves the machine idle.
+
+job log --since OFFSET returns JSON lines for the selected stream, also with --follow. Each bytes record has schema 1, event bytes, at (zero-based byte offset), next (first unread byte) and base64 (raw bytes). A cursor record gives schema, event and next at completion. Resume with the next value from the last complete record. An offset past the file is an error.
+
+job start passes one string to sh. Multiple words are literal by default, including pipes and wildcards. Use --argv for a single program or --shell to join words for sh. --cwd selects the directory and --env NAME=VALUE repeats. Request receipts keep these values, so avoid secrets. job start writes both streams directly to one file. With --split each goes to its own file. job log then labels stdout followed by stderr. Choose --stdout or --stderr for raw bytes or to use --since or --follow on a split job.
+
 `podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]` keeps jobs
 on a far host that go on after the connection ends (T-193), and a queue of
 them (T-197; `crates/podssh-cli/src/job/`).
@@ -2553,7 +2574,7 @@ them (T-197; `crates/podssh-cli/src/job/`).
   `crates/podssh-cli/src/job/far_notmux.sh` and then
   `crates/podssh-cli/src/job/far.sh`, as one file. Each call sends it on the stdin of
   `sh -c 'INSTALL' sh MARKER ACTION ARG...`, and the host keeps it as
-  `~/.podssh/jobs/jobs.sh`, mode 0600 in a directory of mode 0700: a new
+  `~/.podssh/jobs/v2.jobs.sh`, mode 0600 in a directory of mode 0700: a new
   name, then a rename, so that a reader never reads half of it. The login
   shell, POSIX or not, only starts `sh`, and each word is one quoted word,
   as for the copy by exec of `cp`. The answer comes after a random marker,
@@ -2585,12 +2606,12 @@ them (T-197; `crates/podssh-cli/src/job/`).
 - **`--no-tmux`, the user's choice, never the default** (T-481), for a host
   that has no tmux and cannot get it: `start` and `submit` run the job
   with no tmux. The job's directory gets `kind` (`plain`); its runner,
-  `nohup setsid sh jobs.sh - plain NAME lead` (with no `setsid` on `PATH`,
-  `nohup sh jobs.sh - plain NAME alone`), with no input and its output to
+  `nohup setsid sh v2.jobs.sh - plain NAME lead` (with no `setsid` on `PATH`,
+  `nohup sh v2.jobs.sh - plain NAME alone`), with no input and its output to
   the null device, writes its PID to `pid` (`pid.start` holds the PID of
   `$!` until then), starts the command in `sh` as its own child, and
-  waits. **The runner alone signals the command**: `stop` writes the file
-  `stop` and sends no signal; a watcher of the runner's asks it each second
+  waits. **The runner handles its own group**. `stop` writes the file
+  `stop` and checks marked descendants. a watcher of the runner's asks it each second
   (USR1) to look, and the runner sends TERM to its process group (its own
   TERM ignored) where it leads one (`lead`, and `/proc/PID/stat` shows its
   group as its PID), else to the command alone, and KILL to the command
@@ -2599,10 +2620,10 @@ them (T-197; `crates/podssh-cli/src/job/`).
   PID from a file to signal it: T-193's reason to set `nohup` aside is
   gone. `stop` waits 15 s for the status, then removes the directory; a job
   that runs on keeps it (`stuck`, 255), and one whose runner is gone is
-  removed after 5 s (`lost`), as nothing can end its command. A job is
+  removed after 5 s (`lost`), after a check for marked processes. A job is
   `running` while the PID of its runner is alive and, where `/proc` shows
-  it, its command line holds `jobs.sh`; else `lost`. `submit --no-tmux`
-  starts the queue's runner the same way, `jobs.sh - runner plain`, whose
+  it, its command line holds `v2.jobs.sh`; else `lost`. `submit --no-tmux`
+  starts the queue's runner the same way, `v2.jobs.sh - runner plain`, whose
   lock is the directory `runner.lock` (made by `mkdir`, with the runner's
   PID; a lock whose runner is gone is taken over); a runner of either kind
   starts no runner of the other, and starts each job as its kind asks.

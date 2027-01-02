@@ -4,10 +4,11 @@
 //! stdin. The login shell,
 //! POSIX or not, only starts `sh`, and each word is one quoted word, as for
 //! the copy by exec of `cp`. [`INSTALL`] keeps the script as
-//! `~/.podssh/jobs/jobs.sh`, which tmux runs for each job, and runs it
+//! `~/.podssh/jobs/v2.jobs.sh`, which tmux runs for each job, and runs it
 //! there. The answer comes after a random marker, so that text which a login
 //! prints first is never read as an answer.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,14 +22,20 @@ use crate::ssh::resolve::Resolved;
 
 /// The far script: the functions of the jobs with no tmux (T-481), then the
 /// rest and each action, as one file on the host.
-pub const SCRIPT: &str = concat!(include_str!("far_notmux.sh"), include_str!("far.sh"));
+pub const SCRIPT: &str = concat!(
+    include_str!("rotation.sh"),
+    include_str!("processes.sh"),
+    include_str!("metadata.sh"),
+    include_str!("far_notmux.sh"),
+    include_str!("far.sh")
+);
 
 /// What the login shell starts: the script from stdin into a new name, then
-/// a rename onto `jobs.sh`, so that a runner of tmux that reads the old file
+/// a rename onto `v2.jobs.sh`, so that a runner of tmux that reads the old file
 /// reads it whole; then the script, in its directory. `umask 077` gives the
 /// directories mode 0700 and the files 0600.
 pub const INSTALL: &str = "umask 077; d=\"$HOME/.podssh/jobs\"; mkdir -p \"$d\" && cd \"$d\" && \
-                           cat >\".jobs.$$\" && mv -f \".jobs.$$\" jobs.sh && exec sh ./jobs.sh \"$@\" </dev/null";
+                           cat >\".v2.jobs.$$\" && mv -f \".v2.jobs.$$\" v2.jobs.sh && exec sh ./v2.jobs.sh \"$@\" </dev/null";
 
 /// The longest wait for each step of a call: the channel, the script, each
 /// piece of the answer.
@@ -139,7 +146,7 @@ pub(crate) async fn stream(
     host: &str,
     words: &[&str],
     head: &str,
-    out: &mut dyn std::io::Write,
+    out: &mut super::follow::Sink<'_>,
     gone_ends: bool,
     words_after: &mut Option<String>,
 ) -> Result<Streamed, String> {
@@ -160,7 +167,12 @@ pub(crate) async fn stream(
                 line = None;
                 match said.strip_prefix(head) {
                     Some("") => *words_after = Some(String::new()),
-                    Some(after) if after.starts_with(' ') => *words_after = Some(after[1..].to_string()),
+                    Some(after) if after.starts_with(' ') => {
+                        if let Ok(at) = after[1..].parse() {
+                            out.advance(at)?;
+                        }
+                        *words_after = Some(after[1..].to_string());
+                    }
                     _ => other = Some(said),
                 }
                 rest
@@ -181,6 +193,9 @@ pub(crate) async fn stream(
     let _ = out.flush();
     if !strip.opened() {
         return Err(no_answer(host, &got));
+    }
+    if got.status != Some(0) {
+        return Err(format!("{host}: the job log read ended without success"));
     }
     match (line, other) {
         // The marker, and no whole line after it.
@@ -316,8 +331,18 @@ mod tests {
     /// shell's syntax of each line is read by the tests that run it.
     #[test]
     fn the_script_names_each_action_of_the_client() {
-        let actions =
-            ["start | submit)", "job)", "plain)", "runner)", "list)", "state)", "log)", "follow)", "files)", "stop)"];
+        let actions = [
+            "start | submit)",
+            "job)",
+            "plain)",
+            "runner)",
+            "list | details)",
+            "state)",
+            "page | log)",
+            "follow)",
+            "files)",
+            "stop)",
+        ];
         for action in actions {
             assert!(SCRIPT.contains(&format!("\n{action}\n")), "{action}");
         }

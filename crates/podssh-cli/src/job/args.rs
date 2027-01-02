@@ -9,7 +9,8 @@ use clap::ArgMatches;
 use crate::ssh::args::SshArgs;
 
 /// The subcommands, in the order of the manual.
-pub const SUBCOMMANDS: &[&str] = &["start", "submit", "list", "log", "wait", "events", "fetch", "stop"];
+pub const SUBCOMMANDS: &[&str] =
+    &["start", "submit", "list", "status", "activity", "log", "wait", "events", "fetch", "stop"];
 /// The hex digits of an ID.
 pub const ID_LEN: usize = 8;
 /// The most jobs of the queue that `--slots` lets run at once.
@@ -18,6 +19,7 @@ pub const MOST_SLOTS: u32 = 64;
 /// `job`'s command line as parsed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobArgs {
+    pub parse_error: Option<String>,
     pub subcommand: Option<String>,
     /// The host; for `submit`, a list of hosts too.
     pub host: Option<String>,
@@ -37,6 +39,17 @@ pub struct JobArgs {
     /// nohup, for a host where tmux cannot be installed.
     pub no_tmux: bool,
     /// `--follow`, `--from-end` and `--jsonl` of `log` (T-485).
+    pub since: Option<String>,
+    pub limit: Option<String>,
+    pub argv: bool,
+    pub shell: bool,
+    pub env: Vec<String>,
+    pub cwd: Option<String>,
+    pub log_max: Option<String>,
+    pub split: bool,
+    pub request_id: Option<String>,
+    pub stdout: bool,
+    pub stderr: bool,
     pub follow: bool,
     pub from_end: bool,
     pub jsonl: bool,
@@ -61,6 +74,7 @@ impl JobArgs {
         let flag = |id: &str| m.try_get_one::<bool>(id).ok().flatten().copied().unwrap_or(false);
         let words = m.try_get_many::<String>("words").ok().flatten().map(|v| v.cloned().collect()).unwrap_or_default();
         JobArgs {
+            parse_error: None,
             subcommand: one("subcommand"),
             host: one("host"),
             words,
@@ -70,6 +84,17 @@ impl JobArgs {
             files: one("files"),
             json: flag("json"),
             no_tmux: flag("no-tmux"),
+            since: one("since"),
+            limit: one("limit"),
+            argv: flag("argv"),
+            shell: flag("shell"),
+            env: m.get_many::<String>("env").into_iter().flatten().cloned().collect(),
+            cwd: one("cwd"),
+            log_max: one("log-max"),
+            split: flag("split"),
+            request_id: one("id"),
+            stdout: flag("stdout"),
+            stderr: flag("stderr"),
             follow: flag("follow"),
             from_end: flag("from-end"),
             jsonl: flag("jsonl"),
@@ -85,9 +110,11 @@ impl JobArgs {
 /// What a command line of `job` asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Start the command now: its words joined with spaces, as OpenSSH
-    /// joins them, for sh on the host; `plain` with `--no-tmux` (T-481).
+    /// Start the command now, keeping literal arguments in options; `plain` with `--no-tmux` (T-481).
     Start {
+        options: super::launch::Options,
+        request_id: Option<String>,
+        json: bool,
         command: String,
         plain: bool,
     },
@@ -101,12 +128,16 @@ pub enum Action {
     List {
         json: bool,
     },
-    Log(String),
+    Status(String),
+    Activity,
+    Log(String, &'static str, Option<u64>, Option<u32>),
     /// `log --follow` (T-485): the output as it comes, from the start or,
     /// with `--from-end`, from its size now; `jsonl`, one object for each
     /// line; `timeout` at most.
     Follow {
         id: String,
+        stream: &'static str,
+        since: Option<u64>,
         from_end: bool,
         jsonl: bool,
         timeout: Option<Duration>,
@@ -135,7 +166,7 @@ pub enum Action {
         dir: Option<String>,
         files: Option<String>,
     },
-    Stop(String),
+    Stop(String, bool),
 }
 
 /// An ID as `start` and `submit` printed it: 8 hex digits, in either case.
@@ -206,6 +237,9 @@ fn timeout(args: &JobArgs) -> Result<Option<Duration>, String> {
 
 /// The action of `args`, or why the command line is refused (64).
 pub fn action(args: &JobArgs) -> Result<Action, String> {
+    if let Some(message) = &args.parse_error {
+        return Err(message.clone());
+    }
     let Some(sub) = args.subcommand.as_deref() else {
         return Err(format!("give what to do and the host: podssh job {} HOST", SUBCOMMANDS.join("|")));
     };
@@ -220,8 +254,18 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.slots.is_some(), "--slots", &["submit"][..]),
         (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
-        (args.json, "--json", &["list"][..]),
+        (args.argv, "--argv", &["start"][..]),
+        (args.shell, "--shell", &["start"][..]),
+        (!args.env.is_empty(), "--env", &["start"][..]),
+        (args.cwd.is_some(), "--cwd", &["start"][..]),
+        (args.log_max.is_some(), "--log-max", &["start"][..]),
+        (args.split, "--split", &["start"][..]),
+        (args.request_id.is_some(), "--id", &["start"][..]),
+        (args.json, "--json", &["list", "start", "stop", "status", "activity"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
+        (args.since.is_some(), "--since", &["log"][..]),
+        (args.stdout, "--stdout", &["log"][..]),
+        (args.stderr, "--stderr", &["log"][..]),
         (args.follow, "--follow", &["log"][..]),
         (args.from_end, "--from-end", &["log --follow"][..]),
         (args.jsonl, "--jsonl", &["log --follow"][..]),
@@ -236,20 +280,68 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
             return Err(format!("{flag} goes with podssh job {}, not with {with}", only.join(" or ")));
         }
     }
+    if args.since.is_some() && (args.from_end || args.jsonl) {
+        return Err("--since selects byte records and an absolute start".into());
+    }
+    let since = args
+        .since
+        .as_deref()
+        .map(|word| {
+            word.parse::<u64>()
+                .ok()
+                .filter(|n| *n < i64::MAX as u64)
+                .ok_or_else(|| "--since needs a nonnegative byte offset below 2^63-1".to_owned())
+        })
+        .transpose()?;
+    let limit = args
+        .limit
+        .as_deref()
+        .map(|raw| {
+            if sub != "log" || args.follow || since.is_none() {
+                return Err("--limit needs log --since without --follow".to_owned());
+            }
+            raw.parse::<u32>().ok().filter(|n| *n > 0).ok_or_else(|| "--limit needs a positive byte count".into())
+        })
+        .transpose()?;
+    let stream = match (args.stdout, args.stderr) {
+        (true, true) => return Err("choose one of --stdout and --stderr".into()),
+        (true, false) => "stdout",
+        (false, true) => "stderr",
+        _ => "out",
+    };
     let (words, plain) = (args.words.as_slice(), args.no_tmux);
     match (sub, words) {
-        ("start", _) => Ok(Action::Start { command: command(sub, words, args.dashed)?, plain }),
+        ("start", _) => Ok(Action::Start {
+            command: if (args.argv || (!args.shell && words.len() > 1)) && words.iter().any(|w| w.contains('\n')) {
+                // Only the display row is single-line. The runner gets the original words.
+                let display = words.iter().map(|w| w.replace('\n', "\\n")).collect::<Vec<_>>();
+                command(sub, &display, args.dashed)?
+            } else {
+                command(sub, words, args.dashed)?
+            },
+            options: super::launch::options(args)?,
+            plain,
+            json: args.json,
+            request_id: args.request_id.as_deref().map(id).transpose()?,
+        }),
         ("submit", _) => {
             let slots = args.slots.as_deref().map(slots).transpose()?;
             Ok(Action::Submit { command: command(sub, words, args.dashed)?, slots, plain })
         }
+        ("status", [one]) => Ok(Action::Status(id(one)?)),
+        ("activity", []) => Ok(Action::Activity),
         ("list", []) => Ok(Action::List { json: args.json }),
         ("list", [extra, ..]) => Err(format!("list takes no word after the host: {extra}")),
-        ("log", [one]) if args.follow => {
-            Ok(Action::Follow { id: id(one)?, from_end: args.from_end, jsonl: args.jsonl, timeout: timeout(args)? })
-        }
-        ("log", [one]) => Ok(Action::Log(id(one)?)),
-        ("stop", [one]) => Ok(Action::Stop(id(one)?)),
+        ("log", [one]) if args.follow => Ok(Action::Follow {
+            id: id(one)?,
+            stream,
+            since,
+            from_end: args.from_end,
+            jsonl: args.jsonl,
+            timeout: timeout(args)?,
+        }),
+        ("log", [one]) => Ok(Action::Log(id(one)?, stream, since, limit)),
+        ("stop", [one]) => Ok(Action::Stop(id(one)?, args.json)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {
             if args.notify_url.is_some() && args.notify_file.is_some() {

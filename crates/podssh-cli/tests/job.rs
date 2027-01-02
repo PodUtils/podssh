@@ -60,13 +60,17 @@ fn a_bad_command_line_is_64_before_anything_connects() {
         // hosts for submit alone.
         (&["job", "--slots", "0", "submit", "web1", "--", "true"][..], "1 to 64"),
         (&["job", "--slots", "2", "list", "web1"][..], "--slots goes with podssh job submit"),
-        (&["job", "--json", "stop", "web1", "abcd1234"][..], "--json goes with podssh job list"),
+        (&["job", "--json", "wait", "web1", "abcd1234"][..], "--json goes with podssh job list"),
         (&["job", "--timeout", "soon", "wait", "web1", "abcd1234"][..], "bad --timeout"),
         (&["job", "--files", "/etc/*", "fetch", "web1", "abcd1234"][..], "under the home directory"),
         (&["job", "submit", "web{3..1}", "--", "true"][..], "runs backwards"),
         (&["job", "wait", "a,b", "abcd1234"][..], "gives 2 hosts"),
         // T-481: --no-tmux goes with the two that start a job.
         (&["job", "--no-tmux", "list", "web1"][..], "--no-tmux goes with podssh job start or submit"),
+        (&["job", "start", "web1", "--log-max", "0", "--", "true"][..], "--log-max"),
+        (&["job", "start", "web1", "--env", "PODSSH_JOB=x", "--", "true"][..], "--env"),
+        (&["job", "start", "web1", "--env", "X;bad=a", "--", "true"][..], "--env"),
+        (&["job", "start", "web1", "--argv", "--shell", "--", "true"][..], "choose"),
         // T-485: the flags of log --follow.
         (&["job", "--follow", "stop", "web1", "abcd1234"][..], "--follow goes with podssh job log"),
         (&["job", "--from-end", "log", "web1", "abcd1234"][..], "--from-end goes with podssh job log --follow"),
@@ -76,7 +80,13 @@ fn a_bad_command_line_is_64_before_anything_connects() {
         let (code, out, err) = podssh(&home, args);
         assert_eq!(code, 64, "{args:?}: {err}");
         assert!(err.contains(says), "{args:?}: {err}");
-        assert!(out.is_empty(), "{args:?}: {out}");
+        if args.contains(&"--json") {
+            let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(value["reason"], "usage");
+            assert_eq!(value["code"], code);
+        } else {
+            assert!(out.is_empty(), "{args:?}: {out}");
+        }
     }
 }
 
@@ -124,6 +134,7 @@ fn the_help_and_the_manual_name_each_subcommand() {
     let (code, out, _) = podssh(&home, &["job", "--help"]);
     assert_eq!(code, 0);
     assert!(out.contains("podssh job [OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]"), "{out}");
+    assert!(out.split_whitespace().collect::<Vec<_>>().join(" ").contains("multiple words are literal"));
     let (code, man, _) = podssh(&home, &["man", "--no-pager", "job"]);
     assert_eq!(code, 0);
     let words =

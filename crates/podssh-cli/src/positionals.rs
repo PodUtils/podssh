@@ -64,7 +64,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, submit, list, log, wait, events, fetch or stop"),
+                    .help("start, submit, list, status, activity, log, wait, events, fetch or stop"),
             )
             .arg(
                 Arg::new("host")
@@ -75,7 +75,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
                 Arg::new("words")
                     .value_name("ID|COMMAND")
                     .num_args(0..)
-                    .help("log, wait and stop: the job's ID; fetch: the ID, then the directory here (default ./podssh-job-ID); start and submit: the command after --, its words joined with spaces as OpenSSH joins them, for sh on the host"),
+                    .help("log, wait and stop: the job's ID; fetch: the ID, then the directory here (default ./podssh-job-ID); start: a command string or program and arguments after --; submit: words joined with spaces for sh"),
             ),
         // The far side, then the command, which takes everything after its
         // first word, as `each`'s does (T-192).

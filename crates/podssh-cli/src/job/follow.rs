@@ -30,6 +30,7 @@ pub struct Sink<'a> {
     line: Vec<u8>,
     /// The bytes of the call that runs, given to the reader.
     pub came: u64,
+    pub cursor: Option<u64>,
     /// The reader went away (`| head`): the follow ends.
     pub gone: bool,
     /// The kind of the write that failed, and its words: a reader that went
@@ -39,7 +40,7 @@ pub struct Sink<'a> {
 
 impl<'a> Sink<'a> {
     pub fn new(out: &'a mut dyn Write, jsonl: bool) -> Sink<'a> {
-        Sink { out, jsonl, line: Vec::new(), came: 0, gone: false, failed: None }
+        Sink { out, jsonl, cursor: None, line: Vec::new(), came: 0, gone: false, failed: None }
     }
 
     /// Each whole line of `data` as an object, the rest kept for the next.
@@ -55,6 +56,30 @@ impl<'a> Sink<'a> {
             let line = std::mem::take(&mut self.line);
             self.event(&line_event(&line))?;
         }
+        Ok(())
+    }
+
+    pub fn advance(&mut self, at: u64) -> io::Result<()> {
+        if let Some(next) = self.cursor {
+            if at > next {
+                self.event(&json!({"schema":1, "event":"gap", "lost_bytes":at-next, "next":at}))?;
+                self.cursor = Some(at);
+            } else if at < next {
+                return Err(io::Error::other("log cursor went backwards"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn checkpoint(&mut self) -> io::Result<()> {
+        self.event(&json!({"schema": 1, "event": "cursor", "next": self.cursor}))
+    }
+
+    fn bytes(&mut self, at: u64, data: &[u8]) -> io::Result<()> {
+        let next = at.checked_add(data.len() as u64).ok_or_else(|| io::Error::other("offset overflow"))?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(data);
+        self.event(&json!({"schema": 1, "event": "bytes", "at": at, "next": next, "base64": encoded}))?;
+        self.cursor = Some(next);
         Ok(())
     }
 
@@ -77,6 +102,9 @@ impl<'a> Sink<'a> {
     }
 
     fn close(&mut self, event: &str, state: Option<&str>, status: Option<i32>) {
+        if self.cursor.is_some() && !self.gone {
+            let _ = self.checkpoint();
+        }
         if !self.jsonl || self.gone {
             let _ = self.out.flush();
             return;
@@ -95,8 +123,13 @@ impl Write for Sink<'_> {
             return Err(io::Error::from(io::ErrorKind::BrokenPipe));
         }
         self.came += data.len() as u64;
-        let given =
-            if self.jsonl { self.lines(data) } else { self.out.write_all(data).and_then(|()| self.out.flush()) };
+        let given = if let Some(at) = self.cursor {
+            self.bytes(at, data)
+        } else if self.jsonl {
+            self.lines(data)
+        } else {
+            self.out.write_all(data).and_then(|()| self.out.flush())
+        };
         if let Err(e) = given {
             self.gone = true;
             self.failed = Some((e.kind(), podssh_ws::text::said(&e)));
@@ -124,6 +157,7 @@ pub fn line_event(bytes: &[u8]) -> serde_json::Value {
 /// the state last read, for the end at a `--timeout`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Place {
+    pub stream: &'static str,
     pub from: Option<u64>,
     pub state: Option<String>,
 }
@@ -186,7 +220,7 @@ async fn watch(
         let from = place.from.map_or_else(|| "end".to_string(), |n| n.to_string());
         let mut start = None;
         sink.came = 0;
-        let words = ["follow", id, from.as_str()];
+        let words = ["follow", id, from.as_str(), place.stream, if sink.jsonl { "1" } else { "20" }];
         let called = far::stream(handle, host, &words, "out", &mut *sink, true, &mut start).await;
         if sink.gone {
             return Some(gone(sink, host, id, log));
@@ -235,6 +269,13 @@ async fn watch(
             return Some(EXIT_FAILURE);
         };
         place.state = Some(state.clone());
+        if sink.jsonl
+            && !matches!(state.as_str(), "done" | "lost")
+            && let Err(error) = sink.event(&json!({"event":"heartbeat","id":id,"state":state}))
+        {
+            log.error(&error.to_string());
+            return Some(crate::exitmap::sysexits::EX_IOERR);
+        }
         match (state.as_str(), status) {
             // The status can come just after a call's last read of the
             // output, with the job's last bytes: one more call, which begins
