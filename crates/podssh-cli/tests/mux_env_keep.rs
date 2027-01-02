@@ -82,7 +82,10 @@ fn start_and_add_filter_the_dialer() {
                 let has = |name: &str| {
                     env.split(|b| *b == 0).any(|pair| pair.split(|b| *b == b'=').next() == Some(name.as_bytes()))
                 };
-                assert!(has(KEEP) && !has(DROP));
+                // Names only: the values may be private.
+                let names: Vec<_> = env.split(|b| *b == 0).filter_map(|pair| pair.split(|b| *b == b'=').next()).collect();
+                let names = String::from_utf8_lossy(&names.join(&b' ')).into_owned();
+                assert!(has(KEEP) && !has(DROP), "{verb}: {who:?} has {names}");
             }
         }
     }

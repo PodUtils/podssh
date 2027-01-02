@@ -286,7 +286,9 @@ fn script_upload_is_complete_before_execution() {
     let tools = dir.join("tools");
     std::fs::create_dir(&tools).unwrap();
     for tool in ["sh", "mktemp", "head", "rm"] {
-        std::os::unix::fs::symlink(format!("/bin/{tool}"), tools.join(tool)).unwrap();
+        let path = std::env::var_os("PATH").unwrap();
+        let found = std::env::split_paths(&path).map(|dir| dir.join(tool)).find(|path| path.is_file());
+        std::os::unix::fs::symlink(found.expect(tool), tools.join(tool)).unwrap();
     }
     let input = dir.join("data");
     std::fs::write(&input, b"binary\0input").unwrap();
