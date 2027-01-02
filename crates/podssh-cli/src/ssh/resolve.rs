@@ -490,13 +490,6 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     super::recording::check(args, &mut resolved)?;
     super::attach::check(args, &mut resolved)?;
     super::expect::check(args, &mut resolved)?;
-    // X11 goes on a session alone, as OpenSSH asks for it; a run with it
-    // makes a connection of its own, as a master's session would not ask.
-    if !matches!(resolved.options.request, Request::StdioForward(_) | Request::Nothing) {
-        resolved.x11 = super::x11::plan(args, &settings);
-    }
-    if resolved.x11.is_some() && resolved.control.path.take().is_some() {
-        resolved.notes.push("X11 forwarding makes a connection of its own: ControlPath has no effect".into());
-    }
+    super::x11::apply(args, &settings, &mut resolved);
     Ok(resolved)
 }
