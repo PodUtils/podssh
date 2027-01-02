@@ -247,3 +247,37 @@ fn the_only_place_is_returned_to_a_waiting_command() {
     assert!(waited(next, "the waiting command").status.success());
     assert_eq!(std::fs::read_to_string(record).unwrap(), "once\n");
 }
+
+/// A server that has filled its unauthenticated connection allowance still
+/// serves the original session. A refused inner login must leave it usable.
+#[test]
+fn a_refused_login_leaves_the_uploads_connection_usable() {
+    use std::io::{BufRead, BufReader};
+    use std::net::{Ipv4Addr, TcpStream};
+
+    let _alone = alone();
+    let Some(k) = kit("refused", "VersionAddendum OpenSSH_for_Windows\nMaxStartups 1\nLogLevel VERBOSE\n") else {
+        return;
+    };
+    k.started(&[]);
+    let first = k.exec(&["-n", &k.host, "echo \"$SSH_CONNECTION\""], b"");
+    assert!(first.status.success());
+    let pending = TcpStream::connect((Ipv4Addr::LOCALHOST, k.port)).unwrap();
+    pending.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut banner = String::new();
+    BufReader::new(&pending).read_line(&mut banner).unwrap();
+    assert!(banner.starts_with("SSH-"));
+    let sshd_log = k.dir.join("sshd.log");
+    let before = std::fs::read_to_string(&sshd_log).unwrap().len();
+    let upload = Upload::start(&k, "cat >/dev/null", 4 << 20);
+    until("sshd refuses the inner login", || {
+        upload.burst();
+        std::fs::read_to_string(&sshd_log).is_ok_and(|log| log[before..].to_ascii_lowercase().contains("maxstartups"))
+    });
+    let record = k.dir.join("runs");
+    let run = format!("echo once >>{}; echo \"$SSH_CONNECTION\"", record.display());
+    let out = k.exec(&["--wait", "5", "-n", &k.host, &run], b"");
+    assert!(out.status.success() && out.stdout == first.stdout);
+    assert_eq!(std::fs::read_to_string(record).unwrap(), "once\n");
+    upload.finish();
+}
