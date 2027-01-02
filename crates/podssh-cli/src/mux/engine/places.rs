@@ -48,6 +48,13 @@ impl upstream::Place for Held {
         if self.deadline.is_some_and(|at| at <= tokio::time::Instant::now()) {
             return Err(expired());
         }
+        // A client can hold a lease while the mux replaces its connection.
+        if !self.link.upgrade().is_some_and(|link| link.takes(&self.conn))
+            || self.conn.ssh.is_closed()
+            || self._inner.as_ref().is_some_and(|used| !self.conn.inners.takes(used))
+        {
+            return Err(Refused::new("connection_lost", upstream::Kind::Retry, "the connection changed before dispatch"));
+        }
         let link = self.link.clone();
         let conn = self.conn.clone();
         let quiet = Box::new(move || {

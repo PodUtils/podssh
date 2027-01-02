@@ -91,7 +91,7 @@ impl Drop for Carrier {
 /// A session of an inner connection, given out: work of the outer one. The
 /// inner connection lives as long as it.
 pub(super) struct Used {
-    _inner: Arc<Inner>,
+    inner: Arc<Inner>,
     count: Arc<AtomicUsize>,
 }
 
@@ -177,9 +177,13 @@ impl Inners {
         self.lock().up.retain(|i| !Arc::ptr_eq(&i.ssh.0, &inner.0));
     }
 
+    pub(super) fn takes(&self, used: &Used) -> bool {
+        !used.inner.ssh.is_closed() && self.lock().up.iter().any(|inner| Arc::ptr_eq(inner, &used.inner))
+    }
+
     fn of(&self, inner: Arc<Inner>) -> Used {
         self.used.fetch_add(1, Ordering::SeqCst);
-        Used { _inner: inner, count: self.used.clone() }
+        Used { inner, count: self.used.clone() }
     }
 }
 
