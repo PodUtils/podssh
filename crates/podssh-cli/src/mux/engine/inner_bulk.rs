@@ -72,7 +72,7 @@ impl WarmConn {
 /// a large upload of their own. Each counts its time for itself, so a part of
 /// what an inner one sent can seem to be the outer one's.
 fn heavy(outer: u64, inners: &[u64]) -> Vec<bool> {
-    let own = outer.saturating_sub(inners.iter().sum());
+    let own = inners.iter().fold(outer, |left, inner| left.saturating_sub(*inner));
     let own = if own >= outer / 4 { own } else { 0 };
     std::iter::once(own).chain(inners.iter().copied()).map(|bytes| bytes >= BULK).collect()
 }

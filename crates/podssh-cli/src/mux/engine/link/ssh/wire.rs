@@ -25,17 +25,23 @@ pub(crate) const BULK: u64 = 2 << 20;
 struct Out {
     at: u64,
     bytes: [u64; SLOTS as usize],
+    peak: u64,
 }
 
 impl Out {
     /// `more` bytes went out in the piece `at`; the most in one piece.
     fn add(&mut self, at: u64, more: u64) -> u64 {
-        for empty in (self.at + 1..=at).rev().take(SLOTS as usize) {
-            self.bytes[(empty % SLOTS) as usize] = 0;
+        if at > self.at {
+            for empty in (self.at + 1..=at).rev().take(SLOTS as usize) {
+                self.bytes[(empty % SLOTS) as usize] = 0;
+            }
+            self.at = at;
+            self.peak = self.bytes.iter().copied().max().unwrap_or(0);
         }
-        self.at = self.at.max(at);
-        self.bytes[(self.at % SLOTS) as usize] += more;
-        self.bytes.into_iter().max().unwrap_or(0)
+        let slot = &mut self.bytes[(self.at % SLOTS) as usize];
+        *slot = slot.saturating_add(more);
+        self.peak = self.peak.max(*slot);
+        self.peak
     }
 }
 
@@ -283,6 +289,16 @@ mod rate_tests {
         let wire = Wire::new();
         wire.watch(tokio::io::sink()).write_all(b"abc").await.unwrap();
         assert_eq!(wire.rate(), 0);
+    }
+
+    #[test]
+    fn a_full_bucket_stays_full_until_it_expires() {
+        let mut out = Out::default();
+        assert_eq!(out.add(0, u64::MAX), u64::MAX);
+        assert_eq!(out.add(0, 1), u64::MAX);
+        assert_eq!(out.add(SLOTS, 7), 7);
+        assert_eq!(out.add(u64::MAX, 1), 1);
+        assert_eq!(out.add(u64::MAX, 1), 2);
     }
 
     /// A large upload counts from its first megabytes on, and for 5 s after
