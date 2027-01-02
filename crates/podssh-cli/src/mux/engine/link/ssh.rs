@@ -45,10 +45,6 @@ const ROAD_WORDS: Duration = Duration::from_secs(1);
 /// russh's loop that waits this long for a reader here reads nothing of its
 /// stream: that is this side's silence, not the machine's.
 const HELD: Duration = Duration::from_millis(500);
-/// A way through a dial program ends with its program. While that lives, a
-/// command on a silent connection waits this long for it beside another that
-/// answers: a line can stand still for minutes and go on.
-const PATIENCE: Duration = Duration::from_secs(300);
 
 /// Dials one machine: each way is a command line of `ssh`, resolved.
 pub(crate) struct SshDialer {
@@ -456,17 +452,10 @@ impl Conn for SshConn {
         self.work.load(Ordering::SeqCst)
     }
 
-    /// While the program of a way lives, its line may come back.
+    /// While the program of a way lives, its line may come back: a line can
+    /// stand still for minutes and go on. It ends with its program.
     fn resumes(&self) -> bool {
-        self.program || self.link.as_ref().is_some_and(|link| link.resumes())
-    }
-
-    fn patience(&self) -> Duration {
-        if self.carried {
-            PATIENCE
-        } else {
-            Duration::ZERO
-        }
+        self.program || self.carried || self.link.as_ref().is_some_and(|link| link.resumes())
     }
 
     fn away(&self) -> Option<Away> {

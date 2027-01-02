@@ -115,10 +115,6 @@ impl Conn for WarmConn {
         self.ssh.0.resumes()
     }
 
-    fn patience(&self) -> Duration {
-        self.ssh.0.patience()
-    }
-
     fn away(&self) -> Option<Away> {
         self.ssh.0.away()
     }

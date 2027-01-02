@@ -233,17 +233,18 @@ async fn a_way_that_lives_is_waited_for_and_keeps_nobody_out() {
         let mut old = Vec::new();
         for generation in 1..=2 {
             let wire = rig.current().await;
-            *wire.patience.lock().unwrap() = secs(300);
+            wire.resumes.store(true, std::sync::atomic::Ordering::SeqCst);
             wire.begin();
             wire.answer(false);
             old.push(wire);
             rig.until("replaced", |s| s.generation == generation + 1 && s.phase == Phase::Up).await;
             tokio::time::sleep(secs(30)).await;
         }
-        tokio::time::sleep(secs(210)).await;
+        // Much longer than another connection must answer, and within the limit.
+        tokio::time::sleep(secs(480)).await;
         assert_eq!((old[0].ended(), old[1].ended(), rig.machine.dials()), (None, None, 3));
         old.iter().for_each(|wire| wire.answer(answers_in_time));
-        tokio::time::sleep(secs(100)).await;
+        tokio::time::sleep(secs(130)).await;
         let ended = old.iter().filter(|wire| wire.ended().is_some()).count();
         assert_eq!(ended, if answers_in_time { 0 } else { 2 });
     }

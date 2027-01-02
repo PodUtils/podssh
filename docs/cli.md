@@ -10474,9 +10474,9 @@ In a mux:
 
 - The carrier is kept in use: a question goes out after 15 s with no byte of
   it, also where the machine behind it says nothing.
-- A line that stands still is a pause. A command waits up to 5 minutes for a
-  silent connection beside another one that answers, and up to
-  `--silent-limit` (10 minutes by default) in all. It is lost when the program
+- A line that stands still is a pause. A command waits up to
+  `--silent-limit` (10 minutes by default) for a silent connection, also
+  beside another one that answers. It is lost when the program
   ends, or closes its output: then the answer is that it may still run.
 - 8 logins at most are under way at one carrier. A usual sshd drops some from
   the eleventh on.

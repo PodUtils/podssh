@@ -402,13 +402,13 @@ impl<C: Conn> Held<C> {
         }
         let (Some(silence), Some(well)) = (self.silence, other.answers_since()) else { return false };
         let before = other.opened.saturating_duration_since(silence.since).min(RETRY_MOST);
-        !after.is_zero() && now >= well.max(silence.counted) + after.max(before).max(self.conn.patience())
+        !after.is_zero() && now >= well.max(silence.counted) + after.max(before)
     }
 
     /// Whether its silence is no reason to hold back another connection: it
     /// may come back by itself.
     pub(super) fn waits_for_its_road(&self) -> bool {
-        self.silence.is_some() && (self.conn.resumes() || !self.conn.patience().is_zero())
+        self.silence.is_some() && self.conn.resumes()
     }
 
     /// Whether the silence is over `limit`. While its road is away the road
