@@ -10425,6 +10425,29 @@ requires a separate supervisor. For a new binary or a change to or from
 solo mode use `mux stop --all` then start again. The default remains
 `--processes one`, one engine plus a separate guard.
 
+### Reading the capabilities of this build
+
+Run `podssh compat --json` before choosing a command. It reads no settings
+and opens no connection. The object gives the package version, supported flags
+by command, stable ability words, JSON form versions, exit codes and mux
+reason words. A client can ignore new fields and check the abilities it uses.
+Versioned JSON Schema documents are in `docs/schemas/`. A remote command
+can return any exit code, including one also used by podssh.
+
+### Mux failure words
+
+With `--json` or `PODSSH_ERRORS=json`, a failed mux operation writes one
+JSON diagnostic on stderr. Read `source` (podssh or remote), `exit_code`,
+`reason_code`, `error` and `sent`. Only false proves the command was never
+sent. A confirmed remote exit gives true. A lost answer can give the string
+`unknown`. Never retry an uncertain command automatically. Exec and connect
+keep their byte streams. The existing result file retains its boolean sent
+field, where true includes commands that may have run.
+
+Published reason words:
+
+`busy_elsewhere`, `command_record`, `command_refused`, `config_bad`, `connecting`, `connection_lost`, `dial_failed`, `dial_queued`, `dial_refused`, `dial_timeout`, `down`, `drain_incomplete`, `forward_refused`, `forward_target_down`, `host_key_changed`, `host_key_missing`, `internal`, `interrupted`, `locked`, `login_refused`, `machine_silent`, `no_answer`, `no_status`, `no_such_machine`, `not_running`, `output_closed`, `output_unwritten`, `port_held`, `refused`, `remote_exit`, `session_refused`, `sessions_full`, `silent`, `unknown_op`, `unknown_version`, `usage`, `waiting`.
+
 ## A program of ssh_config
 
 A `ProxyCommand` or a `KnownHostsCommand` of `~/.ssh/config`, of a file that it
@@ -10486,26 +10509,3 @@ each command goes over the program: `ssh`, `cp`, `mv`, `scp`, `sftp`, `each`,
 - `-v` says "connected in 2.0 s, of which the proxy took 1.1 s".
 - `-G` shows the command only where it would start. `podssh mcp` gives its
   clients no way to allow one.
-
-### Reading the capabilities of this build
-
-Run `podssh compat --json` before choosing a command. It reads no settings
-and opens no connection. The object gives the package version, supported flags
-by command, stable ability words, JSON form versions, exit codes and mux
-reason words. A client can ignore new fields and check the abilities it uses.
-Versioned JSON Schema documents are in `docs/schemas/`. A remote command
-can return any exit code, including one also used by podssh.
-
-### Mux failure words
-
-With `--json` or `PODSSH_ERRORS=json`, a failed mux operation writes one
-JSON diagnostic on stderr. Read `source` (podssh or remote), `exit_code`,
-`reason_code`, `error` and `sent`. Only false proves the command was never
-sent. A confirmed remote exit gives true. A lost answer can give the string
-`unknown`. Never retry an uncertain command automatically. Exec and connect
-keep their byte streams. The existing result file retains its boolean sent
-field, where true includes commands that may have run.
-
-Published reason words:
-
-`busy_elsewhere`, `command_record`, `command_refused`, `config_bad`, `connecting`, `connection_lost`, `dial_failed`, `dial_queued`, `dial_refused`, `dial_timeout`, `down`, `drain_incomplete`, `forward_refused`, `forward_target_down`, `host_key_changed`, `host_key_missing`, `internal`, `interrupted`, `locked`, `login_refused`, `machine_silent`, `no_answer`, `no_status`, `no_such_machine`, `not_running`, `output_closed`, `output_unwritten`, `port_held`, `refused`, `remote_exit`, `session_refused`, `sessions_full`, `silent`, `unknown_op`, `unknown_version`, `usage`, `waiting`.
