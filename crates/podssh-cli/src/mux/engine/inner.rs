@@ -404,6 +404,9 @@ impl WarmConn {
                 return Err(e.text);
             }
         };
+        if self.windows {
+            ssh.0.measure_uploads();
+        }
         let ahead = self.inners.lock().raised.max(self.inners.ahead);
         let (sessions, opener) = Sessions::new(Russh(ssh.clone()), ahead);
         tokio::spawn(opener);

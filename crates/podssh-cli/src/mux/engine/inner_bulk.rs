@@ -41,6 +41,9 @@ impl WarmConn {
     /// that the command takes: that of an upload answers behind its bytes. One
     /// of an inner connection comes over the outer one, and speaks for both.
     pub(in crate::mux::engine) async fn answer(&self) -> Result<Duration, ()> {
+        if !self.windows {
+            return self.probe().await;
+        }
         let inners = self.inners.up();
         let bulk = self.bulk(&inners);
         let light = inners.iter().zip(&bulk[1..]).find(|(_, heavy)| bulk[0] && !**heavy);
@@ -55,6 +58,9 @@ impl WarmConn {
     /// The places for sessions that no command should take, as an upload is
     /// beside them.
     pub(super) fn beside_bulk(&self) -> usize {
+        if !self.windows {
+            return 0;
+        }
         let inners = self.inners.up();
         let counts = std::iter::once(&self.sessions).chain(inners.iter().map(|i| &i.sessions)).map(|s| s.counts());
         let free = counts.map(|counts| counts.most.unwrap_or(PER_CONNECTION).saturating_sub(counts.held));

@@ -4,7 +4,7 @@
 use std::io::{Error, ErrorKind};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
@@ -48,8 +48,11 @@ pub(super) struct Wire {
     /// The reader and the writer that wait, or `None` once it is cut.
     waiting: Mutex<Option<[Option<Waker>; 2]>>,
     ended: watch::Sender<bool>,
+    meter: OnceLock<Meter>,
+}
+
+struct Meter {
     out: Mutex<Out>,
-    /// Whether that is a large upload.
     bulk: watch::Sender<bool>,
 }
 
@@ -61,8 +64,7 @@ impl Wire {
             answered: AtomicBool::new(false),
             waiting: Mutex::new(Some([None, None])),
             ended: watch::channel(false).0,
-            out: Mutex::default(),
-            bulk: watch::channel(false).0,
+            meter: OnceLock::new(),
         })
     }
 
@@ -74,10 +76,16 @@ impl Wire {
         self.started + Duration::from_millis(self.heard.load(Ordering::Relaxed))
     }
 
+    pub(super) fn measure_uploads(&self) {
+        self.meter.get_or_init(|| Meter { out: Mutex::default(), bulk: watch::channel(false).0 });
+    }
+
     fn went(&self, more: usize) -> u64 {
+        let Some(meter) = self.meter.get() else { return 0 };
         let at = u64::try_from(self.started.elapsed().as_millis() / SLOT.as_millis()).unwrap_or(u64::MAX);
-        let most = self.out.lock().unwrap_or_else(PoisonError::into_inner).add(at, more as u64);
-        self.bulk.send_if_modified(|bulk| std::mem::replace(bulk, most >= BULK) != (most >= BULK));
+        let mut out = meter.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let most = out.add(at, more as u64);
+        meter.bulk.send_if_modified(|bulk| std::mem::replace(bulk, most >= BULK) != (most >= BULK));
         most
     }
 
@@ -89,7 +97,8 @@ impl Wire {
     /// Resolves once [`Wire::rate`] is [`BULK`] or more, or with `false` at
     /// the end of the stream.
     pub(super) async fn upload(&self) -> bool {
-        let mut bulk = self.bulk.subscribe();
+        let Some(meter) = self.meter.get() else { return false };
+        let mut bulk = meter.bulk.subscribe();
         tokio::select! {
             biased;
             () = self.ended() => false,
@@ -267,6 +276,14 @@ mod tests {
 #[cfg(test)]
 mod rate_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn ordinary_connections_do_not_meter_writes() {
+        use tokio::io::AsyncWriteExt;
+        let wire = Wire::new();
+        wire.watch(tokio::io::sink()).write_all(b"abc").await.unwrap();
+        assert_eq!(wire.rate(), 0);
+    }
 
     /// A large upload counts from its first megabytes on, and for 5 s after
     /// its last; a long quiet time leaves nothing of it.

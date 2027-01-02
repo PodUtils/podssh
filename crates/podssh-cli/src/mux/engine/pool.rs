@@ -156,6 +156,9 @@ impl Dialer for Warmer {
             let inners = Inners::new(self.far.clone(), self.ahead);
             let side = Side::new(ssh.clone(), ssh.0.scope().listeners());
             let (worked, commands, windows) = (AtomicBool::new(false), Commands::default(), is_windows(&ssh.0));
+            if windows {
+                ssh.0.measure_uploads();
+            }
             Ok(WarmConn { ssh, sessions, worked, commands, inners, side, windows })
         })
     }
