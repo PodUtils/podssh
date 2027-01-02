@@ -311,9 +311,10 @@ pub(crate) async fn machine(
                 return;
             }
         };
+        let mut keys = Keys::none();
         let end = tokio::select! {
             _=upload=>unreachable!(),
-            result=exchange::tracked(stream,&at,&mut patience,host,&mut input,&mut kept,&mut Keys::none(),&tx,sent)=>result.unwrap_or_else(|e|*e),
+            result=exchange::tracked(stream,&at,&mut patience,host,&mut input,&mut kept,&mut keys,&tx,sent)=>result.unwrap_or_else(|e|*e),
         };
         let _ = tx.send(Event::Done(end)).await;
     };
