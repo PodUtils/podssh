@@ -126,11 +126,16 @@ fn a_quiet_time_ends_the_connections_inside() {
 #[test]
 fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
     let _alone = alone();
-    for (name, more, apart) in [("bulk-win", "VersionAddendum OpenSSH_for_Windows\n", true), ("bulk", "", false)] {
+    let windows = "VersionAddendum OpenSSH_for_Windows\n";
+    for (name, more, ahead, apart) in [
+        ("bulk-win", windows, &[][..], true),
+        ("bulk-demand", windows, &["--ahead", "0"][..], true),
+        ("bulk", "", &[][..], false),
+    ] {
         let Some(k) = kit(name, more) else { return };
-        k.started(&[]);
+        k.started(ahead);
         let side = k.dir.join("side");
-        let command = format!("echo $SSH_CONNECTION >{}; cat >/dev/null", side.display());
+        let command = format!("head -c 4194304 >/dev/null && echo $SSH_CONNECTION >{}; cat >/dev/null", side.display());
         let mut upload = k.mux(&["exec", &k.host, &command]).stdin(Stdio::piped()).spawn().unwrap();
         let mut input = upload.stdin.take().unwrap();
         let over = Arc::new(AtomicBool::new(false));
@@ -143,15 +148,15 @@ fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
                 std::thread::sleep(Duration::from_millis(20));
             }
         });
-        match apart {
-            true => until("one more connection", || connections(&k) == 2),
-            false => std::thread::sleep(Duration::from_secs(3)),
+        until("the server read four MiB", || std::fs::metadata(&side).is_ok_and(|m| m.len() > 0));
+        if apart {
+            until("one more connection", || connections(&k) == 2);
         }
         let of_upload = std::fs::read_to_string(&side).unwrap();
         for i in 0..12 {
             let out = ran(k.mux(&["exec", "-n", &k.host, "echo $SSH_CONNECTION"]), b"");
             assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-            assert_eq!(text(&out.stdout) != of_upload, apart, "{name}, command {i}: {}", text(&out.stdout));
+            assert_eq!(text(&out.stdout) != of_upload, apart, "{name}, command {i}");
         }
         over.store(true, Ordering::SeqCst);
         writes.join().unwrap();
@@ -160,8 +165,8 @@ fn a_command_beside_an_upload_to_windows_has_a_connection_of_its_own() {
         let row = k.row();
         assert_eq!((&row["drops"], connections(&k)), (&0.into(), if apart { 2 } else { 1 }), "{name}: {row}");
         // And with no upload the first connection serves again.
-        std::thread::sleep(Duration::from_secs(1));
+        until("the upload released its session", || k.row()["sessions_open"] == 0);
         let out = ran(k.mux(&["exec", "-n", &k.host, "echo $SSH_CONNECTION"]), b"");
-        assert_eq!(text(&out.stdout), of_upload, "{name}");
+        assert!(out.status.success() && text(&out.stdout) == of_upload, "{name}");
     }
 }
