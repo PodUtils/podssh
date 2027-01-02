@@ -60,8 +60,8 @@ use std::time::{Duration, SystemTime};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
-pub(crate) use place::{Hurry, Place, Slots, Ticket, Toward};
 pub(crate) use actor::Using;
+pub(crate) use place::{Hurry, Place, Slots, Ticket, Toward};
 #[cfg(test)]
 pub(crate) use state::Ended;
 pub(crate) use state::{Phase, State, Waits};

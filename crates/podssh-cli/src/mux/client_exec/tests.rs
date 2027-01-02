@@ -383,8 +383,17 @@ async fn cancellation_with_an_unanswered_request_is_unknown() {
     let mut kept = Some(frame::encode(Kind::Request, b"{}"));
     let (tell, _events) = mpsc::channel(1);
     let (progress, mut keys) = (std::cell::Cell::new(false), Keys::none());
-    let client =
-        exchange::tracked(Box::new(near), &at, &mut patience, "machine", &mut input, &mut kept, &mut keys, &tell, &progress);
+    let client = exchange::tracked(
+        Box::new(near),
+        &at,
+        &mut patience,
+        "machine",
+        &mut input,
+        &mut kept,
+        &mut keys,
+        &tell,
+        &progress,
+    );
     let received = async {
         assert_eq!(Frames::default().next(&mut far).await.unwrap().unwrap().0, Kind::Request);
         assert!(progress.get());

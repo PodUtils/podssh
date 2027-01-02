@@ -285,10 +285,8 @@ pub(crate) async fn machine(
     if !matches!(at, Found::Machine(..)) {
         return Err("no such machine in this home".into());
     }
-    let ask = request(
-        &args,
-        &Op::Exec(Exec { command: command.into(), told: true, answers: true, ..Default::default() }),
-    );
+    let ask =
+        request(&args, &Op::Exec(Exec { command: command.into(), told: true, answers: true, ..Default::default() }));
     let (tx, mut events) = mpsc::channel(16);
     let (feed, rx) = mpsc::channel(4);
     let mut input = Some(rx);
