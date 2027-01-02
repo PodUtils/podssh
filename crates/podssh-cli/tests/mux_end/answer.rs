@@ -153,3 +153,29 @@ fn a_client_that_does_not_answer_is_served_as_before() {
         }
     });
 }
+
+/// A held session can still write to the old sshd after a settings change.
+/// Only the new connection may receive a command that was waiting for Go.
+#[test]
+fn a_replaced_connection_gets_no_command_after_go() {
+    let Some(lab) = Lab::new(1) else { return };
+    lab.start();
+    let connection = "echo \"$SSH_CONNECTION\"";
+    let current = || {
+        let out = lab.typed(&["exec", "-n", "m1", connection], b"");
+        assert!(out.status.success());
+        out.stdout
+    };
+    let first = current();
+    runtime().block_on(async {
+        let mut asker = Asker::sent(&lab, "m1", writes(&lab, "once", connection), b"").await;
+        lab.good(&["change", "m1", "--ahead", "1"]);
+        let next = current();
+        assert!(next != first, "the mux must have changed connections");
+        asker.go().await;
+        let (out, code) = asker.end().await;
+        assert_eq!(code, 0);
+        assert!(out == next, "Go dispatched on the replaced connection");
+    });
+    assert_eq!(ran(&lab), ["once"]);
+}

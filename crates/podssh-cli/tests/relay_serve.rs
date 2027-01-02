@@ -453,3 +453,35 @@ fn a_replayed_or_forged_signature_is_refused() {
     assert_eq!(other.status, 403);
     assert!(other.body_text(200).contains(&theirs.public().fingerprint()), "{}", other.body_text(200));
 }
+
+/// A broken certificate directory must fail a required relay even when
+/// the caller normally treats setup errors as a skip.
+#[test]
+fn required_relay_setup_cannot_skip() {
+    const CHILD: &str = "PODSSH_TEST_BROKEN_SETUP";
+    if let Ok(fault) = std::env::var(CHILD) {
+        let s = Session::start("broken-setup");
+        let dir = s.home.join("fake-relay");
+        if fault == "stale" {
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("relay.pem"), b"invalid").unwrap();
+            std::fs::write(dir.join("port-normal-relay.pem-role"), b"1").unwrap();
+        } else {
+            std::fs::write(dir, b"").unwrap();
+        }
+        assert!(role(&s, &[]).is_none());
+        return;
+    }
+    for (fault, required) in [("directory", false), ("directory", true), ("stale", false), ("stale", true)] {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "required_relay_setup_cannot_skip"]).env(CHILD, fault).env_remove("PODSSH_TEST_RELAY");
+        if required {
+            cmd.env("PODSSH_TEST_RELAY", "need");
+        }
+        let out = ran(cmd);
+        assert_eq!(out.status.success(), !required, "{}", said(&out));
+        if required {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("the relay of a test"));
+        }
+    }
+}

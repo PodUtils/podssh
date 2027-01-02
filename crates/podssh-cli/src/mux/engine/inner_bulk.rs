@@ -14,7 +14,7 @@ use podssh_ssh::Log;
 use super::super::link::ssh::{SshConn, BULK};
 use super::super::link::Conn;
 use super::super::pool::WarmConn;
-use super::{Inner, ELSEWHERE, PER_CONNECTION};
+use super::{Inner, Way, ELSEWHERE, PER_CONNECTION};
 
 /// How often it is looked at again while it goes on.
 const LOOK: Duration = Duration::from_secs(1);
@@ -32,15 +32,27 @@ impl WarmConn {
         if !self.windows {
             return vec![false; 1 + inners.len()];
         }
-        let each: Vec<u64> = inners.iter().map(|inner| inner.ssh.0.rate()).collect();
-        let held = std::iter::once(&self.sessions).chain(inners.iter().map(|i| &i.sessions)).map(|s| s.counts().held);
-        heavy(self.ssh.0.rate(), &each).into_iter().zip(held).map(|(heavy, held)| heavy && held > 0).collect()
+        let ways = std::iter::once((&self.ssh, &self.sessions)).chain(inners.iter().map(|i| (&i.ssh, &i.sessions)));
+        ways.map(|(ssh, sessions)| sessions.counts().held > 0 && ssh.0.session_rate() >= BULK).collect()
+    }
+
+    pub(super) fn prefer_light(&self, inners: &[Arc<Inner>], ways: &mut Vec<Way<'_>>) -> bool {
+        let bulk = self.bulk(inners);
+        bulk.contains(&true)
+            && prefer(ways, |(sessions, inner)| {
+                let at = inner.map_or(0, |i| 1 + inners.iter().position(|other| Arc::ptr_eq(other, i)).unwrap());
+                let counts = sessions.counts();
+                !bulk[at] && counts.held + counts.waiting < counts.most.unwrap_or(PER_CONNECTION)
+            })
     }
 
     /// An answer of the server before a command goes out, on the connection
     /// that the command takes: that of an upload answers behind its bytes. One
     /// of an inner connection comes over the outer one, and speaks for both.
     pub(in crate::mux::engine) async fn answer(&self) -> Result<Duration, ()> {
+        if !self.windows {
+            return self.probe().await;
+        }
         let inners = self.inners.up();
         let bulk = self.bulk(&inners);
         let light = inners.iter().zip(&bulk[1..]).find(|(_, heavy)| bulk[0] && !**heavy);
@@ -55,6 +67,9 @@ impl WarmConn {
     /// The places for sessions that no command should take, as an upload is
     /// beside them.
     pub(super) fn beside_bulk(&self) -> usize {
+        if !self.windows {
+            return 0;
+        }
         let inners = self.inners.up();
         let counts = std::iter::once(&self.sessions).chain(inners.iter().map(|i| &i.sessions)).map(|s| s.counts());
         let free = counts.map(|counts| counts.most.unwrap_or(PER_CONNECTION).saturating_sub(counts.held));
@@ -62,18 +77,32 @@ impl WarmConn {
     }
 }
 
-/// Which of the outer connection, with `outer` bytes, and the inner ones have
-/// a large upload of their own. Each counts its time for itself, so a part of
-/// what an inner one sent can seem to be the outer one's.
-fn heavy(outer: u64, inners: &[u64]) -> Vec<bool> {
-    let own = outer.saturating_sub(inners.iter().sum());
-    let own = if own >= outer / 4 { own } else { 0 };
-    std::iter::once(own).chain(inners.iter().copied()).map(|bytes| bytes >= BULK).collect()
+/// Prefer places with capacity, keeping every candidate if none is available.
+pub(super) fn prefer<T: Copy>(ways: &mut Vec<T>, free: impl FnMut(&T) -> bool) -> bool {
+    let preferred: Vec<_> = ways.iter().copied().filter(free).collect();
+    if preferred.is_empty() {
+        return false;
+    }
+    *ways = preferred;
+    true
 }
 
 /// Has one more connection ready for the commands beside each large upload,
 /// until `conn` ends.
 pub(in crate::mux::engine) async fn beside(conn: Weak<WarmConn>, log: Arc<Log>) {
+    let Some(stopped) = conn.upgrade().map(|c| c.inners.grown.subscribe()) else { return };
+    until_stopped(stopped, watch_uploads(conn, log)).await;
+}
+
+async fn until_stopped(mut stopped: tokio::sync::watch::Receiver<bool>, work: impl Future<Output = ()>) {
+    tokio::select! {
+        biased;
+        _ = stopped.wait_for(|over| *over) => {}
+        () = work => {}
+    }
+}
+
+async fn watch_uploads(conn: Weak<WarmConn>, log: Arc<Log>) {
     loop {
         let Some(begins) = conn.upgrade().map(|conn| conn.ssh.0.upload()) else { return };
         if !begins.await {
@@ -91,23 +120,25 @@ pub(in crate::mux::engine) async fn beside(conn: Weak<WarmConn>, log: Arc<Log>) 
 mod tests {
     use super::*;
 
-    /// The bytes of an inner connection are counted on the outer one as well,
-    /// and are no upload of that one.
+    #[tokio::test(start_paused = true)]
+    async fn stopping_the_pool_ends_the_upload_watch_immediately() {
+        use futures_util::FutureExt;
+        let inners = super::super::Inners::new(Arc::default(), 0);
+        let stopped = inners.grown.subscribe();
+        let watch = until_stopped(stopped, std::future::pending());
+        tokio::pin!(watch);
+        assert!(watch.as_mut().now_or_never().is_none());
+        inners.end();
+        assert!(watch.now_or_never().is_some());
+    }
+
     #[test]
-    fn an_upload_belongs_to_one_connection() {
-        let (much, little) = (40 * BULK, BULK / 2);
-        let rows: [(u64, &[u64], &[bool]); 7] = [
-            (little, &[], &[false]),
-            (much, &[], &[true]),
-            (much, &[little, 0], &[true, false, false]),
-            (much + little, &[much], &[false, true]),
-            (2 * much, &[much, 0], &[true, true, false]),
-            // Counted a moment apart.
-            (much - 1, &[much], &[false, true]),
-            (much + much / 10, &[much], &[false, true]),
-        ];
-        for (outer, inners, want) in rows {
-            assert_eq!(heavy(outer, inners), want, "{outer} {inners:?}");
-        }
+    fn capacity_is_sampled_once_per_candidate() {
+        let mut ways = vec![0, 1];
+        let mut free = [false, true];
+        assert!(prefer(&mut ways, |i| std::mem::take(&mut free[*i])));
+        assert_eq!(ways, [1]);
+        assert!(!prefer(&mut ways, |_| false));
+        assert_eq!(ways, [1]);
     }
 }

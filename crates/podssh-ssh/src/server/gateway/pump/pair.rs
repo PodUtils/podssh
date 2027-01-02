@@ -47,3 +47,19 @@ impl Pair {
         }
     }
 }
+
+/// What the client hears of a reply of the upstream.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Heard {
+    /// A line on its stderr.
+    pub(crate) line: Option<String>,
+    /// The end of its own request: true where its program runs, false where
+    /// it was refused, which ends the channel.
+    pub(crate) started: Option<bool>,
+}
+
+/// Matches the upstream's replies to the requests that went in one flight.
+pub(crate) trait Answers: Send {
+    fn upload_meter(&self) -> Option<crate::warm::upstream::Meter>;
+    fn answer(&mut self, yes: bool) -> Heard;
+}

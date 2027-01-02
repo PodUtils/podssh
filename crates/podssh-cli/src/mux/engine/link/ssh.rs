@@ -370,6 +370,10 @@ impl SshConn {
         })
     }
 
+    pub(crate) fn measure_uploads(&self) {
+        self.wire.measure_uploads();
+    }
+
     /// The most bytes that went out in a quarter of a second of the last 5 s.
     pub(crate) fn rate(&self) -> u64 {
         self.wire.rate()

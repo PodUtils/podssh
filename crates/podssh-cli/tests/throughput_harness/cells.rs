@@ -2,7 +2,7 @@
 //! reach a far end, set up for the session, or the reason that it cannot be.
 
 use std::process::{Command, Stdio};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -89,16 +89,24 @@ impl Cell {
         role: Option<&[&str]>,
         env: &[(&str, String)],
     ) -> Result<Cell, Skipped> {
+        Self::start_relay(s, mode, name, cert, role, env).inspect_err(|(_, why)| {
+            assert!(std::env::var_os("PODSSH_TEST_RELAY").is_none(), "the relay of a test: {why}");
+        })
+    }
+
+    fn start_relay(
+        s: &Session,
+        mode: &str,
+        name: &str,
+        cert: &str,
+        role: Option<&[&str]>,
+        env: &[(&str, String)],
+    ) -> Result<Cell, Skipped> {
         let name = name.to_string();
         let python = ["python3", "python"].into_iter().find(|p| found(p, &["--version"]));
-        // In the gate's step `relay` a missing tool fails (T-1453).
-        let missing = |why: &str| {
-            assert!(std::env::var_os("PODSSH_TEST_RELAY").is_none(), "the relay of a test: {why}");
-            Err((name.clone(), why.into()))
-        };
-        let Some(python) = python else { return missing("no Python here") };
+        let Some(python) = python else { return Err((name, "no Python here".into())) };
         if !found("openssl", &["version"]) {
-            return missing("no openssl here, to make the stand-in's certificate");
+            return Err((name, "no openssl here, to make the stand-in's certificate".into()));
         }
         let dir = s.home.join("fake-relay");
         if !dir.join("relay.pem").exists() {
@@ -112,7 +120,9 @@ impl Cell {
             super::default_relay::certificate(&dir).map_err(|why| (name.clone(), why))?;
         }
         let which = if role.is_some() { "-role" } else { "" };
-        let port_file = dir.join(format!("port-{}-{cert}{which}", mode.replace(':', "-")));
+        // Only this child can have announced a port in this file.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let port_file = dir.join(format!("port-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
         let mut command = if let Some(extra) = role {
             let mut c = Command::new(env!("CARGO_BIN_EXE_podssh"));
             c.args(["relay", "serve", "--listen", "127.0.0.1:0"]);
@@ -136,7 +146,7 @@ impl Cell {
             // The stand-in's own, for a test that follows them (T-608).
             None => log(&s.home.join(super::default_relay::events_name(mode, cert))),
         };
-        let child = command
+        let mut child = command
             .arg("--cert")
             .arg(dir.join(cert))
             .arg("--key")
@@ -150,17 +160,23 @@ impl Cell {
             .stderr(log(&s.home.join(format!("fake-relay-{}{which}.log", mode.replace(':', "-")))))
             .spawn()
             .map_err(|e| (name.clone(), format!("the stand-in relay: {e}")))?;
-        s.keep(child);
         let deadline = Instant::now() + Duration::from_secs(30);
         let port = loop {
+            match child.try_wait() {
+                Ok(None) => {}
+                Ok(Some(status)) => break Err((name.clone(), format!("the relay did not start: {status}"))),
+                Err(why) => break Err((name.clone(), format!("could not wait for the relay: {why}"))),
+            }
             if let Some(port) = std::fs::read_to_string(&port_file).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
-                break port;
+                break Ok(port);
             }
             if Instant::now() > deadline {
-                return Err((name, "the stand-in relay did not start within 30 s".into()));
+                break Err((name.clone(), "the stand-in relay did not start within 30 s".into()));
             }
             std::thread::sleep(Duration::from_millis(100));
         };
+        s.keep(child);
+        let port = port?;
         let mut args = vec!["ssh".to_string()];
         args.extend(s.common());
         args.extend([

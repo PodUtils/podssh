@@ -67,7 +67,7 @@ pub(super) struct Far {
 /// One connection inside another, and the session that carries it where the
 /// server forwards nothing.
 pub(super) struct Inner {
-    ssh: Ssh,
+    pub(super) ssh: Ssh,
     sessions: Sessions<Russh<Ssh>>,
     _carrier: Option<Carrier>,
 }
@@ -91,7 +91,7 @@ impl Drop for Carrier {
 /// A session of an inner connection, given out: work of the outer one. The
 /// inner connection lives as long as it.
 pub(super) struct Used {
-    _inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
     count: Arc<AtomicUsize>,
 }
 
@@ -121,8 +121,8 @@ pub(super) struct Inners {
     far: Arc<Far>,
     ahead: usize,
     list: Mutex<List>,
-    /// Told when the list has one more.
-    grown: watch::Sender<()>,
+    /// Wakes at each login and stays true once the pool stops.
+    grown: watch::Sender<bool>,
     /// Sessions given out by inner connections, and those that carry one.
     used: Arc<AtomicUsize>,
     carriers: Arc<AtomicUsize>,
@@ -130,7 +130,7 @@ pub(super) struct Inners {
 
 impl Inners {
     pub(super) fn new(far: Arc<Far>, ahead: usize) -> Inners {
-        let (list, grown) = (Mutex::default(), watch::channel(()).0);
+        let (list, grown) = (Mutex::default(), watch::channel(false).0);
         Inners { far, ahead, list, grown, used: Arc::default(), carriers: Arc::default() }
     }
 
@@ -155,6 +155,7 @@ impl Inners {
             list.over = true;
             std::mem::take(&mut list.up)
         };
+        self.grown.send_replace(true);
         up.iter().for_each(|inner| inner.sessions.end("the connection ended"));
     }
 
@@ -177,9 +178,13 @@ impl Inners {
         self.lock().up.retain(|i| !Arc::ptr_eq(&i.ssh.0, &inner.0));
     }
 
+    pub(super) fn takes(&self, used: &Used) -> bool {
+        !used.inner.ssh.is_closed() && self.lock().up.iter().any(|inner| Arc::ptr_eq(inner, &used.inner))
+    }
+
     fn of(&self, inner: Arc<Inner>) -> Used {
         self.used.fetch_add(1, Ordering::SeqCst);
-        Used { _inner: inner, count: self.used.clone() }
+        Used { inner, count: self.used.clone() }
     }
 }
 
@@ -207,13 +212,14 @@ impl WarmConn {
         list.over = true;
         let up = list.up.clone();
         drop(list);
+        self.inners.grown.send_replace(true);
         up.iter().for_each(|inner| inner.sessions.end(WHY));
     }
 
     /// A session of the outer or of an inner connection: an open one at once,
     /// else the first that opens.
     pub(super) async fn session(&self) -> Result<Got, NotOpened> {
-        let mut patient = true;
+        let until = Instant::now() + ELSEWHERE;
         loop {
             let mut grown = self.inners.grown.subscribe();
             let inners = self.inners.up();
@@ -221,18 +227,7 @@ impl WarmConn {
             let all = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
             let mut ways: Vec<Way> = all.collect();
             // Beside an upload only where none is, while there is room.
-            let bulk = self.bulk(&inners);
-            let light = |inner: Option<&Arc<Inner>>| {
-                !bulk[inner.map_or(0, |i| 1 + inners.iter().position(|other| Arc::ptr_eq(other, i)).unwrap_or(0))]
-            };
-            let free = |sessions: &Sessions<Russh<Ssh>>| {
-                let counts = sessions.counts();
-                counts.held + counts.waiting < counts.most.unwrap_or(PER_CONNECTION)
-            };
-            let chosen = patient && bulk.contains(&true) && ways.iter().any(|(s, i)| light(*i) && free(s));
-            if chosen {
-                ways.retain(|(sessions, inner)| light(*inner) && free(sessions));
-            }
+            let chosen = self.windows && Instant::now() < until && self.prefer_light(&inners, &mut ways);
             for (sessions, inner) in &ways {
                 if let Some((channel, place)) = sessions.spare() {
                     return Ok((channel, place, inner.map(|i| self.inners.of(i.clone()))));
@@ -256,7 +251,7 @@ impl WarmConn {
                 },
                 _ = grown.changed() => {}
                 // One that stands still keeps nobody from the others.
-                () = tokio::time::sleep(ELSEWHERE), if chosen => patient = false,
+                () = tokio::time::sleep_until(until), if chosen => {}
             }
         }
     }
@@ -325,7 +320,7 @@ impl WarmConn {
         }
         let asked = self.ask_address().await;
         self.inners.far.asked.store(true, Ordering::SeqCst);
-        self.inners.grown.send_replace(());
+        self.inners.grown.send_modify(|_| {});
         let address = asked?;
         *known = Some(address);
         Ok(address)
@@ -385,7 +380,7 @@ impl WarmConn {
                 Err(russh::Error::ChannelOpenFailure(_)) => far.forwards.store(NO, Ordering::SeqCst),
                 Err(e) => return Err(podssh_ssh::run::describe(&e)),
             }
-            self.inners.grown.send_replace(());
+            self.inners.grown.send_modify(|_| {});
         }
         let (channel, held) = match carrier {
             Some(opened) => opened,
@@ -404,6 +399,9 @@ impl WarmConn {
                 return Err(e.text);
             }
         };
+        if self.windows {
+            ssh.0.measure_uploads();
+        }
         let ahead = self.inners.lock().raised.max(self.inners.ahead);
         let (sessions, opener) = Sessions::new(Russh(ssh.clone()), ahead);
         tokio::spawn(opener);
@@ -412,11 +410,11 @@ impl WarmConn {
 }
 
 /// Tells those that wait that a login ended, when it drops.
-struct Told<'a>(&'a watch::Sender<()>);
+struct Told<'a>(&'a watch::Sender<bool>);
 
 impl Drop for Told<'_> {
     fn drop(&mut self) {
-        self.0.send_replace(());
+        self.0.send_modify(|_| {});
     }
 }
 

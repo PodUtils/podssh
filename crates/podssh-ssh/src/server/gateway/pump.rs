@@ -104,7 +104,8 @@ pub(crate) fn session_warm(
     lost: Lost,
     runs: Runs,
 ) -> (JoinHandle<()>, JoinHandle<bool>) {
-    let early = Early { lost: Some(lost), msgs: early, requests: true, runs, grace: Some(STEP) };
+    let early =
+        Early { meter: answers.upload_meter(), lost: Some(lost), msgs: early, requests: true, runs, grace: Some(STEP) };
     let (_, from_client, from_upstream) =
         start_split(down, up, handle, Replies::Client(answers), Arc::default(), early);
     (from_client, from_upstream)
@@ -114,20 +115,7 @@ pub(crate) fn session_warm(
 /// upstream closed the channel itself; else its connection ended.
 pub(crate) type Lost = Box<dyn Fn(bool) -> String + Send>;
 
-/// What the client hears of a reply of the upstream.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Heard {
-    /// A line on its stderr.
-    pub(crate) line: Option<String>,
-    /// The end of its own request: true where its program runs, false where
-    /// it was refused, which ends the channel.
-    pub(crate) started: Option<bool>,
-}
-
-/// Matches the upstream's replies to the requests that went in one flight.
-pub(crate) trait Answers: Send {
-    fn answer(&mut self, yes: bool) -> Heard;
-}
+pub(crate) use pair::{Answers, Heard};
 
 /// Who hears the upstream's replies.
 enum Replies {
@@ -140,6 +128,7 @@ enum Replies {
 /// What the client's side carries beyond data, EOF and close.
 #[derive(Default)]
 struct Early {
+    meter: Option<crate::warm::upstream::Meter>,
     /// The line of a session channel that ends with no exit status (T-1261);
     /// None for a forward, which has none.
     lost: Option<Lost>,
@@ -298,7 +287,12 @@ async fn from_client(
                 // What a client that went had sent waits no longer for a
                 // command that reads nothing.
                 match beside_within(up.data_bytes(data), &mut read, &mut aside, early.grace).await {
-                    Some(Ok(())) => window.grant(n),
+                    Some(Ok(())) => {
+                        if let Some(meter) = &early.meter {
+                            meter.sent(n);
+                        }
+                        window.grant(n);
+                    }
                     Some(Err(_)) => {
                         upstream_failed = true;
                         break;

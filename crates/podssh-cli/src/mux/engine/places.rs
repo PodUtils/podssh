@@ -35,6 +35,11 @@ pub(super) struct Held {
 }
 
 impl upstream::Place for Held {
+    fn upload_meter(&self) -> Option<upstream::Meter> {
+        let ssh = self._inner.as_ref().map_or(&self.conn.ssh, |used| &used.inner.ssh);
+        ssh.0.upload_meter()
+    }
+
     fn ready(&mut self) -> BoxFuture<'_, Result<(), Refused>> {
         Box::pin(async {
             if let Some(written) = self.written.take() {
@@ -47,6 +52,17 @@ impl upstream::Place for Held {
     fn admit(&mut self) -> Result<(), Refused> {
         if self.deadline.is_some_and(|at| at <= tokio::time::Instant::now()) {
             return Err(expired());
+        }
+        // A client can hold a lease while the mux replaces its connection.
+        if !self.link.upgrade().is_some_and(|link| link.takes(&self.conn))
+            || self.conn.ssh.is_closed()
+            || self._inner.as_ref().is_some_and(|used| !self.conn.inners.takes(used))
+        {
+            return Err(Refused::new(
+                "connection_lost",
+                upstream::Kind::Retry,
+                "the connection changed before dispatch",
+            ));
         }
         let link = self.link.clone();
         let conn = self.conn.clone();
