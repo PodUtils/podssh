@@ -112,6 +112,8 @@ pub(super) async fn tracked(
     let unwritten = RefCell::new(None);
     let known = Known::default();
     let goes = Notify::new();
+    let confirmed = Notify::new();
+    let deadline = patience.deadline();
     let (turn, turned) = (Turn::default(), Notify::new());
     let local = keys.local;
     let up = async {
@@ -124,6 +126,7 @@ pub(super) async fn tracked(
         }
         let mut gone = false;
         loop {
+            let mut confirmation = false;
             let frame = tokio::select! {
                 biased;
                 () = goes.notified(), if !gone => {
@@ -132,6 +135,10 @@ pub(super) async fn tracked(
                     if !known.asks.get() {
                         continue;
                     }
+                    if deadline.is_some_and(|end| tokio::time::Instant::now() >= end) {
+                        return std::future::pending().await;
+                    }
+                    confirmation = true;
                     // Before the write: what of it arrived nobody can say.
                     known.answered.set(true);
                     submitted.set(true);
@@ -178,7 +185,16 @@ pub(super) async fn tracked(
             }
             // A host that takes no more input keeps no signal waiting.
             tokio::select! {
+                biased;
+                () = async {
+                    if let Some(end) = deadline {
+                        tokio::time::sleep_until(end).await;
+                    }
+                }, if confirmation && deadline.is_some() => return std::future::pending().await,
                 wrote = wr.write_all(&frame) => if wrote.is_ok() {
+                    if confirmation {
+                        confirmed.notify_one();
+                    }
                     continue;
                 },
                 stop = keys.signalled() => return stop,
@@ -200,6 +216,10 @@ pub(super) async fn tracked(
         } else {
             tokio::select! {
                 biased;
+                () = confirmed.notified() => {
+                    patience.unbounded();
+                    continue;
+                }
                 got = frames.next(&mut rd) => Ok(got),
                 stop = &mut up => return Ok(End::stopped(stop)),
                 () = tokio::time::sleep_until(patience.next()), if !replied => Err(()),
@@ -233,7 +253,7 @@ pub(super) async fn tracked(
                 // limit was for the wait until then: one that runs has the
                 // time that it takes. A word past the limit gets no answer.
                 if !std::mem::replace(&mut sent, true) {
-                    if patience.lasts() {
+                    if !known.asks.get() && patience.lasts() {
                         patience.unbounded();
                     }
                     goes.notify_one();

@@ -224,6 +224,30 @@ async fn a_command_that_runs_has_no_limit() {
     }
 }
 
+/// An invitation to send is not submission while stdin fills the writer.
+#[tokio::test(start_paused = true)]
+async fn a_blocked_answer_keeps_the_send_deadline() {
+    let (near, mut far) = tokio::io::duplex(16);
+    let (feed, rx) = mpsc::channel(1);
+    feed.send(vec![0; CHUNK]).await.unwrap();
+    let mut input = Some(rx);
+    let mut kept = Some(frame::encode(Kind::Request, b"{}"));
+    let (tell, _events) = mpsc::channel(16);
+    let mut patience = Patience::for_exec("mux", Some(Duration::from_secs(1)));
+    let mut keys = Keys::none();
+    let at = Found::At("mux".into());
+    let engine = async {
+        Frames::default().next(&mut far).await.unwrap().unwrap();
+        far.read_exact(&mut [0]).await.unwrap();
+        frame::write(&mut far, Kind::Asks, b"").await.unwrap();
+        frame::write(&mut far, Kind::Sent, b"").await.unwrap();
+    };
+    let client = exchange(Box::new(near), &at, &mut patience, "mux", &mut input, &mut kept, &mut keys, &tell);
+    let (end, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(2), client), engine);
+    let end = end.expect("still waiting to write Go").unwrap_or_else(|retry| *retry);
+    assert_eq!((end.sent, end.ended.code), (false, 75));
+}
+
 /// An engine of an older podssh has the whole wait for itself, and says at its
 /// end that nothing was sent: the client is there to hear it.
 #[tokio::test(start_paused = true)]
