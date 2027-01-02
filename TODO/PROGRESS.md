@@ -108,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1386 entries: 104 open, 25 partial, 26 blocked, 1231 done.
+`TODO/INDEX.md` holds 1388 entries: 103 open, 25 partial, 26 blocked, 1234 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -118,17 +118,16 @@ Finish each entry, close it in place, update this page in the same commit, then 
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
 
-After fixing a red gate or a test that fails at random, take the Windows network change and wake (T-1434), then the dial cap (T-1436).
-Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below, and the busy restart (T-1450).
+After fixing a red gate or a test that fails at random, take the dial cap (T-1436).
+Next take the remaining wrapper gaps (T-1425 to T-1443) in the order below.
 
-1. The gate runs each test that needs a relay or an sshd (T-1453).
-2. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
+1. Several ways: the next one starts beside the first, with a limit that stops a silent way and not a slow one (T-1353);
    a mux over `node://` changes roads as `ssh` does (T-1382).
-3. All roads on by default, and "fewer than three stand" shown (T-1379).
-4. Each last resort proven alone (T-1380).
-5. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
+2. All roads on by default, and "fewer than three stand" shown (T-1379).
+3. Each last resort proven alone (T-1380).
+4. Speed: commands with no pause between them and the first login below 2 s (T-1354), the
    slow start of a download (T-1405).
-6. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
+5. The small ones, among them `cp -r` with several files at once (T-1309), the 0644 of a new file from Windows (T-1387),
    T-1352, T-1363 and T-1364.
 
 **The gate of beta.6:** the acceptance test (T-1381): roads fall one after another and one comes back, under 600 lines

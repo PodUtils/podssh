@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:9117-9232`); they cannot define a group.
+  (`docs/cli.md:9121-9236`); they cannot define a group.
 
 ## Approach
 
@@ -8132,7 +8132,7 @@ A program that goes through one machine to another with `-W` starts stock `ssh` 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8140,7 +8140,7 @@ After a sleep or a new network a mux waits for the silent limit of its links bef
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:20` returns a future that never ends on Windows.
+- Read at `dea5d1fba`: `follow` of `crates/podssh-cli/src/mux/engine/host_watch.rs` returns a future that never ends on Windows.
 
 ## Approach
 
@@ -8150,6 +8150,15 @@ After a sleep or a new network a mux waits for the silent limit of its links bef
 
 A test with a stand-in of the two notices; on a real Windows, a new network makes the next command go within seconds. Run with
 `cargo test -p podssh-cli`.
+
+## Done
+
+2027-01-02. Windows tells of a changed route, a changed address and the end of a sleep, and macOS of the first two (`crates/podssh-cli/src/mux/engine/host_watch/`);
+each system is looked at every 2 s beside that. Then each connection is asked at once, a dial that waits for its time goes at once, and the
+log says so. Windows Server 2025, two minutes in which each dial failed, then a new default route: a connection 0.6 s after the route, five
+times of five; the code of beta.6 took 0.0 to 8.3 s, as its next try came. A line that died within five minutes of a command is found in 3 to 4 s with
+and without the notice, as the mux asks that often. With it a way whose line stalls again and again gets no new work, and a command on a line
+that stands still lives while its program does (`link/flap_tests.rs`). On macOS the code is compiled and tested by GitHub's job alone.
 
 # T-1435: A mux on macOS does not notice a changed default route
 
@@ -8166,7 +8175,7 @@ macOS has the check of the clock for a sleep, and no check of the routes.
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/host_watch.rs:46` reads the routes on Linux only.
+- Read at `dea5d1fba`: `now` of `crates/podssh-cli/src/mux/engine/host_watch.rs` reads the routes on Linux only.
 
 ## Approach
 
@@ -8289,7 +8298,7 @@ The private memory of 8 and 30 machines before and after, in `docs/STATUS.md`, o
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8297,7 +8306,7 @@ During `mux restart` the retiring process reads the registry for each waiting co
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/engine/gate.rs:252-262`. Each call to `Gate::permission` starts a registry read when the process is retiring.
+- Read: `crates/podssh-cli/src/mux/engine/gate.rs:261-270`. Each call to `Gate::permission` starts a registry read when the process is retiring.
 
 ## Approach
 
