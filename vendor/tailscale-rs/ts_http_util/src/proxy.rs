@@ -212,9 +212,7 @@ impl ProxyConfig {
                 if value.trim().is_empty() {
                     continue;
                 }
-                return Self::from_url(&value)
-                    .map(Some)
-                    .map_err(|e| format!("{name}: {e}"));
+                return Self::from_url(&value).map(Some).map_err(|e| format!("{name}: {e}"));
             }
         }
         Ok(None)

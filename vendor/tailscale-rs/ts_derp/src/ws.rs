@@ -22,11 +22,11 @@ use std::pin::Pin;
 use futures::{Sink, Stream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::ClientRequestBuilder;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::Uri;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Message};
+use tokio_tungstenite::tungstenite::ClientRequestBuilder;
+use tokio_tungstenite::WebSocketStream;
 use ts_tls_util::{ServerName, TlsStream};
 
 use crate::Error;
@@ -190,16 +190,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for WsIo<S> {
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        Pin::new(&mut this.stream)
-            .poll_flush(cx)
-            .map_err(ws_io_error)
+        Pin::new(&mut this.stream).poll_flush(cx).map_err(ws_io_error)
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        Pin::new(&mut this.stream)
-            .poll_close(cx)
-            .map_err(ws_io_error)
+        Pin::new(&mut this.stream).poll_close(cx).map_err(ws_io_error)
     }
 }
 
