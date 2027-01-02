@@ -322,6 +322,8 @@ impl Pool {
     }
 
     async fn leased(&self, id: Option<String>, deadline: Option<Instant>, say: Say) -> Result<Lease, Refused> {
+        // Getting a connection can finish before a session on it opens.
+        let _using = self.link.using();
         let _waits = Counted::in_(&self.waiting);
         let asked = Instant::now();
         loop {

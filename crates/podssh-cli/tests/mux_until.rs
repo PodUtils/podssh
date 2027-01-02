@@ -140,3 +140,35 @@ fn a_machine_that_nobody_uses_rests_until_the_next_command() {
     stays_up();
     assert_eq!(lab.machine("m1")["state"], "up");
 }
+
+/// A command waiting for its first channel still needs the open connection.
+#[test]
+fn waiting_for_a_channel_keeps_the_link() {
+    let Some(lab) = Lab::new(1) else { return };
+    let pids = by_program(&lab, "m1");
+    lab.good(&["change", "m1", "--ahead", "0"]);
+    lab.start();
+    let carrier = last_pid(&pids);
+    struct Resume(i32);
+    impl Drop for Resume {
+        fn drop(&mut self) {
+            mux_home_kit::signal(self.0, libc::SIGCONT);
+        }
+    }
+    std::thread::scope(|scope| {
+        mux_home_kit::signal(carrier, libc::SIGSTOP);
+        let resume = Resume(carrier);
+        let pending = scope.spawn(|| exec(&lab, &["--wait", "10", "m1", "true"]));
+        wait("a command wants a channel", SOON, || (lab.machine("m1")["sessions_waiting"] == 1).then_some(()));
+        lab.good(&["change", "m1", "--idle-limit", "1"]);
+        let start = Instant::now();
+        let dials = wait("the idle deadline passed", SOON, || {
+            let count = lines(&pids);
+            (count > 1 || start.elapsed() >= Duration::from_millis(2300)).then_some(count)
+        });
+        drop(resume);
+        let result = pending.join().unwrap();
+        assert_eq!(dials, 1, "the waiting command lost its connection");
+        assert_eq!(result.0, 0);
+    });
+}
