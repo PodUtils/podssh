@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1389 entries: 87 open, 33 partial, 26 blocked, 1243 done.**
+**1389 entries: 86 open, 33 partial, 26 blocked, 1244 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 8 | 8 |
 | P1 | 12 | 9 | 6 | 193 | 220 |
-| P2 | 50 | 21 | 9 | 485 | 565 |
+| P2 | 49 | 21 | 9 | 486 | 565 |
 | P3 | 25 | 3 | 11 | 557 | 596 |
-| **All** | 87 | 33 | 26 | 1243 | 1389 |
+| **All** | 86 | 33 | 26 | 1244 | 1389 |
 
 ## Entries
 
@@ -1464,4 +1464,4 @@ repository and CI).
 | [T-1455](ssh.md) | P2 | S | M10 | defect | done | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |
 | [T-1456](multi.md) | P2 | M | M10 | defect | open | A `mux exec` whose command was sent waits for ever where the mux itself stands still |
 | [T-1457](multi.md) | P3 | S | M10 | defect | open | `podssh operator --ca-file` with a file that is not there gives 69 |
-| [T-1458](relay.md) | P2 | S | M10 | defect | open | The relay role ends each session at 64 MiB, where the default relay has no such cap |
+| [T-1458](relay.md) | P2 | S | M10 | defect | done | The relay role ends each session at 64 MiB, where the default relay has no such cap |

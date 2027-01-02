@@ -7467,7 +7467,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
     `std::fs::rename(&tmp, &final_path)` (line 240).
-  - `crates/podssh-relay/src/serve/reverse/pairs.rs:451` `pub(crate) fn write_private` (the relay role's file of pairs,
+  - `crates/podssh-relay/src/serve/reverse/pairs.rs:455` `pub(crate) fn write_private` (the relay role's file of pairs,
     and through `crates/podssh-relay/src/serve/usage.rs:305` its file of counts): the rename at line 466.
   - `crates/podssh-cli/src/detach/lock.rs:331` `fn write_record` (`detached/NAME.json`, mode 0600): `if
     written.is_err() || std::fs::rename(&part, path).is_err()` (line 333), with no sync at all.

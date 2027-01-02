@@ -3776,7 +3776,7 @@ first after the minute passes. Planted, the brake removed, and the test fails.
 
 2026-11-02 (the drafting agent). The Premise holds; the Approach needs two facts that it does not
 name. `/v1/pair` is answered in the reverse road, where `serve/mod.rs` routes it:
-`crates/podssh-relay/src/serve/reverse/mod.rs:209` says "async fn pair". And the role had no
+`crates/podssh-relay/src/serve/reverse/mod.rs:207` says "async fn pair". And the role had no
 address to count by: at `33ccb11`,
 `podssh relay serve` dropped the peer of each connection that it accepted
 (`let Ok((tcp, _)) = accepted` in `crates/podssh-cli/src/relay_serve.rs`). So the brake stands in
@@ -4096,7 +4096,7 @@ nothing, works.
 ## Premise
 
 - `crates/podssh-relay/src/serve/forward.rs:173` dials the resolved addresses with
-  `TcpStream::connect`, and `crates/podssh-relay/src/serve/docs.rs:218` does the same for
+  `TcpStream::connect`, and `crates/podssh-relay/src/serve/docs.rs:220` does the same for
   `/trace`; neither reads `HTTPS_PROXY`.
 - Rule 2 of `AGENTS.md`: one outbound connection, through `HTTPS_PROXY` when it is set.
 
@@ -10903,7 +10903,7 @@ pair that its operators hold.
 ## Premise
 
 - Read: the role keeps the contract's 72 h (`crates/podssh-relay/src/serve/reverse/pairs.rs:28-29`,
-  set as the pair is made, `:276`), and serves `/v1/pair`, `/v1/node/`, `/v1/connect/`,
+  set as the pair is made, `:279`), and serves `/v1/pair`, `/v1/node/`, `/v1/connect/`,
   `/v1/status/` and `/v1/stop/` alone (`crates/podssh-relay/src/serve/reverse/mod.rs`, line 57 at
   `b02d8c4`).
 - Read: the default relay renews no pair (T-395's Correction: no such request in its document); a

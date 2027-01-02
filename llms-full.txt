@@ -9631,33 +9631,35 @@ podssh relay
   The cause is a line on stdout. Its /llms-full.txt is the document of this
   deployment, made from its host, its flags and its roads. It keeps the default
   relay's limits unless told: 24 hours with no payload (--idle SECONDS, 1 to
-  86400) and 7 days (--session-hours H, 1 to 168). Also 64 MiB a session
-  (--max-session-mib M, 1 to 4096, or unlimited) and 30 s to dial a target
-  (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive
-  SECONDS, 1 to 3600). /relays.json publishes the first four as they are, never
-  the keepalive. Each limit ends one connection, a link. A session of the
-  resumable layer goes on: its client resumes it on a new link, so --idle ends
-  an idle link, never such a session. A value above the default moves this
-  role's cut. A client keeps its own lower budgets and its own warning, as it
-  only lowers them to what /relays.json says. The bytes of a session differ: a
-  client that names this role takes a larger --max-session-mib, less 4 MiB, and
-  no budget for unlimited. --mint anyone mints a token for each client; by
-  default it mints for no one (503), as its tokens are given another way. A
-  token lives until the relay stops. Each mint, upgrade and refusal is a line
-  on stdout, and so is each session's end: end client, end gone, or end close
-  CODE REASON. A refusal reads refused STATUS and the words that the client
-  got: a wrong token, a port of the policy, a halted pair. A cause that the
-  client does not get follows in parentheses, such as a name that does not
-  resolve. Each request is one line, and one attempt of a client can make two
-  requests, so two lines. A node's start asks for its socket once with no
-  token, to learn whether its way takes the upgrade. That 403 reads probe 403,
-  not refused. Each line begins with the event's words, then client=ADDR, and
-  target=HOST:PORT where the event has one. A line of a pair names its client
-  and pair=NAME, which is p- and 32 hex digits for a reverse pair. A reverse
-  session's end has no line of its own: reverse node gone ends the node's link.
-  Each line ends with at=TIME, in UTC. The first word names the event, so grep
-  finds it. A client that the relay cannot name is client=-. It listens because
-  you ask it to, and PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
+  86400) and 7 days (--session-hours H, 1 to 168). A session has no cap of
+  bytes (--max-session-mib M, 1 to 4096, or unlimited). With --quota it is 64
+  MiB, as a session can pass the budget of its key by that much. Also 30 s to
+  dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s
+  (--keepalive SECONDS, 1 to 3600). /relays.json publishes the first four as
+  they are, never the keepalive. Each limit ends one connection, a link. A
+  session of the resumable layer goes on: its client resumes it on a new link,
+  so --idle ends an idle link, never such a session. A value above the default
+  moves this role's cut. A client keeps its own lower budgets and its own
+  warning, as it only lowers them to what /relays.json says. The bytes of a
+  session differ: a client that names this role takes a larger
+  --max-session-mib, less 4 MiB, and no budget for unlimited. --mint anyone
+  mints a token for each client; by default it mints for no one (503), as its
+  tokens are given another way. A token lives until the relay stops. Each mint,
+  upgrade and refusal is a line on stdout, and so is each session's end: end
+  client, end gone, or end close CODE REASON. A refusal reads refused STATUS
+  and the words that the client got: a wrong token, a port of the policy, a
+  halted pair. A cause that the client does not get follows in parentheses,
+  such as a name that does not resolve. Each request is one line, and one
+  attempt of a client can make two requests, so two lines. A node's start asks
+  for its socket once with no token, to learn whether its way takes the
+  upgrade. That 403 reads probe 403, not refused. Each line begins with the
+  event's words, then client=ADDR, and target=HOST:PORT where the event has
+  one. A line of a pair names its client and pair=NAME, which is p- and 32 hex
+  digits for a reverse pair. A reverse session's end has no line of its own:
+  reverse node gone ends the node's link. Each line ends with at=TIME, in UTC.
+  The first word names the event, so grep finds it. A client that the relay
+  cannot name is client=-. It listens because you ask it to, and
+  PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
 
   --cover DIR answers the role's own TLS name as a static site from DIR while
   the tunnel keeps the same name: index.html for /, each asset with its type,
@@ -10299,8 +10301,8 @@ podssh relay
         budget.
     --max-session-mib MIB
         serve: end a session after MIB of payload, both ways together, 1 to
-        4096 (default 64), or unlimited for no cap; published as
-        max_session_bytes (unlimited as 18446744073709551615). A client that
+        4096, or unlimited for no cap (the default; 64 with --quota); published
+        as max_session_bytes (unlimited as 18446744073709551615). A client that
         names this role (--relay-host, PODSSH_RELAY) takes a cap above the
         default, less 4 MiB, and none for unlimited; one of the default relay's
         keeps its own 64 MiB.

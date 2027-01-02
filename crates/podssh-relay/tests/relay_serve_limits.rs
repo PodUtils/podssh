@@ -89,6 +89,7 @@ async fn the_byte_cap_ends_a_session_that_carries_more_with_1009() {
 async fn a_session_has_no_byte_cap_by_default() {
     let port = target(68 << 20).await;
     let (_role, client) = forward(port, Limits::default()).await;
-    let (got, close) = until_close(&client, Duration::from_secs(60)).await;
-    assert_eq!((got, close), (68 << 20, (Some(1000), "target closed".to_string())));
+    // The target holds its connection, so nothing ends the session.
+    let (got, (code, _)) = until_close(&client, Duration::from_secs(15)).await;
+    assert_eq!((got, code), (68 << 20, None));
 }

@@ -4095,7 +4095,7 @@ Read at `2042200`:
   `CAPBSET`), so no step drops a privilege today.
 - After the bind the role still reads files: the certificate on SIGHUP and when its files change
   (`crates/podssh-cli/src/relay_serve.rs` at `ce411ac`, lines 341-377, T-447), the file of pairs at each pair
-  (`crates/podssh-relay/src/serve/reverse/pairs.rs:296`), and ACME's cache at each renewal. A root
+  (`crates/podssh-relay/src/serve/reverse/pairs.rs:300`), and ACME's cache at each renewal. A root
   that dropped `CAP_DAC_OVERRIDE` reads a file of another owner only as its mode lets uid 0
   (Inferred from capabilities(7); not measured here).
 - `crates/podssh-cli/Cargo.toml:264` says "[target.'cfg(unix)'.dependencies]" above the binary's
@@ -4238,7 +4238,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/forward.rs:105`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:202`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:206`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:208`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -4369,8 +4369,8 @@ Read at `2042200`:
   replaces; the issue's own Risks say so.
 - The key is known at the mint: `crates/podssh-relay/src/serve/mod.rs:405-409` takes the key that
   proved itself, and drops it after its line.
-- The role keeps one private file already, by an atomic writer (`crates/podssh-relay/src/serve/reverse/pairs.rs:451`)
-  and a SHA-256 of each token (`:450`).
+- The role keeps one private file already, by an atomic writer (`crates/podssh-relay/src/serve/reverse/pairs.rs:455`)
+  and a SHA-256 of each token (`:454`).
 - The brake counts requests for each address (`crates/podssh-relay/src/serve/brake.rs:28` says
   "pub const PER_MINUTE: usize = 120;"), never bytes.
 
@@ -4931,7 +4931,7 @@ Read at `2042200`:
   the session (`crates/podssh-relay/src/serve/listener.rs:121`), and so does ACME's TLS-ALPN-01
   (`:115`). The issue reads these in `relay_serve.rs`, where they were before the listener moved to
   `podssh-relay`.
-- A pair is found by its name, its role and a token (`crates/podssh-relay/src/serve/reverse/pairs.rs:306`).
+- A pair is found by its name, its role and a token (`crates/podssh-relay/src/serve/reverse/pairs.rs:310`).
 - A reader of a ClientHello's name exists in a test's stand-in alone
   (`crates/podssh-relay/tests/opentunnel_stand_in/parse.rs:110` for the record's length, `:120` for the
   name), and routing by a name's label in OpenTunnel's road (crates/podssh-relay/src/opentunnel/wire.rs:206 at `b9c04657`).
@@ -7649,7 +7649,7 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`, the pinned copy of the default relay's document
   (`crates/podssh-relay/src/serve/routes.rs:176`, as this entry changed it).
 - A reverse request whose token opens no pair logged `cfg.refused(.., "reverse: forbidden", None)`, the client's words
-  alone (`crates/podssh-relay/src/serve/reverse/mod.rs:145`, as this entry changed it).
+  alone (`crates/podssh-relay/src/serve/reverse/mod.rs:143`, as this entry changed it).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`
   (`crates/podssh-relay/src/serve/policy.rs:106`).
 - SIGHUP chained `cfg.usage.lines()`, whose empty case is the line of no key
@@ -8383,7 +8383,7 @@ dropped datagrams
   each of nine refusals over HTTP/2 hung for Node v26.7.0.
 - `forward_asked.rs` took any host with brackets trimmed, and refused only digits and dots that are no IPv4 address
   (`crates/podssh-relay/src/serve/forward_asked.rs:20`).
-- `pair` read the body's form alone (`crates/podssh-relay/src/serve/reverse/mod.rs:209`).
+- `pair` read the body's form alone (`crates/podssh-relay/src/serve/reverse/mod.rs:207`).
 - iroh-relay's server counts each datagram dropped (`send_packets_dropped`: a peer gone, or its client's queue
   full) in the `Metrics` that the role gives `Clients::register`, which nothing read.
 
@@ -9388,7 +9388,7 @@ The commit of the running middleware is on a branch or tag of this repository, o
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9410,13 +9410,11 @@ passes it: the count is there at each frame.
 
 `cargo test -p podssh-relay --features serve,plain-ws`: 65 MiB through one session with no flag; a key with a budget of 2 MiB stops at 2 MiB.
 
-## Decision
-
-With `--quota` the cap of 64 MiB stays, and `--max-session-mib` moves it: to end a session in its middle once the budget of its key is spent
-would cut a copy for each of the key's users. Without `--quota` the cap protects nothing.
-
 ## Done
 
 2027-01-02. No cap by default on the forward roads (`crates/podssh-relay/src/serve/mod.rs`) and none for a session of a pair, which had a fixed one
 with no flag and is no part of a quota. `/relays.json` says both. `cargo test -p podssh-relay --features serve,plain-ws` and
 `cargo test -p podssh-cli --lib relay_serve` on Linux: 68 MiB go through one session of each road, and `--quota` keeps the 64 MiB.
+
+Decision: with `--quota` the cap of 64 MiB stays, and `--max-session-mib` moves it: to end a session in its middle once the budget of its key is spent
+would cut a copy for each of the key's users. Without `--quota` the cap protects nothing.
