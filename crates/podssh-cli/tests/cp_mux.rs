@@ -12,6 +12,10 @@ fn a_home_serves_files_and_commands_without_a_second_login() {
     lab.start();
     let login = lab.logins();
     assert_eq!(login.len(), 1);
+    let config_dir = lab.dir.join(".ssh");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    let config = config_dir.join("config");
+    std::fs::write(&config, "Host m1\n Port invalid\n").unwrap();
     let run = |words: &[&str]| {
         let out = Command::new(program())
             .args(words)
@@ -32,6 +36,21 @@ fn a_home_serves_files_and_commands_without_a_second_login() {
     run(&["cp", "src/item", &path("there")]);
     run(&["cp", &path("there"), "back"]);
     assert_eq!(std::fs::read(lab.dir.join("back")).unwrap(), b"one");
+    run(&["mv", &path("there"), &path("moved")]);
+    assert!(!lab.dir.join("there").exists());
+    assert_eq!(std::fs::read(lab.dir.join("moved")).unwrap(), b"one");
+    let explicit = Command::new(program())
+        .args(["cp", "-F"])
+        .arg(&config)
+        .args([&path("moved"), "back"])
+        .current_dir(&lab.dir)
+        .env("HOME", &lab.dir)
+        .env("PODSSH_MUX_HOME", &lab.home.dir)
+        .env("PODSSH_OFFLINE", "1")
+        .output()
+        .unwrap();
+    assert!(!explicit.status.success() && String::from_utf8_lossy(&explicit.stderr).contains("invalid"));
+    assert_eq!(lab.logins(), login);
     run(&["run", "--from", "src", &path("project"), "--", "cat item >> count"]);
     assert_eq!(std::fs::read(lab.dir.join("project/count")).unwrap(), b"one");
     assert!(run(&["each", "m1", "--", "echo ready"]).contains("ready"));

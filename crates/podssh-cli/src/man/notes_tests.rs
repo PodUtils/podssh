@@ -286,3 +286,11 @@ fn exit_status_names_the_signals_of_a_copy_and_each_answer_that_failed() {
         rows.iter().filter_map(|(c, _)| if let Code::Value(n) = c { Some(*n) } else { None }).collect();
     assert!(codes.windows(2).all(|w| w[0] < w[1]), "{codes:?}");
 }
+
+#[test]
+fn copy_documents_implicit_mux_selection() {
+    let notes = for_verb("cp").join(" ");
+    for word in ["PODSSH_MUX_HOME", "ControlPath", "8 MiB", "-F"] {
+        assert!(notes.contains(word), "{word}");
+    }
+}

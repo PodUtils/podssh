@@ -96,7 +96,7 @@ const HOME: &[&str] = &[
      It reads no stdin. Each machine has one JSON line on stdout as it ends: name, sent, exit_code, signal, \
      reason_code, milliseconds, stdout and stderr, each at most 64 KiB. --wait SECONDS bounds how long \
      each waits until it is sent, 60 with none. One that runs has no limit. None is sent twice. The exit code is 0 where each command gave 0, \
-     else 1. podssh each does the same for hosts with no mux.",
+     else 1. podssh each --home DIR --all uses its own output format. The limit of podssh each --timeout covers running commands too.",
     "For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups. The mux checks the lock \
      after PTY and environment setup and reservation of the writer slot. A later lock cannot recall the request.",
     "A retiring process checks the current registered lock path before admitting work on an existing SSH connection. \
