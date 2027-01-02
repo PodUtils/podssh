@@ -26,6 +26,7 @@
 pub mod broadcast;
 pub mod fan;
 mod host;
+pub(crate) use host::names_port;
 pub mod input;
 mod limits;
 pub mod out;

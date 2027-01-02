@@ -40,17 +40,7 @@ pub(crate) fn resolve(
 /// the connection.
 fn selected(args: &SshArgs) -> Result<Option<(Home, Machine)>, Refusal> {
     let Some(dir) = super::MuxArgs::default().home() else { return Ok(None) };
-    let Some(host) = args.destination.as_deref() else { return Ok(None) };
-    let mut given = args.clone();
-    given.no_tty = false;
-    given.stdin_null = false;
-    given.destination = None;
-    given.command.clear();
-    given.verbose = 0;
-    given.quiet = 0;
-    if given != SshArgs::default() || super::home::registry::check_name(host).is_err() {
-        return Ok(None);
-    }
+    let Some(host) = implicit_name(args) else { return Ok(None) };
     if !dir.try_exists().map_err(|e| Refusal::config(podssh_ws::text::said(&e)))? {
         return Ok(None);
     }
@@ -61,6 +51,24 @@ fn selected(args: &SshArgs) -> Result<Option<(Home, Machine)>, Refusal> {
     // Another machine by this name is not the one that was chosen.
     home.revision = Some(machine.revision);
     Ok(Some((home, machine)))
+}
+
+fn implicit_name(args: &SshArgs) -> Option<&str> {
+    let host = args.destination.as_deref()?;
+    if host.contains('@') || host.contains("://") || crate::each::names_port(host) {
+        return None;
+    }
+    let mut given = args.clone();
+    given.no_tty = false;
+    given.stdin_null = false;
+    given.destination = None;
+    given.command.clear();
+    given.verbose = 0;
+    given.quiet = 0;
+    if given != SshArgs::default() || super::home::registry::check_name(host).is_err() {
+        return None;
+    }
+    Some(host)
 }
 
 fn refuse(e: Fail) -> Refusal {
@@ -132,4 +140,17 @@ pub(crate) fn missing_status(resolved: &Resolved) -> bool {
     }
     let facts = podssh_ssh::outcome::record().facts;
     matches!(facts.end, Some("no-status" | "lost")) && facts.status.is_none() && facts.signal.is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_destinations_keep_their_login() {
+        for (word, implicit) in [("a", true), ("u@a", false), ("a:1234", false), ("ssh://a", false)] {
+            let args = SshArgs { destination: Some(word.into()), ..Default::default() };
+            assert_eq!(implicit_name(&args).is_some(), implicit, "{word}");
+        }
+    }
 }
