@@ -12812,9 +12812,9 @@ podssh mux
   program identifies the carrier. The machine's own pin and key apply to the
   machine alone. Inside a fallback double quotes group the program and its
   arguments. The carrier is asked after 15 s with no byte. A line that stands
-  still is a pause while the program lives: a command waits 5 minutes beside
-  another connection that answers. At one carrier 8 logins are under way at
-  most.
+  still is a pause while the program lives: a command waits for --silent-limit,
+  also beside another connection that answers. At one carrier 8 logins are
+  under way at most.
 
   ONE CARRIER FOR SEVERAL: with --share-carrier up to 32 matching ways use
   separate channels on one connection. A fault of one machine is nothing to the
