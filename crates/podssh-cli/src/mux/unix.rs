@@ -119,10 +119,9 @@ pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::
 /// and stderr (`-n`: no stdin); its exit status, or 255. With `--result`,
 /// how it ended goes to the file.
 pub(super) fn exec(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
-    let mut submitted = false;
-    let code = through(args, command, &mut submitted, err);
+    let code = through(args, command, err);
     if args.result.is_some() || code != 0 && (args.machines.json || super::diagnostic::requested()) {
-        let (ended, sent) = ended(code, args.host(), submitted);
+        let (ended, sent) = ended(code, args.host());
         super::diagnostic::ended(&ended, sent);
         let Some(file) = &args.result else { return code };
         let wrote = super::outcome::write(file, None, &ended, sent, err);
@@ -134,7 +133,7 @@ pub(super) fn exec(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -
 /// How the client of the master ended, in the words of the engine's client:
 /// the end that it recorded, and whether the command was sent. The master
 /// gives a signal as 128 and its number alone.
-fn ended(code: i32, host: &str, submitted: bool) -> (Ended, bool) {
+fn ended(code: i32, host: &str) -> (Ended, bool) {
     let why = |text: String, word: &str| Some(Why::new(text, word, super::outcome::UNKNOWN));
     let ended = |lost, why| Ended { code, signal: None, lost, why };
     match podssh_ssh::outcome::record().facts.end {
@@ -142,7 +141,7 @@ fn ended(code: i32, host: &str, submitted: bool) -> (Ended, bool) {
         Some("no-status") => (ended(false, why("the session ended with no status".into(), frame::NO_STATUS)), true),
         Some("terminated") => (ended(true, why("a signal ended podssh mux exec".into(), "interrupted")), true),
         Some(_) => (ended(true, why(format!("the connection to {host} was lost"), "connection_lost")), true),
-        None if submitted => (ended(true, why("the master gave no command status".into(), "no_answer")), true),
+        // Each end that leaves a doubt is recorded ([`podssh_ssh::mux`]).
         None => {
             let running = place::find(host).is_some();
             let (word, kind) = if running { ("internal", "retry") } else { ("not_running", "refused") };
@@ -152,7 +151,7 @@ fn ended(code: i32, host: &str, submitted: bool) -> (Ended, bool) {
     }
 }
 
-fn through(args: &MuxArgs, command: Option<&str>, submitted: &mut bool, err: &mut dyn Write) -> i32 {
+fn through(args: &MuxArgs, command: Option<&str>, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
@@ -183,15 +182,11 @@ fn through(args: &MuxArgs, command: Option<&str>, submitted: &mut bool, err: &mu
             host: host.to_string(),
         };
         if !args.ssh.stdin_null {
-            *submitted = true;
             return mux.session(request, &log).await;
         }
         // -n, as OpenSSH's client passes /dev/null to its master.
         match std::fs::File::open("/dev/null") {
-            Ok(null) => {
-                *submitted = true;
-                mux.session_on(request, [null.as_raw_fd(), 1, 2], &log).await
-            }
+            Ok(null) => mux.session_on(request, [null.as_raw_fd(), 1, 2], &log).await,
             Err(e) => {
                 let _ = writeln!(err, "podssh mux: -n: /dev/null: {}", podssh_ws::text::said(&e));
                 EXIT_FAILURE
