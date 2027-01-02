@@ -90,6 +90,19 @@ pub(super) fn prefer<T: Copy>(ways: &mut Vec<T>, free: impl FnMut(&T) -> bool) -
 /// Has one more connection ready for the commands beside each large upload,
 /// until `conn` ends.
 pub(in crate::mux::engine) async fn beside(conn: Weak<WarmConn>, log: Arc<Log>) {
+    let Some(stopped) = conn.upgrade().map(|c| c.inners.grown.subscribe()) else { return };
+    until_stopped(stopped, watch_uploads(conn, log)).await;
+}
+
+async fn until_stopped(mut stopped: tokio::sync::watch::Receiver<bool>, work: impl Future<Output = ()>) {
+    tokio::select! {
+        biased;
+        _ = stopped.wait_for(|over| *over) => {}
+        () = work => {}
+    }
+}
+
+async fn watch_uploads(conn: Weak<WarmConn>, log: Arc<Log>) {
     loop {
         let Some(begins) = conn.upgrade().map(|conn| conn.ssh.0.upload()) else { return };
         if !begins.await {
@@ -106,6 +119,18 @@ pub(in crate::mux::engine) async fn beside(conn: Weak<WarmConn>, log: Arc<Log>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_the_pool_ends_the_upload_watch_immediately() {
+        use futures_util::FutureExt;
+        let inners = super::super::Inners::new(Arc::default(), 0);
+        let stopped = inners.grown.subscribe();
+        let watch = until_stopped(stopped, std::future::pending());
+        tokio::pin!(watch);
+        assert!(watch.as_mut().now_or_never().is_none());
+        inners.end();
+        assert!(watch.now_or_never().is_some());
+    }
 
     #[test]
     fn capacity_is_sampled_once_per_candidate() {

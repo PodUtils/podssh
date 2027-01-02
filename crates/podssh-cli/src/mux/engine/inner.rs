@@ -121,8 +121,8 @@ pub(super) struct Inners {
     far: Arc<Far>,
     ahead: usize,
     list: Mutex<List>,
-    /// Told when the list has one more.
-    grown: watch::Sender<()>,
+    /// Wakes at each login and stays true once the pool stops.
+    grown: watch::Sender<bool>,
     /// Sessions given out by inner connections, and those that carry one.
     used: Arc<AtomicUsize>,
     carriers: Arc<AtomicUsize>,
@@ -130,7 +130,7 @@ pub(super) struct Inners {
 
 impl Inners {
     pub(super) fn new(far: Arc<Far>, ahead: usize) -> Inners {
-        let (list, grown) = (Mutex::default(), watch::channel(()).0);
+        let (list, grown) = (Mutex::default(), watch::channel(false).0);
         Inners { far, ahead, list, grown, used: Arc::default(), carriers: Arc::default() }
     }
 
@@ -155,6 +155,7 @@ impl Inners {
             list.over = true;
             std::mem::take(&mut list.up)
         };
+        self.grown.send_replace(true);
         up.iter().for_each(|inner| inner.sessions.end("the connection ended"));
     }
 
@@ -211,6 +212,7 @@ impl WarmConn {
         list.over = true;
         let up = list.up.clone();
         drop(list);
+        self.inners.grown.send_replace(true);
         up.iter().for_each(|inner| inner.sessions.end(WHY));
     }
 
@@ -318,7 +320,7 @@ impl WarmConn {
         }
         let asked = self.ask_address().await;
         self.inners.far.asked.store(true, Ordering::SeqCst);
-        self.inners.grown.send_replace(());
+        self.inners.grown.send_modify(|_| {});
         let address = asked?;
         *known = Some(address);
         Ok(address)
@@ -378,7 +380,7 @@ impl WarmConn {
                 Err(russh::Error::ChannelOpenFailure(_)) => far.forwards.store(NO, Ordering::SeqCst),
                 Err(e) => return Err(podssh_ssh::run::describe(&e)),
             }
-            self.inners.grown.send_replace(());
+            self.inners.grown.send_modify(|_| {});
         }
         let (channel, held) = match carrier {
             Some(opened) => opened,
@@ -408,11 +410,11 @@ impl WarmConn {
 }
 
 /// Tells those that wait that a login ended, when it drops.
-struct Told<'a>(&'a watch::Sender<()>);
+struct Told<'a>(&'a watch::Sender<bool>);
 
 impl Drop for Told<'_> {
     fn drop(&mut self) {
-        self.0.send_replace(());
+        self.0.send_modify(|_| {});
     }
 }
 
