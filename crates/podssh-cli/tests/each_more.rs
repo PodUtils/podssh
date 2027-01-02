@@ -171,6 +171,7 @@ fn inventories() {
         assert_eq!(r["counts"]["ok"], 1);
         assert_eq!(r["hosts"][0]["stdout"], "ok");
     }
+    lab.add("m,2", &[]);
     lab.start();
     // The client port identifies this SSH connection as well as its endpoints.
     let probe = r#"printf '%s' "$SSH_CONNECTION""#;
@@ -187,7 +188,9 @@ fn inventories() {
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let r: Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert_eq!(r["hosts"][0]["stdout"].as_str().unwrap().as_bytes(), [b"warm".as_slice(), &warm.stdout].concat());
+    assert_eq!(r["counts"]["ok"], 2);
+    let first = r["hosts"].as_array().unwrap().iter().find(|row| row["host"] == "m1").unwrap();
+    assert_eq!(first["stdout"].as_str().unwrap().as_bytes(), [b"warm".as_slice(), &warm.stdout].concat());
 }
 
 #[test]

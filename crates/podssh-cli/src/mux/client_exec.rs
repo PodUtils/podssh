@@ -267,7 +267,7 @@ async fn carry(
 /// One request using the same duplex exchange as mux exec. Each supplies
 /// its own streams and never resubmits, even on a lost local connection.
 pub(crate) async fn machine(
-    home: &str,
+    home: &super::home::place::Home,
     host: &str,
     command: &str,
     bytes: Option<&[u8]>,
@@ -275,18 +275,9 @@ pub(crate) async fn machine(
     sent: &std::cell::Cell<bool>,
 ) -> Result<i32, String> {
     use podssh_ssh::outcome as facts;
-    let args = MuxArgs {
-        home: Some(home.into()),
-        word: Some(host.into()),
-        ssh: crate::ssh::args::SshArgs { destination: Some(host.into()), ..Default::default() },
-        ..Default::default()
-    };
-    let at = find(&args).map_err(|e| e.line)?;
-    if !matches!(at, Found::Machine(..)) {
-        return Err("no such machine in this home".into());
-    }
-    let ask =
-        request(&args, &Op::Exec(Exec { command: command.into(), told: true, answers: true, ..Default::default() }));
+    let at = Found::Machine(home.clone(), host.to_owned());
+    let op = Op::Exec(Exec { command: command.into(), told: true, answers: true, ..Default::default() });
+    let ask = super::binding::request(Some(host), None, &op);
     let (tx, mut events) = mpsc::channel(16);
     let (feed, rx) = mpsc::channel(4);
     let mut input = Some(rx);
