@@ -89,6 +89,21 @@ pub(super) async fn exchange(
     keys: &mut Keys,
     tell: &mpsc::Sender<Event>,
 ) -> Result<End, Box<End>> {
+    tracked(stream, at, patience, host, input, kept, keys, tell, &Cell::new(false)).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn tracked(
+    stream: Stream,
+    at: &Found,
+    patience: &mut Patience,
+    host: &str,
+    input: &mut Option<mpsc::Receiver<Vec<u8>>>,
+    kept: &mut Option<Vec<u8>>,
+    keys: &mut Keys,
+    tell: &mpsc::Sender<Event>,
+    submitted: &Cell<bool>,
+) -> Result<End, Box<End>> {
     let (mut rd, mut wr) = tokio::io::split(stream);
     let first = kept.clone().unwrap_or_default();
     let kept = RefCell::new(kept);
@@ -101,6 +116,7 @@ pub(super) async fn exchange(
     let local = keys.local;
     let up = async {
         known.submitted.set(true);
+        submitted.set(true);
         let mut ahead = first.len();
         if let Err(e) = wr.write_all(&first).await {
             *unwritten.borrow_mut() = Some(e);
@@ -118,6 +134,7 @@ pub(super) async fn exchange(
                     }
                     // Before the write: what of it arrived nobody can say.
                     known.answered.set(true);
+                    submitted.set(true);
                     frame::encode(Kind::Go, &[])
                 }
                 () = turned.notified() => {
@@ -208,6 +225,7 @@ pub(super) async fn exchange(
             }
             Ok(Ok(Some((Kind::Asks, _)))) if !sent && !replied => {
                 known.asks.set(true);
+                submitted.set(false);
                 continue;
             }
             Ok(Ok(Some((Kind::Sent, _)))) if !replied => {

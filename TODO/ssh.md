@@ -9138,6 +9138,10 @@ output limit and no one JSON result with the outputs.
 The same script gives the same bytes on the far side from PowerShell, Git Bash and cmd. A CR LF script warns, and
 `--lf` changes it. A command over its time or output limit ends with a reason in the JSON.
 
+## Done
+
+The each and run paths wait for a complete script before invoking its interpreter. The OpenSSH scripts test covers literal arguments, binary input and a one-MiB script. The short-upload test checks the side effect directly, with and without separate stdin. Windows callers and the separate ssh command remain open.
+
 # T-1312: A reader that stops on one channel stalls the whole connection (russh client)
 
 **Source:** dot-bridge's needs, 2026-12-25 (found while the warm mux was read, 2026-12-25), no issue

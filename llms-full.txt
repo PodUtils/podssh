@@ -2797,6 +2797,22 @@ podssh each
   one command on many hosts at once: each line with its host, and the worst
   status as the exit.
 
+  --hosts-file FILE takes one host list per line, or - for stdin. --all uses
+  literal Host names (-F CONFIG). --home DIR --all runs on warm mux machines.
+  Omit HOSTS for these options.
+
+  --watch SECONDS polls for changes until interrupted or --timeout.
+  --disk-limit PERCENT checks the root filesystem. --hook PROGRAM runs locally
+  with event and host arguments. --jsonl gives one object per change.
+
+  --host-timeout SECONDS includes login. --timeout SECONDS covers all hosts.
+  --jsonl flushes one host record at a time. A sent command with kind unknown
+  may still run. Never retry it automatically.
+
+  --script FILE takes arguments after the host. It sends up to 16 MiB to sh or
+  the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to
+  16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.
+
   podssh each HOSTS -- COMMAND runs one command on each host of a comma list,
   [user@]host[:port],..., through the relay or with --direct. It takes the
   connection flags of podssh ssh: -p and -l for each host that names none, -i,
@@ -2823,9 +2839,9 @@ podssh each
   refuses one of more, naming podssh each.
 
   At most --parallel hosts run at once (8; 1 to 64), each on a connection of
-  its own. No host gets a terminal or stdin: each session is as podssh ssh -T
-  -n makes it. Nothing asks a question: BatchMode is on, and an unknown host
-  key refuses its host and names its fingerprint and -o
+  its own. By default no host gets a terminal or stdin: each session is as
+  podssh ssh -T -n makes it. Nothing asks a question: BatchMode is on, and an
+  unknown host key refuses its host and names its fingerprint and -o
   StrictHostKeyChecking=accept-new, which records each new key. Through the
   relay, one token serves each host.
 
@@ -2835,9 +2851,8 @@ podssh each
   in pieces, each with its host. With --output-dir DIR, the bytes go unchanged
   into DIR/HOST.out and DIR/HOST.err, and the exit status into DIR/HOST.status
   at the host's end; each byte of HOST but a letter, a digit, a dot, an
-  underscore, a hyphen and @ is written %XX. The files are made before anything
-  connects (73 when they cannot be), and a host with no status file did not
-  run. An empty DIR is a usage error (64).
+  underscore, a hyphen and @ is written %XX. An existing file refuses the run
+  (73). New files have mode 0600 on Unix. An empty DIR is a usage error (64).
 
   --snippet NAME runs the command NAME of the settings file on each host, as
   podssh ssh --snippet runs it (see podssh ssh): the words after HOSTS fill
@@ -2912,6 +2927,30 @@ podssh each
         OpenSSH joins them; none with --interactive.
 
   Options:
+    --hosts-file FILE
+        host lists by line, or - for stdin.
+    --all
+        all literal Host names of ssh_config or machines of --home.
+    --home DIR
+        with --all use the warm machines in this mux home.
+    --watch SECONDS
+        poll on warm logins and report changes.
+    --disk-limit PERCENT
+        report root disk usage reaching this percentage.
+    --hook PROGRAM
+        run PROGRAM locally with the event and host.
+    --timeout SECONDS
+        time for the whole run.
+    --host-timeout SECONDS
+        time for each login and command.
+    --jsonl
+        one JSON record as each host ends.
+    --script FILE
+        send FILE to its #! interpreter or sh, with the remaining arguments.
+    --lf
+        convert CRLF in --script to LF.
+    --stdin FILE
+        send FILE as standard input.
     --parallel N
         at most N hosts at once, 1 to 64 (default 8).
     --fail-fast
@@ -3438,6 +3477,10 @@ podssh run
   copy a project to a host, only the files that changed, then run a command in
   it, with its exit status.
 
+  --script FILE takes arguments after the host. It sends up to 16 MiB to sh or
+  the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to
+  16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.
+
   podssh run HOST -- COMMAND copies the project here (the working directory, or
   --from DIR) to the host. It then runs the command in its far directory, on
   the same connection, and exits with the command's status. The far directory
@@ -3510,6 +3553,12 @@ podssh run
         as OpenSSH joins them.
 
   Options:
+    --script FILE
+        send FILE to its #! interpreter or sh, with the remaining arguments.
+    --lf
+        convert CRLF in --script to LF.
+    --stdin FILE
+        send FILE as standard input.
     --from DIR
         the project to copy (default: the working directory); the far directory
         takes its name.
@@ -15184,6 +15233,9 @@ ENVIRONMENT
       FILES): 1 or yes in the cache, an absolute path in that file, 0 or no for
       none; over SessionLog of the settings file; off by default. Another value
       is refused (78).
+  PODSSH_EVENT
+      Set for the local hook given to each --watch. Contains the event as one
+      JSON object.
   PODSSH_ERROR_PROGRAM
       A program that gets a report when podssh itself fails, run as SSH_ASKPASS
       is: by its name, with no shell and no argument. Its stdin is one JSON

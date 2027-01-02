@@ -24,6 +24,7 @@ use crate::ssh::transport;
 pub(crate) struct Plan {
     /// The host as the list names it, which each of its lines starts with.
     pub label: String,
+    pub home: Option<String>,
     pub resolved: Resolved,
     pub log: Arc<Log>,
     /// `BatchMode` as `-o` and ssh_config give it, before each turns it on:
@@ -80,7 +81,7 @@ fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, 
         resolved.notes.push("podssh each runs no LocalCommand: the one of ssh_config is not used".to_string());
     }
     let log = Arc::new(Log::new(resolved.options.log_level).with_prefix(format!("{label}: ")));
-    Ok(Plan { label: label.to_string(), resolved, log, batch_mode })
+    Ok(Plan { home: None, label: label.to_string(), resolved, log, batch_mode })
 }
 
 /// Whether the host `label` names its own port: `host:PORT`,
@@ -148,6 +149,8 @@ fn shell_only(resolved: &mut Resolved) -> Result<(), Refusal> {
 /// the session's own record, its time, and the streams that `--json` kept.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Ran {
+    pub sent: bool,
+    pub output_error: Option<String>,
     pub record: Record,
     pub took: Duration,
     pub kept: Option<Kept>,
@@ -155,6 +158,9 @@ pub(crate) struct Ran {
 
 /// `user@host:port` of the host of `plan`, as its login goes.
 pub(crate) fn destination(plan: &Plan) -> String {
+    if plan.home.is_some() {
+        return plan.label.clone();
+    }
     let opts = &plan.resolved.options;
     let user = opts.destination.user.as_deref().unwrap_or(&opts.user);
     format!("{user}@{}", podssh_ws::dial::authority(&opts.destination.host, opts.destination.port))
@@ -164,11 +170,16 @@ pub(crate) fn destination(plan: &Plan) -> String {
 /// comes; with `--output-dir`, its status into its status file at the end.
 /// How it ended.
 pub(crate) async fn run(plan: &Plan, place: Place) -> Ended {
-    ran(plan, place).await.0
+    ran(plan, place, None, None).await.0
 }
 
 /// [`run`], and what the session did.
-pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
+pub(crate) async fn ran(
+    plan: &Plan,
+    place: Place,
+    bytes: Option<&[u8]>,
+    deadline: Option<(tokio::time::Instant, &'static str)>,
+) -> (Ended, Ran) {
     let started = Instant::now();
     let status_file = match &place {
         Place::Files(files) => Some(files.status.clone()),
@@ -176,11 +187,27 @@ pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
     };
     let (sink, pieces) = mpsc::channel(16);
     let mut opts = plan.resolved.options.clone();
-    opts.output = Some(sink);
+    let progress = std::cell::Cell::new(false);
+    let sent_mux = &progress;
     let log = plan.log.clone();
-    // The options, and with them the sink, go when the session ends: then
-    // the drain has each piece, and ends too.
     let session = async move {
+        #[cfg(any(unix, windows))]
+        if let Some(home) = &plan.home {
+            let Request::Exec(cmd) = &opts.request else { return Ended::Failed("no command".into()) };
+            return match crate::mux::client_exec::machine(home, &plan.label, cmd, bytes, sink, sent_mux).await {
+                Ok(code) => Ended::Status(code),
+                Err(why) => {
+                    log.error(&why);
+                    Ended::Failed(why)
+                }
+            };
+        }
+        if let Some(data) = bytes {
+            opts.feed = Some(super::input::feed(data));
+        }
+        opts.output = Some(sink);
+        // The options, and with them the sink, go when the session ends: then
+        // the drain has each piece, and ends too.
         let reached = match crate::layer_told::claimed(crate::ssh::node_roads::reach_any(&plan.resolved, &log)).await {
             Ok(reached) => reached,
             Err(failure) => {
@@ -216,18 +243,36 @@ pub(crate) async fn ran(plan: &Plan, place: Place) -> (Ended, Ran) {
     };
     // The session's own record: hosts at once each write theirs, and none
     // the process's (T-484).
-    let session = podssh_ssh::outcome::scoped(session);
-    let ((ended, record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
-    let kept = drained.unwrap_or_else(|why| {
-        plan.log.error(&why);
-        None
+    let session = podssh_ssh::outcome::scoped(async {
+        let ended = if let Some((at, reason)) = deadline {
+            match tokio::time::timeout_at(at, session).await {
+                Ok(end) => end,
+                Err(_) => {
+                    podssh_ssh::outcome::failure_is(reason);
+                    let why = if progress.get() || podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested {
+                        "; command outcome unknown"
+                    } else {
+                        "; command was not sent"
+                    };
+                    Ended::Failed(format!("--{reason} expired{why}"))
+                }
+            }
+        } else {
+            session.await
+        };
+        (ended, progress.get() || podssh_ssh::retry::phase() == podssh_ssh::retry::Phase::Requested)
     });
-    if let (Some(path), Some(code)) = (status_file, ended.code()) {
-        if let Err(why) = out::status(&path, code).await {
-            plan.log.error(&why);
-        }
+    let (((ended, sent), record), drained) = tokio::join!(Box::pin(session), out::drain(pieces, place));
+    let (kept, mut output_error) = match drained {
+        Ok(kept) => (kept, None),
+        Err(why) => (None, Some(why)),
+    };
+    if let (Some(path), Some(code)) = (status_file, ended.code())
+        && let Err(why) = out::status(&path, code).await
+    {
+        output_error.get_or_insert(why);
     }
-    (ended, Ran { record, took: started.elapsed(), kept })
+    (ended, Ran { sent, output_error, record, took: started.elapsed(), kept })
 }
 
 /// A relay token before the fan-out, so that the hosts read the one that the

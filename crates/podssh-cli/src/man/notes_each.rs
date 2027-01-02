@@ -2,6 +2,10 @@
 //! file stays short.
 
 pub const EACH: &[&str] = &[
+    "--hosts-file FILE takes one host list per line, or - for stdin. --all uses literal Host names (-F CONFIG). --home DIR --all runs on warm mux machines. Omit HOSTS for these options.",
+    "--watch SECONDS polls for changes until interrupted or --timeout. --disk-limit PERCENT checks the root filesystem. --hook PROGRAM runs locally with event and host arguments. --jsonl gives one object per change.",
+    "--host-timeout SECONDS includes login. --timeout SECONDS covers all hosts. --jsonl flushes one host record at a time. A sent command with kind unknown may still run. Never retry it automatically.",
+    "--script FILE takes arguments after the host. It sends up to 16 MiB to sh or the #! interpreter. CRLF stays unless --lf is given. --stdin FILE sends up to 16 MiB of input. Together they need sh, mktemp, rm, head and /dev/fd there.",
     "podssh each HOSTS -- COMMAND runs one command on each host of a comma list, [user@]host[:port],..., through the \
      relay or with --direct. It takes the connection flags of podssh ssh: -p and -l for each host that names none, \
      -i, -o, -F and -J; the Host blocks of ssh_config apply to each host as podssh ssh applies them. A host can be a \
@@ -18,7 +22,7 @@ pub const EACH: &[&str] = &[
      a range that runs backwards or a group that is not there is a usage error (64). A group that names itself, \
      through others or not, is refused with the file (78). Square brackets stay an IPv6 address. podssh ssh takes a \
      pattern of one host, and refuses one of more, naming podssh each.",
-    "At most --parallel hosts run at once (8; 1 to 64), each on a connection of its own. No host gets a \
+    "At most --parallel hosts run at once (8; 1 to 64), each on a connection of its own. By default no host gets a \
      terminal or stdin: each session is as podssh ssh -T -n makes it. Nothing asks a question: BatchMode is \
      on, and an unknown host key refuses its host and names its fingerprint and -o \
      StrictHostKeyChecking=accept-new, which records each new key. Through the relay, one token serves \
@@ -28,8 +32,7 @@ pub const EACH: &[&str] = &[
      one longer than 64 KiB comes in pieces, each with its host. With --output-dir DIR, the bytes go \
      unchanged into DIR/HOST.out and DIR/HOST.err, and the exit status into DIR/HOST.status at the host's \
      end; each byte of HOST but a letter, a digit, a dot, an underscore, a hyphen and @ is written %XX. \
-     The files are made before anything connects (73 when they cannot be), and a host with no status \
-     file did not run. An empty DIR is a usage error (64).",
+     An existing file refuses the run (73). New files have mode 0600 on Unix. An empty DIR is a usage error (64).",
     "--snippet NAME runs the command NAME of the settings file on each host, as podssh ssh --snippet runs it (see \
      podssh ssh): the words after HOSTS fill {{1}} to {{9}}, and {{host}}, {{user}} and {{port}} are those of each \
      host. podssh shows each host and its command once, before anything connects and before a file of --output-dir \

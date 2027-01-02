@@ -69,6 +69,7 @@ pub struct RunArgs {
     pub dry_run: bool,
     /// The connection flags and the command, read as `ssh` reads them:
     /// `run`'s rows share their ids. The destination is the target's host.
+    pub input: crate::each::input::Files,
     pub ssh: SshArgs,
     /// `(flag as written, what to use instead, why)`, as each verb carries
     /// them, so that a `Refused` row added later refuses.
@@ -89,6 +90,7 @@ impl RunArgs {
             exclude_from: one("exclude-from"),
             no_ignore: flag("no-ignore"),
             dry_run: flag("dry-run"),
+            input: crate::each::input::Files { script: one("script"), stdin: one("stdin"), lf: flag("lf") },
             ssh: SshArgs::from_matches(m),
             refused,
         }
@@ -151,6 +153,19 @@ pub fn plan(args: &RunArgs) -> Result<Plan, String> {
         return Err("give the command to run there: podssh run [user@]host[:DIR] -- COMMAND".into());
     }
     let mut far = target(text)?;
+    if args.input.script.is_some() && args.from.is_none() {
+        let mut command = args.ssh.command.join(" ");
+        if !far.path.is_empty() {
+            let dir = podssh_ssh::exec::shell_word(&far.path).ok_or("invalid directory")?;
+            command = format!("cd {dir} && {command}");
+        }
+        return Ok(Plan {
+            far,
+            local: PathBuf::new(),
+            tree: tree::Tree { dry_run: args.dry_run, ..Default::default() },
+            command,
+        });
+    }
     let (local, name) = local_dir(args.from.as_deref())?;
     if far.path.is_empty() {
         tree::check_name(&name, false)
@@ -163,6 +178,18 @@ pub fn plan(args: &RunArgs) -> Result<Plan, String> {
         return Err(format!("{text}: the far directory is the home directory or the root; name one below it"));
     }
     let mut excludes: Vec<String> = Vec::new();
+    // The streams may be inside the project. Do not leave copies there.
+    for path in [&args.input.script, &args.input.stdin].into_iter().flatten() {
+        let root = local.canonicalize().map_err(|e| e.to_string())?;
+        let input = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+        if let Ok(relative) = input.strip_prefix(root) {
+            let name = relative.to_str().ok_or("input path is not UTF-8")?;
+            if name.contains(['*', '?']) {
+                return Err("an input inside --from cannot contain a wildcard".into());
+            }
+            excludes.push(format!("/{}", name.replace(std::path::MAIN_SEPARATOR, "/")));
+        }
+    }
     // --no-ignore: neither the defaults nor the project's file (T-475).
     if !args.no_ignore {
         excludes.extend(DEFAULT_EXCLUDES.iter().map(|s| s.to_string()));
@@ -241,6 +268,13 @@ fn run_planned(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write, scope: 
         let message = format!("--from {dir}: no such file or directory");
         return refused(Refusal { message, code: crate::exitmap::Fault::NoInput.code() }, err, ran);
     }
+    let mut args = args.clone();
+    let bytes = match args.input.prepare(&mut args.ssh, err) {
+        Ok(b) => b,
+        Err(e) => return refused(Refusal::usage(e), err, ran),
+    };
+    let args = &args;
+
     let plan = match plan(args) {
         Ok(plan) => plan,
         Err(why) => return refused(Refusal::usage(why), err, ran),
@@ -249,6 +283,9 @@ fn run_planned(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write, scope: 
         return refused(refusal, err, ran);
     }
     let mut ssh = args.ssh.clone();
+    if bytes.is_some() {
+        ssh.no_tty = true;
+    }
     ssh.destination = Some(plan.far.destination());
     // A URI's port is the target's own, over -p.
     if let Some(port) = plan.far.port {
@@ -258,6 +295,7 @@ fn run_planned(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write, scope: 
         Ok(resolved) => resolved,
         Err(refusal) => return refused(refusal, err, ran),
     };
+    resolved.options.feed = bytes.as_deref().map(crate::each::input::feed);
     resolved.options.request = Request::Exec(plan.command.clone());
     // Each new connection of the run meets the first one's host key, and
     // logs in as the first did, with no second question (T-136, T-137).
@@ -302,6 +340,15 @@ fn copy_failed(ran: &mut Ran, failed: &crate::cp::transfer::Failed) {
 /// and runs nothing (T-475).
 async fn copy_then_run(plan: &Plan, resolved: &Resolved, log: &Arc<Log>, ran: &mut Ran, out: &mut dyn Write) -> i32 {
     let started = std::time::Instant::now();
+    if plan.local.as_os_str().is_empty() {
+        if plan.tree.dry_run {
+            return if writeln!(out, "run {}", plan.command).is_ok() { 0 } else { crate::exitmap::ioerr() };
+        }
+        let Some(handles) = crate::job::far::connect(resolved, log).await else { return EXIT_FAILURE };
+        let code = command(handles.last().expect("destination"), resolved, log, ran).await;
+        podssh_ssh::run::disconnect_all(&handles).await;
+        return code;
+    }
     let first = match link::connect(resolved, log).await {
         Ok(first) => first,
         Err(failed) => {

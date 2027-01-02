@@ -102,6 +102,7 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
       an absolute path in that file, 0 or no for none; over SessionLog of the settings file; off by default. \
       Another value is refused (78).",
     ),
+    (&["PODSSH_EVENT"], "Set for the local hook given to each --watch. Contains the event as one JSON object."),
     (
         &["PODSSH_ERROR_PROGRAM"],
         "A program that gets a report when podssh itself fails, run as SSH_ASKPASS is: by its name, with no shell and \

@@ -9,6 +9,18 @@ use super::{row, FlagKind, FlagRow};
 /// once. The connection rows share their ids with `ssh`'s, so `SshArgs`
 /// reads them from `each`'s matches too; `-p` is the port, as on `ssh`.
 pub const EACH_FLAGS: &[FlagRow] = &[
+    row(None, "hosts-file", Some("FILE"), FlagKind::Supported, "host lists by line, or - for stdin", None),
+    row(None, "all", None, FlagKind::Supported, "all literal Host names of ssh_config or machines of --home", None),
+    row(None, "home", Some("DIR"), FlagKind::Supported, "with --all use the warm machines in this mux home", None),
+    row(None, "watch", Some("SECONDS"), FlagKind::Supported, "poll on warm logins and report changes", None),
+    row(None, "disk-limit", Some("PERCENT"), FlagKind::Supported, "report root disk usage reaching this percentage", None),
+    row(None, "hook", Some("PROGRAM"), FlagKind::Supported, "run PROGRAM locally with the event and host", None),
+    row(None, "timeout", Some("SECONDS"), FlagKind::Supported, "time for the whole run", None),
+    row(None, "host-timeout", Some("SECONDS"), FlagKind::Supported, "time for each login and command", None),
+    row(None, "jsonl", None, FlagKind::Supported, "one JSON record as each host ends", None),
+    row(None,"script",Some("FILE"),FlagKind::Supported,"send FILE to its #! interpreter or sh, with the remaining arguments",None),
+    row(None,"lf",None,FlagKind::Supported,"convert CRLF in --script to LF",None),
+    row(None,"stdin",Some("FILE"),FlagKind::Supported,"send FILE as standard input",None),
     row(None, "parallel", Some("N"), FlagKind::Supported,
         "at most N hosts at once, 1 to 64 (default 8)", None),
     row(None, "fail-fast", None, FlagKind::Supported,

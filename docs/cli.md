@@ -2048,6 +2048,29 @@ On Windows the supervisor's end leaves the run; it has no signal to pass.
 
 ## `podssh each`
 
+Replace HOSTS with `--hosts-file FILE` (one list per line, blank lines and # comment lines ignored, 1 MiB
+maximum), `--hosts-file -` for stdin, `--all` for literal ssh_config names (optionally `-F CONFIG`), or
+`--home DIR --all` for mux machines. Put `--` before the command. Mux uses the registered login and the
+exchange of mux exec, with no fallback to a new login. Its destination is the machine name.
+
+`--watch SECONDS HOSTS [-- COMMAND]` reuses each login. An unreachable host gives `machine.silent` once,
+recovery `machine.back`. Failed logins back off from at least one second to the longer of one minute and the polling interval. Each host reports a changed Linux boot id `machine.restarted`. `--disk-limit PERCENT` gives
+`disk.full` on first reaching the threshold for /, including at startup. A change from the previous command
+exit gives `command.changed`. Command output is discarded. Samples have 30 seconds by default, adjustable
+with `--host-timeout`. Stop with Ctrl-C or `--timeout`. `--jsonl` writes each change. Only `--hook PROGRAM`
+starts a local program with event and host as arguments and the JSON in PODSSH_EVENT.
+
+`--host-timeout SECONDS` covers login through session end. `--timeout SECONDS` covers the run including the
+queue. Both accept fractions. Expiry gives 255 and failure `host-timeout` or `timeout` for an active host.
+Queued hosts have null exit. `--jsonl` flushes one host object per line as it ends. As with mux exec, `sent`
+means the command may have gone out. A known status or signal ends it with null `kind`. Otherwise `kind` is
+`unknown` after submission (it may still run), or `retry` or `refused` before it. No command is replayed.
+
+Both `each` and `run` take `--script FILE HOST -- ARGS...`. The arguments are literal. The script goes
+unchanged to sh or the interpreter named after #! (words separated by whitespace, reading from -). NUL is
+refused. CRLF warns unless converted with `--lf`. `--stdin FILE` feeds the command on every host. Each file
+may hold 16 MiB. A script starts after its upload completes. With separate stdin the host needs sh, mktemp -d, rm, head -c and /dev/fd.
+
 `podssh each [OPTIONS] HOSTS [--] COMMAND...` runs one command on each host
 of a list (T-183, `crates/podssh-cli/src/each/`). It is a verb of its own:
 `podssh ssh` keeps the command line and the exit codes of OpenSSH for one
@@ -2090,8 +2113,8 @@ host, and a list of hosts changes both.
   process and one runtime, on the road and the SSH client of `ssh`: no
   second client. `--snippet NAME` and `--yes` run a command of the
   settings file on each host (see "Snippets").
-- **No terminal, no input, no question.** Each session has no pty (`-T`)
-  and reads no stdin (`-n`). `BatchMode` is on: an unknown host key
+- **No terminal or prompt.** Each session has no pty (`-T`)
+  and by default reads no stdin (`-n`). `BatchMode` is on: an unknown host key
   refuses its host and gives its fingerprint and
   `-o StrictHostKeyChecking=accept-new`; a password is never asked. The
   keys that `accept-new` records go in one at a time, also within the
@@ -2117,8 +2140,7 @@ host, and a list of hosts changes both.
   than a letter, a digit, `.`, `_`, `-` and `@` is `%XX` in a file's name,
   and two hosts whose files would differ only in case are refused (64).
   The files are made before anything connects (73 when they cannot be),
-  with no status file left from an earlier run: a host with none did not
-  run. An empty DIR is a usage error (64), as it names no directory (T-1061).
+  with mode 0600 on Unix. An existing result name refuses the run with 73. An empty DIR is a usage error (64), as it names no directory (T-1061).
 - **The exit status** is the largest status of the hosts: 0 only when each
   host gave 0, and 255 for a host that could not connect or log in, or
   whose session ended with no status. `--fail-fast` starts no new host after
@@ -2470,6 +2492,10 @@ exec -it NAME sh` already says in OpenSSH's words.
   podssh.
 
 ## `podssh run`
+
+With `--script FILE` the host receives only the script stream unless `--from DIR` explicitly asks for the
+project copy too. See `podssh each` for input and argument rules. A named far directory must already exist
+without a copy.
 
 `podssh run [OPTIONS] [user@]host[:DIR] [--] COMMAND...` copies a project to
 a host, then runs a command in it, with the command's exit status (T-192,

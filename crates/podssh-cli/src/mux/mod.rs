@@ -35,7 +35,7 @@ mod turn;
 #[cfg(any(unix, windows))]
 mod client;
 #[cfg(any(unix, windows))]
-mod client_exec;
+pub(crate) mod client_exec;
 #[cfg(any(unix, windows))]
 pub mod connect;
 #[cfg(any(unix, windows))]

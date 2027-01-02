@@ -6488,6 +6488,10 @@ with its reason.
 
 Twenty hosts, one dead and one that hangs: 18 results and two clear errors, in the time of the limit. Run with `cargo test -p podssh-cli`.
 
+## Done
+
+The deadlines test distinguishes an expired queue, an unsent command and a command with output whose end is unknown. Output files use new names exclusively and mode 0600 on Unix. The file test checks refusal before a second run and preservation of the previous results.
+
 # T-1310: No events for a program: a lost or restarted machine and its tunnels are said nowhere
 
 **Source:** dot-bridge's needs, 2026-12-25 (S18), no issue
@@ -6517,6 +6521,10 @@ gives the same events (`silent`, `back`, `restarted` by the boot id, a full disk
 ## Prove
 
 A kill, a silent link, a restart and a tunnel change each give their one event with the right words, in a test. Run with `cargo test -p podssh-cli`.
+
+## Done
+
+Watch reuses a healthy SSH login and delays further attempts for each unavailable host. The OpenSSH test compares the connection across samples and counts hook calls. A paused clock covers a twelve-hour outage and recovery. Mux tunnel events remain open.
 
 # T-1311: Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time
 
@@ -6553,6 +6561,10 @@ caller through frames, which is three changes and a second protocol.
 
 With a mux up, `job`, `each`, `run`, `cp` and `sftp` each log in no more times than zero, counted at a test server,
 and each works as before with no mux.
+
+## Done
+
+Each accepts a file, stdin, ssh_config names or a mux registry. The OpenSSH inventory test checks reuse of an existing login. The mux exchange shares the beta submission handshake and makes one attempt for each command. The other callers remain open.
 
 # T-1343: A command that comes some seconds after a silent break is lost
 

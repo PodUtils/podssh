@@ -98,17 +98,45 @@ pub(crate) fn prepare(labels: &[String], dir: Option<&str>) -> Result<Vec<Option
     let dir = Path::new(dir);
     std::fs::create_dir_all(dir).map_err(|e| cant(dir, e))?;
     let mut files = Vec::new();
+    let mut made = Vec::new();
+    let mut open = |path: &Path| {
+        let file = new_file(path).map_err(|e| cant(path, e))?;
+        made.push(path.to_owned());
+        Ok::<_, Refusal>(file)
+    };
     for (_, label) in stems {
-        let make = |path: PathBuf| std::fs::File::create(&path).map_err(|e| cant(&path, e));
         let [out, err, status] = paths(dir, label);
-        // A status of an earlier run would name an end that this run did not have.
-        match std::fs::remove_file(&status) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(cant(&status, e)),
-            _ => {}
+        let next = (|| {
+            match status.symlink_metadata() {
+                Ok(_) => return Err(cant(&status, std::io::ErrorKind::AlreadyExists.into())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(cant(&status, e)),
+            }
+            Ok(Files { out: open(&out)?, err: open(&err)?, status })
+        })();
+        match next {
+            Ok(one) => files.push(Some(one)),
+            Err(e) => {
+                drop(files);
+                for path in made {
+                    let _ = std::fs::remove_file(path);
+                }
+                return Err(e);
+            }
         }
-        files.push(Some(Files { out: make(out)?, err: make(err)?, status }));
     }
     Ok(files)
+}
+
+fn new_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// The files of the host `label` in `dir`: its output, its errors and its
@@ -235,8 +263,8 @@ fn labelled(label: &str, line: &[u8]) -> Vec<u8> {
 
 /// Write `code` and a newline to a host's status file.
 pub(crate) async fn status(path: &Path, code: i32) -> Result<(), String> {
-    tokio::fs::write(path, format!("{code}\n"))
-        .await
+    new_file(path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, format!("{code}\n").as_bytes()))
         .map_err(|e| format!("{}: its status could not be written: {}", path.display(), podssh_ws::text::said(&e)))
 }
 

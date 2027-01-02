@@ -47,7 +47,21 @@ pub(crate) fn host(
         json!({ "stdout": out.display().to_string(), "stderr": err.display().to_string(),
             "status": status.display().to_string() })
     });
+    let done = facts.status.is_some() || facts.signal.is_some();
+    let sent = done || ran.is_some_and(|r| r.sent);
+    let kind = if done {
+        None
+    } else if sent {
+        Some("unknown")
+    } else if matches!(failure, Some("auth" | "refused")) {
+        Some("refused")
+    } else {
+        Some("retry")
+    };
     let mut record = json!({
+        "sent": sent,
+        "kind": kind,
+        "lost": sent && !done,
         "host": label,
         "destination": destination,
         "exit": ended.code(),
@@ -112,7 +126,13 @@ mod tests {
     use crate::mcp::Captured;
 
     fn ran(facts: Facts, kept: Option<Kept>) -> Ran {
-        Ran { record: Record { stdin: 0, stdout: 4, stderr: 5, facts }, took: Duration::from_millis(12), kept }
+        Ran {
+            sent: false,
+            output_error: None,
+            record: Record { stdin: 0, stdout: 4, stderr: 5, facts },
+            took: Duration::from_millis(12),
+            kept,
+        }
     }
 
     #[test]
