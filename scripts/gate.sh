@@ -331,6 +331,10 @@ step_ssh() {
     run "relay pairing leaves its private TMPDIR empty" python3 crates/podssh-cli/tests/relay_code_role_cleanup.py
 }
 
+MUX_TESTS="fault known_hosts_command proxy_consent mux_autostart mux_end mux_engine mux_faults mux_home mux_home_many \
+mux_home_owner mux_home_refusals mux_home_use mux_link mux_lock mux_no_start mux_openssh mux_terminal \
+mux_takeover mux_tunnels mux_tunnels_held"
+
 # The warm SSH against OpenSSH: its server, client, scp and sftp, and git and
 # rsync. The other steps have no sshd, so these tests say there that they did
 # not run; here a missing one fails (PODSSH_TEST_SSHD).
@@ -338,11 +342,7 @@ step_mux() {
     run "OpenSSH, git, rsync and python, for the tests of the warm SSH" retry3 apk add --no-cache \
         openssh-server openssh-keygen openssh-sftp-server openssh-client-default git rsync python3 procps-ng iproute2-ss
     tests "the warm SSH and a home of machines, against OpenSSH: tests" \
-        env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli --test fault --test known_hosts_command \
-        --test proxy_consent --test mux_autostart \
-        --test mux_end --test mux_engine --test mux_faults --test mux_home --test mux_home_many --test mux_home_owner --test mux_home_refusals \
-        --test mux_home_use --test mux_link --test mux_lock --test mux_no_start --test mux_openssh \
-        --test mux_terminal --test mux_takeover --test mux_tunnels --test mux_tunnels_held -- --test-threads=1
+        env PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli $(printf -- '--test %s ' $MUX_TESTS) -- --test-threads=1
     tests "the parts of the mux, its link against OpenSSH among them: tests" \
         env PODSSH_TEST_SSHD=need cargo test --locked -p podssh-cli --lib mux
     # The stand-in relay is Python with a certificate of openssl's; most
@@ -359,14 +359,21 @@ step_mux() {
 # missing one fails (PODSSH_TEST_RELAY, PODSSH_TEST_SSHD, T-1453).
 step_relay() {
     run "Python, openssl and OpenSSH, for the relay role and its stand-in" retry3 apk add --no-cache \
-        bash coreutils python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
-    # Each program of these two harnesses that no step names.
-    _names=$(grep -lE 'throughput_harness|live_harness' crates/podssh-cli/tests/*.rs | sed 's#.*/##; s#\.rs$##' |
-        while read -r _n; do grep -qE -- "--test $_n( |\$)" scripts/gate.sh || echo "$_n"; done)
-    # shellcheck disable=SC2046,SC2086  # a list of names
+        bash coreutils curl tmux python3 openssl openssh-server openssh-keygen openssh-sftp-server openssh-client-default procps-ng iproute2-ss
+    # mux_home_kit includes live_harness/sshd.rs by path. Only skip targets
+    # run explicitly with their tools in mux or m6.
+    set --
+    for _file in crates/podssh-cli/tests/*.rs; do
+        grep -qE 'mod (throughput_harness|live_harness|mux_home_kit);|#\[path = "live_harness/' "$_file" || continue
+        _name=${_file##*/}
+        _name=${_name%.rs}
+        case " $MUX_TESTS net_issuer m6_exit " in
+            *" $_name "*) continue ;;
+        esac
+        set -- "$@" --test "$_name"
+    done
     tests "nodes, nets and sessions through the relay role, its stand-in or an sshd: tests" \
-        env PODSSH_TEST_RELAY=need PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli \
-        $(printf -- '--test %s ' $_names)
+        env PODSSH_TEST_RELAY=need PODSSH_TEST_SSHD=need cargo test --locked --no-fail-fast -p podssh-cli "$@"
 }
 
 # The Tailscale adapter (feature `ts`) links the vendored tailscale-rs fork,

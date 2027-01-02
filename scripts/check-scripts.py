@@ -147,6 +147,22 @@ def gate_plants(text: str) -> list[str]:
             for what, planted in plants.items() if not check_gate_steps(planted)]
 
 
+def check_relay_targets(text: str) -> list[str]:
+    """Ask the relay step for its actual command without installing or running it."""
+    step = re.search(r"^step_relay\(\) \{.*?^\}", text, re.M | re.S)
+    if not step:
+        return ["scripts/gate.sh: missing relay step"]
+    mux = re.search(r'^MUX_TESTS="[^"]*"', text, re.M)
+    script = (mux.group() if mux else "MUX_TESTS=") + "\n" + step.group() + "\nrun() { :; }\ntests() { printf '%s\\n' \"$@\"; }\nstep_relay"
+    run = subprocess.run(["sh", "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    args = run.stdout.splitlines()
+    targets = {name for flag, name in zip(args, args[1:]) if flag == "--test"}
+    required = {"relay_serve", "mux_inner", "mux_home_hung"}
+    if run.returncode or required - targets:
+        return [f"scripts/gate.sh: relay missed {sorted(required - targets)}"]
+    return []
+
+
 def main() -> int:
     problems: list[str] = []
     found = scripts()
@@ -162,6 +178,7 @@ def main() -> int:
         problems.append("scripts/gate.sh: missing, so its steps were not checked")
     else:
         gate = GATE.read_bytes().decode("utf-8", "replace")
+        problems += check_relay_targets(gate)
         problems += check_gate_steps(gate)
         problems += gate_plants(gate)
 
