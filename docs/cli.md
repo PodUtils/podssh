@@ -2069,7 +2069,7 @@ means the command may have gone out. A known status or signal ends it with null 
 Both `each` and `run` take `--script FILE HOST -- ARGS...`. The arguments are literal. The script goes
 unchanged to sh or the interpreter named after #! (words separated by whitespace, reading from -). NUL is
 refused. CRLF warns unless converted with `--lf`. `--stdin FILE` feeds the command on every host. Each file
-may hold 16 MiB. A script starts after its upload completes. With separate stdin the host needs sh, mktemp -d, rm, head -c and /dev/fd.
+may hold 16 MiB. A script starts after its upload completes. With separate stdin the host needs sh, mktemp -d, rm, cat, wc, head -c, tail -c and /dev/fd.
 
 `podssh each [OPTIONS] HOSTS [--] COMMAND...` runs one command on each host
 of a list (T-183, `crates/podssh-cli/src/each/`). It is a verb of its own:

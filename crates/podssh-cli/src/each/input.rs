@@ -22,19 +22,23 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-// Open independent readers before unlinking. The last line commits the upload:
-// an early EOF must never run a prefix of a script or supply partial input.
+// Independent readers are open before the file is unlinked. The whole upload is
+// taken and counted first: an early EOF must never run a prefix of a script or
+// supply partial input. It is cut from the file, as the head of busybox reads
+// past its count from a pipe.
 const RECEIVE: &str = r#"set -eu
 umask 077
 d=$(mktemp -d) || exit 1
 trap 'rm -rf "$d"' EXIT
-exec 3>"$d/c" 4>"$d/s" 5>"$d/i" 6<"$d/c" 7<"$d/s" 8<"$d/i"
+exec 3>"$d/a" 4<"$d/a" 5<"$d/a" 6<"$d/a" 8<"$d/a" 9>"$d/s" 7<"$d/s"
 rm -rf "$d"
 trap - EXIT
-head -c "$1" >&3 && head -c "$2" >&4 && head -c "$3" >&5 || exit 1
-IFS= read -r end && [ "$end" = END ] || { echo 'incomplete script upload' >&2; exit 1; }
-exec 3>&- 4>&- 5>&-
-exec sh -s <&6"#;
+cat >&3 || exit 1
+[ "$(($(wc -c <&8)))" -eq "$(($1 + $2 + $3 + 4))" ] || { echo 'incomplete script upload' >&2; exit 1; }
+run=$(head -c "$1" <&4)
+tail -c "+$(($1 + 1))" <&5 | head -c "$2" >&9 || exit 1
+tail -c "+$(($1 + $2 + 1))" <&6 | head -c "$3" | eval "$run"
+"#;
 
 // A shell reading a script on stdin needs -s when it also gets arguments.
 fn shell(words: &[String]) -> bool {
@@ -118,7 +122,7 @@ impl Files {
             ssh.command = vec!["sh -s".into()];
             return Ok(Some(upload));
         }
-        let invoke = format!("exec {} <&8 6<&- 8<&-\n", quoted.join(" "));
+        let invoke = format!("exec {} 3>&- 4<&- 5<&- 6<&- 8<&- 9>&-", quoted.join(" "));
         let input = stdin.unwrap_or_default();
         ssh.command = vec![format!(
             "sh -c '{}' sh {} {} {}",
