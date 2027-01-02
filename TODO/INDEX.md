@@ -1464,3 +1464,4 @@ repository and CI).
 | [T-1455](ssh.md) | P2 | S | M10 | defect | done | On Windows each mux has one pipe instance that waits, so a burst of commands waits in turns |
 | [T-1456](multi.md) | P2 | M | M10 | defect | open | A `mux exec` whose command was sent waits for ever where the mux itself stands still |
 | [T-1457](multi.md) | P3 | S | M10 | defect | open | `podssh operator --ca-file` with a file that is not there gives 69 |
+| [T-1458](relay.md) | P2 | S | M10 | defect | open | The relay role ends each session at 64 MiB, where the default relay has no such cap |

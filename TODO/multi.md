@@ -8240,6 +8240,13 @@ credential) is a different limit.
 Thirty machines of a test: with a higher number they connect sooner, and a command for the last one is served first. Run with
 `cargo test -p podssh-cli`.
 
+## Done
+
+2026-12-31, in `v1.1.0-beta.6`. `mux start --all --dials N` sets the number of the home, 1 to 64, and `auto` takes it back. With none, the dials
+through one helper program go from four up to 32 as the logins work, and back to half after a failure; four go toward one server. A machine that a
+command waits for is dialed first, and a dial that hangs gives its place back after 10 s (`crates/podssh-cli/src/mux/home/slots.rs`). 30 machines
+over a program that answers after 2.5 s, 8 of them silent: the other 22 are connected after 17 to 19 s on Linux and on Windows.
+
 # T-1437: mux add takes one machine for each call, and nothing applies a list
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue

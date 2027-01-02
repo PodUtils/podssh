@@ -9380,3 +9380,32 @@ a tree that is not pushed.
 
 The commit of the running middleware is on a branch or tag of this repository, or a build of a pushed commit serves
 `/s/<sid>` with `"transports": ["ws", "split"]` in `/relays.json`.
+
+# T-1458: The relay role ends each session at 64 MiB, where the default relay has no such cap
+
+**Source:** read while T-671 was brought to the contract of today, 2027-01-02, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A session through podssh's own relay role ends with `1009 session byte cap` after 64 MiB, both ways together. The default relay has no cap of a
+session since its version 2026-12-25. A copy or a tunnel through an own relay opens a new session each time, and a program that is not podssh
+loses its stream.
+
+## Premise
+
+- Read: `docs/relay.md`, "Limits that users see": none by default at the default relay, 64 MiB where a relay publishes nothing.
+- Read: the budget of a key is checked as a session opens, and the sessions that it holds open can pass it by 64 MiB each (T-636).
+
+## Approach
+
+No cap by default (`--max-session-mib unlimited` exists). The budget of a key then ends a session of that key once it is spent, so that no session
+passes it: the count is there at each frame.
+
+## Prove
+
+`cargo test -p podssh-relay --features serve,plain-ws`: 65 MiB through one session with no flag; a key with a budget of 2 MiB stops at 2 MiB.
