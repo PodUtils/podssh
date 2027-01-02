@@ -1,5 +1,19 @@
-# Never print an environment. grep -z matches a whole entry, including
-# when the value of a different variable contains a newline.
+# Whether the environment $1 has the entry $2: 0, 1, or 2 where it cannot be
+# read. Never print an environment. A whole entry is matched, also where the
+# value of another variable contains a newline. The grep of busybox has no -z:
+# there each newline is replaced, and then each end of an entry is one.
+has_entry() {
+    if [ "$entries" = z ]; then
+        grep -zFxq "$2" "$1" 2>/dev/null
+        return
+    fi
+    { read_all=$(tr '\n\000' '\001\n' <"$1") || return 2; } 2>/dev/null
+    printf '%s\n' "$read_all" | grep -Fxq "$2"
+    set -- $?
+    read_all=
+    return "$1"
+}
+
 owner() {
     [ -r "$1/status" ] || return 2
     while read -r label real effective rest; do
@@ -27,7 +41,7 @@ scan_marks() {
         }
         [ "$phase" != Z ] || continue
         ticks=$birth_ticks
-        grep -zFxq "PODSSH_JOB=$mark" "$proc/environ" 2>/dev/null
+        has_entry "$proc/environ" "PODSSH_JOB=$mark"
         case $? in
         0)
             read_birth "$pid" 2>/dev/null && [ "$ticks" = "$birth_ticks" ] && [ "$phase" != Z ] || continue
@@ -55,7 +69,13 @@ inspect_marks() {
     # /proc from another PID namespace would give kill the wrong numbers.
     read -r self rest </proc/self/stat && [ "$self" = "$$" ] || return 0
     command -v grep >/dev/null && command -v id >/dev/null || return 0
-    printf 'x\000y\000' | grep -zFxq y 2>/dev/null || return 0
+    if printf 'x\000y\000' | grep -zFxq y 2>/dev/null; then
+        entries=z
+    elif printf 'x\000y\000' | tr '\n\000' '\001\n' 2>/dev/null | grep -Fxq y 2>/dev/null; then
+        entries=lines
+    else
+        return 0
+    fi
     uid=$(id -u) || return 0
     coverage=proc
     scan_marks
