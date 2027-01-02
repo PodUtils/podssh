@@ -62,13 +62,13 @@ pub(super) async fn start(
     if !started && !replay {
         if json_output {
             writeln!(out, "{}", json!({"schema":1,"reason":"unknown","code":255,"id":id}))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| podssh_ws::text::said(&e))?;
         }
         return Err(format!("start outcome unknown for job {id}; inspect it with job status {host} {id}"));
     }
     if json_output {
         writeln!(out, "{}", json!({"schema":1,"id":id,"reason":"accepted","code":0,"replay":replay}))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| podssh_ws::text::said(&e))?;
     } else {
         said_id(out, &id, &format!("job {id} runs on {host}"));
     }

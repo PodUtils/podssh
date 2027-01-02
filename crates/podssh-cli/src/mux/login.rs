@@ -51,7 +51,7 @@ fn selected(args: &SshArgs) -> Result<Option<(Home, Machine)>, Refusal> {
     if given != SshArgs::default() || super::home::registry::check_name(host).is_err() {
         return Ok(None);
     }
-    if !dir.try_exists().map_err(|e| Refusal::config(e.to_string()))? {
+    if !dir.try_exists().map_err(|e| Refusal::config(podssh_ws::text::said(&e)))? {
         return Ok(None);
     }
     let mut home = Home::open(&dir, false).map_err(refuse)?;

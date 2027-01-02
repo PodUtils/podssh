@@ -52,7 +52,7 @@ pub(super) fn update(home: &Home, registry: &mut Registry, list: Option<&str>) -
         return Ok(None);
     }
     let turn = FileLock::try_lock(&home.file("guard-start.lock"), Mode::Exclusive)
-        .map_err(|e| Fail::config(e.to_string()))?
+        .map_err(|e| Fail::config(podssh_ws::text::said(&e)))?
         .ok_or_else(|| Fail::busy("a guard is starting; try again when it serves"))?;
     if home.runs(registry.names().iter().map(String::as_str)) {
         return Err(Fail::busy("stop the home before changing --env-keep"));

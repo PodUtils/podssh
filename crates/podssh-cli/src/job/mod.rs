@@ -343,7 +343,7 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             } else {
                 serde_json::json!({"schema": 1, "host": host, "jobs": jobs})
             };
-            writeln!(out, "{value}").map_err(|e| e.to_string())
+            writeln!(out, "{value}").map_err(|e| podssh_ws::text::said(&e))
         }
         Action::List { json: false } => {
             let lines = far::lines(handle, host, &["list"]).await?;
@@ -360,7 +360,7 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             let cap = limit.map_or_else(String::new, |n| n.to_string());
             let words = ["page", id.as_str(), *stream, &offset, &cap];
             match far::stream(handle, host, &words, "out", &mut sink, true, &mut None).await? {
-                far::Streamed::Out => sink.checkpoint().map_err(|e| e.to_string()),
+                far::Streamed::Out => sink.checkpoint().map_err(|e| podssh_ws::text::said(&e)),
                 far::Streamed::Other(line) => Err(far::refusal(host, &line).unwrap_or_else(|| unexpected(host, &line))),
             }
         }
@@ -396,7 +396,7 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
                     "schema": 1, "id": id, "outcome": outcome, "processes": processes,
                     "descendants": if outcome == Some("removed") { "never_started" } else { "unknown" },
                 });
-                writeln!(out, "{result}").map_err(|e| e.to_string())?;
+                writeln!(out, "{result}").map_err(|e| podssh_ws::text::said(&e))?;
             }
             message.map(|_| ())
         }

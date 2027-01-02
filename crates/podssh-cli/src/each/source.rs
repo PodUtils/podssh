@@ -55,11 +55,11 @@ pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<(), String> {
         let read: Box<dyn Read> = if file == "-" {
             Box::new(std::io::stdin())
         } else {
-            Box::new(std::fs::File::open(file).map_err(|e| format!("--hosts-file: {e}"))?)
+            Box::new(std::fs::File::open(file).map_err(|e| format!("--hosts-file: {}", podssh_ws::text::said(&e)))?)
         };
         let mut data = String::new();
         const MAX: u64 = 1 << 20;
-        if read.take(MAX + 1).read_to_string(&mut data).map_err(|e| e.to_string())? as u64 > MAX {
+        if read.take(MAX + 1).read_to_string(&mut data).map_err(|e| podssh_ws::text::said(&e))? as u64 > MAX {
             return Err("host list exceeds 1 MiB".into());
         }
         data.lines().map(str::trim).filter(|s| !s.is_empty() && !s.starts_with('#')).map(String::from).collect()

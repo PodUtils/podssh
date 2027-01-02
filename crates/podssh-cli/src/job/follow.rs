@@ -273,7 +273,7 @@ async fn watch(
             && !matches!(state.as_str(), "done" | "lost")
             && let Err(error) = sink.event(&json!({"event":"heartbeat","id":id,"state":state}))
         {
-            log.error(&error.to_string());
+            log.error(&podssh_ws::text::said(&error));
             return Some(crate::exitmap::sysexits::EX_IOERR);
         }
         match (state.as_str(), status) {

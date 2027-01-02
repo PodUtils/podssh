@@ -15,7 +15,7 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
     let mut data = Vec::new();
     std::fs::File::open(path)
         .and_then(|f| f.take(MAX + 1).read_to_end(&mut data))
-        .map_err(|e| format!("{path}: {e}"))?;
+        .map_err(|e| format!("{path}: {}", podssh_ws::text::said(&e)))?;
     if data.len() as u64 > MAX {
         return Err(format!("{path}: over 16 MiB"));
     }

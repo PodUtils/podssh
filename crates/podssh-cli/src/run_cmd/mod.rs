@@ -180,8 +180,8 @@ pub fn plan(args: &RunArgs) -> Result<Plan, String> {
     let mut excludes: Vec<String> = Vec::new();
     // The streams may be inside the project. Do not leave copies there.
     for path in [&args.input.script, &args.input.stdin].into_iter().flatten() {
-        let root = local.canonicalize().map_err(|e| e.to_string())?;
-        let input = Path::new(path).canonicalize().map_err(|e| e.to_string())?;
+        let root = local.canonicalize().map_err(|e| podssh_ws::text::said(&e))?;
+        let input = Path::new(path).canonicalize().map_err(|e| podssh_ws::text::said(&e))?;
         if let Ok(relative) = input.strip_prefix(root) {
             let name = relative.to_str().ok_or("input path is not UTF-8")?;
             if name.contains(['*', '?']) {
