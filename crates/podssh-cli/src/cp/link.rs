@@ -93,6 +93,15 @@ impl Meter {
         }
     }
 
+    /// Whether a new session may carry one chunk whole. Where it may not (a
+    /// relay with a small cap), a copy goes in one stream, which goes on in the
+    /// next session at any byte.
+    pub fn carries_a_chunk(&self) -> bool {
+        // The login and the first answers count too.
+        let whole = super::chunks::CHUNK + u64::from(super::chunks::RELAY_ROOM) + 2 * OVERHEAD;
+        self.relay.is_none() || self.budget >= whole
+    }
+
     /// Whether a request that moves `n` more bytes must wait for a new
     /// session: the failure that says so, else `None`.
     pub fn spent(&self, n: u64) -> Option<Failed> {
@@ -278,6 +287,9 @@ mod tests {
         let direct = Meter { relay: None, budget: 1 << 20, until: None, ..Meter::new(None) };
         assert_eq!(direct.left(), u64::MAX);
         assert!(direct.spent(u64::MAX / 2).is_none());
+        let relayed = Meter { relay: Some(RelayStatus::default()), budget: 1 << 20, until: None, ..Meter::new(None) };
+        assert!(direct.carries_a_chunk() && !relayed.carries_a_chunk(), "no session of 1 MiB takes a chunk whole");
+        assert!(Meter { budget: 60 << 20, ..relayed }.carries_a_chunk());
         let relayed = Meter { relay: Some(RelayStatus::default()), budget: 1 << 20, until: None, ..Meter::new(None) };
         assert_eq!(relayed.left(), 1 << 20, "a new session has the whole budget");
         assert!(relayed.spent(1000).is_none());

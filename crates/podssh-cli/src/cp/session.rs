@@ -353,14 +353,21 @@ async fn attempts_in(
                 return Ok((done, first.take().expect("set at the first attempt")));
             }
             // Near the relay's limits: a new session at once, with no wait;
-            // one that moves no byte still counts as an attempt.
+            // one that moves no byte counts as an attempt, and after a second
+            // one in a row the next waits, as after a break.
             Err(f) if f.cause == Cause::Spent => {
                 current.close().await;
                 if p.offset > best {
                     best = p.offset;
                     patience.moved();
-                } else if patience.next().is_none() {
-                    return Err(named(patience.over(f), Some(&*p), naming));
+                } else {
+                    let second = patience.waits();
+                    let Some(next) = patience.next() else {
+                        return Err(named(patience.over(f), Some(&*p), naming));
+                    };
+                    if second {
+                        pause(source, &f.message, next, log).await;
+                    }
                 }
                 continued = true;
                 log.verbose(&format!("{}: {}; a new one goes on at byte {}", shown(source), f.message, p.offset));

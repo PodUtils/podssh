@@ -55,6 +55,11 @@ impl Patience {
         (self.tries, self.since) = (0, None);
     }
 
+    /// Whether a try since then moved none.
+    pub(super) fn waits(&self) -> bool {
+        self.tries > 0
+    }
+
     /// The next try, or none when the time or the count is over.
     pub(super) fn next(&mut self) -> Option<Try> {
         self.tries += 1;
