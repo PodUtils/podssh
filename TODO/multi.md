@@ -8119,6 +8119,15 @@ After a sleep or a new network a mux waits for the silent limit of its links bef
 A test with a stand-in of the two notices; on a real Windows, a new network makes the next command go within seconds. Run with
 `cargo test -p podssh-cli`.
 
+## Done
+
+2027-01-02. Windows tells of a changed route, a changed address and the end of a sleep, and macOS of the first two (`crates/podssh-cli/src/mux/engine/host_watch/`);
+each system is looked at every 2 s beside that. Then each connection is asked at once, a dial that waits for its time goes at once, and the
+log says so. Windows Server 2025, two minutes in which each dial failed, then a new default route: a connection 0.6 s after the route, five
+times of five; the code of beta.6 took 0.0 to 8.3 s, as its next try came. A line that died within five minutes of a command is found in 3 to 4 s with
+and without the notice, as the mux asks that often. With it a way whose line stalls again and again gets no new work, and a command on a line
+that stands still lives while its program does (`link/flap_tests.rs`). On macOS the code is compiled and tested by GitHub's job alone.
+
 # T-1435: A mux on macOS does not notice a changed default route
 
 **Source:** the gap list of ToolKit's wrappers, 2026-12-31, no issue
