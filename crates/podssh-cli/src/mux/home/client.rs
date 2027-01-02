@@ -80,7 +80,7 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
     let entry = registry.find(name).ok_or_else(|| Fail::no_machine(name))?;
-    if home.revision.is_some_and(|revision| revision != entry.revision) {
+    if home.revision.is_some_and(|revision| revision != entry.revision || name != entry.name) {
         return Err(Fail::not_running("the machine was replaced"));
     }
     let name = entry.name.clone();

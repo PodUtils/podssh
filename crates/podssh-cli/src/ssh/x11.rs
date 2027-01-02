@@ -47,6 +47,17 @@ pub fn plan(args: &SshArgs, settings: &Settings) -> Option<Plan> {
     })
 }
 
+pub(super) fn apply(args: &SshArgs, settings: &Settings, resolved: &mut super::resolve::Resolved) {
+    // X11 goes on a session alone, as OpenSSH asks for it; a run with it
+    // makes a connection of its own, as a master's session would not ask.
+    if !matches!(resolved.options.request, podssh_ssh::Request::StdioForward(_) | podssh_ssh::Request::Nothing) {
+        resolved.x11 = plan(args, settings);
+    }
+    if resolved.x11.is_some() && resolved.control.path.take().is_some() {
+        resolved.notes.push("X11 forwarding makes a connection of its own: ControlPath has no effect".into());
+    }
+}
+
 /// The X11 lines of `-G`: what `args` and `settings` ask, whatever the
 /// request, as OpenSSH prints them.
 pub fn shown(args: &SshArgs, settings: &Settings) -> super::dump::X11Shown {

@@ -63,6 +63,7 @@ async fn one(home: Home, name: String, command: String, seconds: u64) -> Value {
     });
     let ask = crate::mux::binding::request(Some(&name), None, &op);
     let check = crate::mux::binding::request(Some(&name), None, &Op::Check);
+    let revision = home.revision;
     let at = Found::Machine(home, name.clone());
     let (tell, mut events) = mpsc::channel(16);
     let call = async move {
@@ -71,6 +72,10 @@ async fn one(home: Home, name: String, command: String, seconds: u64) -> Value {
         let mut keys = Keys::none();
         // As `exec --wait` does: a mux that stands still is known before the
         // command goes to it.
+        if revision.is_none() {
+            let failed = Failed::of_home(Fail::no_machine(&name));
+            return (name, End::failed(failed, false));
+        }
         let end = match ask_before(&at, &name, &check, &mut patience, &mut |_| {}).await {
             Ok(_) => carry(&at, patience, &name, ask, false, &mut keys, &tell).await,
             Err(failed) => End::failed(failed, false),
@@ -179,6 +184,18 @@ pub(in crate::mux) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_name_absent_at_selection_is_final() {
+        let dir = std::env::temp_dir().join(format!("podssh-batch-{:016x}", rand::random::<u64>()));
+        let home = Home::open(&dir, true).unwrap();
+        // The registry changed after selection. A missing name needs no second lookup.
+        std::fs::write(home.registry(), b"{").unwrap();
+        let row = one(home, String::from("absent"), String::new(), WAIT).await;
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(row["reason_code"], "no_such_machine");
+        assert_eq!(row["sent"], false);
+    }
 
     /// A line has an end, and a letter that it cuts is no fault.
     #[test]

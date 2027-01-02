@@ -93,6 +93,10 @@ impl Patience {
         more
     }
 
+    pub(in crate::mux) fn deadline(&self) -> Option<Instant> {
+        self.end
+    }
+
     pub(in crate::mux) fn bounded(&self) -> bool {
         self.end.is_some()
     }

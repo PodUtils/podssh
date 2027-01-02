@@ -26,6 +26,7 @@
 pub mod broadcast;
 pub mod fan;
 mod host;
+pub(crate) use host::names_port;
 pub mod input;
 mod limits;
 pub mod out;
@@ -133,9 +134,10 @@ pub fn parallel(text: Option<&str>) -> Result<usize, String> {
 pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut args = args.clone();
     let env = Env::from_process();
-    if let Err(e) = source::select(&mut args, &env) {
-        return Refusal::usage(e).report("each", err);
-    }
+    let inventory = match source::select(&mut args, &env) {
+        Ok(inventory) => inventory,
+        Err(e) => return Refusal::usage(e).report("each", err),
+    };
     let watch = match watch::Watch::prepare(&mut args) {
         Ok(w) => w,
         Err(e) => return Refusal::usage(e).report("each", err),
@@ -167,7 +169,7 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         Ok(l) => l,
         Err(e) => return usage(err, e),
     };
-    let Some(word) = args.hosts.as_deref() else {
+    if inventory.is_none() && args.hosts.is_none() {
         return usage(err, "give the hosts and the command: podssh each HOSTS -- COMMAND".into());
     };
     // `-o RemoteCommand=COMMAND` is a command too, the one that the host
@@ -191,17 +193,18 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         Err(refusal) => return refusal.report("each", err),
     };
     let ssh = chosen.as_ref().map_or(&args.ssh, |(ssh, _)| ssh);
-    let labels = match crate::hosts::expand(word, &env.settings.groups) {
-        Ok(labels) => labels,
-        Err(refusal) => return refusal.report("each", err),
+    let labels = match &inventory {
+        Some((_, registry)) => registry.names(),
+        None => match crate::hosts::expand(args.hosts.as_deref().unwrap_or_default(), &env.settings.groups) {
+            Ok(labels) => labels,
+            Err(refusal) => return refusal.report("each", err),
+        },
     };
     let mut plans = Vec::with_capacity(labels.len());
-    for label in &labels {
-        match host::plan(label, ssh, &env) {
-            Ok(mut plan) => {
-                plan.home = args.source.home.clone();
-                plans.push(plan)
-            }
+    for (index, label) in labels.iter().enumerate() {
+        let home = inventory.as_ref().map(|(home, registry)| home.at_revision(registry.machines[index].revision));
+        match host::plan(label, ssh, &env, home) {
+            Ok(plan) => plans.push(plan),
             Err(refusal) => return refusal.report("each", err),
         }
     }

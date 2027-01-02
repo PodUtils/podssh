@@ -10,7 +10,7 @@ pub struct Source {
     pub home: Option<String>,
 }
 
-pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<(), String> {
+pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<Option<(Home, Registry)>, String> {
     let src = &args.source;
     if src.file.is_some() && src.all {
         return Err("choose --hosts-file or --all".into());
@@ -19,7 +19,7 @@ pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<(), String> {
         return Err("--home needs --all".into());
     }
     if !src.all && src.file.is_none() && args.hosts.as_deref() != Some("-") {
-        return Ok(());
+        return Ok(None);
     }
     // With an inventory the first positional is the command or script argument.
     if (src.all || src.file.is_some())
@@ -47,7 +47,11 @@ pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<(), String> {
         ssh.config = Some("none".into());
         ssh.direct = true;
         let home = Home::open(dir.as_ref(), false).map_err(|e| e.text)?;
-        Registry::load(&home).map_err(|e| e.text)?.names()
+        let registry = Registry::load(&home).map_err(|e| e.text)?;
+        if registry.machines.is_empty() {
+            return Err("no hosts in the selection".into());
+        }
+        return Ok(Some((home, registry)));
     } else if src.all {
         crate::ssh::picker::names(ssh, env)?
     } else {
@@ -68,5 +72,5 @@ pub(super) fn select(args: &mut EachArgs, env: &Env) -> Result<(), String> {
         return Err("no hosts in the selection".into());
     }
     args.hosts = Some(names.join(","));
-    Ok(())
+    Ok(None)
 }

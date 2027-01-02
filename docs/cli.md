@@ -2788,10 +2788,10 @@ The edit distance alone suggests `doctor` for `example.org` and `cp` for
 
 ## `podssh cp`
 
-With `PODSSH_MUX_HOME` set, `cp`, `run`, `job`, `each` and `sftp` use the
-home’s connection for a bare registered machine name or alias. The client checks
+With `PODSSH_MUX_HOME` set, `cp`, `mv`, `run`, `job`, `each` and `sftp` use the
+home’s connection for a bare registered machine name or alias, even when a `Host` block has that name. The client checks
 the home’s known hosts file and requests no credentials. A user, port or connection
-option keeps the ordinary login. Files over 8 MiB can use a separate login on the
+option such as `-F` keeps the ordinary login. Files over 8 MiB can use a separate login on the
 registered primary route with its pinned key. Large streamed copies between registered
 machines also use separate logins. A submitted command whose reply is lost has an
 unknown outcome. The client never submits that command a second time.
@@ -9078,8 +9078,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
   the way of `mux exec`, with one line for each as it ends; a machine that cannot holds up no other. `--wait SECONDS` bounds how long
   each waits until it is sent (60 with none): a command that was not sent by then gives 75. One that runs has the time that it
   needs; `timeout 60 COMMAND` ends one that must not. Nothing is sent twice. 0 where each `exit_code` is 0, else 1; 64 before
-  anything is sent where a name is no name or is given twice; 74 where stdout cannot be written. It stands at `exec` and
-  not at `podssh each`, as that takes hosts and resolves them with `ssh_config`, and here a name is a machine.
+  anything is sent where a name is no name or is given twice; 74 where stdout cannot be written. For `podssh each --home DIR --all`, names come directly from that home's registry.
+  Its `--timeout` covers the whole run and `--host-timeout` covers a single host, including the running command.
 - For a named, registered machine, stop or remove returns 0 only with an empty report from the covered processes. Exit 79 names unresolved requests and counts unnamed groups.
   The last lock check for a session follows PTY and environment setup and reservation of its writer slot.
   A file installed after that observation cannot recall an accepted request.

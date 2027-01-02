@@ -88,7 +88,7 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
 const CP: &[&str] = &[
     "podssh cp copies files between this host and a server over SFTP, or by exec when the server has no SFTP. It \
      goes through the relay (see THE RELAY) or over TCP with --direct, with the connection flags of podssh ssh: -o, \
-     -J, -i, -v and -q, and -P for the port, as scp has it. -o ControlPath is read and has no effect: cp never goes through a mux, and each run connects alone. Through the relay, 127.0.0.1 or localhost names the \
+     -J, -i, -v and -q, and -P for the port, as scp has it. -o ControlPath has no effect here. Through the relay, 127.0.0.1 or localhost names the \
      relay's own host. A copy to this host's loopback is tried there first, then directly; --direct goes direct at \
      once. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \
@@ -96,6 +96,9 @@ const CP: &[&str] = &[
      there, as in OpenSSH's scp; ~user is not expanded. A remote source whose last name holds * or ? \
      names the files of its directory that it matches, in order, over SFTP; a name that starts with . only by a \
      pattern that does. A pattern that matches nothing exits 66.",
+    "With PODSSH_MUX_HOME, a bare registered machine name or alias uses that machine even if ssh_config has a Host \
+     block of the same name. A user, port or connection option such as -F selects an ordinary SSH login. Files over \
+     8 MiB can use a separate login on the registered primary route. The same selection applies to mv.",
     "node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME (see podssh node). It is reached \
      as podssh ssh node://NAME reaches it, on the same roads in the same order: its pair's, and those that race \
      beside it, again at each resume. Beside it race a ticket of the net, a ticket or a name kept under NAME, and \

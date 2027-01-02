@@ -24,7 +24,7 @@ use crate::ssh::transport;
 pub(crate) struct Plan {
     /// The host as the list names it, which each of its lines starts with.
     pub label: String,
-    pub home: Option<String>,
+    pub home: Option<crate::mux::home::place::Home>,
     pub resolved: Resolved,
     pub log: Arc<Log>,
     /// `BatchMode` as `-o` and ssh_config give it, before each turns it on:
@@ -36,20 +36,32 @@ pub(crate) struct Plan {
 /// destination, no terminal, no input and no prompt, as `podssh ssh` would
 /// resolve it, with the `Host` blocks of ssh_config for that host. Each
 /// refusal names the host.
-pub(crate) fn plan(label: &str, args: &SshArgs, env: &Env) -> Result<Plan, Refusal> {
-    planned(label, args, env, false)
+pub(crate) fn plan(
+    label: &str,
+    args: &SshArgs,
+    env: &Env,
+    home: Option<crate::mux::home::place::Home>,
+) -> Result<Plan, Refusal> {
+    planned(label, args, env, false, home)
 }
 
 /// The plan of the host `label` for the broadcast (T-185): as [`plan`], with
 /// a shell with no pty in place of a command, whose input the broadcast
 /// gives it.
 pub(crate) fn shell_plan(label: &str, args: &SshArgs, env: &Env) -> Result<Plan, Refusal> {
-    planned(label, args, env, true)
+    planned(label, args, env, true, None)
 }
 
-fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, Refusal> {
+fn planned(
+    label: &str,
+    args: &SshArgs,
+    env: &Env,
+    shell: bool,
+    home: Option<crate::mux::home::place::Home>,
+) -> Result<Plan, Refusal> {
     let mut ssh = args.clone();
-    ssh.destination = Some(label.to_string());
+    // In a home the label is free text. Only the command options need SSH parsing.
+    ssh.destination = Some(if home.is_some() { "mux" } else { label }.to_string());
     // `-p` is for each host that names no port: a host's own port wins.
     if names_port(label) {
         ssh.port = None;
@@ -81,7 +93,7 @@ fn planned(label: &str, args: &SshArgs, env: &Env, shell: bool) -> Result<Plan, 
         resolved.notes.push("podssh each runs no LocalCommand: the one of ssh_config is not used".to_string());
     }
     let log = Arc::new(Log::new(resolved.options.log_level).with_prefix(format!("{label}: ")));
-    Ok(Plan { home: None, label: label.to_string(), resolved, log, batch_mode })
+    Ok(Plan { home, label: label.to_string(), resolved, log, batch_mode })
 }
 
 /// Whether the host `label` names its own port: `host:PORT`,

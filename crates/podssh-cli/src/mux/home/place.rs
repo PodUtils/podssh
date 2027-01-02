@@ -83,6 +83,10 @@ impl Home {
         Ok(Home { dir, digest: format!("{:016x}", digest(text.as_bytes())), no_start: false, revision: None })
     }
 
+    pub(crate) fn at_revision(&self, revision: u64) -> Home {
+        Home { revision: Some(revision), ..self.clone() }
+    }
+
     /// The same home for a client that starts nothing in it, or that may.
     pub fn started_by_others(self, no_start: bool) -> Home {
         Home { no_start, ..self }
